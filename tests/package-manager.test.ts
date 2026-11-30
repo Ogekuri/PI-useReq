@@ -13,6 +13,8 @@ import {
   PACKAGE_UNINSTALL_COMMAND,
   PACKAGE_UPGRADE_COMMAND,
   buildPackageManagerDevelopSource,
+  buildPackageManagerHelpScreen,
+  buildPackageManagerHelpTopicText,
   buildPackageManagerInstallCommand,
   comparePackageManagerVersionOrder,
   isNewerPackageManagerVersion,
@@ -1212,6 +1214,101 @@ test("bin launcher registers the bundled tsx loader and invokes the CLI main", (
   assert.match(launcher, /register\(\)/);
   assert.match(launcher, /"src", "cli\.ts"/);
   assert.match(launcher, /main\(process\.argv\.slice\(2\)\)/);
+});
+
+/**
+ * @brief Verifies the full `--help` screen documents the complete pi-usereq CLI surface.
+ * @details UUT: `buildPackageManagerHelpScreen` (Level 1, pure). expected_output: one screen whose
+ *     first line is the `Usage:` header, whose `Management Commands:` rows keep the REQ-513 fixed
+ *     order and `<token> - <description>` shape, and which additionally documents every analysis
+ *     command, configuration CLI command, and option dispatched by `src/cli.ts`. expected_exception: none.
+ * @return {void} No return value.
+ * @satisfies REQ-512, REQ-513, REQ-515, PRJ-009, PRJ-002, PRJ-010
+ */
+test("full help screen documents management, analysis, configuration, and option commands", () => {
+  // Act
+  const screen = buildPackageManagerHelpScreen("1.2.3");
+
+  // Assert: mandated usage header and management rows stay intact.
+  const screenLines = screen.split("\n");
+  assert.equal(screenLines[0], "Usage: pi-usereq [command] [options] (1.2.3)");
+  assert.match(screen, /Management Commands:\n/);
+  const managementOrder = [
+    "--upgrade",
+    "--dev",
+    "--uninstall",
+    "--ver",
+    "--version",
+    "--help",
+  ];
+  const managementSection = screen.slice(
+    screen.indexOf("Management Commands:"),
+    screen.indexOf("Analysis Commands:"),
+  );
+  const managementTokens = [...managementSection.matchAll(/^  (--[a-z-]+) +- /gm)].map((match) => match[1]);
+  assert.deepEqual(managementTokens, managementOrder);
+
+  // Assert: analysis commands dispatched by src/cli.ts are documented.
+  assert.match(screen, /Analysis Commands:\n/);
+  for (const token of [
+    "--files-tokens",
+    "--files-summarize",
+    "--files-compress",
+    "--files-find",
+    "--summarize",
+    "--compress",
+    "--find",
+    "--tokens",
+    "--files-static-check",
+    "--static-check",
+    "--test-static-check",
+    "--enable-static-check",
+  ]) {
+    assert.match(screen, new RegExp(`^  ${token.replace(/-/g, "\\-")} .* - `, "m"), token);
+  }
+
+  // Assert: configuration CLI commands (PRJ-010) are documented.
+  assert.match(screen, /Configuration Commands:\n/);
+  for (const token of [
+    "--get",
+    "--set",
+    "--unset",
+    "--print",
+    "--info",
+    "--print-raw",
+    "--write-config",
+  ]) {
+    assert.match(screen, new RegExp(`^  ${token.replace(/-/g, "\\-")} .* - `, "m"), token);
+  }
+
+  // Assert: shared options are documented.
+  assert.match(screen, /Options:\n/);
+  for (const token of ["--base", "--here", "--verbose"]) {
+    assert.match(screen, new RegExp(`^  ${token.replace(/-/g, "\\-")} .* - `, "m"), token);
+  }
+
+  // Assert: the screen terminates with exactly one trailing newline.
+  assert.equal(screen.endsWith("\n"), true);
+  assert.equal(screen.endsWith("\n\n"), false);
+});
+
+/**
+ * @brief Verifies `--help <topic>` help stays limited to one management row.
+ * @details UUT: `buildPackageManagerHelpTopicText` (Level 1, pure). expected_output: the requested
+ *     management help row line only — never an analysis, configuration, or option row. expected_exception: none.
+ * @return {void} No return value.
+ * @satisfies REQ-514, REQ-511
+ */
+test("topic help prints only the requested management help row", () => {
+  // Act
+  const topicText = buildPackageManagerHelpTopicText("--upgrade");
+  const aliasText = buildPackageManagerHelpTopicText("--develop");
+
+  // Assert
+  assert.equal(topicText.startsWith("  --upgrade"), true);
+  assert.equal(aliasText.startsWith("  --dev"), true);
+  assert.match(topicText, /^  --upgrade .* - /);
+  assert.equal(topicText.split("\n").filter((line) => line.trim().length > 0).length, 1);
 });
 
 test("bash wrapper forwards arguments through the local tsx CLI entry", () => {

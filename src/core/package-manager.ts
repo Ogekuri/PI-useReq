@@ -1371,13 +1371,131 @@ export function runPackageManagerUninstallCommand(deps: PackageManagerCommandDep
   return runPackageManagerChildCommand(PACKAGE_UNINSTALL_COMMAND, deps);
 }
 
-/** Management help row rendered by the `--help` screen and topic help. */
-interface PackageManagerHelpRow {
-  /** Primary management token shown as the row label. */
-  readonly token: "--upgrade" | "--dev" | "--uninstall" | "--ver" | "--version" | "--help";
+/** One generic help row rendered inside one `--help` screen section. */
+interface PackageManagerHelpSectionRow {
+  /** Command or option token shown as the padded row label. */
+  readonly token: string;
   /** Single-line command description rendered after the token label. */
   readonly description: string;
 }
+
+/** Management help row rendered by the `--help` screen and topic help. */
+interface PackageManagerHelpRow extends PackageManagerHelpSectionRow {
+  /** Primary management token shown as the row label. */
+  readonly token: "--upgrade" | "--dev" | "--uninstall" | "--ver" | "--version" | "--help";
+}
+
+/**
+ * @brief Describes one `--help` screen section holding a heading plus its ordered help rows.
+ * @details Groups one rendered section heading with the help rows listed beneath it so the full screen composes every CLI surface (management, analysis, configuration, options) through one uniform section iterator. The interface is compile-time only and introduces no runtime cost.
+ * @satisfies REQ-512, REQ-513, PRJ-002, PRJ-010
+ */
+interface PackageManagerHelpSection {
+  /** Section heading line rendered verbatim, terminated by a colon. */
+  readonly heading: string;
+  /** Ordered help rows rendered under the heading. */
+  readonly rows: readonly PackageManagerHelpSectionRow[];
+}
+
+/** Analysis-command help rows backing the `Analysis Commands:` section of the full `--help` screen. */
+const PACKAGE_MANAGER_ANALYSIS_HELP_ROWS: readonly PackageManagerHelpSectionRow[] = [
+  {
+    token: "--files-tokens <file...>",
+    description: "Count cl100k_base tokens, characters, bytes, and lines for the explicit files.",
+  },
+  {
+    token: "--files-summarize <file...>",
+    description: "Emit the monolithic source-summary markdown for the explicit files.",
+  },
+  {
+    token: "--files-compress <file...>",
+    description: "Compress the explicit source files into line-numbered excerpts.",
+  },
+  {
+    token: "--files-find <tag> <pattern> <file...>",
+    description: "Search named constructs in the explicit files by pipe-separated tag filter and name regex.",
+  },
+  {
+    token: "--summarize",
+    description: "Emit the monolithic summary markdown for the configured source directories of the current project base.",
+  },
+  {
+    token: "--compress",
+    description: "Compress the configured source files of the current project base.",
+  },
+  {
+    token: "--find <tag> <pattern>",
+    description: "Search named constructs across the configured source directories of the current project base.",
+  },
+  {
+    token: "--tokens",
+    description: "Count tokens for the canonical REQUIREMENTS.md, WORKFLOW.md, and REFERENCES.md docs of the current project base.",
+  },
+  {
+    token: "--files-static-check <file...>",
+    description: "Run the configured static checkers per explicit file.",
+  },
+  {
+    token: "--static-check",
+    description: "Run the configured static checkers over the source and test directories of the current project base.",
+  },
+  {
+    token: "--test-static-check <subcommand>",
+    description: "Run the standalone static-check debug driver through the dummy or command subcommand without project configuration.",
+  },
+  {
+    token: "--enable-static-check <spec>",
+    description: "Persist one static-check entry specified as LANG=Command,CMD[,PARAM...]; repeatable.",
+  },
+];
+
+/** Configuration-CLI help rows backing the `Configuration Commands:` section of the full `--help` screen. */
+const PACKAGE_MANAGER_CONFIG_HELP_ROWS: readonly PackageManagerHelpSectionRow[] = [
+  {
+    token: "--get <Path>",
+    description: "Print one configuration value as JSON; paths use colon-separated tokens rooted at the Local or Global section.",
+  },
+  {
+    token: "--set <Path> <Value>",
+    description: "Set one configuration value and persist the owning scope atomically.",
+  },
+  {
+    token: "--unset <Path>",
+    description: "Restore one configuration default or remove one array row.",
+  },
+  {
+    token: "--print [Path]",
+    description: "Print the configuration tree with current values and default status.",
+  },
+  {
+    token: "--info [Path]",
+    description: "Print the configuration schema documentation tree with examples and reset commands.",
+  },
+  {
+    token: "--print-raw",
+    description: "Print the unmodified global configuration file bytes.",
+  },
+  {
+    token: "--write-config",
+    description: "Materialize absent configuration defaults into the local and global scope files without overwriting persisted values.",
+  },
+];
+
+/** Shared-option help rows backing the `Options:` section of the full `--help` screen. */
+const PACKAGE_MANAGER_OPTION_HELP_ROWS: readonly PackageManagerHelpSectionRow[] = [
+  {
+    token: "--base <path>",
+    description: "Use the given project base path instead of the current working directory.",
+  },
+  {
+    token: "--here",
+    description: "Use the current working directory as the project base.",
+  },
+  {
+    token: "--verbose",
+    description: "Emit command progress to stderr for the summarizing, compressing, and searching commands.",
+  },
+];
 
 /** Fixed-order management help rows backing the full `--help` screen and topic help. */
 const PACKAGE_MANAGER_HELP_ROWS: readonly PackageManagerHelpRow[] = [
@@ -1410,39 +1528,57 @@ const PACKAGE_MANAGER_HELP_ROWS: readonly PackageManagerHelpRow[] = [
   },
 ];
 
-/** Rendered width of the longest management help token, aligning every help row description. */
+/**
+ * @brief Describes the ordered sections composing the full `--help` screen.
+ * @details Lists every CLI surface in render order: the REQ-513 management commands first, then the analysis commands dispatched by `src/cli.ts`, the configuration CLI commands dispatched before standard flag parsing, and the shared options. Runtime is O(1). No external state is mutated.
+ * @satisfies REQ-512, REQ-513, PRJ-002, PRJ-010
+ */
+const PACKAGE_MANAGER_HELP_SECTIONS: readonly PackageManagerHelpSection[] = [
+  { heading: "Management Commands:", rows: PACKAGE_MANAGER_HELP_ROWS },
+  { heading: "Analysis Commands:", rows: PACKAGE_MANAGER_ANALYSIS_HELP_ROWS },
+  { heading: "Configuration Commands:", rows: PACKAGE_MANAGER_CONFIG_HELP_ROWS },
+  { heading: "Options:", rows: PACKAGE_MANAGER_OPTION_HELP_ROWS },
+];
+
+/** Rendered width of the longest help token across every section, aligning every help row description. */
 const PACKAGE_MANAGER_HELP_TOKEN_WIDTH = Math.max(
-  ...PACKAGE_MANAGER_HELP_ROWS.map((row) => row.token.length),
+  ...PACKAGE_MANAGER_HELP_SECTIONS.flatMap((section) =>
+    section.rows.map((row) => row.token.length),
+  ),
 );
 
 /**
- * @brief Formats one management help row as an indented `<token> - <description>` line.
- * @details Left-pads the row token to the longest management token width so every description aligns in one column. Runtime is O(n) in description length. Pure; no side effects.
- * @param[in] row {PackageManagerHelpRow} Management help row to format.
+ * @brief Formats one help row as an indented `<token> - <description>` line.
+ * @details Left-pads the row token to the longest help token width across every section so every description aligns in one column. Runtime is O(n) in description length. Pure; no side effects.
+ * @param[in] row {PackageManagerHelpSectionRow} Help row to format.
  * @return {string} Formatted help row line prefixed with two leading spaces.
  */
-function formatPackageManagerHelpRow(row: PackageManagerHelpRow): string {
+function formatPackageManagerHelpRow(row: PackageManagerHelpSectionRow): string {
   return `  ${row.token.padEnd(PACKAGE_MANAGER_HELP_TOKEN_WIDTH)} - ${row.description}`;
 }
 
 /**
  * @brief Builds the full `--help` screen for one installed version.
- * @details Emits the usage header `Usage: pi-usereq [command] [options] (<version>)`, one blank line, the `Management Commands:` heading, and the fixed-order management help rows, each formatted `<token> - <description>`, terminated by one trailing newline. An empty installed version degrades to the `unknown` placeholder.
+ * @details Emits the usage header `Usage: pi-usereq [command] [options] (<version>)`, then renders every ordered help section — the fixed-order `Management Commands:` rows mandated by REQ-513 followed by the `Analysis Commands:`, `Configuration Commands:`, and `Options:` rows documenting the complete CLI surface dispatched by `src/cli.ts` — each formatted `<token> - <description>` and aligned to the shared token column, with one blank line between consecutive sections and one trailing newline. An empty installed version degrades to the `unknown` placeholder.
  * @param[in] installedVersion {string} Installed package version rendered inside the usage header parentheses.
  * @return {string} Complete multi-line help screen text.
  * @note Complexity: O(n) in aggregate row length. Pure; no side effects.
- * @satisfies REQ-512, REQ-513
+ * @satisfies REQ-512, REQ-513, REQ-515
  */
 export function buildPackageManagerHelpScreen(installedVersion: string): string {
   const usageLine = `Usage: ${PACKAGE_MANAGER_PACKAGE_NAME} [command] [options] (${
     installedVersion || PACKAGE_MANAGER_UNKNOWN_VERSION
   })`;
-  const lines = [
-    usageLine,
-    "",
-    "Management Commands:",
-    ...PACKAGE_MANAGER_HELP_ROWS.map((row) => formatPackageManagerHelpRow(row)),
-  ];
+  const lines: string[] = [usageLine, ""];
+  for (const [sectionIndex, section] of PACKAGE_MANAGER_HELP_SECTIONS.entries()) {
+    if (sectionIndex > 0) {
+      lines.push("");
+    }
+    lines.push(section.heading);
+    for (const row of section.rows) {
+      lines.push(formatPackageManagerHelpRow(row));
+    }
+  }
   return `${lines.join("\n")}\n`;
 }
 

@@ -4216,7 +4216,7 @@ import { PROMPT_COMMAND_NAMES } from "./prompt-command-catalog.js";
 
 ---
 
-# package-manager.ts | TypeScript | 1509L | 74 symbols | 7 imports | 134 comments
+# package-manager.ts | TypeScript | 1645L | 76 symbols | 7 imports | 143 comments
 > Path: `src/core/package-manager.ts`
 - @brief Implements pi-usereq package-management commands (`--help`, `--ver|--version`, `--upgrade [--dev|--develop] [--force]`, `--uninstall`).
 - @details Provides the dependency-injected handlers dispatched by `src/cli.ts` before standard flag parsing: offline help-screen rendering for `--help`, concurrent npm-registry plus GitHub-releases version probing for `--ver`/`--version`, pi-CLI package update through the documented `pi update npm:pi-usereq` form on the default `--upgrade` channel, tag-pinned `pi install git:github.com/Ogekuri/PI-useReq@<tag>` reconciliation on the develop channel after the GitHub latest-release probe, forced runs that only skip the default-channel already-latest registry gate because the pi CLI `--force` option affects the self-update path only, source-aware reconciliation that identifies the installed npm-managed or git-managed package and runs `pi remove <identified-source>` plus `pi install <target-source>` when the channel target differs from the installed source, and global package removal for `--uninstall`. Every network probe is bounded by a hard timeout deadline, every package-manager child process runs with inherited stdio from the user home, and every diagnostic is stderr-only. Upgrade completion summaries resolve the updated version through the pi-managed-first installed-version rule and warn when a non-forced child leaves it unchanged. Develop-channel children best-effort migrate the pi CLI recorded `extensionChangelogVersions` value onto the new tag-pinned settings key so the boot-time extension changelog show survives release-tag key rotation. Runtime is dominated by one or two HTTP round-trips or child-process executions per invocation. Side effects include outbound HTTPS requests and package-manager child processes.
@@ -4627,23 +4627,30 @@ import {
 - @note Complexity: dominated by the child process execution.
 - @satisfies REQ-486, REQ-508, REQ-509, REQ-521, REQ-522, REQ-523, DES-031
 
-### iface `interface PackageManagerHelpRow` (L1375-1380)
+### iface `interface PackageManagerHelpSectionRow` (L1375-1380)
 
-### fn `function formatPackageManagerHelpRow(row: PackageManagerHelpRow): string` (L1424-1426)
-- @brief Formats one management help row as an indented `<token> - <description>` line.
-- @details Left-pads the row token to the longest management token width so every description aligns in one column. Runtime is O(n) in description length. Pure; no side effects.
-- @param[in] row {PackageManagerHelpRow} Management help row to format.
+### iface `interface PackageManagerHelpRow extends PackageManagerHelpSectionRow` : PackageManagerHelpSectionRow (L1383-1386)
+
+### iface `interface PackageManagerHelpSection` (L1393-1398)
+- @brief Describes one `--help` screen section holding a heading plus its ordered help rows.
+- @details Groups one rendered section heading with the help rows listed beneath it so the full screen composes every CLI surface (management, analysis, configuration, options) through one uniform section iterator. The interface is compile-time only and introduces no runtime cost.
+- @satisfies REQ-512, REQ-513, PRJ-002, PRJ-010
+
+### fn `function formatPackageManagerHelpRow(row: PackageManagerHelpSectionRow): string` (L1556-1558)
+- @brief Formats one help row as an indented `<token> - <description>` line.
+- @details Left-pads the row token to the longest help token width across every section so every description aligns in one column. Runtime is O(n) in description length. Pure; no side effects.
+- @param[in] row {PackageManagerHelpSectionRow} Help row to format.
 - @return {string} Formatted help row line prefixed with two leading spaces.
 
-### fn `export function buildPackageManagerHelpScreen(installedVersion: string): string` (L1436-1447)
+### fn `export function buildPackageManagerHelpScreen(installedVersion: string): string` (L1568-1583)
 - @brief Builds the full `--help` screen for one installed version.
-- @details Emits the usage header `Usage: pi-usereq [command] [options] (<version>)`, one blank line, the `Management Commands:` heading, and the fixed-order management help rows, each formatted `<token> - <description>`, terminated by one trailing newline. An empty installed version degrades to the `unknown` placeholder.
+- @details Emits the usage header `Usage: pi-usereq [command] [options] (<version>)`, then renders every ordered help section — the fixed-order `Management Commands:` rows mandated by REQ-513 followed by the `Analysis Commands:`, `Configuration Commands:`, and `Options:` rows documenting the complete CLI surface dispatched by `src/cli.ts` — each formatted `<token> - <description>` and aligned to the shared token column, with one blank line between consecutive sections and one trailing newline. An empty installed version degrades to the `unknown` placeholder.
 - @param[in] installedVersion {string} Installed package version rendered inside the usage header parentheses.
 - @return {string} Complete multi-line help screen text.
 - @note Complexity: O(n) in aggregate row length. Pure; no side effects.
-- @satisfies REQ-512, REQ-513
+- @satisfies REQ-512, REQ-513, REQ-515
 
-### fn `export function buildPackageManagerHelpTopicText(topic: PackageManagerHelpTopic): string` (L1457-1461)
+### fn `export function buildPackageManagerHelpTopicText(topic: PackageManagerHelpTopic): string` (L1593-1597)
 - @brief Builds the single-row help text for one management topic token.
 - @details Maps the `--develop` alias onto the primary `--dev` row and returns only that management help row line with one trailing newline, so `--help <topic>` output stays limited to the requested command.
 - @param[in] topic {PackageManagerHelpTopic} Requested management help topic token.
@@ -4651,7 +4658,7 @@ import {
 - @note Complexity: O(1) in row count. Pure; no side effects.
 - @satisfies REQ-514
 
-### fn `export async function runPackageManagerHelpCommand(` (L1472-1474)
+### fn `export async function runPackageManagerHelpCommand(` (L1608-1610)
 - @brief Handles `--help`: full help screen or single management topic row.
 - @details Writes the full help screen to stdout when no topic option is supplied, or only the management help row of the requested topic token when one is supplied, and returns `0`. Executes no network probe and no package-manager child process.
 - @param[in] options {PackageManagerCommandOptions} Options carrying the installed version and optional help topic.
@@ -4660,7 +4667,7 @@ import {
 - @note Complexity: O(1). Pure aside from the delegated stdout write.
 - @satisfies REQ-512, REQ-513, REQ-514
 
-### fn `export async function runPackageManagerManagementCommand(` (L1493-1496)
+### fn `export async function runPackageManagerManagementCommand(` (L1629-1632)
 - @brief Dispatches one management command to its handler.
 - @details Single dispatch surface for the CLI entry intercept: `--ver`/`--version` routes to `runPackageManagerVersionCommand`, `--upgrade` routes to `runPackageManagerUpgradeCommand` honoring the forwarded channel and force options, `--uninstall` routes to `runPackageManagerUninstallCommand`, and `--help` routes to `runPackageManagerHelpCommand` honoring the forwarded topic option.
 - @param[in] command {PackageManagerCommandName} Canonical management command name.
@@ -4739,12 +4746,14 @@ import {
 |`isPackageManagerUpgradeNecessary`|fn||1267-1269|function isPackageManagerUpgradeNecessary(status: Package...|
 |`runPackageManagerUpgradeCommand`|fn||1280-1282|export async function runPackageManagerUpgradeCommand(|
 |`runPackageManagerUninstallCommand`|fn||1366-1372|export function runPackageManagerUninstallCommand(deps: P...|
-|`PackageManagerHelpRow`|iface||1375-1380|interface PackageManagerHelpRow|
-|`formatPackageManagerHelpRow`|fn||1424-1426|function formatPackageManagerHelpRow(row: PackageManagerH...|
-|`buildPackageManagerHelpScreen`|fn||1436-1447|export function buildPackageManagerHelpScreen(installedVe...|
-|`buildPackageManagerHelpTopicText`|fn||1457-1461|export function buildPackageManagerHelpTopicText(topic: P...|
-|`runPackageManagerHelpCommand`|fn||1472-1474|export async function runPackageManagerHelpCommand(|
-|`runPackageManagerManagementCommand`|fn||1493-1496|export async function runPackageManagerManagementCommand(|
+|`PackageManagerHelpSectionRow`|iface||1375-1380|interface PackageManagerHelpSectionRow|
+|`PackageManagerHelpRow`|iface||1383-1386|interface PackageManagerHelpRow extends PackageManagerHel...|
+|`PackageManagerHelpSection`|iface||1393-1398|interface PackageManagerHelpSection|
+|`formatPackageManagerHelpRow`|fn||1556-1558|function formatPackageManagerHelpRow(row: PackageManagerH...|
+|`buildPackageManagerHelpScreen`|fn||1568-1583|export function buildPackageManagerHelpScreen(installedVe...|
+|`buildPackageManagerHelpTopicText`|fn||1593-1597|export function buildPackageManagerHelpTopicText(topic: P...|
+|`runPackageManagerHelpCommand`|fn||1608-1610|export async function runPackageManagerHelpCommand(|
+|`runPackageManagerManagementCommand`|fn||1629-1632|export async function runPackageManagerManagementCommand(|
 
 
 ---
