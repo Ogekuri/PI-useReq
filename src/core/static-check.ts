@@ -325,6 +325,24 @@ function normalizeStaticCheckDirScanCommand(cmd: string): string {
 }
 
 /**
+ * @brief Recognized `tsc` static-check pseudo-parameter selecting project TypeScript-config ignorance.
+ * @details `--ignoreConfig` is a pi-usereq-level marker consumed by `StaticCheckCommand` before invocation: it never reaches the `tsc` executable, which rejects unknown compiler options, and marks the check as running on explicit per-file targets whose command-line file arguments make the TypeScript program ignore the target project `tsconfig.json`. Runtime is O(1). No side effects occur.
+ * @satisfies REQ-864
+ */
+const STATIC_CHECK_TSC_IGNORE_CONFIG_PARAM = "--ignoreConfig";
+
+/**
+ * @brief Tests whether one configured Command checker targets the `tsc` TypeScript compiler.
+ * @details Normalizes the candidate through `normalizeStaticCheckDirScanCommand(...)` — stripping the `%%INSTALLATION_PATH%%` keyword and reducing to the lowercased basename — so bare names, explicit paths, and installation-anchored spellings classify identically. Runtime is O(p) in command length. No side effects occur.
+ * @param[in] cmd {string} Configured checker executable name or installation-anchored path.
+ * @return {boolean} `true` when the normalized command basename equals `tsc`.
+ * @satisfies REQ-864
+ */
+function isStaticCheckTscCommand(cmd: string): boolean {
+  return normalizeStaticCheckDirScanCommand(cmd) === "tsc";
+}
+
+/**
  * @brief Tests whether one Command checker supports recursive directory-scan execution.
  * @details Accepts exactly the checkers that natively accept recursive directory targets and expose a CLI exclusion flag for the project fixture roots: `cppcheck`, `ruff`, `eslint`, and `gosec`. Runtime is O(p) in command length. No side effects occur.
  * @param[in] cmd {string} Configured checker executable name, explicit path, or `%%INSTALLATION_PATH%%`-anchored path.
@@ -435,26 +453,31 @@ export class StaticCheckBase {
 
 /**
  * @brief Runs the user-facing external-command static checker.
- * @details Validates command availability on PATH during construction, then invokes the command with configured extra arguments plus one target file at a time. Runtime is dominated by external command execution. Side effects include PATH probing, process spawning, and console output.
+ * @details Validates command availability on PATH during construction, consumes the recognized `tsc` `--ignoreConfig` pseudo-parameter from the configured extra arguments before invocation, then invokes the command with the forwarded extra arguments plus one target file at a time. Runtime is dominated by external command execution. Side effects include PATH probing, process spawning, and console output.
+ * @satisfies REQ-864
  */
 export class StaticCheckCommand extends StaticCheckBase {
   private cmd: string;
 
   /**
    * @brief Initializes a command-backed checker instance.
-   * @details Validates that the executable exists on PATH before delegating file resolution to the base class and recording the command label. Runtime is O(p + f) where p is PATH entry count and f is resolved input count. Side effects are filesystem reads.
+   * @details Validates that the executable exists on PATH, consumes the recognized `tsc` `--ignoreConfig` pseudo-parameter from the extra arguments so it never reaches the executable or the emitted header while explicit per-file targets keep the project `tsconfig.json` ignored, then delegates file resolution to the base class and records the command label. Runtime is O(p + f) where p is PATH entry count and f is resolved input count. Side effects are filesystem reads.
    * @param[in] cmd {string} Executable name.
    * @param[in] inputs {string[]} Raw file inputs.
-   * @param[in] extraArgs {string[] | undefined} Extra command arguments.
+   * @param[in] extraArgs {string[] | undefined} Extra command arguments; `--ignoreConfig` is consumed when `cmd` normalizes to `tsc`.
    * @param[in] failOnly {boolean} When `true`, suppress successful-file output.
    * @throws {ReqError} Throws when the executable cannot be found on PATH.
+   * @satisfies REQ-864
    */
   constructor(cmd: string, inputs: string[], extraArgs?: string[], failOnly = false) {
+    const forwardedArgs = isStaticCheckTscCommand(cmd)
+      ? (extraArgs ?? []).filter((arg) => arg !== STATIC_CHECK_TSC_IGNORE_CONFIG_PARAM)
+      : extraArgs;
     const resolvedCmd = resolveCheckerExecutable(cmd);
     if (!resolvedCmd) {
       throw new ReqError(`Error: external command '${cmd}' not found on PATH.`, 1);
     }
-    super(inputs, extraArgs, failOnly);
+    super(inputs, forwardedArgs, failOnly);
     this.cmd = resolvedCmd;
     this.label = `Command[${cmd}]`;
   }

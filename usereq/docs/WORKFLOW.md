@@ -314,6 +314,8 @@
       - `captureStaticCheckOutput(...)`: capture one checker dispatch stdout into the aggregated report [`src/core/tool-runner.ts`]
       - `dispatchStaticCheckForFile(...)`: instantiate checker by configured module [`src/core/static-check.ts`]
         - `formatDispatchStaticCheckModules(...)`: render valid persisted modules for unknown-module failures [`src/core/static-check.ts`]
+        - `StaticCheckCommand.constructor(...)`: consume `--ignoreConfig` pseudo-parameter on `tsc` command checkers before executable invocation [`src/core/static-check.ts`]
+          - `isStaticCheckTscCommand(...)`: normalize and classify `tsc` command checkers [`src/core/static-check.ts`]
         - `StaticCheckBase.run(...)`: execute debug dummy checker [`src/core/static-check.ts`]
           - `StaticCheckBase.checkFile(...)`: emit success without external checker [`src/core/static-check.ts`]
             - `StaticCheckBase.headerLine(...)`: format checker header [`src/core/static-check.ts`]
