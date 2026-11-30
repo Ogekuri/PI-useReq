@@ -405,7 +405,11 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-020**: MUST parse user `--enable-static-check` specs in `LANG=Command,CMD[,PARAM...]` format and normalize supported language names plus `Command` case-insensitively.
 - **REQ-021**: MUST reject user `--enable-static-check` specs with missing `=`, missing `Command`, missing `cmd`, unknown language, or any module other than `Command`.
 - **REQ-022**: MUST preserve persisted `Dummy` static-check entries during config loading and execute them only when present in configuration or `--test-static-check dummy` input.
-- **REQ-023**: MUST require `Command`-module executables to resolve via bundled `node_modules/.bin` or `PATH` before static-check execution.
+- **REQ-023**: MUST probe each configured `Command`-module executable through the shared bundled `node_modules/.bin` plus `PATH` resolution to determine system availability before dispatching that checker entry.
+- **REQ-865**: MUST execute every configured checker entry of each enabled language whose executable is available on the system during one `req-static-check` or `req-files-static-check` run in persisted checker order.
+- **REQ-866**: MUST skip a configured checker entry whose `Command` executable is unavailable on the system during `req-static-check` or `req-files-static-check` execution and continue with the next configured checker entry.
+- **REQ-867**: MUST NOT fail a `req-static-check` or `req-files-static-check` run because a configured checker executable is unavailable, and MUST derive the aggregate exit status only from executed checkers.
+- **REQ-868**: MUST record each unavailable-checker skip from `req-static-check` or `req-files-static-check` as at most one deterministic residual stderr diagnostic per checker entry per run naming the skipped command and target language.
 - **REQ-030**: MUST set static `base-path` from the bootstrap cwd and static `local-config-path` to `<base-path>/.pi-usereq.json`.
 - **REQ-317**: MUST set static `global-config-path` to `~/.config/pi-usereq/config.json`.
 - **REQ-259**: MUST set dynamic `context-path` from the bootstrap cwd and keep it aligned with `ctx.cwd`.
@@ -961,6 +965,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-273**: MUST verify the embedded-tool inventory includes `powershell`, `codemode`, and `tool_search`, defaults enable `codemode` and disable `tool_search`, and `tool_search` sorts after default-enabled embedded tools.
 - **TST-274**: MUST verify `req-audit` renders configured static checkers grouped by language with `language`, `static-check`, and `installed` columns reporting per-entry executable verification.
 - **TST-275**: MUST verify `req-audit` resolves `--prj-base` as the audited project base, falls back to the live cwd without it, and writes the table into the editor without starting an LLM session or worktree.
+- **TST-279**: MUST verify `req-files-static-check` and `req-static-check` skip configured checkers whose executables are unavailable, emit at most one deterministic skip diagnostic per entry, and still execute remaining configured checkers.
 - **TST-037**: MUST verify the `Notifications` menu persists notification and boot-sound settings only in global configuration through `Notification events` and `Sound events` submenus using the documented labels and order.
 - **TST-038**: MUST verify the sound-toggle shortcut cycles only the active runtime sound level, leaves local and global configuration unchanged, and refreshes the status bar with the updated `sound` field.
 - **TST-097**: MUST verify `session_start` loads the active runtime sound level from persisted `notify-sound`.

@@ -7936,7 +7936,7 @@ import { collectSourceFiles } from "./tool-runner.js";
 
 ---
 
-# static-check.ts | TypeScript | 843L | 26 symbols | 8 imports | 41 comments
+# static-check.ts | TypeScript | 861L | 27 symbols | 8 imports | 42 comments
 > Path: `src/core/static-check.ts`
 - @brief Defines static-check language mappings and checker dispatch implementations.
 - @details Parses Command-only user static-check specifications, preserves debug `Dummy` config handling, resolves file targets, and runs modular dummy or command-based analyzers. Runtime is linear in file count plus external tool cost. Side effects include filesystem reads, PATH probing, process spawning, and console output.
@@ -8112,7 +8112,7 @@ import { getInstallationPath } from "./path-context.js";
 - @details Substitutes the `%%INSTALLATION_PATH%%` keyword with the runtime installation path and verifies the resulting explicit path when present, then probes the installation-owned `node_modules/.bin` directory, the project-scope parent `node_modules/.bin` directory used by `--prefix` layouts, and finally the system PATH scan, returning the first executable match so default configuration requires no target-project module installation. Runtime is O(p) in PATH entry count plus bounded filesystem metadata checks. Side effects are limited to filesystem reads.
 - @param[in] cmd {string} Executable name, explicit path, or `%%INSTALLATION_PATH%%`-anchored path to resolve.
 - @return {string | undefined} Absolute executable path, or `undefined` when not found in any probed location.
-- @satisfies REQ-023, REQ-037, DES-018, DES-019, REQ-350, REQ-351
+- @satisfies REQ-023, REQ-037, DES-018, DES-019, REQ-350, REQ-351, REQ-865, REQ-866
 
 ### fn `export function checkDefaultCheckersAvailability(config: UseReqConfig): string[]` (L752-772)
 - @brief Determines which enabled static-check executables are missing from the runtime environment.
@@ -8121,7 +8121,14 @@ import { getInstallationPath } from "./path-context.js";
 - @return {string[]} Unique command names that are enabled but unresolvable.
 - @satisfies REQ-341, REQ-343, REQ-344
 
-### fn `export function dispatchStaticCheckForFile(` (L784-787)
+### fn `export function isStaticCheckEntryExecutableAvailable(langConfig: StaticCheckEntry): boolean` (L781-790)
+- @brief Reports whether one configured static-check entry has an available executable.
+- @details Gates only `Command` entries carrying a non-empty `cmd`; those resolve through the shared `resolveCheckerExecutable` probe covering `%%INSTALLATION_PATH%%`-anchored paths, bundled `node_modules/.bin` locations, and `PATH`. Non-`Command` modules and entries without `cmd` report available so configuration defects surface at dispatch instead of being silently skipped. Runtime is O(p) in PATH entry count. Side effects are limited to filesystem reads.
+- @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry.
+- @return {boolean} `true` when the entry is dispatchable or its `Command` executable resolves on the system; `false` when the configured `Command` executable is unavailable.
+- @satisfies REQ-023, REQ-865, REQ-866
+
+### fn `export function dispatchStaticCheckForFile(` (L802-805)
 - @brief Dispatches one configured static checker for a single file.
 - @details Selects the debug `Dummy` or user-facing `Command` implementation by module name, normalizes parameter arrays, and runs exactly one checker instance against the target file; `Command` entries carrying `scan-by-crate: true` and a crate-level-capable command dispatch crate-level execution without the file target. Runtime is dominated by the selected checker. Side effects include console output and possible process spawning.
 - @param[in] filePath {string} Absolute or relative file path to check.
@@ -8131,7 +8138,7 @@ import { getInstallationPath } from "./path-context.js";
 - @throws {ReqError} Throws when configuration is incomplete or names an unknown module.
 - @satisfies REQ-854
 
-### fn `export function runStaticCheck(argv: string[]): number` (L819-843)
+### fn `export function runStaticCheck(argv: string[]): number` (L837-861)
 - @brief Runs the standalone static-check test driver.
 - @details Dispatches debug `dummy` or user-facing `command` subcommands without consulting project configuration. Runtime is O(n) in argument count plus checker cost. Side effects include console output and external process spawning.
 - @param[in] argv {string[]} Raw static-check subcommand arguments.
@@ -8165,8 +8172,9 @@ import { getInstallationPath } from "./path-context.js";
 |`findExecutable`|fn||703-714|export function findExecutable(cmd: string): string | und...|
 |`resolveCheckerExecutable`|fn||723-743|export function resolveCheckerExecutable(cmd: string): st...|
 |`checkDefaultCheckersAvailability`|fn||752-772|export function checkDefaultCheckersAvailability(config: ...|
-|`dispatchStaticCheckForFile`|fn||784-787|export function dispatchStaticCheckForFile(|
-|`runStaticCheck`|fn||819-843|export function runStaticCheck(argv: string[]): number|
+|`isStaticCheckEntryExecutableAvailable`|fn||781-790|export function isStaticCheckEntryExecutableAvailable(lan...|
+|`dispatchStaticCheckForFile`|fn||802-805|export function dispatchStaticCheckForFile(|
+|`runStaticCheck`|fn||837-861|export function runStaticCheck(argv: string[]): number|
 
 
 ---
@@ -8425,7 +8433,7 @@ import { ReqError } from "./errors.js";
 
 ---
 
-# tool-runner.ts | TypeScript | 581L | 24 symbols | 12 imports | 26 comments
+# tool-runner.ts | TypeScript | 615L | 25 symbols | 12 imports | 27 comments
 > Path: `src/core/tool-runner.ts`
 - @brief Implements the executable back-end for pi-usereq CLI analysis and static-check commands.
 - @details Centralizes project discovery, git-backed source-file collection, documentation token generation, compression, construct lookup, and static-check dispatch. Runtime depends on the selected command and may include filesystem reads, config writes, and process spawning.
@@ -8448,18 +8456,18 @@ import { hasAnalyzableSourceFiles, NO_SOURCE_STATIC_CHECK_RESULT, writeNoSourceP
 
 ## Definitions
 
-### iface `export interface ToolResult` (L39-43)
+### iface `export interface ToolResult` (L40-44)
 - @brief Represents the normalized output contract for a tool invocation.
 - @details Every tool emits stdout, stderr, and a numeric exit code so CLI and extension front-ends can handle results uniformly. The interface is compile-time only and adds no runtime cost.
 
-### fn `function ok(stdout = "", stderr = ""): ToolResult` (L63-65)
+### fn `function ok(stdout = "", stderr = ""): ToolResult` (L64-66)
 - @brief Creates a successful tool result payload.
 - @details Wraps stdout and stderr text with exit code `0`. Runtime is O(1). No side effects occur.
 - @param[in] stdout {string} Standard-output text.
 - @param[in] stderr {string} Standard-error text.
 - @return {ToolResult} Successful result object.
 
-### fn `function fail(message: string, code = 1, stdout = "", stderr = ""): never` (L77-82)
+### fn `function fail(message: string, code = 1, stdout = "", stderr = ""): never` (L78-83)
 - @brief Throws a `ReqError` populated with tool-result stream content.
 - @details Creates a structured failure object, attaches optional stdout and stderr payloads, and throws immediately. Runtime is O(1). Side effect: throws an exception.
 - @param[in] message {string} Primary failure message.
@@ -8469,14 +8477,14 @@ import { hasAnalyzableSourceFiles, NO_SOURCE_STATIC_CHECK_RESULT, writeNoSourceP
 - @return {never} This function never returns.
 - @throws {ReqError} Always throws.
 
-### fn `function runCapture(command: string[], options: { cwd?: string } = {})` (L91-96)
+### fn `function runCapture(command: string[], options: { cwd?: string } = {})` (L92-97)
 - @brief Executes a subprocess synchronously and captures its output.
 - @details Delegates to `spawnSync`, passes through an optional working directory, and forces UTF-8 decoding. Runtime is dominated by external process execution. Side effects include process spawning.
 - @param[in] command {string[]} Executable plus argument vector.
 - @param[in] options {{ cwd?: string }} Optional process-spawn settings.
 - @return {ReturnType<typeof spawnSync>} Captured subprocess result.
 
-### fn `export function collectSourceFiles(srcDirs: string[], projectBase: string): string[]` (L106-133)
+### fn `export function collectSourceFiles(srcDirs: string[], projectBase: string): string[]` (L107-134)
 - @brief Collects tracked and untracked source files from configured source directories.
 - @details Uses `git ls-files` to enumerate candidate files, filters them by configured source roots, excluded directories, and supported extensions, and returns sorted absolute paths. Runtime is O(n log n) in collected file count plus git execution cost. Side effects include process spawning.
 - @param[in] srcDirs {string[]} Configured source-directory roots.
@@ -8484,29 +8492,29 @@ import { hasAnalyzableSourceFiles, NO_SOURCE_STATIC_CHECK_RESULT, writeNoSourceP
 - @return {string[]} Sorted absolute source-file paths.
 - @throws {ReqError} Throws when `git ls-files` fails.
 
-### fn `function buildAsciiTree(paths: string[]): string` (L141-169)
+### fn `function buildAsciiTree(paths: string[]): string` (L142-170)
 - @brief Builds an ASCII tree from relative file paths.
 - @details Materializes a nested object tree and renders it using box-drawing characters for markdown display. Runtime is O(n log n) in path count due to sorting. No side effects occur.
 - @param[in] paths {string[]} Relative POSIX-style file paths.
 - @return {string} Rendered ASCII tree.
 
-### fn `const emit = (branch: Record<string, Record<string, unknown> | null>, prefix = "") =>` (L157-166)
+### fn `const emit = (branch: Record<string, Record<string, unknown> | null>, prefix = "") =>` (L158-167)
 
-### fn `function formatFilesStructureMarkdown(files: string[], projectBase: string): string` (L178-181)
+### fn `function formatFilesStructureMarkdown(files: string[], projectBase: string): string` (L179-182)
 - @brief Formats the collected file structure as markdown.
 - @details Converts absolute file paths to project-relative POSIX paths, renders an ASCII tree, and wraps the result in a fenced markdown block. Runtime is O(n log n) in file count. No side effects occur.
 - @param[in] files {string[]} Absolute file paths.
 - @param[in] projectBase {string} Absolute project root.
 - @return {string} Markdown section describing the file structure.
 
-### fn `export function resolveProjectBase(projectBase?: string): string` (L190-196)
+### fn `export function resolveProjectBase(projectBase?: string): string` (L191-197)
 - @brief Resolves and validates the project base directory.
 - @details Uses the supplied path or the current working directory, normalizes it to an absolute path, and verifies that it exists. Runtime is O(1) plus one filesystem existence check. Side effects are limited to filesystem reads.
 - @param[in] projectBase {string | undefined} Optional project-root override.
 - @return {string} Absolute validated project root.
 - @throws {ReqError} Throws when the resolved path does not exist.
 
-### fn `export function resolveProjectSrcDirs(projectBase: string, config?: UseReqConfig): [string, string[]]` (L206-214)
+### fn `export function resolveProjectSrcDirs(projectBase: string, config?: UseReqConfig): [string, string[]]` (L207-215)
 - @brief Resolves the project base and effective source-directory list.
 - @details Loads configuration when not supplied, validates that at least one source directory exists in config, and returns both the absolute base path and source-directory array. Runtime is O(s). Side effects are limited to config reads.
 - @param[in] projectBase {string} Candidate project root.
@@ -8514,21 +8522,21 @@ import { hasAnalyzableSourceFiles, NO_SOURCE_STATIC_CHECK_RESULT, writeNoSourceP
 - @return {[string, string[]]} Tuple of absolute project base and configured source directories.
 - @throws {ReqError} Throws when no source directories are configured.
 
-### fn `export function loadAndRepairConfig(projectBase: string): UseReqConfig` (L223-228)
+### fn `export function loadAndRepairConfig(projectBase: string): UseReqConfig` (L224-229)
 - @brief Loads project configuration and persists normalized path fields.
 - @details Resolves the base path, normalizes persisted docs/tests/source directories into project-relative form, writes the normalized config back to disk, and returns the in-memory result without persisting runtime-derived path metadata. Runtime is dominated by config I/O. Side effects include config writes.
 - @param[in] projectBase {string} Candidate project root.
 - @return {UseReqConfig} Normalized effective configuration.
 - @satisfies CTN-012, REQ-146
 
-### fn `export function runFilesTokens(files: string[]): ToolResult` (L237-249)
+### fn `export function runFilesTokens(files: string[]): ToolResult` (L238-250)
 - @brief Counts tokens and characters for explicit files.
 - @details Filters missing files into stderr warnings, counts metrics for valid files, and returns a formatted summary. Runtime is O(F + S). Side effects are limited to filesystem reads.
 - @param[in] files {string[]} Explicit file paths.
 - @return {ToolResult} Tool result containing the formatted summary and warnings.
 - @throws {ReqError} Throws when no valid files are provided.
 
-### fn `export function runFilesSummarize(files: string[], cwd = process.cwd(), verbose = false): ToolResult` (L260-266)
+### fn `export function runFilesSummarize(files: string[], cwd = process.cwd(), verbose = false): ToolResult` (L261-267)
 - @brief Generates the monolithic summary markdown for explicit files.
 - @details Delegates to `generateMarkdown(...)`, keeps output paths relative to the caller cwd, and returns the Python-compatible summary markdown document through stdout. Runtime is O(F + S). Side effects are limited to filesystem reads and optional stderr logging.
 - @param[in] files {string[]} Explicit file paths.
@@ -8537,7 +8545,7 @@ import { hasAnalyzableSourceFiles, NO_SOURCE_STATIC_CHECK_RESULT, writeNoSourceP
 - @return {ToolResult} Successful tool result containing monolithic markdown.
 - @satisfies REQ-011, REQ-076, REQ-077, REQ-078, REQ-079
 
-### fn `export function runFilesCompress(files: string[], cwd = process.cwd(), verbose = false): ToolResult` (L277-279)
+### fn `export function runFilesCompress(files: string[], cwd = process.cwd(), verbose = false): ToolResult` (L278-280)
 - @brief Compresses explicit files into compact source excerpts.
 - @details Delegates to `compressFiles` using the caller working directory as the relative-output base by default. Runtime is O(F + S). Side effects are limited to filesystem reads and optional stderr logging.
 - @param[in] files {string[]} Explicit file paths.
@@ -8546,7 +8554,7 @@ import { hasAnalyzableSourceFiles, NO_SOURCE_STATIC_CHECK_RESULT, writeNoSourceP
 - @return {ToolResult} Successful tool result containing line-numbered compressed output.
 - @satisfies REQ-012, REQ-083
 
-### fn `export function runFilesSearch(argsList: string[], verbose = false): ToolResult` (L290-296)
+### fn `export function runFilesSearch(argsList: string[], verbose = false): ToolResult` (L291-297)
 - @brief Searches named constructs in explicit files.
 - @details Expects `[TAG, PATTERN, ...FILES]`, validates minimum arity, and delegates to `searchConstructsInFiles`. Runtime is O(F + S + M). Side effects are limited to filesystem reads and optional stderr logging.
 - @param[in] argsList {string[]} Positional argument list containing tag filter, regex pattern, and files.
@@ -8555,7 +8563,7 @@ import { hasAnalyzableSourceFiles, NO_SOURCE_STATIC_CHECK_RESULT, writeNoSourceP
 - @throws {ReqError} Throws when required arguments are missing.
 - @satisfies REQ-013, REQ-092
 
-### fn `export function runSummarize(projectBase: string, config?: UseReqConfig, verbose = false): ToolResult` (L308-319)
+### fn `export function runSummarize(projectBase: string, config?: UseReqConfig, verbose = false): ToolResult` (L309-320)
 - @brief Generates the monolithic summary markdown for configured source directories.
 - @details Resolves the project base, collects configured source files, prepends the repository file-structure markdown block, and returns the Python-compatible summary document through stdout. Runtime is O(F log F + S). Side effects are limited to filesystem reads and optional stderr logging.
 - @param[in] projectBase {string} Candidate project root.
@@ -8565,7 +8573,7 @@ import { hasAnalyzableSourceFiles, NO_SOURCE_STATIC_CHECK_RESULT, writeNoSourceP
 - @throws {ReqError} Throws when no source files are found or no file can be analyzed.
 - @satisfies REQ-014, REQ-076, REQ-077, REQ-078, REQ-079
 
-### fn `export function runReferences(projectBase: string, config?: UseReqConfig, verbose = false): ToolResult` (L331-343)
+### fn `export function runReferences(projectBase: string, config?: UseReqConfig, verbose = false): ToolResult` (L332-344)
 - @brief Writes configured project references markdown to the canonical docs file.
 - @details Probes the configured `src-dir` git file inventory through `hasAnalyzableSourceFiles(...)` before reference extraction: when no supported source file exists, overwrites `<docs-dir>/REFERENCES.md` with the exact declared `NO_SOURCE_REFERENCES_PLACEHOLDER` payload through `writeNoSourcePlaceholderDocument(...)` and returns the status-only stdout `success` without invoking source extraction, matching the `/req-references` no-source branch; otherwise reuses `runSummarize(...)` to generate the same file-structure-plus-summary markdown, resolves `<docs-dir>/REFERENCES.md` from the effective project configuration, overwrites the target file, and returns the status-only stdout `success`. Runtime is O(F log F + S) plus one `git ls-files` probe and one file write. Side effects include subprocess creation and filesystem writes.
 - @param[in] projectBase {string} Candidate project root.
@@ -8575,7 +8583,7 @@ import { hasAnalyzableSourceFiles, NO_SOURCE_STATIC_CHECK_RESULT, writeNoSourceP
 - @throws {ReqError} Throws when the git file inventory cannot be collected, when summary generation fails for a non-empty inventory, or when the placeholder or generated file write fails.
 - @satisfies REQ-293, REQ-294, REQ-300, REQ-620, REQ-622
 
-### fn `export function runCompress(projectBase: string, config?: UseReqConfig, verbose = false): ToolResult` (L355-360)
+### fn `export function runCompress(projectBase: string, config?: UseReqConfig, verbose = false): ToolResult` (L356-361)
 - @brief Compresses all source files from configured source directories.
 - @details Resolves the project base, collects source files, and delegates to `compressFiles`. Runtime is O(F + S). Side effects are limited to filesystem reads and optional stderr logging.
 - @param[in] projectBase {string} Candidate project root.
@@ -8585,7 +8593,7 @@ import { hasAnalyzableSourceFiles, NO_SOURCE_STATIC_CHECK_RESULT, writeNoSourceP
 - @throws {ReqError} Throws when no source files are found.
 - @satisfies REQ-012, REQ-015, REQ-083
 
-### fn `export function runSearch(projectBase: string, tagFilter: string, pattern: string, config?: UseReqConfig, verbose = false): ToolResult` (L374-383)
+### fn `export function runSearch(projectBase: string, tagFilter: string, pattern: string, config?: UseReqConfig, verbose = false): ToolResult` (L375-384)
 - @brief Searches named constructs across configured project source files.
 - @details Resolves the project base, collects source files, delegates to `searchConstructsInFiles`, and converts thrown search errors into structured `ReqError` failures. Runtime is O(F + S + M). Side effects are limited to filesystem reads and optional stderr logging.
 - @param[in] projectBase {string} Candidate project root.
@@ -8597,7 +8605,7 @@ import { hasAnalyzableSourceFiles, NO_SOURCE_STATIC_CHECK_RESULT, writeNoSourceP
 - @throws {ReqError} Throws when no source files are found or the search fails.
 - @satisfies REQ-013, REQ-016, REQ-092
 
-### fn `export function runTokens(projectBase: string, config?: UseReqConfig): ToolResult` (L393-402)
+### fn `export function runTokens(projectBase: string, config?: UseReqConfig): ToolResult` (L394-403)
 - @brief Counts tokens for canonical documentation files.
 - @details Loads the configured docs directory, selects `REQUIREMENTS.md`, `WORKFLOW.md`, and `REFERENCES.md` when present, and delegates to `runFilesTokens`. Runtime is O(F + S). Side effects are limited to filesystem reads.
 - @param[in] projectBase {string} Candidate project root.
@@ -8605,22 +8613,22 @@ import { hasAnalyzableSourceFiles, NO_SOURCE_STATIC_CHECK_RESULT, writeNoSourceP
 - @return {ToolResult} Tool result containing documentation token metrics.
 - @throws {ReqError} Throws when no canonical docs files exist.
 
-### fn `export function runFilesStaticCheck(files: string[], projectBase: string, config?: UseReqConfig): ToolResult` (L413-440)
+### fn `export function runFilesStaticCheck(files: string[], projectBase: string, config?: UseReqConfig): ToolResult` (L414-450)
 - @brief Runs configured static checks for explicit files.
-- @details Loads the effective static-check config, resolves the active checker list per file-extension language through the per-language enable flag, captures checker stdout for each dispatched entry, and aggregates stderr warnings for invalid paths. Runtime is O(F * C) plus external checker cost. Side effects include filesystem reads, stdout interception, and process spawning.
+- @details Loads the effective static-check config, resolves the active checker list per file-extension language through the per-language enable flag, skips configured `Command` entries whose executable is unavailable with at most one deterministic stderr diagnostic per entry before continuing with the next configured entry, captures checker stdout for each dispatched entry, and aggregates stderr warnings for invalid paths. Runtime is O(F * C) plus availability probing and external checker cost. Side effects include filesystem reads, stdout interception, and process spawning.
 - @param[in] files {string[]} Explicit file paths.
 - @param[in] projectBase {string} Candidate project root.
 - @param[in] config {UseReqConfig | undefined} Optional preloaded configuration.
 - @return {ToolResult} Aggregated static-check result.
-- @satisfies REQ-700
+- @satisfies REQ-700, REQ-865, REQ-866, REQ-867, REQ-868
 
-### fn `function captureStaticCheckOutput(operation: () => void): string` (L448-461)
+### fn `function captureStaticCheckOutput(operation: () => void): string` (L458-471)
 - @brief Captures stdout text emitted by one static-check dispatch callback.
 - @details Temporarily replaces `process.stdout.write` with an accumulating shim so checker output joins the aggregated tool stdout without leaking to the console. Runtime is O(n) in captured output size. Side effect: temporarily mutates `process.stdout.write`.
 - @param[in] operation {() => void} Checker dispatch callback whose console output is captured.
 - @return {string} Captured stdout text.
 
-### fn `function resolveStaticCheckDirScanTargets(selectionDirs: string[], files: string[], base: string): string[]` (L471-486)
+### fn `function resolveStaticCheckDirScanTargets(selectionDirs: string[], files: string[], base: string): string[]` (L481-496)
 - @brief Resolves the directory-scan target roots for project static-check execution.
 - @details Resolves every configured selection directory (`src-dir` entries plus `tests-dir`) against the project base in configured order, deduplicates absolute paths, and keeps only directories that contain at least one selected file so recursive checker invocations never target empty or unrelated roots. Runtime is O(d * f) in selection-directory and selected-file count. Side effects are limited to filesystem reads.
 - @param[in] selectionDirs {string[]} Configured selection-directory roots.
@@ -8628,42 +8636,52 @@ import { hasAnalyzableSourceFiles, NO_SOURCE_STATIC_CHECK_RESULT, writeNoSourceP
 - @param[in] base {string} Absolute project root.
 - @return {string[]} Deduplicated absolute directory-scan target paths in configured order.
 
-### fn `export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig): ToolResult` (L497-581)
+### fn `function recordUnavailableStaticCheckerSkip(stderr: string, language: string, langConfig: StaticCheckEntry): string` (L507-511)
+- @brief Appends one unavailable-checker skip diagnostic to aggregated static-check stderr.
+- @details Emits the deterministic residual line ` Warning: skipping unavailable static checker '<cmd>' for language '<language>'.` joined to prior stderr by a single newline so `details.execution` records at most one diagnostic per skipped checker entry per run. Runtime is O(1). No external state is mutated.
+- @param[in] stderr {string} Aggregated stderr text accumulated so far.
+- @param[in] language {string} Canonical language name whose configured entry is skipped.
+- @param[in] langConfig {StaticCheckEntry} Skipped static-check configuration entry supplying the unavailable command.
+- @return {string} Aggregated stderr text including the new skip diagnostic.
+- @satisfies REQ-866, REQ-868
+
+### fn `export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig): ToolResult` (L522-615)
 - @brief Runs configured static checks for project source and test directories.
-- @details Collects source and test files, excludes fixture roots, then dispatches each enabled checker: entries with effective `scan-by-crate` TRUE and a crate-level-capable command execute exactly once from the project base through `dispatchStaticCheckForCrate` with fixture-root evidence filtering, entries with effective `scan-by-dir` TRUE and a directory-scan-capable command execute once over the selection directories through `dispatchStaticCheckForDirectories` with checker-native fixture-root exclusion arguments, and every other entry keeps per-file dispatch through `dispatchStaticCheckForFile`. Crate-scan and directory-scan invocations append after all per-file results in first-encountered language and checker order. Returns the declared `NO_SOURCE_STATIC_CHECK_RESULT` payload with exit code 0 and dispatches no checker when the fixture-filtered selection holds no supported source file. Runtime is O(F * C + D) plus external checker cost. Side effects include filesystem reads, stdout interception, and process spawning.
+- @details Collects source and test files, excludes fixture roots, then dispatches each enabled checker: entries with effective `scan-by-crate` TRUE and a crate-level-capable command execute exactly once from the project base through `dispatchStaticCheckForCrate` with fixture-root evidence filtering, entries with effective `scan-by-dir` TRUE and a directory-scan-capable command execute once over the selection directories through `dispatchStaticCheckForDirectories` with checker-native fixture-root exclusion arguments, and every other entry keeps per-file dispatch through `dispatchStaticCheckForFile`. Entries whose `Command` executable is unavailable are skipped before dispatch-mode selection with at most one deterministic stderr diagnostic per entry, so unavailability never fails the run and executed checkers alone determine the aggregate exit status. Crate-scan and directory-scan invocations append after all per-file results in first-encountered language and checker order. Returns the declared `NO_SOURCE_STATIC_CHECK_RESULT` payload with exit code 0 and dispatches no checker when the fixture-filtered selection holds no supported source file. Runtime is O(F * C + D) plus availability probing and external checker cost. Side effects include filesystem reads, stdout interception, and process spawning.
 - @param[in] projectBase {string} Candidate project root.
 - @param[in] config {UseReqConfig | undefined} Optional preloaded configuration.
 - @return {ToolResult} Aggregated static-check result, or the declared no-source success payload with exit code 0 when the selection holds no supported source file.
 - @throws {ReqError} Throws when the project base or the effective configuration cannot be resolved.
-- @satisfies REQ-696, REQ-697, REQ-698, REQ-813, REQ-814, REQ-851, REQ-852
+- @satisfies REQ-696, REQ-697, REQ-698, REQ-813, REQ-814, REQ-851, REQ-852, REQ-865, REQ-866, REQ-867, REQ-868
 
 ## Symbol Index
 |Symbol|Kind|Vis|Lines|Sig|
 |---|---|---|---|---|
-|`ToolResult`|iface||39-43|export interface ToolResult|
-|`ok`|fn||63-65|function ok(stdout = "", stderr = ""): ToolResult|
-|`fail`|fn||77-82|function fail(message: string, code = 1, stdout = "", std...|
-|`runCapture`|fn||91-96|function runCapture(command: string[], options: { cwd?: s...|
-|`collectSourceFiles`|fn||106-133|export function collectSourceFiles(srcDirs: string[], pro...|
-|`buildAsciiTree`|fn||141-169|function buildAsciiTree(paths: string[]): string|
-|`emit`|fn||157-166|const emit = (branch: Record<string, Record<string, unkno...|
-|`formatFilesStructureMarkdown`|fn||178-181|function formatFilesStructureMarkdown(files: string[], pr...|
-|`resolveProjectBase`|fn||190-196|export function resolveProjectBase(projectBase?: string):...|
-|`resolveProjectSrcDirs`|fn||206-214|export function resolveProjectSrcDirs(projectBase: string...|
-|`loadAndRepairConfig`|fn||223-228|export function loadAndRepairConfig(projectBase: string):...|
-|`runFilesTokens`|fn||237-249|export function runFilesTokens(files: string[]): ToolResult|
-|`runFilesSummarize`|fn||260-266|export function runFilesSummarize(files: string[], cwd = ...|
-|`runFilesCompress`|fn||277-279|export function runFilesCompress(files: string[], cwd = p...|
-|`runFilesSearch`|fn||290-296|export function runFilesSearch(argsList: string[], verbos...|
-|`runSummarize`|fn||308-319|export function runSummarize(projectBase: string, config?...|
-|`runReferences`|fn||331-343|export function runReferences(projectBase: string, config...|
-|`runCompress`|fn||355-360|export function runCompress(projectBase: string, config?:...|
-|`runSearch`|fn||374-383|export function runSearch(projectBase: string, tagFilter:...|
-|`runTokens`|fn||393-402|export function runTokens(projectBase: string, config?: U...|
-|`runFilesStaticCheck`|fn||413-440|export function runFilesStaticCheck(files: string[], proj...|
-|`captureStaticCheckOutput`|fn||448-461|function captureStaticCheckOutput(operation: () => void):...|
-|`resolveStaticCheckDirScanTargets`|fn||471-486|function resolveStaticCheckDirScanTargets(selectionDirs: ...|
-|`runProjectStaticCheck`|fn||497-581|export function runProjectStaticCheck(projectBase: string...|
+|`ToolResult`|iface||40-44|export interface ToolResult|
+|`ok`|fn||64-66|function ok(stdout = "", stderr = ""): ToolResult|
+|`fail`|fn||78-83|function fail(message: string, code = 1, stdout = "", std...|
+|`runCapture`|fn||92-97|function runCapture(command: string[], options: { cwd?: s...|
+|`collectSourceFiles`|fn||107-134|export function collectSourceFiles(srcDirs: string[], pro...|
+|`buildAsciiTree`|fn||142-170|function buildAsciiTree(paths: string[]): string|
+|`emit`|fn||158-167|const emit = (branch: Record<string, Record<string, unkno...|
+|`formatFilesStructureMarkdown`|fn||179-182|function formatFilesStructureMarkdown(files: string[], pr...|
+|`resolveProjectBase`|fn||191-197|export function resolveProjectBase(projectBase?: string):...|
+|`resolveProjectSrcDirs`|fn||207-215|export function resolveProjectSrcDirs(projectBase: string...|
+|`loadAndRepairConfig`|fn||224-229|export function loadAndRepairConfig(projectBase: string):...|
+|`runFilesTokens`|fn||238-250|export function runFilesTokens(files: string[]): ToolResult|
+|`runFilesSummarize`|fn||261-267|export function runFilesSummarize(files: string[], cwd = ...|
+|`runFilesCompress`|fn||278-280|export function runFilesCompress(files: string[], cwd = p...|
+|`runFilesSearch`|fn||291-297|export function runFilesSearch(argsList: string[], verbos...|
+|`runSummarize`|fn||309-320|export function runSummarize(projectBase: string, config?...|
+|`runReferences`|fn||332-344|export function runReferences(projectBase: string, config...|
+|`runCompress`|fn||356-361|export function runCompress(projectBase: string, config?:...|
+|`runSearch`|fn||375-384|export function runSearch(projectBase: string, tagFilter:...|
+|`runTokens`|fn||394-403|export function runTokens(projectBase: string, config?: U...|
+|`runFilesStaticCheck`|fn||414-450|export function runFilesStaticCheck(files: string[], proj...|
+|`captureStaticCheckOutput`|fn||458-471|function captureStaticCheckOutput(operation: () => void):...|
+|`resolveStaticCheckDirScanTargets`|fn||481-496|function resolveStaticCheckDirScanTargets(selectionDirs: ...|
+|`recordUnavailableStaticCheckerSkip`|fn||507-511|function recordUnavailableStaticCheckerSkip(stderr: strin...|
+|`runProjectStaticCheck`|fn||522-615|export function runProjectStaticCheck(projectBase: string...|
 
 
 ---

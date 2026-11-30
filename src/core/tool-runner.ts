@@ -26,6 +26,7 @@ import {
   dispatchStaticCheckForCrate,
   dispatchStaticCheckForDirectories,
   dispatchStaticCheckForFile,
+  isStaticCheckEntryExecutableAvailable,
   supportsStaticCheckCrateScan,
   supportsStaticCheckDirScan,
 } from "./static-check.js";
@@ -403,12 +404,12 @@ export function runTokens(projectBase: string, config?: UseReqConfig): ToolResul
 
 /**
  * @brief Runs configured static checks for explicit files.
- * @details Loads the effective static-check config, resolves the active checker list per file-extension language through the per-language enable flag, captures checker stdout for each dispatched entry, and aggregates stderr warnings for invalid paths. Runtime is O(F * C) plus external checker cost. Side effects include filesystem reads, stdout interception, and process spawning.
+ * @details Loads the effective static-check config, resolves the active checker list per file-extension language through the per-language enable flag, skips configured `Command` entries whose executable is unavailable with at most one deterministic stderr diagnostic per entry before continuing with the next configured entry, captures checker stdout for each dispatched entry, and aggregates stderr warnings for invalid paths. Runtime is O(F * C) plus availability probing and external checker cost. Side effects include filesystem reads, stdout interception, and process spawning.
  * @param[in] files {string[]} Explicit file paths.
  * @param[in] projectBase {string} Candidate project root.
  * @param[in] config {UseReqConfig | undefined} Optional preloaded configuration.
  * @return {ToolResult} Aggregated static-check result.
- * @satisfies REQ-700
+ * @satisfies REQ-700, REQ-865, REQ-866, REQ-867, REQ-868
  */
 export function runFilesStaticCheck(files: string[], projectBase: string, config?: UseReqConfig): ToolResult {
   const base = resolveProjectBase(projectBase);
@@ -417,6 +418,7 @@ export function runFilesStaticCheck(files: string[], projectBase: string, config
   let stderr = "";
   let overall = 0;
   let stdout = "";
+  const warnedUnavailableIdentities = new Set<string>();
   for (const rawPath of files) {
     if (!fs.existsSync(rawPath) || !fs.statSync(rawPath).isFile()) {
       stderr += `${stderr ? "\n" : ""}  Warning: skipping (not found or not a file): ${rawPath}`;
@@ -427,6 +429,14 @@ export function runFilesStaticCheck(files: string[], projectBase: string, config
     if (!lang) continue;
     const langConfigs = getActiveStaticCheckEntries(scConfig, lang);
     for (const langConfig of langConfigs) {
+      if (!isStaticCheckEntryExecutableAvailable(langConfig)) {
+        const identity = buildStaticCheckEntryIdentity(lang, langConfig);
+        if (!warnedUnavailableIdentities.has(identity)) {
+          warnedUnavailableIdentities.add(identity);
+          stderr = recordUnavailableStaticCheckerSkip(stderr, lang, langConfig);
+        }
+        continue;
+      }
       stdout += captureStaticCheckOutput(() => {
         const rc = dispatchStaticCheckForFile(filePath, langConfig, {
           failOnly: true,
@@ -486,13 +496,28 @@ function resolveStaticCheckDirScanTargets(selectionDirs: string[], files: string
 }
 
 /**
+ * @brief Appends one unavailable-checker skip diagnostic to aggregated static-check stderr.
+ * @details Emits the deterministic residual line `  Warning: skipping unavailable static checker '<cmd>' for language '<language>'.` joined to prior stderr by a single newline so `details.execution` records at most one diagnostic per skipped checker entry per run. Runtime is O(1). No external state is mutated.
+ * @param[in] stderr {string} Aggregated stderr text accumulated so far.
+ * @param[in] language {string} Canonical language name whose configured entry is skipped.
+ * @param[in] langConfig {StaticCheckEntry} Skipped static-check configuration entry supplying the unavailable command.
+ * @return {string} Aggregated stderr text including the new skip diagnostic.
+ * @satisfies REQ-866, REQ-868
+ */
+function recordUnavailableStaticCheckerSkip(stderr: string, language: string, langConfig: StaticCheckEntry): string {
+  const cmd = typeof langConfig.cmd === "string" ? langConfig.cmd.trim() : "";
+  const line = `  Warning: skipping unavailable static checker '${cmd}' for language '${language}'.`;
+  return `${stderr ? `${stderr}\n` : ""}${line}`;
+}
+
+/**
  * @brief Runs configured static checks for project source and test directories.
- * @details Collects source and test files, excludes fixture roots, then dispatches each enabled checker: entries with effective `scan-by-crate` TRUE and a crate-level-capable command execute exactly once from the project base through `dispatchStaticCheckForCrate` with fixture-root evidence filtering, entries with effective `scan-by-dir` TRUE and a directory-scan-capable command execute once over the selection directories through `dispatchStaticCheckForDirectories` with checker-native fixture-root exclusion arguments, and every other entry keeps per-file dispatch through `dispatchStaticCheckForFile`. Crate-scan and directory-scan invocations append after all per-file results in first-encountered language and checker order. Returns the declared `NO_SOURCE_STATIC_CHECK_RESULT` payload with exit code 0 and dispatches no checker when the fixture-filtered selection holds no supported source file. Runtime is O(F * C + D) plus external checker cost. Side effects include filesystem reads, stdout interception, and process spawning.
+ * @details Collects source and test files, excludes fixture roots, then dispatches each enabled checker: entries with effective `scan-by-crate` TRUE and a crate-level-capable command execute exactly once from the project base through `dispatchStaticCheckForCrate` with fixture-root evidence filtering, entries with effective `scan-by-dir` TRUE and a directory-scan-capable command execute once over the selection directories through `dispatchStaticCheckForDirectories` with checker-native fixture-root exclusion arguments, and every other entry keeps per-file dispatch through `dispatchStaticCheckForFile`. Entries whose `Command` executable is unavailable are skipped before dispatch-mode selection with at most one deterministic stderr diagnostic per entry, so unavailability never fails the run and executed checkers alone determine the aggregate exit status. Crate-scan and directory-scan invocations append after all per-file results in first-encountered language and checker order. Returns the declared `NO_SOURCE_STATIC_CHECK_RESULT` payload with exit code 0 and dispatches no checker when the fixture-filtered selection holds no supported source file. Runtime is O(F * C + D) plus availability probing and external checker cost. Side effects include filesystem reads, stdout interception, and process spawning.
  * @param[in] projectBase {string} Candidate project root.
  * @param[in] config {UseReqConfig | undefined} Optional preloaded configuration.
  * @return {ToolResult} Aggregated static-check result, or the declared no-source success payload with exit code 0 when the selection holds no supported source file.
  * @throws {ReqError} Throws when the project base or the effective configuration cannot be resolved.
- * @satisfies REQ-696, REQ-697, REQ-698, REQ-813, REQ-814, REQ-851, REQ-852
+ * @satisfies REQ-696, REQ-697, REQ-698, REQ-813, REQ-814, REQ-851, REQ-852, REQ-865, REQ-866, REQ-867, REQ-868
  */
 export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig): ToolResult {
   const base = resolveProjectBase(projectBase);
@@ -520,11 +545,20 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
   let stderr = "";
   let overall = 0;
   let stdout = "";
+  const warnedUnavailableIdentities = new Set<string>();
   for (const filePath of files) {
     const lang = STATIC_CHECK_EXT_TO_LANG[path.extname(filePath).toLowerCase()];
     if (!lang) continue;
     const langConfigs = getActiveStaticCheckEntries(scConfig, lang);
     for (const langConfig of langConfigs) {
+      if (!isStaticCheckEntryExecutableAvailable(langConfig)) {
+        const identity = buildStaticCheckEntryIdentity(lang, langConfig);
+        if (!warnedUnavailableIdentities.has(identity)) {
+          warnedUnavailableIdentities.add(identity);
+          stderr = recordUnavailableStaticCheckerSkip(stderr, lang, langConfig);
+        }
+        continue;
+      }
       if (
         langConfig["scan-by-crate"] === true
         && supportsStaticCheckCrateScan(langConfig.cmd)

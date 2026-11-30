@@ -718,7 +718,7 @@ export function findExecutable(cmd: string): string | undefined {
  * @details Substitutes the `%%INSTALLATION_PATH%%` keyword with the runtime installation path and verifies the resulting explicit path when present, then probes the installation-owned `node_modules/.bin` directory, the project-scope parent `node_modules/.bin` directory used by `--prefix` layouts, and finally the system PATH scan, returning the first executable match so default configuration requires no target-project module installation. Runtime is O(p) in PATH entry count plus bounded filesystem metadata checks. Side effects are limited to filesystem reads.
  * @param[in] cmd {string} Executable name, explicit path, or `%%INSTALLATION_PATH%%`-anchored path to resolve.
  * @return {string | undefined} Absolute executable path, or `undefined` when not found in any probed location.
- * @satisfies REQ-023, REQ-037, DES-018, DES-019, REQ-350, REQ-351
+ * @satisfies REQ-023, REQ-037, DES-018, DES-019, REQ-350, REQ-351, REQ-865, REQ-866
  */
 export function resolveCheckerExecutable(cmd: string): string | undefined {
   if (cmd.includes("%%INSTALLATION_PATH%%")) {
@@ -769,6 +769,24 @@ export function checkDefaultCheckersAvailability(config: UseReqConfig): string[]
     }
   }
   return [...missing];
+}
+
+/**
+ * @brief Reports whether one configured static-check entry has an available executable.
+ * @details Gates only `Command` entries carrying a non-empty `cmd`; those resolve through the shared `resolveCheckerExecutable` probe covering `%%INSTALLATION_PATH%%`-anchored paths, bundled `node_modules/.bin` locations, and `PATH`. Non-`Command` modules and entries without `cmd` report available so configuration defects surface at dispatch instead of being silently skipped. Runtime is O(p) in PATH entry count. Side effects are limited to filesystem reads.
+ * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry.
+ * @return {boolean} `true` when the entry is dispatchable or its `Command` executable resolves on the system; `false` when the configured `Command` executable is unavailable.
+ * @satisfies REQ-023, REQ-865, REQ-866
+ */
+export function isStaticCheckEntryExecutableAvailable(langConfig: StaticCheckEntry): boolean {
+  if (String(langConfig.module ?? "").trim().toLowerCase() !== "command") {
+    return true;
+  }
+  const cmd = typeof langConfig.cmd === "string" ? langConfig.cmd.trim() : "";
+  if (!cmd) {
+    return true;
+  }
+  return resolveCheckerExecutable(cmd) !== undefined;
 }
 
 /**
