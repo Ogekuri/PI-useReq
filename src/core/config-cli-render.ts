@@ -199,19 +199,21 @@ function escapeTableCellText(text: string): string {
 
 /**
  * @brief Enumerates the supported rendered table frame styles.
- * @details `square` preserves the single-line `┌┬┐`/`├┼┤`/`└┴┘` frame used by configuration CLI printouts; `rounded` selects the rounded `╭┬╮`/`╰┴╯` corner frame with the double-line `╞╪╡` header separator. The alias is compile-time only and introduces no runtime cost.
- * @satisfies REQ-547
+ * @details `rounded` selects the mandated generated-table frame with the rounded `╭┬╮`/`╰┴╯` corners and the double-line `╞╪╡` header separator; `square` is the legacy library default emitting the single-line `┌┬┐`/`├┼┤`/`└┴┘` frame and MUST NOT be used by generated-table call sites. The alias is compile-time only and introduces no runtime cost.
+ * @warning Every program-generated ASCII table MUST render the `rounded` frame per REQ-861, REQ-862, and REQ-863; the `square` default exists only to preserve direct library-format behavior pinned by legacy callers.
+ * @satisfies REQ-547, REQ-863
  */
 export type ConfigTableFrame = "square" | "rounded";
 
 /**
  * @brief Renders one configuration table from headers plus row cells.
- * @details Escapes control characters in every header and cell, computes every column width from the maximum display width, then emits the frame selected by `frame`, the header row, the header separator, every data row, and the closing border with exactly one space of horizontal padding per cell: the `square` frame emits `┌┬┐`/`├┼┤`/`└┴┘` with single-line fills, while the `rounded` frame emits the rounded `╭┬╮`/`╰┴╯` corners and the double-line `╞╪╡` header separator. Missing cells render empty. Runtime is O(r * c) plus width measurement. No external state is mutated.
+ * @details Escapes control characters in every header and cell, computes every column width from the maximum display width, then emits the frame selected by `frame`, the header row, the header separator, every data row, and the closing border with exactly one space of horizontal padding per cell: the `rounded` frame emits the mandated rounded `╭┬╮`/`╰┴╯` corners and the double-line `╞╪╡` header separator, while the `square` frame emits the legacy single-line `┌┬┐`/`├┼┤`/`└┴┘` frame retained only as the library default. Missing cells render empty. Runtime is O(r * c) plus width measurement. No external state is mutated.
  * @param[in] headers {string[]} Ordered column headers.
  * @param[in] rows {string[][]} Ordered physical row cells.
- * @param[in] frame {ConfigTableFrame} Border style; defaults to the square frame so configuration CLI printouts stay unchanged.
+ * @param[in] frame {ConfigTableFrame} Border style; defaults to the legacy `square` frame so direct library-format callers keep pinned behavior, while every program-generated table call site MUST pass `rounded`.
  * @return {string[]} Rendered table lines without structural prefixes.
- * @satisfies REQ-547, REQ-551
+ * @warning Generated-table call sites MUST pass `"rounded"`; the default exists solely for legacy direct-format callers and MUST NOT be relied on by program output paths per REQ-861, REQ-862, and REQ-863.
+ * @satisfies REQ-547, REQ-551, REQ-861, REQ-862, REQ-863
  */
 export function formatConfigTable(
   headers: string[],

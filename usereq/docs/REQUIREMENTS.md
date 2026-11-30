@@ -1,8 +1,8 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.189"
-date: "2026-11-27"
+version: "0.0.190"
+date: "2026-11-30"
 author: "OpenAI Codex"
 scope:
   paths:
@@ -710,6 +710,9 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-553**: MUST attach `--info` default, set, and reset detail lines containing complete canonical paths and valid shell-quoted examples.
 - **REQ-554**: MUST render `--info` selection parameters with an `Allowed Values` table containing `Value`, `Default`, `Meaning`, and `Set cmd`.
 - **REQ-555**: MUST render `--info` object-array parameters with an `Item Schema` table and complete single-row commands using one JSON object plus whole-array commands using one JSON array.
+- **REQ-861**: MUST render every generated ASCII table with rounded corner glyphs `╭`, `╮`, `╰`, `╯` as its top-left, top-right, bottom-left, and bottom-right corners.
+- **REQ-862**: MUST separate every generated ASCII table header row from its body with the double-line separator glyph run `╞`, `═`, `╪`, `╡`.
+- **REQ-863**: MUST build every generated ASCII table border and interior junction exclusively from base glyphs `╭ ╮ ╰ ╯ │ ─ ┬ ┴ ├ ┼ ┤` and separator glyphs `═ ╤ ╧ ╞ ╪ ╡`.
 - **REQ-556**: MUST reject `--unset <Path>:<Idx>:<Field>` for a required field without a default while permitting optional field removal.
 - **REQ-557**: MUST emit every configuration CLI identifier, description, error, confirmation, and output line in English.
 - **REQ-558**: MUST treat a leading `--print`, `--info`, `--print-raw`, `--get`, `--set`, or `--unset` token as an exclusive configuration CLI invocation.
@@ -1670,6 +1673,9 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-063 | `src/core/pi-usereq-tools.ts` :: `PI_USEREQ_EMBEDDED_TOOL_NAMES` :: enumerates ten embedded pi CLI tool names including `powershell`, `codemode`, and `tool_search`. |
 | REQ-064 | `src/core/pi-usereq-tools.ts` :: `PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES` plus `normalizeEnabledPiUsereqTools` :: default tuple enables every configurable custom tool and every embedded tool except `tool_search`; absent-configuration fallback returns it. |
 | REQ-841 | `src/core/pi-usereq-tools.ts` :: `PI_USEREQ_DEFAULT_EMBEDDED_TOOL_NAMES` :: omits `tool_search` so absent configuration and schema defaults leave it disabled. |
+| REQ-861 | `src/core/config-cli.ts` :: every `formatConfigTable` call site requests the `rounded` frame; `src/core/config-cli-render.ts` :: `formatConfigTable` rounded branch :: emits the `╭╮╰╯` corners; `src/core/next-workflow.ts` :: `renderNextWorkflowRoundedTable` and `src/core/req-audit-command.ts` :: `renderReqAuditTable` render rounded frames. |
+| REQ-862 | `src/core/config-cli-render.ts` :: `formatConfigTable` rounded branch :: emits the `╞══╪══╡` header separator; `src/core/next-workflow.ts` :: `renderNextWorkflowRoundedTable` :: emits the `╞` `═` `╪` `╡` header separator. |
+| REQ-863 | `src/core/config-cli-render.ts` :: `formatConfigTable` border helpers, `src/core/next-workflow.ts` :: `renderNextWorkflowRoundedTable`, and `src/core/agent-final-output.ts` :: `renderAgentFinalOutputSectionTitleBox` :: emit only the mandated base and separator glyphs. |
 
 ### 8.4 TST Evidence
 | ID | Evidence |

@@ -118,7 +118,7 @@
                   - `buildInfoAllowedValuesTable(...)`: render the `Value`, `Default`, `Meaning`, and `Set cmd` table [`src/core/config-cli.ts`]
           - `buildRequestedRenderRoot(...)`: render the requested section or parameter as the unconnected root [`src/core/config-cli.ts`]
           - `renderConfigTree(...)`: render the prepared tree through the shared recursive renderer [`src/core/config-cli-render.ts`]
-            - `formatConfigTable(...)`: render display-width-measured tables with aligned borders in the selectable `square` single-line frame or the `rounded` frame carrying rounded corners and the double-line header separator [`src/core/config-cli-render.ts`]
+            - `formatConfigTable(...)`: render display-width-measured tables with aligned borders in the mandated `rounded` frame carrying rounded corners plus the double-line header separator, keeping the legacy `square` single-line frame only as the default argument for direct library-format callers [`src/core/config-cli-render.ts`]
         - `runGetCommand(...)`: resolve the path and write the typed value as undecorated JSON [`src/core/config-cli.ts`]
           - `resolveConfigTarget(...)`: resolve a canonical schema path including array tails [`src/core/config-cli-schema.ts`]
             - `getConfigSchema(...)`: return the memoized canonical schema tree [`src/core/config-cli-schema.ts`]

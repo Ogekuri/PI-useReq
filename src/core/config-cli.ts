@@ -167,11 +167,11 @@ function buildPrintParameterHeading(parameter: ConfigSchemaParameter, value: unk
 
 /**
  * @brief Builds the attached `--print` details of one parameter.
- * @details Emits the `Sel | Value` selection table with exactly one active row and the `Idx`-prefixed primitive or object-array tables for non-empty collections. Runtime is O(r * c) in table size. No external state is mutated.
+ * @details Emits the `Sel | Value` selection table with exactly one active row and the `Idx`-prefixed primitive or object-array tables for non-empty collections, every table rendered through `formatConfigTable` with the rounded frame carrying the rounded `╭╮╰╯` corners and the double-line `╞═╪╡` header separator. Runtime is O(r * c) in table size. No external state is mutated.
  * @param[in] parameter {ConfigSchemaParameter} Parameter schema.
  * @param[in] value {unknown} Current parameter value.
  * @return {string[]} Attached detail lines.
- * @satisfies REQ-549, REQ-550, REQ-551
+ * @satisfies REQ-549, REQ-550, REQ-551, REQ-861, REQ-862, REQ-863
  */
 function buildPrintParameterDetails(parameter: ConfigSchemaParameter, value: unknown): string[] {
   if (parameter.valueKind === "selection") {
@@ -179,13 +179,14 @@ function buildPrintParameterDetails(parameter: ConfigSchemaParameter, value: unk
     return formatConfigTable(
       ["Sel", "Value"],
       selectionValues.map((candidate) => [candidate === value ? "[*]" : "[ ]", renderJsonValue(candidate)]),
+      "rounded",
     );
   }
   if (parameter.valueKind === "string-array") {
     const rows = Array.isArray(value) ? value : [];
     return rows.length === 0
       ? []
-      : formatConfigTable(["Idx", "Value"], rows.map((row, index) => [String(index), renderTableCell(row)]));
+      : formatConfigTable(["Idx", "Value"], rows.map((row, index) => [String(index), renderTableCell(row)]), "rounded");
   }
   if (parameter.valueKind === "object-array") {
     const rows = Array.isArray(value) ? value : [];
@@ -199,6 +200,7 @@ function buildPrintParameterDetails(parameter: ConfigSchemaParameter, value: unk
         String(index),
         ...parameter.fields.map((field) => renderTableCell((row as Record<string, unknown> | undefined)?.[field.token])),
       ]),
+      "rounded",
     );
   }
   return [];
@@ -237,10 +239,10 @@ function resolveInfoExampleValue(parameter: ConfigSchemaParameter): unknown {
 
 /**
  * @brief Builds the provided `Value`, `Default`, `Meaning`, and `Set cmd` table.
- * @details Renders one row per enum or integer value with a complete valid set command so `--info` documents the whole selection domain. Runtime is O(v * c) in value count. No external state is mutated.
+ * @details Renders one row per enum or integer value with a complete valid set command so `--info` documents the whole selection domain, rendered through `formatConfigTable` with the rounded frame carrying the rounded `╭╮╰╯` corners and the double-line `╞═╪╡` header separator. Runtime is O(v * c) in value count. No external state is mutated.
  * @param[in] parameter {ConfigSchemaParameter} Selection or integer-enum parameter.
  * @return {string[]} Rendered table lines.
- * @satisfies REQ-554
+ * @satisfies REQ-554, REQ-861, REQ-862, REQ-863
  */
 function buildInfoAllowedValuesTable(parameter: ConfigSchemaParameter): string[] {
   const values = parameter.enumValues ?? (parameter.integerValues ?? []).map((value) => String(value));
@@ -252,6 +254,7 @@ function buildInfoAllowedValuesTable(parameter: ConfigSchemaParameter): string[]
       parameter.enumMeanings?.[value] ?? "",
       `--set ${parameter.path} ${JSON.stringify(value)}`,
     ]),
+    "rounded",
   );
 }
 
@@ -268,10 +271,10 @@ function formatItemSchemaDescription(field: ConfigSchemaField): string {
 
 /**
  * @brief Builds the `Item Schema` table of one object-array parameter.
- * @details Emits the exact field tokens, type constraints, default-or-requirement status, and description with example for every fixed field. Runtime is O(f * c) in field count. No external state is mutated.
+ * @details Emits the exact field tokens, type constraints, default-or-requirement status, and description with example for every fixed field, rendered through `formatConfigTable` with the rounded frame carrying the rounded `╭╮╰╯` corners and the double-line `╞═╪╡` header separator. Runtime is O(f * c) in field count. No external state is mutated.
  * @param[in] parameter {ConfigSchemaParameter} Object-array parameter.
  * @return {string[]} Rendered table lines.
- * @satisfies REQ-555
+ * @satisfies REQ-555, REQ-861, REQ-862, REQ-863
  */
 function buildInfoItemSchemaTable(parameter: ConfigSchemaParameter): string[] {
   return formatConfigTable(
@@ -284,6 +287,7 @@ function buildInfoItemSchemaTable(parameter: ConfigSchemaParameter): string[] {
         : (field.required ? "REQUIRED" : "optional"),
       formatItemSchemaDescription(field),
     ]),
+    "rounded",
   );
 }
 

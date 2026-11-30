@@ -906,7 +906,7 @@ import { buildLanguageSpecs } from "./source-analyzer.js";
 
 ---
 
-# config-cli-render.ts | TypeScript | 247L | 13 symbols | 0 imports | 16 comments
+# config-cli-render.ts | TypeScript | 249L | 13 symbols | 0 imports | 16 comments
 > Path: `src/core/config-cli-render.ts`
 - @brief Renders deterministic configuration trees and tables for the configuration CLI.
 - @details Implements the single data-driven tree renderer shared by `--print` and `--info`, plus one display-width-aware table formatter used for selection, array, and item-schema details. Tree topology depends only on real node ancestry, never on label width or detail count. Runtime is O(n) in emitted lines plus column count. The module is pure and performs no I/O.
@@ -976,22 +976,24 @@ import { buildLanguageSpecs } from "./source-analyzer.js";
 - @return {string} Single-line escaped cell text.
 - @satisfies REQ-547
 
-- type `export type ConfigTableFrame = "square" | "rounded";` (L205)
+- type `export type ConfigTableFrame = "square" | "rounded";` (L206)
 - @brief Enumerates the supported rendered table frame styles.
-- @details `square` preserves the single-line `┌┬┐`/`├┼┤`/`└┴┘` frame used by configuration CLI printouts; `rounded` selects the rounded `╭┬╮`/`╰┴╯` corner frame with the double-line `╞╪╡` header separator. The alias is compile-time only and introduces no runtime cost.
-- @satisfies REQ-547
-### fn `export function formatConfigTable(` (L216-247)
+- @details `rounded` selects the mandated generated-table frame with the rounded `╭┬╮`/`╰┴╯` corners and the double-line `╞╪╡` header separator; `square` is the legacy library default emitting the single-line `┌┬┐`/`├┼┤`/`└┴┘` frame and MUST NOT be used by generated-table call sites. The alias is compile-time only and introduces no runtime cost.
+- @warning Every program-generated ASCII table MUST render the `rounded` frame per REQ-861, REQ-862, and REQ-863; the `square` default exists only to preserve direct library-format behavior pinned by legacy callers.
+- @satisfies REQ-547, REQ-863
+### fn `export function formatConfigTable(` (L218-249)
 - @brief Renders one configuration table from headers plus row cells.
-- @details Escapes control characters in every header and cell, computes every column width from the maximum display width, then emits the frame selected by `frame`, the header row, the header separator, every data row, and the closing border with exactly one space of horizontal padding per cell: the `square` frame emits `┌┬┐`/`├┼┤`/`└┴┘` with single-line fills, while the `rounded` frame emits the rounded `╭┬╮`/`╰┴╯` corners and the double-line `╞╪╡` header separator. Missing cells render empty. Runtime is O(r * c) plus width measurement. No external state is mutated.
+- @details Escapes control characters in every header and cell, computes every column width from the maximum display width, then emits the frame selected by `frame`, the header row, the header separator, every data row, and the closing border with exactly one space of horizontal padding per cell: the `rounded` frame emits the mandated rounded `╭┬╮`/`╰┴╯` corners and the double-line `╞╪╡` header separator, while the `square` frame emits the legacy single-line `┌┬┐`/`├┼┤`/`└┴┘` frame retained only as the library default. Missing cells render empty. Runtime is O(r * c) plus width measurement. No external state is mutated.
 - @param[in] headers {string[]} Ordered column headers.
 - @param[in] rows {string[][]} Ordered physical row cells.
-- @param[in] frame {ConfigTableFrame} Border style; defaults to the square frame so configuration CLI printouts stay unchanged.
+- @param[in] frame {ConfigTableFrame} Border style; defaults to the legacy `square` frame so direct library-format callers keep pinned behavior, while every program-generated table call site MUST pass `rounded`.
 - @return {string[]} Rendered table lines without structural prefixes.
-- @satisfies REQ-547, REQ-551
+- @warning Generated-table call sites MUST pass `"rounded"`; the default exists solely for legacy direct-format callers and MUST NOT be relied on by program output paths per REQ-861, REQ-862, and REQ-863.
+- @satisfies REQ-547, REQ-551, REQ-861, REQ-862, REQ-863
 
-### fn `const borderLine = (left: string, fill: string, middle: string, right: string): string =>` (L230-231)
+### fn `const borderLine = (left: string, fill: string, middle: string, right: string): string =>` (L232-233)
 
-### fn `const contentLine = (cells: string[]): string =>` (L232-235)
+### fn `const contentLine = (cells: string[]): string =>` (L234-237)
 
 ## Symbol Index
 |Symbol|Kind|Vis|Lines|Sig|
@@ -1005,10 +1007,10 @@ import { buildLanguageSpecs } from "./source-analyzer.js";
 |`measureDisplayWidth`|fn||161-171|export function measureDisplayWidth(text: string): number|
 |`padTableCell`|fn||181-183|function padTableCell(text: string, width: number): string|
 |`escapeTableCellText`|fn||192-198|function escapeTableCellText(text: string): string|
-|`ConfigTableFrame`|type||205||
-|`formatConfigTable`|fn||216-247|export function formatConfigTable(|
-|`borderLine`|fn||230-231|const borderLine = (left: string, fill: string, middle: s...|
-|`contentLine`|fn||232-235|const contentLine = (cells: string[]): string =>|
+|`ConfigTableFrame`|type||206||
+|`formatConfigTable`|fn||218-249|export function formatConfigTable(|
+|`borderLine`|fn||232-233|const borderLine = (left: string, fill: string, middle: s...|
+|`contentLine`|fn||234-237|const contentLine = (cells: string[]): string =>|
 
 
 ---
@@ -1463,7 +1465,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 
 ---
 
-# config-cli.ts | TypeScript | 857L | 37 symbols | 7 imports | 42 comments
+# config-cli.ts | TypeScript | 861L | 37 symbols | 7 imports | 42 comments
 > Path: `src/core/config-cli.ts`
 - @brief Implements the additive pi-usereq configuration CLI.
 - @details Dispatches the leading `--print`, `--info`, `--print-raw`, `--get`, `--set`, `--unset`, and `--write-config` commands over the canonical configuration schema. Loads the existing local and global scopes through the shared configuration loaders, bootstraps a missing global JSON file from schema defaults, renders `--print` and `--info` through one deterministic tree renderer, persists mutations through an atomic same-directory temporary-file replace while keeping absent parameter chains absent, and materializes absent effective defaults through `--write-config` without ever overwriting persisted values. Existing menu, prompt-command, and agent-tool behavior is untouched. Runtime is dominated by configuration I/O plus O(n) rendering in node count. Side effects include global-config bootstrapping and atomic configuration writes.
@@ -1541,64 +1543,64 @@ import { ReqError } from "./errors.js";
 - @return {string} Parameter heading.
 - @satisfies REQ-548, REQ-550, REQ-551
 
-### fn `function buildPrintParameterDetails(parameter: ConfigSchemaParameter, value: unknown): string[]` (L176-205)
+### fn `function buildPrintParameterDetails(parameter: ConfigSchemaParameter, value: unknown): string[]` (L176-207)
 - @brief Builds the attached `--print` details of one parameter.
-- @details Emits the `Sel | Value` selection table with exactly one active row and the `Idx`-prefixed primitive or object-array tables for non-empty collections. Runtime is O(r * c) in table size. No external state is mutated.
+- @details Emits the `Sel | Value` selection table with exactly one active row and the `Idx`-prefixed primitive or object-array tables for non-empty collections, every table rendered through `formatConfigTable` with the rounded frame carrying the rounded `╭╮╰╯` corners and the double-line `╞═╪╡` header separator. Runtime is O(r * c) in table size. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Parameter schema.
 - @param[in] value {unknown} Current parameter value.
 - @return {string[]} Attached detail lines.
-- @satisfies REQ-549, REQ-550, REQ-551
+- @satisfies REQ-549, REQ-550, REQ-551, REQ-861, REQ-862, REQ-863
 
-### fn `function buildInfoParameterHeading(parameter: ConfigSchemaParameter): string` (L214-216)
+### fn `function buildInfoParameterHeading(parameter: ConfigSchemaParameter): string` (L216-218)
 - @brief Builds the complete `--info` heading of one parameter.
 - @details Emits the exact token, typed constraint text, and one concise English description. Runtime is O(n) in text length. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Parameter schema.
 - @return {string} Parameter heading.
 - @satisfies REQ-552
 
-### fn `function resolveInfoExampleValue(parameter: ConfigSchemaParameter): unknown` (L225-236)
+### fn `function resolveInfoExampleValue(parameter: ConfigSchemaParameter): unknown` (L227-238)
 - @brief Resolves one schema-valid example value distinct from the default when possible.
 - @details Selects an example that exercises the set command without restating the default for booleans, selections, and integer domains, and reuses the schema example otherwise. Runtime is O(e) in enum size. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Parameter schema.
 - @return {unknown} Example value.
 - @satisfies REQ-553
 
-### fn `function buildInfoAllowedValuesTable(parameter: ConfigSchemaParameter): string[]` (L245-256)
+### fn `function buildInfoAllowedValuesTable(parameter: ConfigSchemaParameter): string[]` (L247-259)
 - @brief Builds the provided `Value`, `Default`, `Meaning`, and `Set cmd` table.
-- @details Renders one row per enum or integer value with a complete valid set command so `--info` documents the whole selection domain. Runtime is O(v * c) in value count. No external state is mutated.
+- @details Renders one row per enum or integer value with a complete valid set command so `--info` documents the whole selection domain, rendered through `formatConfigTable` with the rounded frame carrying the rounded `╭╮╰╯` corners and the double-line `╞═╪╡` header separator. Runtime is O(v * c) in value count. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Selection or integer-enum parameter.
 - @return {string[]} Rendered table lines.
-- @satisfies REQ-554
+- @satisfies REQ-554, REQ-861, REQ-862, REQ-863
 
-### fn `function formatItemSchemaDescription(field: ConfigSchemaField): string` (L265-267)
+### fn `function formatItemSchemaDescription(field: ConfigSchemaField): string` (L268-270)
 - @brief Builds the field-description cell of one item-schema row.
 - @details Appends the schema-valid example to the English field description so downstream agents can construct valid rows without extra lookups. Runtime is O(n) in text length. No external state is mutated.
 - @param[in] field {ConfigSchemaField} Field schema.
 - @return {string} Description and example cell text.
 - @satisfies REQ-555
 
-### fn `function buildInfoItemSchemaTable(parameter: ConfigSchemaParameter): string[]` (L276-288)
+### fn `function buildInfoItemSchemaTable(parameter: ConfigSchemaParameter): string[]` (L279-292)
 - @brief Builds the `Item Schema` table of one object-array parameter.
-- @details Emits the exact field tokens, type constraints, default-or-requirement status, and description with example for every fixed field. Runtime is O(f * c) in field count. No external state is mutated.
+- @details Emits the exact field tokens, type constraints, default-or-requirement status, and description with example for every fixed field, rendered through `formatConfigTable` with the rounded frame carrying the rounded `╭╮╰╯` corners and the double-line `╞═╪╡` header separator. Runtime is O(f * c) in field count. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Object-array parameter.
 - @return {string[]} Rendered table lines.
-- @satisfies REQ-555
+- @satisfies REQ-555, REQ-861, REQ-862, REQ-863
 
-### fn `function buildInfoArrayDetails(parameter: ConfigSchemaParameter): string[]` (L297-321)
+### fn `function buildInfoArrayDetails(parameter: ConfigSchemaParameter): string[]` (L301-325)
 - @brief Builds the array command details of one primitive or object array.
 - @details Emits complete overwrite, append, insert, replace, delete, and reset commands with canonical paths; single-row operations receive exactly one item, whole-array overwrite receives one JSON array, and object arrays additionally emit the item-schema table plus update and reset cell commands. Runtime is O(f * c) in field count. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Array parameter.
 - @return {string[]} Attached detail lines.
 - @satisfies REQ-553, REQ-555, REQ-556
 
-### fn `function buildInfoParameterDetails(parameter: ConfigSchemaParameter): string[]` (L330-345)
+### fn `function buildInfoParameterDetails(parameter: ConfigSchemaParameter): string[]` (L334-349)
 - @brief Builds the attached `--info` details of one parameter.
 - @details Emits the default line with its reset command, the set or array command family with complete canonical paths and schema-valid examples, the selection allowed-values table, and the object-array item-schema commands. Runtime is O(f + v) in field and value count. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Parameter schema.
 - @return {string[]} Attached detail lines.
 - @satisfies REQ-553, REQ-554, REQ-555, REQ-556
 
-### fn `function buildSectionRenderNode(` (L356-368)
+### fn `function buildSectionRenderNode(` (L360-372)
 - @brief Builds one rendered section node.
 - @details Emits the canonical `[Path: ...]` badge, an optional `--info` reset block, and every real child in schema order. Runtime is O(n) in subtree node count. No external state is mutated.
 - @param[in] section {ConfigSchemaSection} Section schema.
@@ -1607,7 +1609,7 @@ import { ReqError } from "./errors.js";
 - @return {ConfigRenderTreeNode} Rendered section node.
 - @satisfies REQ-541, REQ-543
 
-### fn `function buildParameterRenderNode(` (L379-390)
+### fn `function buildParameterRenderNode(` (L383-394)
 - @brief Builds one rendered parameter node.
 - @details Chooses the `--print` or `--info` heading and detail formatters over the same real node so both commands share one tree topology. Runtime is O(n) in value and table size. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Parameter schema.
@@ -1616,7 +1618,7 @@ import { ReqError } from "./errors.js";
 - @return {ConfigRenderTreeNode} Rendered parameter node.
 - @satisfies REQ-541, REQ-548, REQ-549, REQ-550, REQ-552, REQ-553
 
-### fn `function buildFullRenderRoot(state: ConfigScopeState, info: boolean): ConfigRenderRoot` (L400-407)
+### fn `function buildFullRenderRoot(state: ConfigScopeState, info: boolean): ConfigRenderRoot` (L404-411)
 - @brief Builds the complete rendered root for one display command.
 - @details Emits the virtual `Application_Configuration` root with the documented heading and both real scope sections. Runtime is O(n) in schema node count. No external state is mutated.
 - @param[in] state {ConfigScopeState} Mutable scope state.
@@ -1624,7 +1626,7 @@ import { ReqError } from "./errors.js";
 - @return {ConfigRenderRoot} Rendered display root.
 - @satisfies REQ-541, REQ-543
 
-### fn `function buildRequestedRenderRoot(` (L419-434)
+### fn `function buildRequestedRenderRoot(` (L423-438)
 - @brief Builds the rendered root for one requested subtree or parameter.
 - @details Emits the requested section or parameter as the unconnected display root with a four-space detail indent and renders only its own descendants, never invented ancestors. Runtime is O(n) in subtree size. No external state is mutated.
 - @param[in] state {ConfigScopeState} Mutable scope state.
@@ -1634,14 +1636,14 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws when the path does not address a section or parameter.
 - @satisfies REQ-544, REQ-545
 
-### fn `function loadConfigCliState(base: string): ConfigScopeState` (L443-449)
+### fn `function loadConfigCliState(base: string): ConfigScopeState` (L447-453)
 - @brief Loads mutable scope state from the existing configuration loaders.
 - @details Reuses `loadConfig(...)` plus the persisted scope projections so reads and writes observe the same state as the existing menu and prompt-command interfaces. Runtime is dominated by configuration I/O. Side effects are limited to filesystem reads.
 - @param[in] base {string} Absolute project base path.
 - @return {ConfigScopeState} Mutable scope state pair.
 - @satisfies REQ-532, REQ-533
 
-### fn `function resolveScopeWritePath(scope: ConfigScope, base: string): string` (L459-461)
+### fn `function resolveScopeWritePath(scope: ConfigScope, base: string): string` (L463-465)
 - @brief Resolves the persisted file path owned by one scope.
 - @details Uses the shared project-local and global configuration path helpers so writes target the same files as the existing interfaces. Runtime is O(p) in path length. No external state is mutated.
 - @param[in] scope {ConfigScope} Configuration scope.
@@ -1649,7 +1651,7 @@ import { ReqError } from "./errors.js";
 - @return {string} Absolute configuration file path.
 - @satisfies REQ-533
 
-### fn `function atomicWriteJsonPayload(filePath: string, payload: Record<string, unknown>): void` (L472-523)
+### fn `function atomicWriteJsonPayload(filePath: string, payload: Record<string, unknown>): void` (L476-527)
 - @brief Atomically replaces one JSON configuration file.
 - @details Writes the complete payload into a same-directory temporary file with exclusive creation, flushes and fsyncs it, preserves the existing permission bits when the target already exists, atomically renames it over the target, and best-effort fsyncs the directory. Failures remove the temporary file and surface one English diagnostic without touching the target. Runtime is O(n) in serialized size plus filesystem I/O. Side effects include directory creation, temporary-file creation, rename, and conditional fsync.
 - @param[in] filePath {string} Absolute target path.
@@ -1658,7 +1660,7 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws when the write fails.
 - @satisfies REQ-537
 
-### fn `function ensureGlobalConfigFile(base: string): void` (L533-549)
+### fn `function ensureGlobalConfigFile(base: string): void` (L537-553)
 - @brief Initializes the global configuration file from schema defaults when missing.
 - @details Creates the parent directory and writes the documented default payload atomically when the global JSON file is absent, and leaves any existing valid file untouched while rejecting malformed JSON. Runtime is dominated by configuration I/O. Side effects include directory creation and conditional global-file creation.
 - @param[in] base {string} Absolute project base path.
@@ -1666,7 +1668,7 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws when the existing global file is malformed or not a JSON object.
 - @satisfies REQ-534
 
-### fn `function assertCommandArgumentCount(` (L563-573)
+### fn `function assertCommandArgumentCount(` (L567-577)
 - @brief Enforces the exact argument count of one configuration command.
 - @details Emits one English diagnostic naming the command and its required operands. Runtime is O(1). No external state is mutated.
 - @param[in] command {string} Configuration command token.
@@ -1678,7 +1680,7 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws when the operand count is outside the requested range.
 - @satisfies REQ-557
 
-### fn `function assertPathArgument(candidate: string): void` (L583-587)
+### fn `function assertPathArgument(candidate: string): void` (L587-591)
 - @brief Rejects one path operand that is actually another option token.
 - @details Keeps the configuration CLI grammar unambiguous by refusing option-like path values. Runtime is O(1). No external state is mutated.
 - @param[in] candidate {string} Path operand.
@@ -1686,7 +1688,7 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws when the operand starts with `--`.
 - @satisfies REQ-545
 
-### fn `function reconcileScopePolicy(target: ConfigTarget, payload: Record<string, unknown>): void` (L598-611)
+### fn `function reconcileScopePolicy(target: ConfigTarget, payload: Record<string, unknown>): void` (L602-615)
 - @brief Reconciles scope-level policy after one mutation.
 - @details Forces persisted worktree disablement whenever automatic git commit is disabled and rejects an explicit attempt to enable worktrees under that policy. Runtime is O(1). Side effect: may mutate the supplied payload.
 - @param[in] target {ConfigTarget} Resolved mutation target.
@@ -1695,7 +1697,7 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws when the mutation contradicts the automatic-commit policy.
 - @satisfies REQ-560
 
-### fn `function validateCrossFieldConstraints(scope: ConfigScope, payload: Record<string, unknown>): void` (L622-644)
+### fn `function validateCrossFieldConstraints(scope: ConfigScope, payload: Record<string, unknown>): void` (L626-648)
 - @brief Validates cross-field scope constraints before a write.
 - @details Enforces the Pushover credential prerequisite and the automatic-commit worktree policy so schema-valid payloads cannot encode unusable cross-field states. Runtime is O(1). No external state is mutated.
 - @param[in] scope {ConfigScope} Configuration scope.
@@ -1704,7 +1706,7 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws when a cross-field constraint fails.
 - @satisfies REQ-559, REQ-560
 
-### fn `function persistScopeMutation(` (L657-674)
+### fn `function persistScopeMutation(` (L661-678)
 - @brief Validates, projects, and atomically persists one mutated scope.
 - @details Applies scope policy, checks cross-field constraints, projects the payload onto the canonical schema, validates every leaf, reads the raw persisted payload, builds the sparse write payload holding only persisted chains plus operation-changed chains so absent parameter chains stay absent, and writes only the owning file when the sparse payload differs from the persisted payload. Runtime is dominated by configuration I/O. Side effects include conditional directory creation and atomic file replacement.
 - @param[in] base {string} Absolute project base path.
@@ -1715,7 +1717,7 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws without writing when validation fails.
 - @satisfies REQ-535, REQ-537, REQ-559, REQ-560, REQ-561, REQ-693
 
-### fn `function runDisplayCommand(base: string, configPath: string | undefined, info: boolean): void` (L685-691)
+### fn `function runDisplayCommand(base: string, configPath: string | undefined, info: boolean): void` (L689-695)
 - @brief Executes one `--print` or `--info` display command.
 - @details Loads scope state, builds the full or requested render root, and writes the rendered tree to stdout. Runtime is O(n) in rendered node and table size. Side effect: writes to stdout.
 - @param[in] base {string} Absolute project base path.
@@ -1724,7 +1726,7 @@ import { ReqError } from "./errors.js";
 - @return {void} No return value.
 - @satisfies REQ-541, REQ-543, REQ-544, REQ-557
 
-### fn `function runGetCommand(base: string, configPath: string): void` (L701-717)
+### fn `function runGetCommand(base: string, configPath: string): void` (L705-721)
 - @brief Executes one `--get` command.
 - @details Resolves the canonical target, reads the typed value from the owning scope, and writes valid JSON to stdout without decoration. Runtime is O(n) in value size. Side effect: writes to stdout.
 - @param[in] base {string} Absolute project base path.
@@ -1732,7 +1734,7 @@ import { ReqError } from "./errors.js";
 - @return {void} No return value.
 - @satisfies REQ-539, REQ-545
 
-### fn `function runSetCommand(base: string, configPath: string, rawValue: string): void` (L728-734)
+### fn `function runSetCommand(base: string, configPath: string, rawValue: string): void` (L732-738)
 - @brief Executes one `--set` command.
 - @details Resolves the canonical target, loads the scope state, snapshots the pre-mutation payload, applies the typed mutation to in-memory scope state, validates and persists the owning scope atomically while keeping absent parameter chains absent, and writes nothing to stdout on success. Runtime is dominated by configuration I/O. Side effects include atomic configuration writes.
 - @param[in] base {string} Absolute project base path.
@@ -1741,7 +1743,7 @@ import { ReqError } from "./errors.js";
 - @return {void} No return value.
 - @satisfies REQ-535, REQ-536, REQ-537, REQ-546, REQ-556, REQ-563, REQ-693
 
-### fn `function runUnsetCommand(base: string, configPath: string): void` (L744-750)
+### fn `function runUnsetCommand(base: string, configPath: string): void` (L748-754)
 - @brief Executes one `--unset` command.
 - @details Resolves the canonical target, loads the scope state, snapshots the pre-mutation payload, restores the documented default or removes the addressed row or optional field in memory, validates and persists the owning scope atomically while keeping absent parameter chains absent, and writes nothing to stdout on success. Runtime is dominated by configuration I/O. Side effects include atomic configuration writes.
 - @param[in] base {string} Absolute project base path.
@@ -1749,14 +1751,14 @@ import { ReqError } from "./errors.js";
 - @return {void} No return value.
 - @satisfies REQ-535, REQ-546, REQ-556, REQ-563, REQ-693
 
-### fn `function runPrintRawCommand(base: string): void` (L759-762)
+### fn `function runPrintRawCommand(base: string): void` (L763-766)
 - @brief Executes one `--print-raw` command.
 - @details Bootstraps a missing global file, then writes the selected global configuration file bytes to stdout without parsing, reformatting, or tree decoration. Runtime is O(n) in file size. Side effect: writes raw bytes to stdout.
 - @param[in] base {string} Absolute project base path used for bootstrapping.
 - @return {void} No return value.
 - @satisfies REQ-540
 
-### fn `function runWriteConfigCommand(base: string): void` (L772-783)
+### fn `function runWriteConfigCommand(base: string): void` (L776-787)
 - @brief Executes one `--write-config` command.
 - @details Loads the effective scope payloads, reads the raw persisted payload of each scope, merges the effective default value into every schema parameter chain absent from that raw payload while preserving persisted values, unknown keys, and key order, skips files whose merged payload equals the raw payload, and atomically persists the global scope before the local scope. Runtime is dominated by configuration I/O plus O(n) schema walking. Side effects include conditional atomic configuration writes.
 - @param[in] base {string} Absolute project base path.
@@ -1764,7 +1766,7 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws when a persisted configuration file is malformed or a write fails.
 - @satisfies REQ-689, REQ-690, REQ-691, REQ-692
 
-### fn `function executeConfigCli(argv: readonly string[]): void` (L793-839)
+### fn `function executeConfigCli(argv: readonly string[]): void` (L797-843)
 - @brief Executes one parsed configuration CLI invocation.
 - @details Validates the operand shape, bootstraps the global JSON file, and dispatches the selected display, read, mutation, or default-materialization command. Runtime is dominated by the delegated command. Side effects include global-config bootstrapping, stdout writes, and atomic configuration writes.
 - @param[in] argv {readonly string[]} Raw configuration CLI arguments.
@@ -1772,7 +1774,7 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws on malformed invocations or failing commands.
 - @satisfies REQ-534, REQ-538, REQ-558, REQ-689
 
-### fn `export function runConfigCli(argv: readonly string[]): number` (L848-857)
+### fn `export function runConfigCli(argv: readonly string[]): number` (L852-861)
 - @brief Runs one configuration CLI invocation and normalizes its exit contract.
 - @details Executes the selected command, returns `0` on success, and converts every failure into one English stderr diagnostic with exit code `1` without partial stdout success output. Runtime is dominated by the delegated command. Side effects are stdout or stderr writes plus delegated configuration changes.
 - @param[in] argv {readonly string[]} Raw configuration CLI arguments.
@@ -1790,35 +1792,35 @@ import { ReqError } from "./errors.js";
 |`renderTableCell`|fn||131-133|function renderTableCell(value: unknown): string|
 |`getArrayItemExample`|fn||142-144|function getArrayItemExample(parameter: ConfigSchemaParam...|
 |`buildPrintParameterHeading`|fn||154-166|function buildPrintParameterHeading(parameter: ConfigSche...|
-|`buildPrintParameterDetails`|fn||176-205|function buildPrintParameterDetails(parameter: ConfigSche...|
-|`buildInfoParameterHeading`|fn||214-216|function buildInfoParameterHeading(parameter: ConfigSchem...|
-|`resolveInfoExampleValue`|fn||225-236|function resolveInfoExampleValue(parameter: ConfigSchemaP...|
-|`buildInfoAllowedValuesTable`|fn||245-256|function buildInfoAllowedValuesTable(parameter: ConfigSch...|
-|`formatItemSchemaDescription`|fn||265-267|function formatItemSchemaDescription(field: ConfigSchemaF...|
-|`buildInfoItemSchemaTable`|fn||276-288|function buildInfoItemSchemaTable(parameter: ConfigSchema...|
-|`buildInfoArrayDetails`|fn||297-321|function buildInfoArrayDetails(parameter: ConfigSchemaPar...|
-|`buildInfoParameterDetails`|fn||330-345|function buildInfoParameterDetails(parameter: ConfigSchem...|
-|`buildSectionRenderNode`|fn||356-368|function buildSectionRenderNode(|
-|`buildParameterRenderNode`|fn||379-390|function buildParameterRenderNode(|
-|`buildFullRenderRoot`|fn||400-407|function buildFullRenderRoot(state: ConfigScopeState, inf...|
-|`buildRequestedRenderRoot`|fn||419-434|function buildRequestedRenderRoot(|
-|`loadConfigCliState`|fn||443-449|function loadConfigCliState(base: string): ConfigScopeState|
-|`resolveScopeWritePath`|fn||459-461|function resolveScopeWritePath(scope: ConfigScope, base: ...|
-|`atomicWriteJsonPayload`|fn||472-523|function atomicWriteJsonPayload(filePath: string, payload...|
-|`ensureGlobalConfigFile`|fn||533-549|function ensureGlobalConfigFile(base: string): void|
-|`assertCommandArgumentCount`|fn||563-573|function assertCommandArgumentCount(|
-|`assertPathArgument`|fn||583-587|function assertPathArgument(candidate: string): void|
-|`reconcileScopePolicy`|fn||598-611|function reconcileScopePolicy(target: ConfigTarget, paylo...|
-|`validateCrossFieldConstraints`|fn||622-644|function validateCrossFieldConstraints(scope: ConfigScope...|
-|`persistScopeMutation`|fn||657-674|function persistScopeMutation(|
-|`runDisplayCommand`|fn||685-691|function runDisplayCommand(base: string, configPath: stri...|
-|`runGetCommand`|fn||701-717|function runGetCommand(base: string, configPath: string):...|
-|`runSetCommand`|fn||728-734|function runSetCommand(base: string, configPath: string, ...|
-|`runUnsetCommand`|fn||744-750|function runUnsetCommand(base: string, configPath: string...|
-|`runPrintRawCommand`|fn||759-762|function runPrintRawCommand(base: string): void|
-|`runWriteConfigCommand`|fn||772-783|function runWriteConfigCommand(base: string): void|
-|`executeConfigCli`|fn||793-839|function executeConfigCli(argv: readonly string[]): void|
-|`runConfigCli`|fn||848-857|export function runConfigCli(argv: readonly string[]): nu...|
+|`buildPrintParameterDetails`|fn||176-207|function buildPrintParameterDetails(parameter: ConfigSche...|
+|`buildInfoParameterHeading`|fn||216-218|function buildInfoParameterHeading(parameter: ConfigSchem...|
+|`resolveInfoExampleValue`|fn||227-238|function resolveInfoExampleValue(parameter: ConfigSchemaP...|
+|`buildInfoAllowedValuesTable`|fn||247-259|function buildInfoAllowedValuesTable(parameter: ConfigSch...|
+|`formatItemSchemaDescription`|fn||268-270|function formatItemSchemaDescription(field: ConfigSchemaF...|
+|`buildInfoItemSchemaTable`|fn||279-292|function buildInfoItemSchemaTable(parameter: ConfigSchema...|
+|`buildInfoArrayDetails`|fn||301-325|function buildInfoArrayDetails(parameter: ConfigSchemaPar...|
+|`buildInfoParameterDetails`|fn||334-349|function buildInfoParameterDetails(parameter: ConfigSchem...|
+|`buildSectionRenderNode`|fn||360-372|function buildSectionRenderNode(|
+|`buildParameterRenderNode`|fn||383-394|function buildParameterRenderNode(|
+|`buildFullRenderRoot`|fn||404-411|function buildFullRenderRoot(state: ConfigScopeState, inf...|
+|`buildRequestedRenderRoot`|fn||423-438|function buildRequestedRenderRoot(|
+|`loadConfigCliState`|fn||447-453|function loadConfigCliState(base: string): ConfigScopeState|
+|`resolveScopeWritePath`|fn||463-465|function resolveScopeWritePath(scope: ConfigScope, base: ...|
+|`atomicWriteJsonPayload`|fn||476-527|function atomicWriteJsonPayload(filePath: string, payload...|
+|`ensureGlobalConfigFile`|fn||537-553|function ensureGlobalConfigFile(base: string): void|
+|`assertCommandArgumentCount`|fn||567-577|function assertCommandArgumentCount(|
+|`assertPathArgument`|fn||587-591|function assertPathArgument(candidate: string): void|
+|`reconcileScopePolicy`|fn||602-615|function reconcileScopePolicy(target: ConfigTarget, paylo...|
+|`validateCrossFieldConstraints`|fn||626-648|function validateCrossFieldConstraints(scope: ConfigScope...|
+|`persistScopeMutation`|fn||661-678|function persistScopeMutation(|
+|`runDisplayCommand`|fn||689-695|function runDisplayCommand(base: string, configPath: stri...|
+|`runGetCommand`|fn||705-721|function runGetCommand(base: string, configPath: string):...|
+|`runSetCommand`|fn||732-738|function runSetCommand(base: string, configPath: string, ...|
+|`runUnsetCommand`|fn||748-754|function runUnsetCommand(base: string, configPath: string...|
+|`runPrintRawCommand`|fn||763-766|function runPrintRawCommand(base: string): void|
+|`runWriteConfigCommand`|fn||776-787|function runWriteConfigCommand(base: string): void|
+|`executeConfigCli`|fn||797-843|function executeConfigCli(argv: readonly string[]): void|
+|`runConfigCli`|fn||852-861|export function runConfigCli(argv: readonly string[]): nu...|
 
 
 ---
