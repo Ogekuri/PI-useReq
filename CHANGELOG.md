@@ -1,7 +1,11 @@
 # Changelog
 
-## [0.109.41](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.41) - 2026-11-27
+## [0.109.42](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.42) - 2026-11-30
 ### ⛰️  Features
+- copy node_modules into prompt worktrees [useReq] *(prompt-command-runtime)*
+  Adds copyPromptWorktreeNodeModules(...) to createPromptWorktree: the new-worktree path now recursively copies <base-path>/node_modules into <worktree-path>/node_modules (REQ-877), skips creation when the source is absent (REQ-878), fails creation with full rollback on copy errors (REQ-879), and never runs on reused worktrees (REQ-880).
+  Requirements: new REQ-877..REQ-880 and TST-283..TST-284 with evidence rows (SRS 0.0.193). Tests: new tests/prompt-worktree-node-modules.test.ts covering copy, skip, rollback, and reuse. Docs: WORKFLOW.md call-trace node and regenerated REFERENCES.md.
+- Update bundled read-only PI cli source code and docs from v1.6.1 to v1.7.0.
 - Add non-agentic static-checker installation audit command [useReq] *(req-install-audit)*
   Introduce the dedicated non-agentic /req-install-audit slash command auditing
   the operating-system installation of every configured Command checker
@@ -56,6 +60,18 @@
 - Update prompts.
 
 ### 🐛  Bug Fixes
+- capture Next-Workflow entries at the settlement watchdog [useReq] *(orchestration)*
+  Publish the watchdog-recovered final-output report and next_commands entries into the process-scoped capture stores before the lost-settlement blocked-gate notification, mirroring the agent_settled closure, so the Next-Workflow table prints and /req-continue consumes the mandated entries of a result error flow (REQ-653, REQ-654, REQ-656, REQ-587, REQ-712, REQ-796).
+  Add regression tests for the settle and watchdog result error paths with non-empty next_commands; update WORKFLOW.md and REFERENCES.md.
+- Complete pi-usereq inline help with analysis, config, and option commands [useReq] *(package-manager)*
+  The full --help screen documented only the six management commands while the
+  CLI dispatches 12 analysis commands, 7 configuration CLI commands, and 3
+  shared options. buildPackageManagerHelpScreen now renders four ordered
+  sections (Management, Analysis, Configuration, Options) aligned on one token
+  column, preserving the REQ-512 usage header, the REQ-513 fixed-order
+  management rows, and the REQ-514 single-row topic help. Adds Level-1 unit
+  tests asserting the complete section inventory and the preserved management
+  contract; updates WORKFLOW.md help-screen call-trace nodes and REFERENCES.md.
 - render rounded table frame with double-line header separator [useReq] *(req-audit)*
   add selectable rounded frame to the shared config table formatter; render the /req-audit table with rounded corners and the double-line header separator; add the rounded-frame reproducer test and align the border assertions; update WORKFLOW.md runtime model and regenerate REFERENCES.md
 - Update .pi-usereq.json config.
@@ -193,6 +209,41 @@
   skip duplicate pi-usereq extension activation when another pi-managed\n  installation already owns registration in the same pi host process,\n  removing the per-tool extension conflict diagnostics\n- allow same-installation re-activation across /new, /resume, /fork, and\n  /reload session rebinds and release the claim on activation failure\n- repair the agent-bin pi-usereq launcher after every successful\n  same-source upgrade child so the management CLI never stays dangling\n- add reproducer tests plus WORKFLOW.md and REFERENCES.md updates
 
 ### 🚜  Changes
+- defer prompt outcome and effects to agent_settled [useReq] *(orchestration)*
+  Requirements: reword REQ-461..REQ-464 for every prompt run regardless of worktree
+  backing; add REQ-881 (terminal agent event definition, no timer-driven exit from
+  running), REQ-882 (terminal candidate recording), REQ-883 (prompt-end effects once
+  at the terminal event), REQ-884 (stopReason plus agent_settled.aborted
+  classification); add TST-285..TST-289 and evidence rows; bump SRS to 0.0.194.
+  Source: every agent_end of an active run now only records the terminal candidate
+  (recordPromptTerminalCandidate, outputText added to the persisted snapshot);
+  agent_settled consumes it once (resolveSettledPromptOutcome,
+  dispatchPromptEndEffectsForCandidate, finalizePromptOrchestration,
+  parkPromptOrchestrationError); non-worktree runs finalize at agent_settled on
+  agent_settled-capable hosts; remove the settlement watchdog and its test hook.
+  Tests: emit agent_settled after non-worktree terminal agent_end events, replace
+  the two watchdog tests with TST-285..TST-289 coverage.
+  Docs: WORKFLOW.md call traces and REFERENCES.md regenerated.
+- add scan-by-config priority mode with tsconfig.json fallback for tsc [useReq] *(static-check)*
+  REQ-869..876: expose scan-by-config Command flag, dispatch-mode priority scan-by-config > scan-by-crate > scan-by-dir > per-file, one config-file invocation from the project base, deterministic missing-config warning, batched per-file fallback, explicit-file independence.; tsc contract: tsconfig.json config file, -p tsconfig.json main execution, --ignoreConfig --types node --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck batched fallback (REQ-873..875).; Defaults: shipped TypeScript tsc entry keeps common [--noEmit] params with scan-by-config TRUE (REQ-855); schema field and req-static-check selection contract updated.; Fix tsconfig.json type-checking by declaring @types/node devDependency; verified tsc --noEmit -p tsconfig.json exits 0.; Tests: new static-check-config-scan suite (6 HDT cases, TST-280..282) plus updated default-config assertions.
+- skip unavailable configured checkers gracefully [useReq] *(static-check)*
+  REQ-865: run every configured and system-available static checker per language; REQ-866: skip configured-but-unavailable entries and continue with next checker; REQ-867: checker unavailability never fails the aggregate run; REQ-868: at most one deterministic skip warning per entry in stderr; Add isStaticCheckEntryExecutableAvailable probe reusing resolveCheckerExecutable; Update REQUIREMENTS.md, WORKFLOW.md call traces, and REFERENCES.md
+- consume --ignoreConfig pseudo-parameter on tsc checkers [useReq] *(static-check)*
+  Add REQ-864: tsc static-check Command instances MUST recognize and strip
+  --ignoreConfig before executable invocation; invocation stays on explicit
+  per-file targets so the project tsconfig.json is ignored, and the token is
+  never forwarded to the checker nor echoed in emitted headers.
+  Introduce STATIC_CHECK_TSC_IGNORE_CONFIG_PARAM and isStaticCheckTscCommand
+  helper in StaticCheckCommand construction; shipped default tsc params and
+  all tests remain unchanged (REQ-855 pinned).
+  Extend REQUIREMENTS.md static-check section and evidence matrix (v0.0.192).; Document constructor dispatch node in WORKFLOW.md; regenerate REFERENCES.md.
+  Verification: req-static-check and npm test report failures identical to the
+  pristine baseline (missing node_modules; repo-wide pre-existing tsc lib
+  noise) — no regression attributable to this delta.
+- Update bundled read-only PI cli source code and docs from v1.6.1 to v1.7.0 [useReq] *(pi-cli-src-docs-update)*
+- enforce rounded table frame with double-line header separator [useReq] *(config-cli)*
+  Add REQ-861, REQ-862, and REQ-863 mandating rounded corners (╭╮╰╯), the double-line header separator (╞═╪╡), and the restricted base/separator glyph vocabulary for every generated ASCII table, with Evidence Matrix rows and front-matter version/date bump.; Route every production formatConfigTable call site in src/core/config-cli.ts (Sel|Value, Idx|Value, object-array, Allowed Values, Item Schema tables) through the rounded frame.; Update ConfigTableFrame and formatConfigTable Doxygen contracts: rounded is the mandated generated-table frame; square stays as the legacy default argument for direct library-format callers pinned by existing tests.; Refresh WORKFLOW.md formatConfigTable call-trace role and regenerate REFERENCES.md.; Verification: tsc -p tsconfig.json --noEmit exit 0; npm test 587 passed / 0 failed; runtime --print and --info tables render the mandated style.
+- split tool and check status items and render watch symbol in time segment [useReq] *(extension-status)*
 - update flawfinder, bandit, and JavaScript eslint defaults [useReq] *(static-check)*
   add REQ-857/REQ-858/REQ-859 and TST-277 to the SRS; default flawfinder to --minlevel=3 --error-level=3 for C and C++; default bandit to --tests B602,B605,B606,B506 for Python; seed a scan-by-dir eslint entry in the JavaScript defaults; align the default-configuration test expectations; refresh WORKFLOW.md runtime model and regenerate REFERENCES.md
 - Add tsc default checker, audit and installer coverage [useReq] *(static-check)*
@@ -1978,7 +2029,7 @@
 - \[0.107.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.107.0
 - \[0.108.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.108.0
 - \[0.109.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.0
-- \[0.109.41\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.41
+- \[0.109.42\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.42
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2087,4 +2138,4 @@
 [0.107.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.106.0..v0.107.0
 [0.108.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.107.0..v0.108.0
 [0.109.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.108.0..v0.109.0
-[0.109.41]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.41
+[0.109.42]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.42
