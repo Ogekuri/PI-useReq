@@ -1611,10 +1611,10 @@ function armPromptSettlementWatchdog(statusController: PiUsereqStatusController)
 
 /**
  * @brief Defensively parks one settle-deferred orchestration in `error` when the host never emits `agent_settled`.
- * @details Runs once after the watchdog grace delay: clears the one-shot handle, recovers the deferred terminal facts from memory or the execution-session-keyed persisted snapshot, and returns silently when no worktree-backed pending finalization exists (the settlement already consumed it or the orchestration was replaced). Otherwise it records one `workflow_closure` debug event naming the lost settlement while the workflow state still matches the debug filter, parks the workflow in `error` through the debug-aware transition, clears prompt-run ownership plus every pending finalization field and the persisted snapshot, and then delivers the blocked-gate notification best-effort so a throwing or stale UI surface can never abort or revert the terminal park; the worktree plus execution session stay retained for `/req-wtd` recovery per REQ-209. Runtime is O(n) in report and diagnostic length. Side effects include workflow-state mutation, timer disposal, process-scoped persistence mutation, and one best-effort UI notification.
+ * @details Runs once after the watchdog grace delay: clears the one-shot handle, recovers the deferred terminal facts from memory or the execution-session-keyed persisted snapshot, and returns silently when no worktree-backed pending finalization exists (the settlement already consumed it or the orchestration was replaced). Otherwise it records one `workflow_closure` debug event naming the lost settlement while the workflow state still matches the debug filter, parks the workflow in `error` through the debug-aware transition, clears prompt-run ownership plus every pending finalization field and the persisted snapshot, publishes the recovered report plus Next-Workflow entries of the completed run into the process-scoped capture stores exactly like the settle-time closure so the blocked-gate notification, `/req-continue`, and `/req-print-result` observe the executed flow outcome, and then delivers the blocked-gate notification best-effort so a throwing or stale UI surface can never abort or revert the terminal park; the worktree plus execution session stay retained for `/req-wtd` recovery per REQ-209. Runtime is O(n) in report and diagnostic length. Side effects include workflow-state mutation, timer disposal, process-scoped capture and persistence mutation, and one best-effort UI notification.
  * @param[in,out] statusController {PiUsereqStatusController} Mutable status controller holding the deferred finalization facts.
  * @return {Promise<void>} Promise resolved after the defensive park completes.
- * @satisfies REQ-209, REQ-463, REQ-464, REQ-587, REQ-803, REQ-804
+ * @satisfies REQ-209, REQ-463, REQ-464, REQ-587, REQ-653, REQ-654, REQ-656, REQ-681, REQ-712, REQ-796, REQ-803, REQ-804
  */
 async function runPromptSettlementWatchdog(statusController: PiUsereqStatusController): Promise<void> {
   clearPromptSettlementWatchdog(statusController);
@@ -1671,6 +1671,16 @@ async function runPromptSettlementWatchdog(statusController: PiUsereqStatusContr
   statusController.state.pendingFinalizationBlockedMessage = undefined;
   statusController.state.pendingFinalizationReport = undefined;
   clearPersistedPromptCommandFinalizationSnapshot();
+  // REQ-653/REQ-654/REQ-656/REQ-681: the lost settlement is the terminal transition of the
+  // completed run, so publish its parsed report plus Next-Workflow entries into the
+  // process-scoped stores exactly like the settle-time closure before the blocked-gate
+  // notification renders them; otherwise the Next-Workflow table, `/req-continue`, and
+  // `/req-print-result` would observe an empty array or the antecedent flow state.
+  if (watchdogOutcome === "completed" && watchdogReport !== undefined) {
+    const watchdogParse = { ok: true as const, report: watchdogReport };
+    captureAgentFinalOutputReport(watchdogParse);
+    captureNextWorkflowCommands(watchdogParse);
+  }
   try {
     notifyAgentFinalOutputBlockedGate(watchdogContext, watchdogReport, watchdogBlockedMessage);
   } catch {

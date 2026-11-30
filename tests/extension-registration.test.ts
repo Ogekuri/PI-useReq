@@ -11106,6 +11106,115 @@ test("status-marker closure retains the worktree and parks error for a result er
 });
 
 /**
+ * @brief Verifies a `result` `error` closure captures the mandated `next_commands` and prints the Next-Workflow table in the blocked-gate notification.
+ * @details Starts one worktree-backed `req-change` execution, emits an `agent_end` whose final assistant text block is one final-output JSON with `result` `error` plus one `/req-change` entry carrying input text, and settles the orchestration. The test proves the parsed gate blocks merge and worktree deletion, the mandated entry reaches the process-scoped Next-Workflow array as one command plus input-text pair, and the single blocked-gate `info` notification carries the Next-Workflow table row with the full input text positioned before the intense-red terminal diagnostic. Runtime is dominated by the temporary worktree fixture. Side effects include isolated fixture and worktree directories.
+ * @return {Promise<void>} Promise resolved after capture and notification assertions complete.
+ * @throws {AssertionError} Throws when the mandated entry is dropped, the table is missing, or the diagnostic precedes the table.
+ * @satisfies REQ-587, REQ-653, REQ-654, REQ-656, REQ-712, REQ-719, REQ-796, TST-186
+ */
+test("status-marker closure captures next_commands and prints the Next-Workflow table for a result error final message", async () => {
+  resetNextWorkflowStateForTests();
+  const run = await startStatusMarkerClosureRun("status-error-commands.ts");
+  try {
+    await run.emitAgentEnd([
+      {
+        role: "assistant",
+        stopReason: "stop",
+        content: [{
+          type: "text",
+          text: JSON.stringify({
+            result: "error",
+            summary: "Blocked.",
+            next_commands: [{ command: "/req-change", text: "Revise REQ-1 to allow the fix." }],
+          }),
+        }],
+      },
+    ]);
+    await run.pi.emit("agent_settled", {}, run.eventCtx);
+
+    assert.deepEqual(getNextWorkflowCommands(), [
+      { command: "req-change", inputText: "Revise REQ-1 to allow the fix." },
+    ]);
+    const blockedNotifications = run.eventCtx.__state.notifications.filter(
+      (entry: { message: string; level: string }) => entry.level === "info"
+        && /JSON result "error"/.test(entry.message),
+    );
+    assert.equal(blockedNotifications.length, 1);
+    const blockedMessage = blockedNotifications[0].message as string;
+    assert.match(blockedMessage, /Next Workflow/);
+    assert.match(blockedMessage, /CHANGE/);
+    assert.match(blockedMessage, /Revise REQ-1 to allow the fix\./);
+    assert.ok(
+      blockedMessage.indexOf("Next Workflow") < blockedMessage.indexOf("ERROR: Prompt closure"),
+      "expected the Next-Workflow table before the terminal diagnostic",
+    );
+  } finally {
+    run.cleanup();
+    resetNextWorkflowStateForTests();
+  }
+});
+
+/**
+ * @brief Verifies the settlement watchdog captures the mandated `next_commands` and prints the Next-Workflow table for a `result` `error` final message.
+ * @details Starts one worktree-backed `req-change` execution with the watchdog delay shortened through the exported test hook, emits an `agent_end` whose final assistant text block is one final-output JSON with `result` `error` plus one `/req-change` entry carrying input text, and never emits `agent_settled`. The test proves the lost-settlement defensive park publishes the parsed report plus the mandated entry into the process-scoped stores exactly like the settle-time closure, so the captured Next-Workflow array holds the command plus input-text pair and the single lost-settlement blocked-gate `info` notification carries the `Summary` report section and the Next-Workflow table row with the full input text positioned before the intense-red terminal diagnostic. Runtime is dominated by the temporary worktree fixture. Side effects include isolated fixture and worktree directories.
+ * @return {Promise<void>} Promise resolved after watchdog-park capture and notification assertions complete.
+ * @throws {AssertionError} Throws when the lost settlement drops the mandated entry or omits the Next-Workflow table from the blocked-gate notification.
+ * @satisfies REQ-209, REQ-463, REQ-464, REQ-587, REQ-653, REQ-654, REQ-656, REQ-712, REQ-719, REQ-796, REQ-803, REQ-804
+ */
+test("settlement watchdog captures next_commands and prints the Next-Workflow table for a result error final message", async () => {
+  setPromptSettlementWatchdogDelayForTests(20);
+  resetNextWorkflowStateForTests();
+  const run = await startStatusMarkerClosureRun("settlement-watchdog-commands.ts");
+  try {
+    await run.emitAgentEnd([
+      {
+        role: "assistant",
+        stopReason: "stop",
+        content: [{
+          type: "text",
+          text: JSON.stringify({
+            result: "error",
+            summary: "Blocked.",
+            next_commands: [{ command: "/req-change", text: "Revise REQ-1 to allow the fix." }],
+          }),
+        }],
+      },
+    ]);
+    let parked = false;
+    for (let attempt = 0; attempt < 200 && !parked; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      parked = run.recordedStatuses.some((status) =>
+        status.includes(buildExpectedFakeStatusFieldFragment("error", "change")));
+    }
+    assert.ok(parked, "expected the settlement watchdog to park the workflow in error");
+
+    assert.deepEqual(getNextWorkflowCommands(), [
+      { command: "req-change", inputText: "Revise REQ-1 to allow the fix." },
+    ]);
+    assert.equal(getCapturedAgentFinalOutputReport()?.summary, "Blocked.");
+    const lostSettlementNotifications = run.eventCtx.__state.notifications.filter(
+      (entry: { message: string; level: string }) => entry.level === "info"
+        && /retained worktree/.test(entry.message)
+        && /agent_settled/.test(entry.message),
+    );
+    assert.equal(lostSettlementNotifications.length, 1);
+    const lostSettlementMessage = lostSettlementNotifications[0].message as string;
+    assert.match(lostSettlementMessage, /Summary/);
+    assert.match(lostSettlementMessage, /Next Workflow/);
+    assert.match(lostSettlementMessage, /CHANGE/);
+    assert.match(lostSettlementMessage, /Revise REQ-1 to allow the fix\./);
+    assert.ok(
+      lostSettlementMessage.indexOf("Next Workflow") < lostSettlementMessage.indexOf("ERROR: Prompt closure"),
+      "expected the Next-Workflow table before the terminal diagnostic",
+    );
+  } finally {
+    setPromptSettlementWatchdogDelayForTests(0);
+    run.cleanup();
+    resetNextWorkflowStateForTests();
+  }
+});
+
+/**
  * @brief Verifies the settlement watchdog parks `error` when `agent_settled` never follows the settle-deferred `agent_end`.
  * @details Starts one worktree-backed `req-change` execution, emits an `agent_end` whose final assistant text block is one valid final-output JSON with `result` `error`, and never emits `agent_settled`. With the watchdog delay shortened through the exported test override, the test proves the defensive watchdog consumes the persisted finalization facts, retains the worktree directory plus branch, parks the workflow state in the blinking `error` rendering, emits one lost-settlement blocked-gate notification naming the retained worktree, and clears the process-scoped finalization snapshot. Runtime is dominated by temporary git worktree setup plus the shortened watchdog delay. Side effects are limited to temporary repository mutation, temporary session-file writes, and one in-process watchdog timer.
  * @return {Promise<void>} Promise resolved after watchdog-park assertions complete.
