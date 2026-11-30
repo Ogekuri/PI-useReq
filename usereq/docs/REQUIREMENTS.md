@@ -246,13 +246,14 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-117**: MUST route every intercepted hook through `updateExtensionStatus` with the originating hook name and event payload, even when no hook-specific side effect exists.
 - **REQ-118**: MUST obtain latest context-usage facts from `ctx.getContextUsage()` or an equivalent runtime API and store them in extension session state.
 - **REQ-119**: MUST refresh stored context-usage facts during `session_start` and after intercepted events before rebuilding the status bar when newer data is available.
-- **REQ-120**: MUST render single-line status fields in this order: `<extension>:v<version>`, `status`, `branch`, `usage`, `tool,check`, `time`, `sound`, deriving `<extension>` and `<version>` from runtime extension package metadata.
+- **REQ-120**: MUST render single-line status fields in this order: `<extension>:v<version>`, `status`, `branch`, `usage`, `tool`, `check`, `time`, `sound`, deriving `<extension>` and `<version>` from runtime extension package metadata.
 - **REQ-121**: MUST render `branch` immediately after `status` with separator ` • ` and the active git branch name prefixed with `⎇ `.
 - **REQ-283**: MUST resolve `branch` from the current `context-path` git HEAD during every status-bar rebuild so worktree switches and base-path restoration update immediately.
 - **REQ-284**: MUST render `usage` immediately after `branch` with separator ` • ` and one fixed-width gauge icon.
 - **REQ-122**: MUST map `usage` values to `▕_▏`, `▕▂▏`, `▕▄▏`, `▕▆▏`, and `▕█▏` for `0`, `>0-<25`, `>=25-<50`, `>=50-<75`, and `>=75` percent bands.
-- **REQ-840**: MUST render `tool,check` immediately after `usage` with separator ` • ` as `<enabled-tool-count>/<total-tool-count>,<enabled-static-check-language-count>/<total-static-check-language-count>`, deriving numerators from the effective running configuration and denominators from the canonical configurable tool and static-check language inventories.
-- **REQ-123**: MUST render `time` immediately after `tool,check` as `⏱︎ <running_timer> ⚑ <context_timer> ⌛︎<session_timer>`.
+- **REQ-840**: MUST render `tool` immediately after `usage` with separator ` • ` as `<enabled-tool-count>/<total-tool-count>`, deriving the numerator from the effective running configuration and the denominator from the canonical configurable tool inventory.
+- **REQ-860**: MUST render `check` immediately after `tool` with separator ` • ` as `<enabled-static-check-language-count>/<total-static-check-language-count>`, deriving the numerator from the effective running configuration and the denominator from the canonical static-check language inventory.
+- **REQ-123**: MUST render `time` immediately after `check` as `⏱︎ <running_timer> ⌚︎<context_timer> ⌛︎<session_timer>`.
 - **REQ-124**: MUST render every elapsed timer from zero as `M:SS` and MUST NOT render unset elapsed placeholders.
 - **REQ-125**: MUST render timed `time` segments as `M:SS`, keep minutes unbounded above 59, and zero-pad seconds to two digits.
 - **REQ-803**: MUST start `running_timer` at zero when a new orchestration starts, tick it live while the orchestration is in flight, and keep its frozen final value after the orchestration reaches a terminal state.
@@ -950,8 +951,9 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-006**: MUST verify `session_start` activates configured startup tools, resets workflow state to `idle` for `startup|reload`, restores persisted terminal state for `new`, and updates the single-line `pi-usereq` status bar.
 - **TST-031**: MUST verify the status bar renders runtime `<extension>:v<version>` before `status`, omits `current-path`, `base`, `docs`, `src`, `tests`, `git`, and `tools`, and preserves documented field-value theme separation.
 - **TST-032**: MUST verify extension registration installs wrappers for all documented lifecycle hooks and routes replayed hook payloads through `updateExtensionStatus`.
-- **TST-033**: MUST verify the status bar renders ordered `<extension>:v<version>`, `status`, `branch`, `usage`, `tool,check`, `time`, and `sound` plus the documented icon-based `usage` gauge thresholds.
-- **TST-272**: MUST verify `tool,check` renders the enabled and total configurable-tool counts plus the enabled and total static-check language counts from the effective running configuration and canonical inventories.
+- **TST-033**: MUST verify the status bar renders ordered `<extension>:v<version>`, `status`, `branch`, `usage`, `tool`, `check`, `time`, and `sound` plus the documented icon-based `usage` gauge thresholds.
+- **TST-272**: MUST verify `tool` renders the enabled and total configurable-tool counts from the effective running configuration and the canonical configurable tool inventory.
+- **TST-278**: MUST verify `check` renders the enabled and total static-check language counts from the effective running configuration and the canonical static-check language inventory.
 - **TST-273**: MUST verify the embedded-tool inventory includes `powershell`, `codemode`, and `tool_search`, defaults enable `codemode` and disable `tool_search`, and `tool_search` sorts after default-enabled embedded tools.
 - **TST-274**: MUST verify `req-audit` renders configured static checkers grouped by language with `language`, `static-check`, and `installed` columns reporting per-entry executable verification.
 - **TST-275**: MUST verify `req-audit` resolves `--prj-base` as the audited project base, falls back to the live cwd without it, and writes the table into the editor without starting an LLM session or worktree.
@@ -962,7 +964,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-047**: MUST verify the `Notifications` menu exposes `Pushover events` before direct Pushover settings, keeps `Enable pushover` dimmed and locked until both credential fields are non-empty, and persists Pushover event and credential values only in global configuration.
 - **TST-072**: MUST verify `Pushover text` displays escaped control sequences in menus and decodes the documented escape sequences from input before persistence.
 - **TST-048**: MUST verify native Pushover requests honor global enable, completed/interrupted/failed Pushover toggles, credentials, priority, title, and text placeholder substitution including `%%RESULT%%` plus `%%OUTPUT%%` for enabled prompt-end outcomes.
-- **TST-049**: MUST verify the status bar renders ordered `<extension>:v<version>`, `status`, `branch`, `usage`, `tool,check`, `time`, and `sound` fields and appends `sound:<level>`.
+- **TST-049**: MUST verify the status bar renders ordered `<extension>:v<version>`, `status`, `branch`, `usage`, `tool`, `check`, `time`, and `sound` fields and appends `sound:<level>`.
 - **TST-050**: MUST verify `PI_NOTIFY_CMD` placeholder substitution including `%%RESULT%%` plus `%%OUTPUT%%` and routing honor global notify enable plus completed/interrupted/failed notify toggles.
 - **TST-034**: MUST verify `ctx.getContextUsage()` snapshots refresh status updates and `elapsed` timers accumulate executed orchestrations across escape-triggered cancellation.
 - **TST-255**: MUST verify `running_timer` restarts per orchestration, `context_timer` resets only on empty-context orchestration starts, and `session_timer` accumulates without reset.

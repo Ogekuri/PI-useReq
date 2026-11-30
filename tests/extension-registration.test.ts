@@ -589,8 +589,8 @@ function buildExpectedFakeExtensionIdentityStatusField(): string {
 
 /**
  * @brief Builds the expected fake pi-usereq status-bar string for assertions.
- * @details Reconstructs the runtime extension identity prefix, workflow-state highlighting through `buildExpectedFakeWorkflowStateValue(...)` so `error` and `warning` share the blinking error token, branch field, icon-based usage gauge, effective running-configuration `tool,check` enabled/total counts, consolidated time field, and sound field emitted by the extension using deterministic fake theme markers. The `tool,check` enabled/total counts are derived from the effective configuration loaded from the supplied base path so expectations mirror the configuration the extension loads. Runtime is O(l) in static-check language count plus configuration reads plus optional git execution for branch discovery. No external state is mutated.
- * @param[in] options {{ workflowState?: string; workflowRequest?: string; basePath?: string; contextFilledCells: number; contextPercent?: number | null; et: string; sound?: string }} Expected status facts for rendered runtime extension prefix, `status`, `branch`, `usage`, `tool,check`, `time`, and `sound` fields.
+ * @details Reconstructs the runtime extension identity prefix, workflow-state highlighting through `buildExpectedFakeWorkflowStateValue(...)` so `error` and `warning` share the blinking error token, branch field, icon-based usage gauge, effective running-configuration `tool` and `check` enabled/total counts, consolidated time field, and sound field emitted by the extension using deterministic fake theme markers. The `tool` and `check` enabled/total counts are derived from the effective configuration loaded from the supplied base path so expectations mirror the configuration the extension loads. Runtime is O(l) in static-check language count plus configuration reads plus optional git execution for branch discovery. No external state is mutated.
+ * @param[in] options {{ workflowState?: string; workflowRequest?: string; basePath?: string; contextFilledCells: number; contextPercent?: number | null; et: string; sound?: string }} Expected status facts for rendered runtime extension prefix, `status`, `branch`, `usage`, `tool`, `check`, `time`, and `sound` fields.
  * @return {string} Encoded status-bar string.
  */
 function buildExpectedFakeStatusText(options: {
@@ -620,7 +620,8 @@ function buildExpectedFakeStatusText(options: {
   const statusConfig = options.basePath !== undefined
     ? loadConfig(options.basePath)
     : getDefaultConfig(process.cwd());
-  const toolCheckValue = `${statusConfig["enabled-tools"].length}/${PI_USEREQ_STARTUP_TOOL_NAMES.length},${
+  const toolValue = `${statusConfig["enabled-tools"].length}/${PI_USEREQ_STARTUP_TOOL_NAMES.length}`;
+  const checkValue = `${
     DEFAULT_STATIC_CHECK_LANGUAGES.filter((language) => statusConfig["static-check"][language]?.enabled === "enable").length
   }/${DEFAULT_STATIC_CHECK_LANGUAGES.length}`;
   return [
@@ -628,7 +629,8 @@ function buildExpectedFakeStatusText(options: {
     `${formatFakeThemeForeground("accent", "status:")}${workflowStateValue}`,
     buildField("branch", branchValue),
     `${formatFakeThemeForeground("accent", "usage:")}${contextBar}`,
-    buildField("tool,check", toolCheckValue),
+    buildField("tool", toolValue),
+    buildField("check", checkValue),
     buildField("time", options.et),
     buildField("sound", options.sound ?? "none"),
   ].join(formatFakeThemeForeground("dim", " • "));
@@ -3813,7 +3815,7 @@ test("req-references updates REFERENCES.md with a direct commit workflow and no 
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
   } finally {
@@ -4039,7 +4041,7 @@ test("req-references surfaces git-validation and reference-generation failures w
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
     assert.equal(
@@ -4103,7 +4105,7 @@ test("req-references surfaces git-validation and reference-generation failures w
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
     assert.equal(
@@ -4702,7 +4704,7 @@ test("req-wtd surfaces restoration failures and transitions workflow state to er
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
   } finally {
@@ -4940,7 +4942,7 @@ test("req-wtd removes only the current worktree and keeps sibling generated work
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
   } finally {
@@ -5008,7 +5010,7 @@ test("req-wtd removes the generated worktree when invoked from inside it", async
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
   } finally {
@@ -5275,7 +5277,7 @@ test("prompt commands capture checking before handoff and running at prompt inje
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
     assert.equal(
@@ -5288,7 +5290,7 @@ test("prompt commands capture checking before handoff and running at prompt inje
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
     assert.equal(
@@ -5301,7 +5303,7 @@ test("prompt commands capture checking before handoff and running at prompt inje
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
 
@@ -5345,7 +5347,7 @@ test("req commands reject in-flight workflow state and transition to error", asy
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
 
@@ -5379,7 +5381,7 @@ test("req commands reject in-flight workflow state and transition to error", asy
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
 
@@ -5414,7 +5416,7 @@ test("req commands reject in-flight workflow state and transition to error", asy
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
   } finally {
@@ -5464,7 +5466,7 @@ test("worktree-backed prompt finalization still succeeds after a busy-command re
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
 
@@ -5487,7 +5489,7 @@ test("worktree-backed prompt finalization still succeeds after a busy-command re
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
 
@@ -5526,7 +5528,7 @@ test("worktree-backed prompt finalization still succeeds after a busy-command re
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
   } finally {
@@ -5571,7 +5573,7 @@ test("workflow status renders request tokens and the done terminal default", asy
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
     await pi.emit("agent_start", {}, ctx);
@@ -5588,7 +5590,7 @@ test("workflow status renders request tokens and the done terminal default", asy
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
 
@@ -5603,7 +5605,7 @@ test("workflow status renders request tokens and the done terminal default", asy
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
     await pi.emit("agent_start", {}, ctx);
@@ -5620,7 +5622,7 @@ test("workflow status renders request tokens and the done terminal default", asy
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
 
@@ -5635,7 +5637,7 @@ test("workflow status renders request tokens and the done terminal default", asy
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
     await pi.emit("session_start", { reason: "reload" }, ctx);
@@ -5676,7 +5678,7 @@ test("prompt commands abort when git validation fails", async () => {
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
   } finally {
@@ -6229,7 +6231,7 @@ test("worktree-backed prompt failures keep the worktree session, retain worktree
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
   } finally {
@@ -7530,7 +7532,7 @@ test("replacement-session prompt delivery persists running before async sendUser
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
     assert.equal(
@@ -7543,7 +7545,7 @@ test("replacement-session prompt delivery persists running before async sendUser
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
     );
 
@@ -8315,7 +8317,7 @@ test("session_start applies configured pi-usereq startup tools", async () => {
       testsDir: "tests",
       srcDir: ["src", "foobar"],
       contextFilledCells: 0,
-      et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+      et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
     }),
   );
 });
@@ -8361,7 +8363,7 @@ test("session_start renders the 0-percent context icon when context usage is emp
       srcDir: ["src"],
       contextFilledCells: 0,
       contextPercent: 0,
-      et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+      et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
     }),
   );
 });
@@ -8397,7 +8399,7 @@ test("direct status rerenders refresh the context gauge after context reset", ()
       srcDir: ["src"],
       contextFilledCells: 10,
       contextPercent: 91,
-      et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+      et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
     }),
   );
 
@@ -8413,7 +8415,7 @@ test("direct status rerenders refresh the context gauge after context reset", ()
       srcDir: ["src"],
       contextFilledCells: 0,
       contextPercent: null,
-      et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+      et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
     }),
   );
 });
@@ -8560,7 +8562,7 @@ test("context hook refreshes context usage and rounds progress cells upward", as
       srcDir: ["src"],
       contextFilledCells: 2,
       contextPercent: 19.1,
-      et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+      et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
     }),
   );
 });
@@ -8598,7 +8600,7 @@ test("context hook applies warning-colored quarter-threshold gauge icons below t
         srcDir: ["src"],
         contextFilledCells: Math.ceil(percent / 10),
         contextPercent: percent,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       }),
       `unexpected context icon at ${percent}%`,
     );
@@ -8627,7 +8629,7 @@ test("context hook renders the error full context icon when usage exceeds ninety
       srcDir: ["src"],
       contextFilledCells: 10,
       contextPercent: 91,
-      et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+      et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
     }),
   );
 });
@@ -8669,7 +8671,7 @@ test("status overflow-threshold context icon uses only CLI-supported theme token
       srcDir: ["src"],
       contextFilledCells: 10,
       contextPercent: 100,
-      et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+      et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
     }),
   );
 });
@@ -8706,7 +8708,7 @@ test("orchestration elapsed timers tick live, restart per orchestration, and acc
     await pi.emit("session_start", { reason: "startup" }, ctx);
     assert.match(
       ctx.__state.statuses.get("pi-usereq") ?? "",
-      /<accent>time:<\/accent><warning>⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00<\/warning>/,
+      /<accent>time:<\/accent><warning>⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00<\/warning>/,
     );
 
     // First orchestration on the empty context: the three timers count in unison.
@@ -8716,7 +8718,7 @@ test("orchestration elapsed timers tick live, restart per orchestration, and acc
     intervalCallbacks[0]!();
     assert.match(
       ctx.__state.statuses.get("pi-usereq") ?? "",
-      /<accent>time:<\/accent><warning>⏱︎ 1:01 ⚑ 1:01 ⌛︎1:01<\/warning>/,
+      /<accent>time:<\/accent><warning>⏱︎ 1:01 ⌚︎1:01 ⌛︎1:01<\/warning>/,
     );
 
     await pi.emit("agent_start", {}, ctx);
@@ -8737,7 +8739,7 @@ test("orchestration elapsed timers tick live, restart per orchestration, and acc
         workflowRequest: "analyze",
         basePath: buildExpectedFakeBasePath(cwd),
         contextFilledCells: 0,
-        et: "⏱︎ 1:05 ⚑ 1:05 ⌛︎1:05",
+        et: "⏱︎ 1:05 ⌚︎1:05 ⌛︎1:05",
       }),
     );
 
@@ -8748,7 +8750,7 @@ test("orchestration elapsed timers tick live, restart per orchestration, and acc
     await pi.emit("agent_start", {}, ctx);
     assert.match(
       ctx.__state.statuses.get("pi-usereq") ?? "",
-      /<accent>time:<\/accent><warning>⏱︎ 0:00 ⚑ 1:05 ⌛︎1:05<\/warning>/,
+      /<accent>time:<\/accent><warning>⏱︎ 0:00 ⌚︎1:05 ⌛︎1:05<\/warning>/,
     );
 
     nowMs = 125_000;
@@ -8769,7 +8771,7 @@ test("orchestration elapsed timers tick live, restart per orchestration, and acc
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(cwd),
         contextFilledCells: 0,
-        et: "⏱︎ 1:00 ⚑ 2:05 ⌛︎2:05",
+        et: "⏱︎ 1:00 ⌚︎2:05 ⌛︎2:05",
       }),
     );
     assert.ok(clearedHandles.length >= 2);
@@ -8822,7 +8824,7 @@ test("new agentic flow after /new restarts the context timer from zero on the em
     }, firstCtx);
     assert.match(
       firstCtx.__state.statuses.get("pi-usereq") ?? "",
-      /<accent>time:<\/accent><warning>⏱︎ 1:01 ⚑ 1:01 ⌛︎1:01<\/warning>/,
+      /<accent>time:<\/accent><warning>⏱︎ 1:01 ⌚︎1:01 ⌛︎1:01<\/warning>/,
     );
 
     // `/new` rebinds the runtime on a fresh empty session; the process-scoped store keeps the
@@ -8836,7 +8838,7 @@ test("new agentic flow after /new restarts the context timer from zero on the em
     }, newCtx);
     assert.match(
       newCtx.__state.statuses.get("pi-usereq") ?? "",
-      /<accent>time:<\/accent><warning>⏱︎ 1:01 ⚑ 1:01 ⌛︎1:01<\/warning>/,
+      /<accent>time:<\/accent><warning>⏱︎ 1:01 ⌚︎1:01 ⌛︎1:01<\/warning>/,
     );
 
     // First orchestration on the empty context: `context_timer` must restart from zero while
@@ -8847,7 +8849,7 @@ test("new agentic flow after /new restarts the context timer from zero on the em
     intervalCallbacks[1]!();
     assert.match(
       newCtx.__state.statuses.get("pi-usereq") ?? "",
-      /<accent>time:<\/accent><warning>⏱︎ 0:01 ⚑ 0:01 ⌛︎1:02<\/warning>/,
+      /<accent>time:<\/accent><warning>⏱︎ 0:01 ⌚︎0:01 ⌛︎1:02<\/warning>/,
     );
 
     nowMs = 122_000;
@@ -8867,7 +8869,7 @@ test("new agentic flow after /new restarts the context timer from zero on the em
         workflowRequest: "analyze",
         basePath: buildExpectedFakeBasePath(cwd),
         contextFilledCells: 0,
-        et: "⏱︎ 1:01 ⚑ 1:01 ⌛︎2:02",
+        et: "⏱︎ 1:01 ⌚︎1:01 ⌛︎2:02",
       }),
     );
   } finally {
@@ -8920,7 +8922,7 @@ test("new agentic flow after /new resets the context timer even when the command
     }, firstCtx);
     assert.match(
       firstCtx.__state.statuses.get("pi-usereq") ?? "",
-      /<accent>time:<\/accent><warning>⏱︎ 1:01 ⚑ 1:01 ⌛︎1:01<\/warning>/,
+      /<accent>time:<\/accent><warning>⏱︎ 1:01 ⌚︎1:01 ⌛︎1:01<\/warning>/,
     );
 
     // `/new` rebinds the runtime on a fresh empty session, but the command context handed to
@@ -8944,7 +8946,7 @@ test("new agentic flow after /new resets the context timer even when the command
     intervalCallbacks[1]!();
     assert.match(
       newCtx.__state.statuses.get("pi-usereq") ?? "",
-      /<accent>time:<\/accent><warning>⏱︎ 0:01 ⚑ 0:01 ⌛︎1:02<\/warning>/,
+      /<accent>time:<\/accent><warning>⏱︎ 0:01 ⌚︎0:01 ⌛︎1:02<\/warning>/,
     );
   } finally {
     Date.now = originalDateNow;
@@ -8985,7 +8987,7 @@ test("elapsed timers persist across new-session rebinding and reload closes in-f
     }, firstCtx);
     assert.match(
       firstCtx.__state.statuses.get("pi-usereq") ?? "",
-      /<accent>time:<\/accent><warning>⏱︎ 1:01 ⚑ 1:01 ⌛︎1:01<\/warning>/,
+      /<accent>time:<\/accent><warning>⏱︎ 1:01 ⌚︎1:01 ⌛︎1:01<\/warning>/,
     );
     await firstPi.emit("session_shutdown", {}, firstCtx);
 
@@ -8998,7 +9000,7 @@ test("elapsed timers persist across new-session rebinding and reload closes in-f
     }, newCtx);
     assert.match(
       newCtx.__state.statuses.get("pi-usereq") ?? "",
-      /<accent>time:<\/accent><warning>⏱︎ 1:01 ⚑ 1:01 ⌛︎1:01<\/warning>/,
+      /<accent>time:<\/accent><warning>⏱︎ 1:01 ⌚︎1:01 ⌛︎1:01<\/warning>/,
     );
 
     // In-flight orchestration on the replacement: `reload` must close it and keep every timer
@@ -9012,7 +9014,7 @@ test("elapsed timers persist across new-session rebinding and reload closes in-f
     await reloadPi.emit("session_start", { reason: "reload" }, reloadCtx);
     assert.match(
       reloadCtx.__state.statuses.get("pi-usereq") ?? "",
-      /<accent>time:<\/accent><warning>⏱︎ 0:59 ⚑ 0:59 ⌛︎2:00<\/warning>/,
+      /<accent>time:<\/accent><warning>⏱︎ 0:59 ⌚︎0:59 ⌛︎2:00<\/warning>/,
     );
   } finally {
     Date.now = originalDateNow;
@@ -9085,7 +9087,7 @@ test("rebound runtime freezes elapsed timers adopted from a terminal orchestrati
         workflowRequest: "analyze",
         basePath: buildExpectedFakeBasePath(cwd),
         contextFilledCells: 0,
-        et: "⏱︎ 1:05 ⚑ 1:05 ⌛︎1:05",
+        et: "⏱︎ 1:05 ⌚︎1:05 ⌛︎1:05",
       }),
     );
     // The initiating runtime's ticker is cleared at the terminal transition; the rebound
@@ -9098,7 +9100,7 @@ test("rebound runtime freezes elapsed timers adopted from a terminal orchestrati
     await reboundPi.commands.get("req-change")!.handler("Adjust docs", reboundCtx);
     assert.match(
       reboundCtx.__state.statuses.get("pi-usereq") ?? "",
-      /<accent>time:<\/accent><warning>⏱︎ 0:00 ⚑ 1:05 ⌛︎1:05<\/warning>/,
+      /<accent>time:<\/accent><warning>⏱︎ 0:00 ⌚︎1:05 ⌛︎1:05<\/warning>/,
     );
   } finally {
     Date.now = originalDateNow;
@@ -9165,7 +9167,7 @@ test("terminal workflow adoptions freeze stale in-flight elapsed timers and stop
         workflowRequest: "analyze",
         basePath: buildExpectedFakeBasePath(cwd),
         contextFilledCells: 0,
-        et: "⏱︎ 2:02 ⚑ 2:02 ⌛︎2:02",
+        et: "⏱︎ 2:02 ⌚︎2:02 ⌛︎2:02",
       }),
     );
     assert.equal(
@@ -9182,7 +9184,7 @@ test("terminal workflow adoptions freeze stale in-flight elapsed timers and stop
         workflowRequest: "analyze",
         basePath: buildExpectedFakeBasePath(cwd),
         contextFilledCells: 0,
-        et: "⏱︎ 2:02 ⚑ 2:02 ⌛︎2:02",
+        et: "⏱︎ 2:02 ⌚︎2:02 ⌛︎2:02",
       }),
     );
 
@@ -9216,7 +9218,7 @@ test("terminal workflow adoptions freeze stale in-flight elapsed timers and stop
         workflowRequest: "analyze",
         basePath: buildExpectedFakeBasePath(cwd),
         contextFilledCells: 0,
-        et: "⏱︎ 2:02 ⚑ 2:02 ⌛︎2:02",
+        et: "⏱︎ 2:02 ⌚︎2:02 ⌛︎2:02",
       }),
     );
     nowMs = 427_000;
@@ -9228,7 +9230,7 @@ test("terminal workflow adoptions freeze stale in-flight elapsed timers and stop
         workflowRequest: "analyze",
         basePath: buildExpectedFakeBasePath(cwd),
         contextFilledCells: 0,
-        et: "⏱︎ 2:02 ⚑ 2:02 ⌛︎2:02",
+        et: "⏱︎ 2:02 ⌚︎2:02 ⌛︎2:02",
       }),
     );
     assert.equal(
@@ -9583,7 +9585,7 @@ test("configuration menu can persist notify and boot-sound settings without chan
       testsDir: "tests",
       srcDir: ["src"],
       contextFilledCells: 0,
-      et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+      et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       sound: "none",
     }),
   );
@@ -9640,7 +9642,7 @@ test("configuration menu can persist pushover settings", async () => {
       testsDir: "tests",
       srcDir: ["src"],
       contextFilledCells: 0,
-      et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+      et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       sound: "none",
     }),
   );
@@ -9828,7 +9830,7 @@ test("prompt-end pushover renders unbounded minute durations for long uninterrup
         workflowRequest: "analyze",
         basePath: buildExpectedFakeBasePath(cwd),
         contextFilledCells: 0,
-        et: "⏱︎ 360:00 ⚑ 360:00 ⌛︎360:00",
+        et: "⏱︎ 360:00 ⌚︎360:00 ⌛︎360:00",
       }),
     );
 
@@ -9853,7 +9855,7 @@ test("prompt-end pushover renders unbounded minute durations for long uninterrup
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(cwd),
         contextFilledCells: 0,
-        et: "⏱︎ 1440:00 ⚑ 1800:00 ⌛︎1800:00",
+        et: "⏱︎ 1440:00 ⌚︎1800:00 ⌛︎1800:00",
       }),
     );
   } finally {
@@ -9987,7 +9989,7 @@ test("agent_end pushover reports the aborted orchestration elapsed and keeps tim
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(cwd),
         contextFilledCells: 0,
-        et: "⏱︎ 1:00 ⚑ 3:00 ⌛︎3:00",
+        et: "⏱︎ 1:00 ⌚︎3:00 ⌛︎3:00",
       }),
     );
   } finally {
@@ -10412,7 +10414,7 @@ test("pushover global enable controls status and suppresses delivery when disabl
       testsDir: "tests",
       srcDir: ["src"],
       contextFilledCells: 0,
-      et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+      et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       sound: "none",
     }),
   );
@@ -10684,7 +10686,7 @@ test("sound toggle shortcut cycles active runtime pi-notify sound levels without
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
-        et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+        et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
         sound: expectedSound,
       }),
     );
@@ -10717,7 +10719,7 @@ test("session_start loads the active runtime sound from persisted boot config", 
       testsDir: "tests",
       srcDir: ["src"],
       contextFilledCells: 0,
-      et: "⏱︎ 0:00 ⚑ 0:00 ⌛︎0:00",
+      et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
       sound: "mid",
     }),
   );
@@ -12379,7 +12381,7 @@ test("result error park freezes elapsed timers a rebound runtime restores in fli
         workflowRequest: "analyze",
         basePath: buildExpectedFakeBasePath(cwd),
         contextFilledCells: 0,
-        et: "⏱︎ 3:03 ⚑ 3:03 ⌛︎3:03",
+        et: "⏱︎ 3:03 ⌚︎3:03 ⌛︎3:03",
       }),
     );
 
@@ -12394,7 +12396,7 @@ test("result error park freezes elapsed timers a rebound runtime restores in fli
         workflowRequest: "analyze",
         basePath: buildExpectedFakeBasePath(cwd),
         contextFilledCells: 0,
-        et: "⏱︎ 3:03 ⚑ 3:03 ⌛︎3:03",
+        et: "⏱︎ 3:03 ⌚︎3:03 ⌛︎3:03",
       }),
       "the result error park must freeze the elapsed timers instead of counting past the orchestration end",
     );
@@ -12417,7 +12419,7 @@ test("result error park freezes elapsed timers a rebound runtime restores in fli
         workflowRequest: "analyze",
         basePath: buildExpectedFakeBasePath(cwd),
         contextFilledCells: 0,
-        et: "⏱︎ 3:03 ⚑ 3:03 ⌛︎3:03",
+        et: "⏱︎ 3:03 ⌚︎3:03 ⌛︎3:03",
       }),
     );
     nowMs = 366_000;
@@ -12429,7 +12431,7 @@ test("result error park freezes elapsed timers a rebound runtime restores in fli
         workflowRequest: "analyze",
         basePath: buildExpectedFakeBasePath(cwd),
         contextFilledCells: 0,
-        et: "⏱︎ 3:03 ⚑ 3:03 ⌛︎3:03",
+        et: "⏱︎ 3:03 ⌚︎3:03 ⌛︎3:03",
       }),
       "the re-frozen store must keep the elapsed timers frozen for later extension instances",
     );

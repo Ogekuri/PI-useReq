@@ -777,7 +777,7 @@ function resolveElapsedTimerSnapshot(
 /**
  * @brief Formats the consolidated `time` status-bar value.
  * @details Emits the running-orchestration segment `⏱︎ <running_timer>`, the
- * current-context segment `⚑ <context_timer>`, and the process-lifetime
+ * current-context segment `⌚︎<context_timer>`, and the process-lifetime
  * segment `⌛︎<session_timer>` with fixed spacing, rendering every timer from
  * zero as `M:SS` without unset placeholders. Runtime is O(1). No external state
  * is mutated.
@@ -791,22 +791,32 @@ function formatElapsedStatusValue(
   nowMs: number,
 ): string {
   const timers = resolveElapsedTimerSnapshot(state, nowMs);
-  return `⏱︎ ${formatStatusDuration(timers.runningMs)} ⚑ ${formatStatusDuration(timers.contextMs)} ⌛︎${formatStatusDuration(timers.sessionMs)}`;
+  return `⏱︎ ${formatStatusDuration(timers.runningMs)} ⌚︎${formatStatusDuration(timers.contextMs)} ⌛︎${formatStatusDuration(timers.sessionMs)}`;
 }
 
 /**
- * @brief Formats the consolidated `tool,check` status-bar value as enabled/total pairs.
- * @details Counts the effective `enabled-tools` array and the static-check languages whose effective `enabled` flag equals `enable` in canonical `DEFAULT_STATIC_CHECK_LANGUAGES` order, then emits `<enabled-tool-count>/<total-tool-count>,<enabled-static-check-language-count>/<total-static-check-language-count>` where each denominator is the size of the canonical configurable inventory (`PI_USEREQ_STARTUP_TOOL_NAMES` for tools and `DEFAULT_STATIC_CHECK_LANGUAGES` for static-check languages) so the enabled-versus-total tool and static-checker facts stay visible in one compact numeric field. Runtime is O(l) where l is the canonical static-check language count. No external state is mutated.
+ * @brief Formats the `tool` status-bar value as the enabled/total tool pair.
+ * @details Counts the effective `enabled-tools` array against the canonical configurable tool inventory `PI_USEREQ_STARTUP_TOOL_NAMES` and emits `<enabled-tool-count>/<total-tool-count>` so the enabled-versus-total configurable-tool fact stays visible in one compact numeric field. Runtime is O(1). No external state is mutated.
  * @param[in] config {UseReqConfig} Effective project configuration.
- * @return {string} Consolidated `tool,check` field value carrying enabled/total pairs.
- * @satisfies REQ-840
+ * @return {string} `tool` field value carrying the enabled/total tool pair.
+ * @satisfies REQ-840, TST-272
  */
-function formatToolCheckStatusValue(config: UseReqConfig): string {
-  const toolValue = `${config["enabled-tools"].length}/${PI_USEREQ_STARTUP_TOOL_NAMES.length}`;
+function formatToolStatusValue(config: UseReqConfig): string {
+  return `${config["enabled-tools"].length}/${PI_USEREQ_STARTUP_TOOL_NAMES.length}`;
+}
+
+/**
+ * @brief Formats the `check` status-bar value as the enabled/total static-check language pair.
+ * @details Counts the static-check languages whose effective `enabled` flag equals `enable` in canonical `DEFAULT_STATIC_CHECK_LANGUAGES` order against the canonical static-check language inventory and emits `<enabled-static-check-language-count>/<total-static-check-language-count>` so the enabled-versus-total static-checker fact stays visible in one compact numeric field. Runtime is O(l) where l is the canonical static-check language count. No external state is mutated.
+ * @param[in] config {UseReqConfig} Effective project configuration.
+ * @return {string} `check` field value carrying the enabled/total static-check language pair.
+ * @satisfies REQ-860, TST-278
+ */
+function formatCheckStatusValue(config: UseReqConfig): string {
   const enabledCheckCount = DEFAULT_STATIC_CHECK_LANGUAGES
     .filter((language) => config["static-check"][language]?.enabled === "enable")
     .length;
-  return `${toolValue},${enabledCheckCount}/${DEFAULT_STATIC_CHECK_LANGUAGES.length}`;
+  return `${enabledCheckCount}/${DEFAULT_STATIC_CHECK_LANGUAGES.length}`;
 }
 
 /**
@@ -905,14 +915,14 @@ function formatExtensionIdentityStatusField(
 
 /**
  * @brief Builds the full single-line pi-usereq status-bar payload.
- * @details Renders the runtime extension identity prefix before status, then renders status, branch, usage, tool,check, time, and sound fields with dim bullet separators, workflow-state highlighting, the `⎇ `-prefixed branch value, the documented icon-based usage gauge, the effective running-configuration tool and static-checker counts, and the active runtime sound level instead of the persisted boot value. Runtime is O(1). No external state is mutated.
+ * @details Renders the runtime extension identity prefix before status, then renders status, branch, usage, tool, check, time, and sound fields with dim bullet separators, workflow-state highlighting, the `⎇ `-prefixed branch value, the documented icon-based usage gauge, the effective running-configuration tool and static-checker counts, and the active runtime sound level instead of the persisted boot value. Runtime is O(1). No external state is mutated.
  * @param[in] config {UseReqConfig} Effective project configuration.
  * @param[in] theme {StatusThemeAdapter} Normalized status theme.
  * @param[in] state {PiUsereqStatusState} Mutable status state snapshot.
  * @param[in] branchName {string} Active git branch name shown in the footer.
  * @param[in] nowMs {number} Current wall-clock time in milliseconds.
  * @return {string} Single-line status-bar text.
- * @satisfies REQ-109, REQ-112, REQ-120, REQ-121, REQ-123, REQ-124, REQ-125, REQ-126, REQ-127, REQ-128, REQ-156, REQ-159, REQ-180, REQ-222, REQ-223, REQ-233, REQ-283, REQ-284, REQ-840
+ * @satisfies REQ-109, REQ-112, REQ-120, REQ-121, REQ-123, REQ-124, REQ-125, REQ-126, REQ-127, REQ-128, REQ-156, REQ-159, REQ-180, REQ-222, REQ-223, REQ-233, REQ-283, REQ-284, REQ-840, REQ-860
  */
 function buildPiUsereqStatusText(
   config: UseReqConfig,
@@ -936,7 +946,8 @@ function buildPiUsereqStatusText(
       "usage",
       formatContextUsageBar(theme, state.contextUsage),
     ),
-    formatStatusField(theme, "tool,check", formatToolCheckStatusValue(config)),
+    formatStatusField(theme, "tool", formatToolStatusValue(config)),
+    formatStatusField(theme, "check", formatCheckStatusValue(config)),
     formatStatusField(theme, "time", timeText),
     formatStatusField(theme, "sound", soundText),
   ].join(theme.separator);
