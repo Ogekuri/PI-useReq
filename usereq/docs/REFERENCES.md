@@ -5649,7 +5649,7 @@ import type { PromptCommandName } from "./prompt-command-catalog.js";
 
 ---
 
-# prompt-command-runtime.ts | TypeScript | 2565L | 76 symbols | 14 imports | 97 comments
+# prompt-command-runtime.ts | TypeScript | 2601L | 77 symbols | 14 imports | 98 comments
 > Path: `src/core/prompt-command-runtime.ts`
 - @brief Implements bundled prompt-command preflight and worktree orchestration.
 - @details Centralizes prompt-template-backed `req-<prompt>` repository validation, prompt-specific required-document checks, slash-command-owned worktree naming and lifecycle handling, reusable transcript-preservation plus session-restoration helpers, persisted replacement-session context reuse for non-command lifecycle handlers, matched-success stash-assisted fast-forward merge finalization, and command-side abort cleanup. Runtime is dominated by git subprocess execution plus bounded filesystem and session-file metadata checks. Side effects include active-session replacement, worktree creation and deletion, branch merges, stash-stack mutation, and filesystem reads and writes.
@@ -6094,19 +6094,29 @@ import {
 - @param[in] worktreeName {string} Exact worktree and branch name.
 - @return {void} No return value.
 
-### fn `function createPromptWorktree(` (L1728-1848)
+### fn `function copyPromptWorktreeNodeModules(` (L1726-1749)
+- @brief Copies the original project `node_modules` directory into the created worktree base.
+- @details Resolves `<projectBase>/node_modules` and returns without filesystem writes when that source directory is absent (REQ-878). Otherwise recursively copies the full source tree into `<worktreePath>/node_modules` via `fs.cpSync(source, destination, { recursive: true, force: true, errorOnExist: false })` so the worktree executes with the base project's installed dependencies (REQ-877). Runtime is O(n) in copied tree size and dominated by filesystem I/O. Side effects include directory-tree creation under the worktree base.
+- @param[in] projectBase {string} Absolute original project base owning the source `node_modules` directory.
+- @param[in] worktreePath {string} Absolute created worktree base receiving the copied directory.
+- @param[in] worktreeDir {string} Exact worktree and branch name used inside the failure diagnostic.
+- @return {void} No return value.
+- @throws {ReqError} Throws `ERROR: Unable to copy node_modules into worktree <worktreeDir>.` when the recursive copy fails (REQ-879); the caller rolls back worktree creation.
+- @satisfies REQ-877, REQ-878, REQ-879
+
+### fn `function createPromptWorktree(` (L1763-1884)
 - @brief Creates and verifies the prompt-command worktree and branch.
-- @details Creates the sibling worktree, mirrors project config when present, runs the optional post-create test hook, verifies git worktree registration, verifies git branch listing, verifies filesystem paths before prompt dispatch, and appends selected debug entries for worktree creation. Failed verification triggers immediate rollback. Runtime is dominated by git subprocess execution and filesystem metadata checks. Side effects include worktree creation, branch creation, directory creation, file copying, optional debug-log writes, and rollback on failure.
+- @details Creates the sibling worktree, runs the optional post-create test hook, recursively copies `<base-path>/node_modules` into the created worktree when present (REQ-877, REQ-878), verifies git worktree registration, verifies git branch listing, verifies filesystem paths before prompt dispatch, and appends selected debug entries for worktree creation. Failed copy or verification triggers immediate full rollback (REQ-879). Runtime is dominated by git subprocess execution, `node_modules` tree copying, and filesystem metadata checks. Side effects include worktree creation, branch creation, directory creation, file copying, optional debug-log writes, and rollback on failure.
 - @param[in] projectBase {string} Absolute original project base.
 - @param[in] gitRoot {string} Absolute runtime git root.
 - @param[in] worktreeName {string} Exact worktree and branch name.
 - @param[in] promptName {PromptCommandName} Bundled prompt identifier.
 - @param[in] debugOptions {PromptCommandDebugOptions | undefined} Optional prompt debug logging context.
 - @return {{ worktreePath: string; worktreeBasePath: string }} Verified worktree paths.
-- @throws {ReqError} Throws when worktree creation, verification, or rollback finalization fails.
-- @satisfies REQ-206, REQ-219, REQ-220, REQ-245
+- @throws {ReqError} Throws when worktree creation, `node_modules` copy, verification, or rollback finalization fails.
+- @satisfies REQ-206, REQ-219, REQ-220, REQ-245, REQ-877, REQ-878, REQ-879
 
-### fn `export function deletePromptWorktree(` (L1861-1921)
+### fn `export function deletePromptWorktree(` (L1897-1957)
 - @brief Deletes prompt-command worktree resources without invoking custom-tool executors.
 - @details Force-removes the sibling worktree and matching branch, verifies both are absent so prompt finalization remains independent from agent-tool implementations, and appends selected debug entries for worktree deletion. Runtime is dominated by git subprocess execution plus filesystem probes. Side effects include worktree deletion, branch deletion, and optional debug-log writes.
 - @param[in] projectBase {string} Absolute original project base.
@@ -6117,14 +6127,14 @@ import {
 - @throws {ReqError} Throws when cleanup cannot remove the worktree and branch fully.
 - @satisfies REQ-208, REQ-220, REQ-245, REQ-309
 
-### fn `export function getPromptRequiredDocs(promptName: PromptCommandName): readonly PromptRequiredDocSpec[]` (L1930-1932)
+### fn `export function getPromptRequiredDocs(promptName: PromptCommandName): readonly PromptRequiredDocSpec[]` (L1966-1968)
 - @brief Returns the canonical required-document probes for one prompt command.
 - @details Performs a constant-time lookup in the prompt-doc matrix used by command preflight validation. No filesystem access occurs.
 - @param[in] promptName {PromptCommandName} Bundled prompt identifier.
 - @return {readonly PromptRequiredDocSpec[]} Required-doc definitions in probe order.
 - @satisfies REQ-201, REQ-202
 
-### fn `export function validatePromptRequiredDocs(` (L1945-1996)
+### fn `export function validatePromptRequiredDocs(` (L1981-2032)
 - @brief Runs prompt-specific required-document validation.
 - @details Resolves the configured docs root, verifies the prompt-mapped canonical docs exist as files, throws a deterministic remediation error for the first missing document, and appends selected debug entries for required-doc checks. Runtime is O(d) in required-doc count plus filesystem metadata cost. Side effects are limited to filesystem reads and optional debug-log writes.
 - @param[in] promptName {PromptCommandName} Bundled prompt identifier.
@@ -6135,7 +6145,7 @@ import {
 - @throws {ReqError} Throws when a required canonical doc is missing.
 - @satisfies REQ-201, REQ-202, REQ-203, REQ-245
 
-### fn `export function preparePromptCommandExecution(` (L2016-2151)
+### fn `export function preparePromptCommandExecution(` (L2052-2187)
 - @brief Prepares prompt-command execution for one bundled prompt.
 - @details Runs slash-command-owned git validation — targeting the main repository instead of the reused worktree when one is detected (REQ-827) — enforces the context-occupancy early check against the selected model max input context, enforces the prompt-specific required-doc matrix, resolves persisted origin and execution session files, establishes the shared run identity consumed by worktree naming and REQ-798 debug filename prefixes, applies the effective worktree policy, reuses the previously generated worktree anchoring the live session without creating a new worktree or forking a new execution session when one is detected (REQ-825, REQ-826, REQ-829), otherwise generates and verifies a dedicated worktree when enabled, and returns the execution plan consumed by prompt rendering plus lifecycle hooks. Worktree-backed execution reuses the active session directory for the forked session file. Runtime is dominated by git subprocesses, worktree creation, and optional session-file cloning. Side effects include worktree creation, session-file creation, filesystem reads, and optional prompt debug-log writes.
 - @param[in] promptName {PromptCommandName} Bundled prompt identifier.
@@ -6153,7 +6163,7 @@ import {
 - @throws {ReqError} Throws when repository validation, the context-occupancy early check, required-doc validation, worktree creation, or session preparation fails.
 - @satisfies REQ-200, REQ-203, REQ-206, REQ-207, REQ-215, REQ-219, REQ-220, REQ-245, REQ-256, REQ-271, REQ-366, REQ-408, REQ-409, REQ-410, REQ-411, REQ-798, REQ-799, REQ-825, REQ-826, REQ-827, REQ-829
 
-### fn `export async function activatePromptCommandExecution(` (L2162-2218)
+### fn `export async function activatePromptCommandExecution(` (L2198-2254)
 - @brief Activates the prepared prompt execution path before prompt dispatch or agent start.
 - @details For a reused-worktree plan (REQ-826), keeps the live session anchored on the reused worktree and only re-aligns `process.cwd()` plus verifies the session target without switching sessions or forking a new execution session; the reusable session context is replaced only by a command-capable context exposing `switchSession()`, so a lifecycle event context arriving from the `before_agent_start` re-verification can never overwrite the command context captured at dispatch (REQ-276, REQ-279). Otherwise switches the active session to the execution-session file when worktree routing changed the cwd, re-aligns `process.cwd()` to the execution path, verifies active-session cwd plus cwd mirrors after the switch completes, and stores the verified command-capable replacement-session context for later closure handling. Runtime is dominated by the optional session switch and one optional cwd mutation. Side effects include active-session replacement, host-process cwd mutation, runtime-path state mutation, and process-scoped command-context persistence.
 - @param[in] plan {PromptCommandExecutionPlan} Prepared prompt execution plan.
@@ -6162,7 +6172,7 @@ import {
 - @throws {ReqError} Throws when the session switch or cwd verification fails.
 - @satisfies REQ-206, REQ-207, REQ-257, REQ-272, REQ-276, REQ-826
 
-### fn `export async function restorePromptCommandExecution(` (L2230-2294)
+### fn `export async function restorePromptCommandExecution(` (L2266-2330)
 - @brief Restores the original project base path before merge or session-closure return.
 - @details Switches the active session back to the original session file when worktree routing changed the cwd, re-aligns `process.cwd()` to `base-path`, verifies the restored session target, reuses the persisted replacement-session context when lifecycle handlers receive non-command contexts, tolerates the documented stale-extension-context error when the old replacement-session closure becomes invalid immediately after a successful restore, emits optional workflow restoration debug entries, and clears active worktree path facts before session closure continues. Runtime is dominated by the optional session switch and one optional cwd mutation. Side effects include active-session replacement, host-process cwd mutation, runtime-path state mutation, and optional workflow-debug writes.
 - @param[in] plan {PromptCommandExecutionPlan} Prompt execution plan whose original base should be restored.
@@ -6172,7 +6182,7 @@ import {
 - @throws {ReqError} Throws when the session switch or cwd verification fails.
 - @satisfies REQ-208, REQ-209, REQ-245, REQ-257, REQ-272, REQ-276
 
-### fn `export async function redirectPromptCommandExecutionToRetainedWorktree(` (L2305-2347)
+### fn `export async function redirectPromptCommandExecutionToRetainedWorktree(` (L2341-2383)
 - @brief Re-points the pi CLI execution surfaces to the retained worktree after one fast-forward merge failure.
 - @details Switches the active session back to the retained execution-session file, re-aligns `process.cwd()` to the execution context path, verifies the restored session target, best-effort realigns the context `cwd` mirror while tolerating the documented stale-extension-context error, and restores the runtime context-path plus worktree facts so the user keeps working inside the retained worktree that still holds the unmerged branch. Every failure degrades into the returned diagnostic without throwing so the original fast-forward merge error stays the surfaced closure diagnostic. Runtime is dominated by one optional session switch plus one optional cwd mutation. Side effects include active-session replacement, host-process cwd mutation, runtime-path state mutation, and optional context-mirror mutation.
 - @param[in] plan {PromptCommandExecutionPlan} Prompt execution plan whose retained worktree receives the pi CLI execution surfaces.
@@ -6181,7 +6191,7 @@ import {
 - @note Complexity: dominated by one optional session switch.
 - @satisfies REQ-209, REQ-665
 
-### fn `export async function abortPromptCommandExecution(` (L2358-2416)
+### fn `export async function abortPromptCommandExecution(` (L2394-2452)
 - @brief Aborts one prepared prompt-command execution before pi CLI takes ownership.
 - @details For a reused-worktree plan (REQ-828), keeps the current session anchored on the reused worktree without restoring the base session and without deleting the reused worktree because the worktree predates the aborted command. Otherwise restores the original session-backed cwd and deletes any created worktree plus branch when command-side preflight, prompt rendering, or prompt handoff fails before agent completion. Restoration failures are returned as structured cleanup errors so the original preflight failure is not masked. Runtime is dominated by the optional session switch plus git subprocess execution. Side effects include active-session replacement, optional worktree deletion, and optional debug-log writes.
 - @param[in] plan {PromptCommandExecutionPlan} Prepared prompt execution plan.
@@ -6190,7 +6200,7 @@ import {
 - @return {Promise<{ cleanupSucceeded: boolean; errorMessage?: string; activeContext?: PromptCommandSessionContext }>} Abort-cleanup facts plus the last valid active prompt-command context.
 - @satisfies REQ-226, REQ-220, REQ-245, REQ-828
 
-### fn `export async function finalizePromptCommandExecution(` (L2427-2525)
+### fn `export async function finalizePromptCommandExecution(` (L2463-2561)
 - @brief Finalizes one matched successful worktree-backed prompt execution.
 - @details Re-verifies persisted execution-session metadata plus worktree artifacts, copies any execution-session transcript records missing from the original session file, restores the original session-backed `base-path`, executes the stash-assisted fast-forward merge sequence from `base-path`, deletes the worktree after merge success, re-points the pi CLI execution surfaces back to the retained worktree before returning when the fast-forward merge fails, and preserves the restored base session across closure failures. Closure intentionally treats `base-path` restoration as authoritative even when pi CLI has already started end-of-session session replacement or other housekeeping that moved the live runtime away from `worktree-path`. Runtime is dominated by session switching plus git subprocess execution. Side effects include session-file appends, active-session replacement, branch merges, stash-stack mutation, worktree deletion, and optional debug-log writes.
 - @param[in] plan {PromptCommandExecutionPlan} Prompt execution plan.
@@ -6199,17 +6209,17 @@ import {
 - @return {Promise<{ mergeAttempted: boolean; mergeSucceeded: boolean; cleanupSucceeded: boolean; errorMessage?: string; warningMessage?: string; redirectedToWorktree?: boolean; activeContext?: PromptCommandSessionContext }>} Finalization facts plus the last valid active prompt-command context.
 - @satisfies REQ-208, REQ-209, REQ-220, REQ-245, REQ-282, REQ-291, REQ-292, REQ-665
 
-### fn `export function classifyPromptCommandOutcome(` (L2533-2537)
+### fn `export function classifyPromptCommandOutcome(` (L2569-2573)
 - @brief Maps one `agent_end` payload into the canonical prompt-worktree finalization outcome.
 - @details Delegates to the shared notification outcome classifier so worktree merge and fork-session retention decisions stay aligned with prompt-end notification routing. Runtime is O(m) in assistant message count. No external state is mutated.
 - @param[in] event {Pick<import("@earendil-works/pi-coding-agent").AgentEndEvent, "messages">} Agent-end payload subset.
 - @return {PiNotifyOutcome} Canonical prompt-end outcome.
 
-- type `export type PromptCommandStatusMarker = "ok" | "error" | "invalid";` (L2544)
+- type `export type PromptCommandStatusMarker = "ok" | "error" | "invalid";` (L2580)
 - @brief Represents one inspected final-output gate of a terminal prompt-orchestration run.
 - @details Discriminates the merge-gating facts recovered from the final agent output: `ok` for one final-output JSON carrying `result` `ok` (or one empty inspected output), `error` for one final-output JSON carrying `result` `error`, and `invalid` for one output that is not one valid final-output JSON object. The alias is compile-time only and introduces no runtime cost.
 - @satisfies REQ-584, REQ-585, REQ-586, REQ-587, REQ-588
-### fn `export function resolvePromptCommandMergeGate(` (L2554-2565)
+### fn `export function resolvePromptCommandMergeGate(` (L2590-2601)
 - @brief Resolves the merge gate for one terminal prompt-orchestration run.
 - @details Treats a terminal run that exposes no assistant text content block as merge-eligible because no report text was delivered for inspection; otherwise consumes the supplied final-output parse, mapping `result` `ok` to the merge-eligible `ok` gate, `result` `error` to the `error` gate, and every invalid parse to the `invalid` gate. Runtime is O(n) in output length when the parse is supplied lazily. No external state is mutated.
 - @param[in] agentOutputText {string} Concatenated text content blocks of the final assistant message.
@@ -6283,19 +6293,20 @@ import {
 |`promptWorktreeBranchExists`|fn||1661-1670|function promptWorktreeBranchExists(gitRoot: string, bran...|
 |`promptWorktreeRegistered`|fn||1679-1690|function promptWorktreeRegistered(gitRoot: string, worktr...|
 |`cleanupPromptWorktreeCreation`|fn||1700-1714|function cleanupPromptWorktreeCreation(|
-|`createPromptWorktree`|fn||1728-1848|function createPromptWorktree(|
-|`deletePromptWorktree`|fn||1861-1921|export function deletePromptWorktree(|
-|`getPromptRequiredDocs`|fn||1930-1932|export function getPromptRequiredDocs(promptName: PromptC...|
-|`validatePromptRequiredDocs`|fn||1945-1996|export function validatePromptRequiredDocs(|
-|`preparePromptCommandExecution`|fn||2016-2151|export function preparePromptCommandExecution(|
-|`activatePromptCommandExecution`|fn||2162-2218|export async function activatePromptCommandExecution(|
-|`restorePromptCommandExecution`|fn||2230-2294|export async function restorePromptCommandExecution(|
-|`redirectPromptCommandExecutionToRetainedWorktree`|fn||2305-2347|export async function redirectPromptCommandExecutionToRet...|
-|`abortPromptCommandExecution`|fn||2358-2416|export async function abortPromptCommandExecution(|
-|`finalizePromptCommandExecution`|fn||2427-2525|export async function finalizePromptCommandExecution(|
-|`classifyPromptCommandOutcome`|fn||2533-2537|export function classifyPromptCommandOutcome(|
-|`PromptCommandStatusMarker`|type||2544||
-|`resolvePromptCommandMergeGate`|fn||2554-2565|export function resolvePromptCommandMergeGate(|
+|`copyPromptWorktreeNodeModules`|fn||1726-1749|function copyPromptWorktreeNodeModules(|
+|`createPromptWorktree`|fn||1763-1884|function createPromptWorktree(|
+|`deletePromptWorktree`|fn||1897-1957|export function deletePromptWorktree(|
+|`getPromptRequiredDocs`|fn||1966-1968|export function getPromptRequiredDocs(promptName: PromptC...|
+|`validatePromptRequiredDocs`|fn||1981-2032|export function validatePromptRequiredDocs(|
+|`preparePromptCommandExecution`|fn||2052-2187|export function preparePromptCommandExecution(|
+|`activatePromptCommandExecution`|fn||2198-2254|export async function activatePromptCommandExecution(|
+|`restorePromptCommandExecution`|fn||2266-2330|export async function restorePromptCommandExecution(|
+|`redirectPromptCommandExecutionToRetainedWorktree`|fn||2341-2383|export async function redirectPromptCommandExecutionToRet...|
+|`abortPromptCommandExecution`|fn||2394-2452|export async function abortPromptCommandExecution(|
+|`finalizePromptCommandExecution`|fn||2463-2561|export async function finalizePromptCommandExecution(|
+|`classifyPromptCommandOutcome`|fn||2569-2573|export function classifyPromptCommandOutcome(|
+|`PromptCommandStatusMarker`|type||2580||
+|`resolvePromptCommandMergeGate`|fn||2590-2601|export function resolvePromptCommandMergeGate(|
 
 
 ---

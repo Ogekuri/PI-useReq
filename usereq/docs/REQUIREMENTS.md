@@ -1,7 +1,7 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.192"
+version: "0.0.193"
 date: "2026-11-30"
 author: "OpenAI Codex"
 scope:
@@ -349,6 +349,10 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-229**: MUST transition workflow state to `error` and notify the pi CLI when base-path restoration, merge, or worktree/branch deletion verification fails during orchestrated session closure.
 - **REQ-230**: MUST transition workflow state to `done` before the orchestrated session-closure handler returns for successful completed runs.
 - **REQ-219**: MUST verify created worktree registration via `git worktree list`, branch presence via `git branch` list, and filesystem path existence before changing the prompt execution path or dispatching a prompt message.
+- **REQ-877**: MUST recursively copy `<base-path>/node_modules` into `<worktree-path>/node_modules` during new bundled prompt-command worktree creation when the source directory exists.
+- **REQ-878**: MUST complete new worktree creation without creating `<worktree-path>/node_modules` when the `<base-path>/node_modules` source directory does not exist.
+- **REQ-879**: MUST fail worktree creation with full rollback when the `node_modules` copy into the new worktree fails.
+- **REQ-880**: MUST NOT copy `node_modules` when a bundled prompt command continues execution on a reused worktree.
 - **REQ-256**: MUST store `base-path`, `context-path`, `git-path`, `parent-path`, `base-dir`, `worktree-dir`, `worktree-path`, branch name, original session file, and execution session file inside prompt-orchestration runtime state.
 - **REQ-272**: MUST verify post-switch execution targets before agent start using replacement-session context when available, the persisted execution-session header cwd, and `process.cwd()`, and MUST NOT rely on stale pre-switch session-bound objects.
 - **REQ-257**: MUST keep active-session cwd, `ctx.cwd`, and `process.cwd()` aligned to the current `context-path` before agent start and after authoritative `base-path` restoration during orchestrated session closure.
@@ -1043,6 +1047,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-081**: MUST verify worktree-backed prompt execution verifies worktree registration and branch presence, switches active-session cwd, `ctx.cwd`, and `process.cwd()` to `worktree-path` before agent start, and restores them to `base-path` before session-closure handling returns.
 - **TST-082**: MUST verify worktree-backed successful runs enter `running` only after prompt handoff succeeds, merge with `--ff-only` from `base-path`, and delete the worktree only after deletion verification passes.
 - **TST-083**: MUST verify worktree merge failures notify the pi CLI, transition through `error`, retain the worktree checkout for manual recovery, and re-point the pi CLI execution surfaces to the retained worktree.
+- **TST-283**: MUST verify new prompt-command worktree creation copies `<base-path>/node_modules` recursively, skips absent sources, and rolls back creation when the copy fails.
+- **TST-284**: MUST verify reused-worktree prompt preparation performs no `node_modules` copy into the retained worktree.
 - **TST-089**: MUST verify orchestrated closure succeeds when pi lifecycle event contexts omit `switchSession()`, restoring the original `base-path` session, merging successful worktree changes, and deleting the worktree plus branch.
 - **TST-090**: MUST verify switch-triggered `session_shutdown` preserves the in-memory `checking|running` prompt state plus pending prompt request so the initiating runtime can still complete successful worktree closure.
 - **TST-091**: MUST verify a replacement-session runtime that starts before the initiating command handler finishes the post-switch `running` transition resynchronizes persisted prompt state before prompt closure and still merges plus deletes successful worktrees.
@@ -1703,6 +1709,10 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-861 | `src/core/config-cli.ts` :: every `formatConfigTable` call site requests the `rounded` frame; `src/core/config-cli-render.ts` :: `formatConfigTable` rounded branch :: emits the `╭╮╰╯` corners; `src/core/next-workflow.ts` :: `renderNextWorkflowRoundedTable` and `src/core/req-audit-command.ts` :: `renderReqAuditTable` render rounded frames. |
 | REQ-862 | `src/core/config-cli-render.ts` :: `formatConfigTable` rounded branch :: emits the `╞══╪══╡` header separator; `src/core/next-workflow.ts` :: `renderNextWorkflowRoundedTable` :: emits the `╞` `═` `╪` `╡` header separator. |
 | REQ-863 | `src/core/config-cli-render.ts` :: `formatConfigTable` border helpers, `src/core/next-workflow.ts` :: `renderNextWorkflowRoundedTable`, and `src/core/agent-final-output.ts` :: `renderAgentFinalOutputSectionTitleBox` :: emit only the mandated base and separator glyphs. |
+| REQ-877 | `src/core/prompt-command-runtime.ts` :: `copyPromptWorktreeNodeModules` invoked by `createPromptWorktree` :: recursively copies `<base-path>/node_modules` into the created worktree when present. |
+| REQ-878 | `src/core/prompt-command-runtime.ts` :: `copyPromptWorktreeNodeModules` :: returns without filesystem writes when the `<base-path>/node_modules` source directory is absent. |
+| REQ-879 | `src/core/prompt-command-runtime.ts` :: `createPromptWorktree` :: throws `ERROR: Unable to copy node_modules into worktree <worktree-dir>.` on copy failure and executes the existing rollback path. |
+| REQ-880 | `src/core/prompt-command-runtime.ts` :: `preparePromptCommandExecution` reused-worktree branch :: returns the reused plan without invoking `copyPromptWorktreeNodeModules`. |
 
 ### 8.4 TST Evidence
 | ID | Evidence |
@@ -1817,6 +1827,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-280 | `tests/static-check-config-scan.test.ts` :: config-file invocation assertions :: one project-base invocation with configured params plus `-p tsconfig.json` and no per-file dispatch. |
 | TST-281 | `tests/static-check-config-scan.test.ts` :: missing-config fallback assertions :: one stderr warning plus one batched invocation with configured params plus fallback arguments over the collected `.ts` files. |
 | TST-282 | `tests/extension-registration.test.ts` :: `default configuration applies the documented static-check, debug, notify, sound, and pushover defaults` :: TypeScript `tsc` entry with `["--noEmit"]` params and `scan-by-config: true`. |
+| TST-283 | `tests/prompt-worktree-node-modules.test.ts` :: worktree copy assertions :: copied `node_modules` tree inside the new worktree, absent-source creation success, and blocked-destination rollback. |
+| TST-284 | `tests/prompt-worktree-node-modules.test.ts` :: reused-worktree assertion :: retained worktree gains no `node_modules` copy during reused preparation. |
 
 ## 9. Performance Notes
 - Project static-check executes `scan-by-dir` Command checkers (`cppcheck`, `ruff`, `eslint`, `gosec`) as one recursive invocation per checker entry over the configured source and test directories instead of one process per file.

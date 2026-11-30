@@ -1714,16 +1714,51 @@ function cleanupPromptWorktreeCreation(
 }
 
 /**
+ * @brief Copies the original project `node_modules` directory into the created worktree base.
+ * @details Resolves `<projectBase>/node_modules` and returns without filesystem writes when that source directory is absent (REQ-878). Otherwise recursively copies the full source tree into `<worktreePath>/node_modules` via `fs.cpSync(source, destination, { recursive: true, force: true, errorOnExist: false })` so the worktree executes with the base project's installed dependencies (REQ-877). Runtime is O(n) in copied tree size and dominated by filesystem I/O. Side effects include directory-tree creation under the worktree base.
+ * @param[in] projectBase {string} Absolute original project base owning the source `node_modules` directory.
+ * @param[in] worktreePath {string} Absolute created worktree base receiving the copied directory.
+ * @param[in] worktreeDir {string} Exact worktree and branch name used inside the failure diagnostic.
+ * @return {void} No return value.
+ * @throws {ReqError} Throws `ERROR: Unable to copy node_modules into worktree <worktreeDir>.` when the recursive copy fails (REQ-879); the caller rolls back worktree creation.
+ * @satisfies REQ-877, REQ-878, REQ-879
+ */
+function copyPromptWorktreeNodeModules(
+  projectBase: string,
+  worktreePath: string,
+  worktreeDir: string,
+): void {
+  const sourceNodeModulesPath = path.join(projectBase, "node_modules");
+  if (!fs.existsSync(sourceNodeModulesPath)
+    || !fs.statSync(sourceNodeModulesPath).isDirectory()) {
+    return;
+  }
+  try {
+    fs.cpSync(sourceNodeModulesPath, path.join(worktreePath, "node_modules"), {
+      recursive: true,
+      force: true,
+      errorOnExist: false,
+    });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new ReqError(
+      `ERROR: Unable to copy node_modules into worktree ${worktreeDir}. ${reason}`,
+      1,
+    );
+  }
+}
+
+/**
  * @brief Creates and verifies the prompt-command worktree and branch.
- * @details Creates the sibling worktree, mirrors project config when present, runs the optional post-create test hook, verifies git worktree registration, verifies git branch listing, verifies filesystem paths before prompt dispatch, and appends selected debug entries for worktree creation. Failed verification triggers immediate rollback. Runtime is dominated by git subprocess execution and filesystem metadata checks. Side effects include worktree creation, branch creation, directory creation, file copying, optional debug-log writes, and rollback on failure.
+ * @details Creates the sibling worktree, runs the optional post-create test hook, recursively copies `<base-path>/node_modules` into the created worktree when present (REQ-877, REQ-878), verifies git worktree registration, verifies git branch listing, verifies filesystem paths before prompt dispatch, and appends selected debug entries for worktree creation. Failed copy or verification triggers immediate full rollback (REQ-879). Runtime is dominated by git subprocess execution, `node_modules` tree copying, and filesystem metadata checks. Side effects include worktree creation, branch creation, directory creation, file copying, optional debug-log writes, and rollback on failure.
  * @param[in] projectBase {string} Absolute original project base.
  * @param[in] gitRoot {string} Absolute runtime git root.
  * @param[in] worktreeName {string} Exact worktree and branch name.
  * @param[in] promptName {PromptCommandName} Bundled prompt identifier.
  * @param[in] debugOptions {PromptCommandDebugOptions | undefined} Optional prompt debug logging context.
  * @return {{ worktreePath: string; worktreeBasePath: string }} Verified worktree paths.
- * @throws {ReqError} Throws when worktree creation, verification, or rollback finalization fails.
- * @satisfies REQ-206, REQ-219, REQ-220, REQ-245
+ * @throws {ReqError} Throws when worktree creation, `node_modules` copy, verification, or rollback finalization fails.
+ * @satisfies REQ-206, REQ-219, REQ-220, REQ-245, REQ-877, REQ-878, REQ-879
  */
 function createPromptWorktree(
   projectBase: string,
@@ -1792,6 +1827,7 @@ function createPromptWorktree(
       worktreeRootPath: resolvedWorktreePaths.worktreeRootPath,
       worktreePath: resolvedWorktreePaths.worktreePath,
     });
+    copyPromptWorktreeNodeModules(projectBase, resolvedWorktreePaths.worktreePath, worktreeDir);
     const worktreeRegistered = promptWorktreeRegistered(
       gitRoot,
       resolvedWorktreePaths.worktreeRootPath,
