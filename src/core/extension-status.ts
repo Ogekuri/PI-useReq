@@ -23,6 +23,7 @@ import {
   readPersistedPromptCommandTerminalState,
   restorePersistedPromptCommandRuntimeStateForSession,
   writePersistedPromptCommandRuntimeState,
+  type PromptTerminalCandidate,
 } from "./prompt-command-state.js";
 import { getInstallationPackageMetadata } from "./path-context.js";
 import { resolveRuntimeGitBranchName } from "./runtime-project-paths.js";
@@ -119,7 +120,7 @@ export type PiUsereqWorkflowState = "idle" | "checking" | "running" | "merging" 
 
 /**
  * @brief Stores the mutable runtime facts displayed by the status bar.
- * @details Persists the prompt-orchestration workflow state, the active orchestration request token, the latest context-usage snapshot, the in-flight orchestration start timestamp driving all three elapsed timers, the frozen final duration of the most recently ended orchestration, the accumulated completed orchestration durations for the current context and for the whole pi process, the orchestration elapsed value captured at the terminal agent event for `%%TIME%%` substitution, the flag marking that the in-flight or most recently ended agent run belongs to the active prompt request, the in-memory runtime sound level, prompt-request metadata carried from command dispatch into the next runtime execution, and the deferred terminal finalization outcome, inspected status gate, blocked-gate message, and parsed final-output report recorded at intermediate `agent_end` events and consumed at orchestration termination. Runtime state is mutated in-place by controller helpers. Compile-time only and introduces no runtime cost.
+ * @details Persists the prompt-orchestration workflow state, the active orchestration request token, the latest context-usage snapshot, the in-flight orchestration start timestamp driving all three elapsed timers, the frozen final duration of the most recently ended orchestration, the accumulated completed orchestration durations for the current context and for the whole pi process, the orchestration elapsed value captured at the terminal agent event for `%%TIME%%` substitution, the flag marking that the in-flight or most recently ended agent run belongs to the active prompt request, the in-memory runtime sound level, prompt-request metadata carried from command dispatch into the next runtime execution, the deferred terminal finalization outcome, inspected status gate, blocked-gate message, parsed final-output report, and recorded output text of the terminal candidate written at every `agent_end` and consumed exactly once at the terminal agent event, plus the cached `agent_settled` host capability. Runtime state is mutated in-place by controller helpers. Compile-time only and introduces no runtime cost.
  */
 export interface PiUsereqStatusState {
   workflowState: PiUsereqWorkflowState;
@@ -137,8 +138,10 @@ export interface PiUsereqStatusState {
   pendingFinalizationOutcome: PiNotifyOutcome | undefined;
   pendingFinalizationStatusMarker: PromptCommandStatusMarker | undefined;
   pendingFinalizationBlockedMessage: string | undefined;
-  /** Parsed final-output report of a blocked terminal run recorded at `agent_end` and consumed by the settle-time report notification. */
+  /** Parsed final-output report of the terminal candidate recorded at the latest `agent_end` and consumed by the terminal agent event. */
   pendingFinalizationReport: AgentFinalOutputReport | undefined;
+  /** Strict last-assistant-message output text of the terminal candidate recorded at the latest `agent_end`; feeds `%%OUTPUT%%` substitution at the terminal agent event. */
+  pendingFinalizationOutputText: string | undefined;
   agentSettledEventSupported: boolean | undefined;
 }
 
@@ -148,14 +151,14 @@ export interface PiUsereqStatusState {
  * latest extension context used for rendering, the interval handle used for
  * live elapsed-time refreshes, and the `disposed` latch set by
  * `disposePiUsereqStatusController(...)`. Compile-time only and introduces no
- * runtime cost.
+ * runtime cost; no timer handle exists because agent lifecycle handling leaves
+ * `running` only at the terminal agent event (REQ-881).
  */
 export interface PiUsereqStatusController {
   config: UseReqConfig | undefined;
   latestContext: ExtensionContext | undefined;
   state: PiUsereqStatusState;
   tickHandle: ReturnType<typeof setInterval> | undefined;
-  settlementWatchdogHandle: ReturnType<typeof setTimeout> | undefined;
   /**
    * @brief Latch marking the controller as disposed by `session_shutdown` handling.
    * @details `true` forbids the live elapsed ticker from starting on this controller; one-shot renders, state mutation, and process-scoped persistence stay allowed so a replacement-session controller adopts the transitions. Runtime is O(1) per read. Side effect: mutated only by `disposePiUsereqStatusController(...)`.
@@ -322,6 +325,43 @@ function persistPromptCommandState(state: PiUsereqStatusState): void {
 export function shouldPreservePromptCommandStateOnShutdown(state: PiUsereqStatusState): boolean {
   return state.workflowState !== "idle"
     && (state.pendingPromptRequest !== undefined || state.activePromptRequest !== undefined);
+}
+
+/**
+ * @brief Reads the terminal candidate recorded at the latest `agent_end` event.
+ * @details Returns the five `pendingFinalization*` fields as one immutable candidate record when an outcome is recorded, and `undefined` when no `agent_end` of the active prompt orchestration has been recorded yet, so the terminal agent event can distinguish a settled orchestration without any run from one carrying terminal facts. Runtime is O(1). No external state is mutated.
+ * @param[in] state {PiUsereqStatusState} Controller state holding the in-memory candidate fields.
+ * @return {PromptTerminalCandidate | undefined} Recorded candidate, or `undefined` when no outcome is recorded.
+ * @satisfies REQ-882, REQ-883
+ */
+export function readPendingPromptTerminalCandidate(
+  state: PiUsereqStatusState,
+): PromptTerminalCandidate | undefined {
+  if (state.pendingFinalizationOutcome === undefined) {
+    return undefined;
+  }
+  return {
+    outcome: state.pendingFinalizationOutcome,
+    statusMarker: state.pendingFinalizationStatusMarker ?? "invalid",
+    blockedMessage: state.pendingFinalizationBlockedMessage,
+    report: state.pendingFinalizationReport,
+    outputText: state.pendingFinalizationOutputText ?? "",
+  };
+}
+
+/**
+ * @brief Clears every in-memory terminal candidate field of the controller state.
+ * @details Resets the deferred finalization outcome, status marker, blocked-gate message, parsed report, and output text to `undefined` in one call; callers own the matching `clearPersistedPromptCommandFinalizationSnapshot()` and prompt-request clears so each boundary keeps its existing persistence semantics. Runtime is O(1). Side effect: mutates the five candidate fields.
+ * @param[in,out] state {PiUsereqStatusState} Mutable status state.
+ * @return {void} No return value.
+ * @satisfies REQ-882
+ */
+export function clearPendingPromptFinalization(state: PiUsereqStatusState): void {
+  state.pendingFinalizationOutcome = undefined;
+  state.pendingFinalizationStatusMarker = undefined;
+  state.pendingFinalizationBlockedMessage = undefined;
+  state.pendingFinalizationReport = undefined;
+  state.pendingFinalizationOutputText = undefined;
 }
 
 /**
@@ -1046,10 +1086,10 @@ export function createPiUsereqStatusController(): PiUsereqStatusController {
       pendingFinalizationStatusMarker: undefined,
       pendingFinalizationBlockedMessage: undefined,
       pendingFinalizationReport: undefined,
+      pendingFinalizationOutputText: undefined,
       agentSettledEventSupported: undefined,
     },
     tickHandle: undefined,
-    settlementWatchdogHandle: undefined,
     disposed: false,
   };
 }
@@ -1296,10 +1336,7 @@ export function updateExtensionStatus(
     if (shouldResetWorkflowState || controller.state.workflowState === "idle") {
       controller.state.pendingPromptRequest = undefined;
       controller.state.activePromptRequest = undefined;
-      controller.state.pendingFinalizationOutcome = undefined;
-      controller.state.pendingFinalizationStatusMarker = undefined;
-      controller.state.pendingFinalizationBlockedMessage = undefined;
-      controller.state.pendingFinalizationReport = undefined;
+      clearPendingPromptFinalization(controller.state);
     }
     if (shouldResetWorkflowState) {
       // The persisted finalization snapshot shares the process-lifetime semantics of the
@@ -1393,10 +1430,7 @@ export function updateExtensionStatus(
     if (!preservePromptCommandStateOnShutdown) {
       controller.state.pendingPromptRequest = undefined;
       controller.state.activePromptRequest = undefined;
-      controller.state.pendingFinalizationOutcome = undefined;
-      controller.state.pendingFinalizationStatusMarker = undefined;
-      controller.state.pendingFinalizationBlockedMessage = undefined;
-      controller.state.pendingFinalizationReport = undefined;
+      clearPendingPromptFinalization(controller.state);
       clearPersistedPromptCommandFinalizationSnapshot();
       if (
         controller.state.workflowState === "checking"
@@ -1423,7 +1457,7 @@ export function updateExtensionStatus(
 
 /**
  * @brief Disposes the pi-usereq status controller.
- * @details Stops the live ticker, clears any armed settlement watchdog, clears the cached context pointer, and latches `disposed` so no later transition can restart the live ticker on this controller. pi delivers every post-`session_shutdown` lifecycle hook to the replacement-session controller, which owns live ticking; a switch-triggered shutdown therefore must leave the initiating controller without a ticker even when the still-running command handler records the post-handoff `running` transition through the valid replacement-session context, while one-shot renders and process-scoped persistence driven by that handler stay allowed. The last captured status snapshot stays available for inspection until the controller object itself is discarded. Runtime is O(1). Side effects are limited to interval disposal, timer disposal, and in-memory state mutation.
+ * @details Stops the live ticker, clears the cached context pointer, and latches `disposed` so no later transition can restart the live ticker on this controller. pi delivers every post-`session_shutdown` lifecycle hook to the replacement-session controller, which owns live ticking; a switch-triggered shutdown therefore must leave the initiating controller without a ticker even when the still-running command handler records the post-handoff `running` transition through the valid replacement-session context, while one-shot renders and process-scoped persistence driven by that handler stay allowed. The last captured status snapshot stays available for inspection until the controller object itself is discarded. Runtime is O(1). Side effects are limited to interval disposal and in-memory state mutation.
  * @param[in,out] controller {PiUsereqStatusController} Mutable status controller.
  * @return {void} No return value.
  * @satisfies REQ-837, REQ-838, REQ-839
@@ -1433,9 +1467,5 @@ export function disposePiUsereqStatusController(
 ): void {
   controller.disposed = true;
   stopStatusTicker(controller);
-  if (controller.settlementWatchdogHandle !== undefined) {
-    clearTimeout(controller.settlementWatchdogHandle);
-    controller.settlementWatchdogHandle = undefined;
-  }
   controller.latestContext = undefined;
 }

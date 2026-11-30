@@ -1,7 +1,7 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.193"
+version: "0.0.194"
 date: "2026-11-30"
 author: "OpenAI Codex"
 scope:
@@ -611,11 +611,15 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-459**: MUST pass `deliverAs: "followUp"` on every `sendUserMessage(...)` prompt-delivery fallback so pi sessions busy during run start queue the dispatched prompt.
 - **REQ-460**: MUST declare `@earendil-works/pi-coding-agent`, `@earendil-works/pi-ai`, and `@earendil-works/pi-tui` peer dependencies with `^1.7.0` ranges.
 - **REQ-530**: MUST import `Type` tool parameter schema builders from `typebox` rather than `@sinclair/typebox`.
-- **REQ-461**: MUST keep workflow state `running` throughout the agentic-execution window of one prompt orchestration, from the post-handoff `running` transition until orchestration termination, without intermediate workflow-state updates from agent-run events.
-- **REQ-462**: MUST NOT transition workflow state to `error` from an intermediate agent-run error that the pi host retries or recovers; a recovered orchestration MUST never render `status:error`.
-- **REQ-463**: On hosts emitting `agent_settled`, MUST determine the terminal prompt-orchestration outcome only at `agent_settled`, classifying interrupted, completed, or failed from the final agent run.
-- **REQ-464**: On hosts emitting `agent_settled`, MUST NOT park workflow state `error`, emit the worktree-retention error notification, or clear prompt-run ownership at intermediate `agent_end` events.
+- **REQ-461**: MUST keep workflow state `running` throughout the agentic-execution window of every prompt orchestration, from the post-handoff `running` transition until the terminal agent event, regardless of worktree backing.
+- **REQ-462**: MUST NOT intercept in-flight pi CLI errors (LLM provider connection failures, shell execution failures, agent-recovered errors) as workflow errors; agent lifecycle handling MUST park `error` only for flow-terminating errors.
+- **REQ-463**: On hosts emitting `agent_settled`, MUST determine the terminal prompt-orchestration outcome only at `agent_settled` for worktree-backed and non-worktree-backed runs, classifying it from the recorded final agent run.
+- **REQ-464**: On hosts emitting `agent_settled`, MUST NOT park workflow state `error`, emit terminal notifications, clear prompt-run ownership, or dispatch prompt-end effects at intermediate `agent_end` events.
 - **REQ-465**: On hosts without `agent_settled`, MUST determine the terminal prompt-orchestration outcome at the final `agent_end` event.
+- **REQ-881**: MUST define the terminal agent event as `agent_settled` on hosts emitting it and as `agent_end` otherwise; agent lifecycle handling MUST leave `running` only at that event.
+- **REQ-882**: MUST record each `agent_end` run outcome, merge gate, blocked message, parsed report, and output text as the terminal candidate that later runs overwrite and the terminal agent event consumes.
+- **REQ-883**: MUST dispatch command-notify, sound, and Pushover prompt-end effects exactly once at the terminal agent event from the recorded terminal candidate, never at an intermediate `agent_end`.
+- **REQ-884**: MUST classify the terminal outcome from the recorded final-run assistant `stopReason` (`error` → failed, `aborted` → interrupted, otherwise completed) and MUST classify `agent_settled` with `aborted` `true` as interrupted.
 - **REQ-584**: MUST extract one JSON object from the concatenated assistant text blocks of the final agent message and parse it as the final-output JSON object before worktree merge or worktree deletion in every agentic prompt orchestration.
 - **REQ-585**: MUST execute worktree merge and worktree deletion only when the parsed final-output JSON carries `result` equal to `ok`.
 - **REQ-586**: MUST NOT execute worktree merge or worktree deletion when the parsed final-output JSON carries `result` equal to `error` or violates the mandatory-field contract.
@@ -1049,6 +1053,11 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-083**: MUST verify worktree merge failures notify the pi CLI, transition through `error`, retain the worktree checkout for manual recovery, and re-point the pi CLI execution surfaces to the retained worktree.
 - **TST-283**: MUST verify new prompt-command worktree creation copies `<base-path>/node_modules` recursively, skips absent sources, and rolls back creation when the copy fails.
 - **TST-284**: MUST verify reused-worktree prompt preparation performs no `node_modules` copy into the retained worktree.
+- **TST-285**: MUST verify a non-worktree-backed run stays `running` with no prompt-end effect at an intermediate `agent_end` carrying `stopReason` `error` on hosts emitting `agent_settled`.
+- **TST-286**: MUST verify a retried successful final run followed by `agent_settled` completes a non-worktree-backed orchestration through `done` with exactly one completed prompt-end effect.
+- **TST-287**: MUST verify a worktree-backed run dispatches no prompt-end effect at an intermediate `agent_end` and dispatches the recorded outcome once at `agent_settled`.
+- **TST-288**: MUST verify `agent_settled` with `aborted` `true` classifies a recorded completed candidate as interrupted and parks `error` retaining the worktree.
+- **TST-289**: MUST verify a lost `agent_settled` after the final `agent_end` keeps the workflow `running` without timer-driven transitions or notifications.
 - **TST-089**: MUST verify orchestrated closure succeeds when pi lifecycle event contexts omit `switchSession()`, restoring the original `base-path` session, merging successful worktree changes, and deleting the worktree plus branch.
 - **TST-090**: MUST verify switch-triggered `session_shutdown` preserves the in-memory `checking|running` prompt state plus pending prompt request so the initiating runtime can still complete successful worktree closure.
 - **TST-091**: MUST verify a replacement-session runtime that starts before the initiating command handler finishes the post-switch `running` transition resynchronizes persisted prompt state before prompt closure and still merges plus deletes successful worktrees.
@@ -1713,6 +1722,10 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-878 | `src/core/prompt-command-runtime.ts` :: `copyPromptWorktreeNodeModules` :: returns without filesystem writes when the `<base-path>/node_modules` source directory is absent. |
 | REQ-879 | `src/core/prompt-command-runtime.ts` :: `createPromptWorktree` :: throws `ERROR: Unable to copy node_modules into worktree <worktree-dir>.` on copy failure and executes the existing rollback path. |
 | REQ-880 | `src/core/prompt-command-runtime.ts` :: `preparePromptCommandExecution` reused-worktree branch :: returns the reused plan without invoking `copyPromptWorktreeNodeModules`. |
+| REQ-881 | `src/index.ts` :: `handleExtensionStatusEvent` :: `deferTerminalOutcomeToSettle` gate defers every active prompt run on `agent_settled`-capable hosts and the legacy branch runs only without `agent_settled`; settlement watchdog symbols are absent. |
+| REQ-882 | `src/index.ts` :: `recordPromptTerminalCandidate`; `src/core/prompt-command-state.ts` :: `writePersistedPromptCommandFinalizationSnapshot` :: candidate fields including `outputText`. |
+| REQ-883 | `src/index.ts` :: `dispatchPromptEndEffectsForCandidate` :: the only `runPiNotifyEffectsForOutcome` call, invoked once per orchestration at `agent_settled`; the legacy final `agent_end` path keeps the associated-run `runPiNotifyEffects` dispatch and intermediate `agent_end` events dispatch nothing. |
+| REQ-884 | `src/index.ts` :: `resolveSettledPromptOutcome` :: `aborted` `true` maps to `interrupted`, otherwise the recorded `classifyPromptCommandOutcome` result. |
 
 ### 8.4 TST Evidence
 | ID | Evidence |
@@ -1829,6 +1842,11 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-282 | `tests/extension-registration.test.ts` :: `default configuration applies the documented static-check, debug, notify, sound, and pushover defaults` :: TypeScript `tsc` entry with `["--noEmit"]` params and `scan-by-config: true`. |
 | TST-283 | `tests/prompt-worktree-node-modules.test.ts` :: worktree copy assertions :: copied `node_modules` tree inside the new worktree, absent-source creation success, and blocked-destination rollback. |
 | TST-284 | `tests/prompt-worktree-node-modules.test.ts` :: reused-worktree assertion :: retained worktree gains no `node_modules` copy during reused preparation. |
+| TST-285 | `tests/extension-registration.test.ts` :: `non-worktree run stays running without prompt-end effects at an intermediate error agent_end and completes at agent_settled` :: `running` status plus zero recorded notify commands after the intermediate error run. |
+| TST-286 | `tests/extension-registration.test.ts` :: `non-worktree run stays running without prompt-end effects at an intermediate error agent_end and completes at agent_settled` :: retried `stop` run plus `agent_settled` renders `done` with exactly one `successed` notify command. |
+| TST-287 | `tests/extension-registration.test.ts` :: `worktree-backed run dispatches prompt-end effects once at agent_settled from the recorded candidate` :: zero effects at the intermediate `agent_end`, one `failed` Pushover request at `agent_settled`. |
+| TST-288 | `tests/extension-registration.test.ts` :: `agent_settled aborted classifies a completed candidate as interrupted and retains the worktree` :: `error` park, retained worktree plus branch, `interrupted` retention diagnostic. |
+| TST-289 | `tests/extension-registration.test.ts` :: `lost agent_settled keeps the workflow running without timer-driven transitions` :: `running` status, zero notifications, and no merge after a `result` `ok` run without settlement. |
 
 ## 9. Performance Notes
 - Project static-check executes `scan-by-dir` Command checkers (`cppcheck`, `ruff`, `eslint`, `gosec`) as one recursive invocation per checker entry over the configured source and test directories instead of one process per file.

@@ -244,21 +244,31 @@ export function readPersistedPromptCommandTerminalState():
 }
 
 /**
- * @brief Describes the deferred terminal finalization facts persisted across extension rebinding.
- * @details Stores the terminal `agent_end` outcome, the inspected merge-gate marker, the blocked-gate diagnostic, the parsed final-output report, and the owning execution-session file so one rebound extension runtime whose in-memory controller lost the `pendingFinalization*` fields can still determine the terminal prompt-orchestration outcome at `agent_settled`. The interface is compile-time only and introduces no runtime cost.
- * @satisfies REQ-463, REQ-464
+ * @brief Describes the terminal candidate facts recorded at one `agent_end` event.
+ * @details Stores the ended run outcome, the inspected merge-gate marker, the blocked-gate diagnostic, the parsed final-output report, and the strict last-assistant-message output text feeding `%%OUTPUT%%` substitution. Every `agent_end` of one prompt orchestration overwrites the candidate; the terminal agent event (`agent_settled` on hosts emitting it) consumes exactly this record because that event carries no messages payload. Compile-time only and introduces no runtime cost.
+ * @satisfies REQ-882, REQ-883
  */
-export interface PersistedPromptCommandFinalizationSnapshot {
-  /** Execution-session file whose active prompt run owns the recorded terminal facts. */
-  executionSessionFile: string;
-  /** Terminal outcome of the recorded final `agent_end` event. */
+export interface PromptTerminalCandidate {
+  /** Terminal outcome of the recorded `agent_end` event. */
   outcome: PiNotifyOutcome;
-  /** Inspected merge-gate marker of the recorded final `agent_end` event. */
+  /** Inspected merge-gate marker of the recorded `agent_end` event. */
   statusMarker: PromptCommandStatusMarker;
   /** Blocked-gate diagnostic recorded for non-`ok` markers; `undefined` for the `ok` marker. */
   blockedMessage: string | undefined;
   /** Parsed final-output report of the recorded terminal output; `undefined` for invalid parses. */
   report: AgentFinalOutputReport | undefined;
+  /** Concatenated `type === "text"` blocks of the last assistant message in the recorded `agent_end` payload. */
+  outputText: string;
+}
+
+/**
+ * @brief Describes the terminal candidate facts persisted across extension rebinding.
+ * @details Extends the terminal candidate with the owning execution-session file so one rebound extension runtime whose in-memory controller lost the `pendingFinalization*` fields can still determine the terminal prompt-orchestration outcome and dispatch prompt-end effects at `agent_settled`. The interface is compile-time only and introduces no runtime cost.
+ * @satisfies REQ-463, REQ-464, REQ-882
+ */
+export interface PersistedPromptCommandFinalizationSnapshot extends PromptTerminalCandidate {
+  /** Execution-session file whose active prompt run owns the recorded terminal facts. */
+  executionSessionFile: string;
 }
 
 /**
@@ -269,7 +279,7 @@ const PI_USEREQ_PROMPT_COMMAND_FINALIZATION_KEY = "__piUsereqPromptCommandFinali
 
 /**
  * @brief Returns the process-scoped deferred finalization snapshot store.
- * @details Lazily exposes one `globalThis` record holding at most the latest final `agent_end` terminal facts because only one worktree-backed prompt orchestration can be in flight per pi host process. Runtime is O(1). Side effect: initializes process-scoped state on first access.
+ * @details Lazily exposes one `globalThis` record holding at most the latest `agent_end` terminal candidate because only one prompt orchestration can be in flight per pi host process. Runtime is O(1). Side effect: initializes process-scoped state on first access.
  * @return {PersistedPromptCommandFinalizationSnapshot | undefined} Mutable snapshot record, or `undefined` when no snapshot is stored.
  */
 function getPersistedPromptCommandFinalizationStore(): PersistedPromptCommandFinalizationSnapshot | undefined {
@@ -280,11 +290,11 @@ function getPersistedPromptCommandFinalizationStore(): PersistedPromptCommandFin
 }
 
 /**
- * @brief Records the deferred terminal finalization facts of the final `agent_end` event.
- * @details Writes the supplied snapshot into the process-scoped store, resolving the owning execution-session file to an absolute path so one rebound runtime can match the snapshot identity against its restored active prompt request. Called only on the settle-deferred path where the terminal workflow-state transition belongs to `agent_settled`. Runtime is O(p) in path length. Side effect: mutates process-scoped state.
- * @param[in] snapshot {PersistedPromptCommandFinalizationSnapshot} Terminal facts recorded at the final `agent_end` of one worktree-backed run.
+ * @brief Records the terminal candidate facts of the latest `agent_end` event.
+ * @details Writes the supplied snapshot into the process-scoped store, resolving the owning execution-session file to an absolute path so one rebound runtime can match the snapshot identity against its restored active prompt request. Called on the settle-deferred path of every active prompt run where the terminal workflow-state transition belongs to `agent_settled`. Runtime is O(p) in path length. Side effect: mutates process-scoped state.
+ * @param[in] snapshot {PersistedPromptCommandFinalizationSnapshot} Terminal candidate facts recorded at the latest `agent_end` of one prompt orchestration.
  * @return {void} No return value.
- * @satisfies REQ-463, REQ-464
+ * @satisfies REQ-463, REQ-464, REQ-882
  */
 export function writePersistedPromptCommandFinalizationSnapshot(
   snapshot: PersistedPromptCommandFinalizationSnapshot,
@@ -303,7 +313,7 @@ export function writePersistedPromptCommandFinalizationSnapshot(
  * @details Returns the stored snapshot only when the supplied execution-session file resolves to the same absolute path as the stored owner, so stale snapshots of earlier orchestrations can never leak into a later `agent_settled` handling. Runtime is O(p) in path length. No external state is mutated.
  * @param[in] executionSessionFile {string | undefined} Candidate execution-session file of the restored active prompt request.
  * @return {PersistedPromptCommandFinalizationSnapshot | undefined} Matching snapshot, or `undefined` when none is stored or the identity does not match.
- * @satisfies REQ-463, REQ-464
+ * @satisfies REQ-463, REQ-464, REQ-882
  */
 export function readPersistedPromptCommandFinalizationSnapshot(
   executionSessionFile: string | undefined,
@@ -320,8 +330,9 @@ export function readPersistedPromptCommandFinalizationSnapshot(
 
 /**
  * @brief Clears the persisted deferred finalization snapshot.
- * @details Removes the stored terminal facts so a later `agent_settled` event can never adopt a finalized orchestration's outcome; every path that clears the in-memory `pendingFinalization*` fields or crosses an idle-reset boundary must clear this snapshot too. Runtime is O(1). Side effect: mutates process-scoped state.
+ * @details Removes the stored terminal candidate so a later `agent_settled` event can never adopt a finalized orchestration's outcome; every path that clears the in-memory `pendingFinalization*` fields or crosses an idle-reset boundary must clear this snapshot too. Runtime is O(1). Side effect: mutates process-scoped state.
  * @return {void} No return value.
+ * @satisfies REQ-882
  */
 export function clearPersistedPromptCommandFinalizationSnapshot(): void {
   const globalState = globalThis as typeof globalThis & {

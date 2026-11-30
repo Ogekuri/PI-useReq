@@ -4,9 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import piUsereqExtension, {
-  setPromptSettlementWatchdogDelayForTests,
-} from "../src/index.js";
+import piUsereqExtension from "../src/index.js";
 import {
   REQ_REFERENCES_COMMAND_DESCRIPTION,
   REQ_REFERENCES_COMMIT_MESSAGE,
@@ -4332,13 +4330,12 @@ test("req-change auto-recovers the error park and reuses the retained worktree t
 
 /**
  * @brief Verifies a lost settlement never bleeds into a successor reused-worktree orchestration.
- * @details Runs one worktree-backed `req-implement` flow whose final-output JSON carries `result` `error` and whose settlement is lost (no `agent_settled`, pending watchdog, persisted finalization snapshot), so the workflow stays `implement ➔ running` exactly as the reported defect leaves it. Dispatches a successor `req-change`: the first attempt is rejected by the REQ-823 in-flight gate parking the stale orchestration in `error`, and the retry auto-recovers (REQ-224) and reuses the retained worktree (REQ-826). Asserts the recovery clears the execution-session-keyed finalization snapshot together with the runtime state so the still-pending watchdog can never adopt the stale outcome onto the successor, the successor completes through `change ➔ done` with the reused merge plus worktree deletion, and no status render after the successor started ever resurrects the stale `implement` request (no oscillation between the two orchestration states). Reproduces the stale-fact bleed observed when the lost-settlement fix left the snapshot and the armed watchdog outside the recovery clears. Runtime is dominated by temporary git worktree setup. Side effects are limited to temporary repository mutation and process-scoped state mutation.
+ * @details Runs one worktree-backed `req-implement` flow whose final-output JSON carries `result` `error` and whose settlement is lost (no `agent_settled`, persisted terminal candidate snapshot), so the workflow stays `implement ➔ running` exactly as the terminal-agent-event model leaves it (REQ-881). Dispatches a successor `req-change`: the first attempt is rejected by the REQ-823 in-flight gate parking the stale orchestration in `error`, and the retry auto-recovers (REQ-224) and reuses the retained worktree (REQ-826). Asserts the recovery clears the execution-session-keyed terminal candidate snapshot together with the runtime state so the settlement rebind recovery can never adopt the stale outcome onto the successor, the successor completes through `change ➔ done` with the reused merge plus worktree deletion, and no status render after the successor started ever resurrects the stale `implement` request (no oscillation between the two orchestration states). Reproduces the stale-fact bleed observed when the snapshot was left outside the recovery clears. Runtime is dominated by temporary git worktree setup. Side effects are limited to temporary repository mutation and process-scoped state mutation.
  * @return {Promise<void>} Promise resolved after stale-bleed assertions complete.
- * @throws {AssertionError} Throws when the recovery leaves the stale snapshot or watchdog facts, the successor parks through the stale adoption, or the stale request resurrects after the successor started.
+ * @throws {AssertionError} Throws when the recovery leaves the stale snapshot facts, the successor parks through the stale adoption, or the stale request resurrects after the successor started.
  * @satisfies REQ-224, REQ-209, REQ-463, REQ-464, REQ-587, REQ-803, REQ-804, REQ-820, REQ-823, REQ-826, REQ-632
  */
 test("lost settlement facts never bleed into a successor reused-worktree orchestration", async () => {
-  setPromptSettlementWatchdogDelayForTests(60_000);
   const { projectBase } = initFixtureRepo({ fixtures: [] });
   const previousCwd = process.cwd();
   const recordedStatuses: string[] = [];
@@ -4393,9 +4390,9 @@ test("lost settlement facts never bleed into a successor reused-worktree orchest
     );
 
     // The retry auto-recovers (REQ-224) and reuses the retained worktree (REQ-826). The
-    // recovery must clear the execution-session-keyed finalization snapshot together with
-    // the runtime state so the still-pending watchdog can never adopt the stale outcome
-    // onto the successor orchestration reusing the same execution session.
+    // recovery must clear the execution-session-keyed terminal candidate snapshot together
+    // with the runtime state so the settlement rebind recovery can never adopt the stale
+    // outcome onto the successor orchestration reusing the same execution session.
     await pi.commands.get("req-change")!.handler("Continue the adjustment", ctx);
     assert.ok(
       ctx.__state.notifications.some((entry: { message: string; level: string }) =>
@@ -4445,7 +4442,6 @@ test("lost settlement facts never bleed into a successor reused-worktree orchest
       "expected no stale implement status render after the successor orchestration started",
     );
   } finally {
-    setPromptSettlementWatchdogDelayForTests(0);
     process.chdir(previousCwd);
     clearPersistedPromptCommandRuntimeState();
     clearPersistedPromptCommandFinalizationSnapshot();
@@ -4743,6 +4739,7 @@ test("req commands auto-recover terminal error and warning workflow states to id
         }],
       }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.match(ctx.__state.statuses.get("pi-usereq") ?? "", /<accent>status:<\/accent><error>/);
 
     // REQ-224: `req-references` auto-recovers the `error` park and completes instead of
@@ -5371,6 +5368,7 @@ test("req commands reject in-flight workflow state and transition to error", asy
     await pi.emit("agent_end", {
       messages: [{ role: "assistant", stopReason: "stop", content: [] }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(
       ctx.__state.statuses.get("pi-usereq"),
       buildExpectedFakeStatusText({
@@ -5406,6 +5404,7 @@ test("req commands reject in-flight workflow state and transition to error", asy
     await pi.emit("agent_end", {
       messages: [{ role: "assistant", stopReason: "stop", content: [] }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(
       ctx.__state.statuses.get("pi-usereq"),
       buildExpectedFakeStatusText({
@@ -5580,6 +5579,7 @@ test("workflow status renders request tokens and the done terminal default", asy
     await pi.emit("agent_end", {
       messages: [{ role: "assistant", stopReason: "stop", content: [] }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(
       ctx.__state.statuses.get("pi-usereq"),
       buildExpectedFakeStatusText({
@@ -5612,6 +5612,7 @@ test("workflow status renders request tokens and the done terminal default", asy
     await pi.emit("agent_end", {
       messages: [{ role: "assistant", stopReason: "stop", content: [] }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(
       ctx.__state.statuses.get("pi-usereq"),
       buildExpectedFakeStatusText({
@@ -8732,6 +8733,7 @@ test("orchestration elapsed timers tick live, restart per orchestration, and acc
         },
       ],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(
       ctx.__state.statuses.get("pi-usereq"),
       buildExpectedFakeStatusText({
@@ -8764,6 +8766,7 @@ test("orchestration elapsed timers tick live, restart per orchestration, and acc
         },
       ],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(
       ctx.__state.statuses.get("pi-usereq"),
       buildExpectedFakeStatusText({
@@ -8822,6 +8825,7 @@ test("new agentic flow after /new restarts the context timer from zero on the em
         },
       ],
     }, firstCtx);
+    await firstPi.emit("agent_settled", {}, firstCtx);
     assert.match(
       firstCtx.__state.statuses.get("pi-usereq") ?? "",
       /<accent>time:<\/accent><warning>⏱︎ 1:01 ⌚︎1:01 ⌛︎1:01<\/warning>/,
@@ -8862,6 +8866,7 @@ test("new agentic flow after /new restarts the context timer from zero on the em
         },
       ],
     }, newCtx);
+    await newPi.emit("agent_settled", {}, newCtx);
     assert.equal(
       newCtx.__state.statuses.get("pi-usereq"),
       buildExpectedFakeStatusText({
@@ -8920,6 +8925,7 @@ test("new agentic flow after /new resets the context timer even when the command
         },
       ],
     }, firstCtx);
+    await firstPi.emit("agent_settled", {}, firstCtx);
     assert.match(
       firstCtx.__state.statuses.get("pi-usereq") ?? "",
       /<accent>time:<\/accent><warning>⏱︎ 1:01 ⌚︎1:01 ⌛︎1:01<\/warning>/,
@@ -8985,6 +8991,7 @@ test("elapsed timers persist across new-session rebinding and reload closes in-f
         },
       ],
     }, firstCtx);
+    await firstPi.emit("agent_settled", {}, firstCtx);
     assert.match(
       firstCtx.__state.statuses.get("pi-usereq") ?? "",
       /<accent>time:<\/accent><warning>⏱︎ 1:01 ⌚︎1:01 ⌛︎1:01<\/warning>/,
@@ -9074,6 +9081,7 @@ test("rebound runtime freezes elapsed timers adopted from a terminal orchestrati
         },
       ],
     }, initiatingCtx);
+    await initiatingPi.emit("agent_settled", {}, initiatingCtx);
 
     // The rebound runtime observes the persisted terminal transition on its next non-
     // session_start hook: its live timers must freeze at the closed values instead of
@@ -9715,6 +9723,7 @@ test("agent_end pushover delivery survives mid-run run-timer loss and reuses liv
         },
       ],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
 
     assert.equal(recorder.requests.length, 1);
     const params = new URLSearchParams(recorder.requests[0]?.body ?? "");
@@ -9761,6 +9770,7 @@ test("agent_end pushover reports the ended run's own duration after mid-run run-
         { role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Run A report.") }] },
       ],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     // Run B: five minutes with the in-memory run timer cleared mid-run.
     await pi.commands.get("req-change")!.handler("Adjust docs", ctx);
     await pi.emit("agent_start", {}, ctx);
@@ -9772,6 +9782,7 @@ test("agent_end pushover reports the ended run's own duration after mid-run run-
         { role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Run B report.") }] },
       ],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
 
     assert.equal(recorder.requests.length, 2);
     const runAParams = new URLSearchParams(recorder.requests[0]?.body ?? "");
@@ -9818,6 +9829,7 @@ test("prompt-end pushover renders unbounded minute durations for long uninterrup
     await pi.emit("agent_end", {
       messages: [{ role: "assistant", stopReason: "stop", content: [] }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(recorder.requests.length, 1);
     assert.equal(
       new URLSearchParams(recorder.requests[0]?.body ?? "").get("title"),
@@ -9843,6 +9855,7 @@ test("prompt-end pushover renders unbounded minute durations for long uninterrup
     await pi.emit("agent_end", {
       messages: [{ role: "assistant", stopReason: "stop", content: [] }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(recorder.requests.length, 2);
     assert.equal(
       new URLSearchParams(recorder.requests[1]?.body ?? "").get("title"),
@@ -9916,6 +9929,7 @@ test("agent_end pushover recovers the run duration and prompt state on a fresh c
         { role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Rebound run report.") }] },
       ],
     }, reboundCtx);
+    await reboundPi.emit("agent_settled", {}, reboundCtx);
 
     assert.equal(recorder.requests.length, 1);
     const params = new URLSearchParams(recorder.requests[0]?.body ?? "");
@@ -9962,6 +9976,7 @@ test("agent_end pushover reports the aborted orchestration elapsed and keeps tim
     await pi.emit("agent_end", {
       messages: [{ role: "assistant", stopReason: "stop", content: [] }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(recorder.requests.length, 1);
     // Run B: aborted with the in-memory run timer lost mid-run.
     // Run B launches on the already-present context, so `context_timer` keeps counting from
@@ -9977,6 +9992,7 @@ test("agent_end pushover reports the aborted orchestration elapsed and keeps tim
         { role: "assistant", stopReason: "aborted", content: [{ type: "text", text: "Interrupted mid-run." }] },
       ],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
 
     assert.equal(recorder.requests.length, 2);
     const abortedParams = new URLSearchParams(recorder.requests[1]?.body ?? "");
@@ -10044,6 +10060,7 @@ test("agent_end pushover suppresses unassociated prompt ends from pending, dupli
     await pi.emit("agent_end", {
       messages: [{ role: "assistant", stopReason: "stop", content: [] }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(recorder.requests.length, 1);
     // A duplicate terminal delivery of the already completed run must not push twice.
     await pi.emit("agent_end", {
@@ -10105,11 +10122,13 @@ test("agent_end pushover suppresses unassociated prompt ends from pending, dupli
   }
 });
 
-test("agent_end pushover reports the shared orchestration elapsed across retried agent segments", async () => {
+test("agent_settled pushover reports the shared orchestration elapsed once across retried agent segments", async () => {
   // Overflow compact-and-retry restarts the agent run after `agent_end`: both segments belong
-  // to one still-running orchestration, so each `%%TIME%%` report carries the shared
-  // orchestration elapsed instead of a per-segment duration, and matched-success closure stays
-  // deferred until `agent_settled` (REQ-159, REQ-187, REQ-354, REQ-803, REQ-808).
+  // to one still-running orchestration, so the single `%%TIME%%` report dispatched at the
+  // terminal `agent_settled` event carries the shared orchestration elapsed instead of a
+  // per-segment duration, no prompt-end effect fires at the intermediate `agent_end`, and
+  // matched-success closure runs at settlement (REQ-159, REQ-187, REQ-354, REQ-803, REQ-808,
+  // REQ-881, REQ-883).
   const { projectBase } = initFixtureRepo({ fixtures: [] });
   const previousCwd = process.cwd();
   try {
@@ -10151,11 +10170,8 @@ test("agent_end pushover reports the shared orchestration elapsed across retried
       await pi.emit("agent_end", {
         messages: [{ role: "assistant", stopReason: "stop", content: [] }],
       }, eventCtx);
-      assert.equal(recorder.requests.length, 1);
-      assert.equal(
-        new URLSearchParams(recorder.requests[0]?.body ?? "").get("title"),
-        `change @ ${buildExpectedNotifyBasePath(projectBase)} [1:00]`,
-      );
+      // REQ-883: the intermediate segment end dispatches no prompt-end effect.
+      assert.equal(recorder.requests.length, 0);
 
       // Segment 2: the retried agent run restarts without a new pending request, and the
       // orchestration elapsed keeps counting across the restart boundary.
@@ -10164,18 +10180,20 @@ test("agent_end pushover reports the shared orchestration elapsed across retried
       await pi.emit("agent_end", {
         messages: [{ role: "assistant", stopReason: "stop", content: [] }],
       }, eventCtx);
-      assert.equal(recorder.requests.length, 2);
-      assert.equal(
-        new URLSearchParams(recorder.requests[1]?.body ?? "").get("title"),
-        `change @ ${buildExpectedNotifyBasePath(projectBase)} [2:30]`,
-      );
+      assert.equal(recorder.requests.length, 0);
 
-      // Settlement finalizes the deferred matched-success closure.
+      // Settlement dispatches the single prompt-end effect with the shared elapsed and
+      // finalizes the deferred matched-success closure.
       await pi.emit("agent_settled", {}, eventCtx);
       assert.equal(process.cwd(), projectBase);
       assert.equal(fs.existsSync(executionBasePath), false);
+      assert.equal(recorder.requests.length, 1);
       assert.equal(
-        new URLSearchParams(recorder.requests[1]?.body ?? "").get("message"),
+        new URLSearchParams(recorder.requests[0]?.body ?? "").get("title"),
+        `change @ ${buildExpectedNotifyBasePath(projectBase)} [2:30]`,
+      );
+      assert.equal(
+        new URLSearchParams(recorder.requests[0]?.body ?? "").get("message"),
         buildExpectedNotifyResult("stop"),
       );
     } finally {
@@ -10255,6 +10273,7 @@ test("prompt-end pushover requests honor global enable, event toggles, credentia
         },
       ],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
 
     assert.equal(recordedRequests.length, 1);
     assert.equal(recordedRequests[0]?.url, "https://api.pushover.net/1/messages.json");
@@ -10279,6 +10298,7 @@ test("prompt-end pushover requests honor global enable, event toggles, credentia
         },
       ],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(recordedRequests.length, 0);
 
     await pi.emit("session_start", { reason: "startup" }, ctx);
@@ -10296,6 +10316,7 @@ test("prompt-end pushover requests honor global enable, event toggles, credentia
         },
       ],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(recordedRequests.length, 0);
 
     writeConfig({
@@ -10323,6 +10344,7 @@ test("prompt-end pushover requests honor global enable, event toggles, credentia
         },
       ],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(recordedRequests.length, 1);
     const abortedParams = new URLSearchParams(recordedRequests[0]?.body ?? "");
     assert.equal(abortedParams.get("title"), `change @ ${buildExpectedNotifyBasePath(cwd)} [0:02]`);
@@ -10343,6 +10365,7 @@ test("prompt-end pushover requests honor global enable, event toggles, credentia
         },
       ],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(recordedRequests.length, 1);
     const errorParams = new URLSearchParams(recordedRequests[0]?.body ?? "");
     assert.equal(errorParams.get("title"), `write @ ${buildExpectedNotifyBasePath(cwd)} [0:02]`);
@@ -10372,6 +10395,7 @@ test("prompt-end pushover requests honor global enable, event toggles, credentia
         },
       ],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(recordedRequests.length, 0);
   } finally {
     setPiNotifyHttpsRequestForTests(undefined);
@@ -10510,6 +10534,7 @@ test("command notify routes through PI_NOTIFY_CMD placeholders and per-event tog
     await pi.emit("agent_end", {
       messages: [{ role: "assistant", stopReason: "stop", content: [] }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
 
     assert.equal(recordedCommands.length, 1);
     assert.match(
@@ -10526,6 +10551,7 @@ test("command notify routes through PI_NOTIFY_CMD placeholders and per-event tog
     await pi.emit("agent_end", {
       messages: [{ role: "assistant", stopReason: "aborted", content: [] }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(recordedCommands.length, 0);
 
     writeConfig({
@@ -10545,6 +10571,7 @@ test("command notify routes through PI_NOTIFY_CMD placeholders and per-event tog
     await pi.emit("agent_end", {
       messages: [{ role: "assistant", stopReason: "aborted", content: [] }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(recordedCommands.length, 1);
     assert.match(
       recordedCommands[0] ?? "",
@@ -10561,6 +10588,7 @@ test("command notify routes through PI_NOTIFY_CMD placeholders and per-event tog
     await pi.emit("agent_end", {
       messages: [{ role: "assistant", stopReason: "error", content: [] }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(recordedCommands.length, 1);
     assert.match(
       recordedCommands[0] ?? "",
@@ -10614,6 +10642,7 @@ test("sound routing honors the selected sound state and per-event toggles", asyn
     await pi.emit("agent_end", {
       messages: [{ role: "assistant", stopReason: "stop", content: [] }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.deepEqual(recordedCommands, []);
 
     writeConfig({
@@ -10631,6 +10660,7 @@ test("sound routing honors the selected sound state and per-event toggles", asyn
     await pi.emit("agent_end", {
       messages: [{ role: "assistant", stopReason: "aborted", content: [] }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(recordedCommands.length, 1);
 
     writeConfig({
@@ -10648,6 +10678,7 @@ test("sound routing honors the selected sound state and per-event toggles", asyn
     await pi.emit("agent_end", {
       messages: [{ role: "assistant", stopReason: "error", content: [] }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.equal(recordedCommands.length, 1);
   } finally {
     setPiNotifySpawnForTests(undefined);
@@ -11151,113 +11182,6 @@ test("status-marker closure captures next_commands and prints the Next-Workflow 
   } finally {
     run.cleanup();
     resetNextWorkflowStateForTests();
-  }
-});
-
-/**
- * @brief Verifies the settlement watchdog captures the mandated `next_commands` and prints the Next-Workflow table for a `result` `error` final message.
- * @details Starts one worktree-backed `req-change` execution with the watchdog delay shortened through the exported test hook, emits an `agent_end` whose final assistant text block is one final-output JSON with `result` `error` plus one `/req-change` entry carrying input text, and never emits `agent_settled`. The test proves the lost-settlement defensive park publishes the parsed report plus the mandated entry into the process-scoped stores exactly like the settle-time closure, so the captured Next-Workflow array holds the command plus input-text pair and the single lost-settlement blocked-gate `info` notification carries the `Summary` report section and the Next-Workflow table row with the full input text positioned before the intense-red terminal diagnostic. Runtime is dominated by the temporary worktree fixture. Side effects include isolated fixture and worktree directories.
- * @return {Promise<void>} Promise resolved after watchdog-park capture and notification assertions complete.
- * @throws {AssertionError} Throws when the lost settlement drops the mandated entry or omits the Next-Workflow table from the blocked-gate notification.
- * @satisfies REQ-209, REQ-463, REQ-464, REQ-587, REQ-653, REQ-654, REQ-656, REQ-712, REQ-719, REQ-796, REQ-803, REQ-804
- */
-test("settlement watchdog captures next_commands and prints the Next-Workflow table for a result error final message", async () => {
-  setPromptSettlementWatchdogDelayForTests(20);
-  resetNextWorkflowStateForTests();
-  const run = await startStatusMarkerClosureRun("settlement-watchdog-commands.ts");
-  try {
-    await run.emitAgentEnd([
-      {
-        role: "assistant",
-        stopReason: "stop",
-        content: [{
-          type: "text",
-          text: JSON.stringify({
-            result: "error",
-            summary: "Blocked.",
-            next_commands: [{ command: "/req-change", text: "Revise REQ-1 to allow the fix." }],
-          }),
-        }],
-      },
-    ]);
-    let parked = false;
-    for (let attempt = 0; attempt < 200 && !parked; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      parked = run.recordedStatuses.some((status) =>
-        status.includes(buildExpectedFakeStatusFieldFragment("error", "change")));
-    }
-    assert.ok(parked, "expected the settlement watchdog to park the workflow in error");
-
-    assert.deepEqual(getNextWorkflowCommands(), [
-      { command: "req-change", inputText: "Revise REQ-1 to allow the fix." },
-    ]);
-    assert.equal(getCapturedAgentFinalOutputReport()?.summary, "Blocked.");
-    const lostSettlementNotifications = run.eventCtx.__state.notifications.filter(
-      (entry: { message: string; level: string }) => entry.level === "info"
-        && /retained worktree/.test(entry.message)
-        && /agent_settled/.test(entry.message),
-    );
-    assert.equal(lostSettlementNotifications.length, 1);
-    const lostSettlementMessage = lostSettlementNotifications[0].message as string;
-    assert.match(lostSettlementMessage, /Summary/);
-    assert.match(lostSettlementMessage, /Next Workflow/);
-    assert.match(lostSettlementMessage, /CHANGE/);
-    assert.match(lostSettlementMessage, /Revise REQ-1 to allow the fix\./);
-    assert.ok(
-      lostSettlementMessage.indexOf("Next Workflow") < lostSettlementMessage.indexOf("ERROR: Prompt closure"),
-      "expected the Next-Workflow table before the terminal diagnostic",
-    );
-  } finally {
-    setPromptSettlementWatchdogDelayForTests(0);
-    run.cleanup();
-    resetNextWorkflowStateForTests();
-  }
-});
-
-/**
- * @brief Verifies the settlement watchdog parks `error` when `agent_settled` never follows the settle-deferred `agent_end`.
- * @details Starts one worktree-backed `req-change` execution, emits an `agent_end` whose final assistant text block is one valid final-output JSON with `result` `error`, and never emits `agent_settled`. With the watchdog delay shortened through the exported test override, the test proves the defensive watchdog consumes the persisted finalization facts, retains the worktree directory plus branch, parks the workflow state in the blinking `error` rendering, emits one lost-settlement blocked-gate notification naming the retained worktree, and clears the process-scoped finalization snapshot. Runtime is dominated by temporary git worktree setup plus the shortened watchdog delay. Side effects are limited to temporary repository mutation, temporary session-file writes, and one in-process watchdog timer.
- * @return {Promise<void>} Promise resolved after watchdog-park assertions complete.
- * @throws {AssertionError} Throws when a lost settlement leaves the workflow running, merges the worktree, or drops the notification.
- * @satisfies REQ-209, REQ-463, REQ-464, REQ-587, REQ-803, REQ-804
- */
-test("settlement watchdog parks error when agent_settled never follows the deferred agent_end", async () => {
-  setPromptSettlementWatchdogDelayForTests(20);
-  const run = await startStatusMarkerClosureRun("settlement-watchdog.ts");
-  try {
-    await run.emitAgentEnd([
-      {
-        role: "assistant",
-        stopReason: "stop",
-        content: [{ type: "text", text: JSON.stringify({ result: "error", summary: "Blocked.", next_commands: [] }) }],
-      },
-    ]);
-    let parked = false;
-    for (let attempt = 0; attempt < 200 && !parked; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      parked = run.recordedStatuses.some((status) =>
-        status.includes(buildExpectedFakeStatusFieldFragment("error", "change")));
-    }
-    assert.ok(parked, "expected the settlement watchdog to park the workflow in error");
-    assert.equal(fs.existsSync(run.executionBasePath), true);
-    assert.equal(
-      spawnSync("git", ["show-ref", "--verify", "--quiet", `refs/heads/${run.worktreeName}`], {
-        cwd: run.projectBase,
-        encoding: "utf8",
-      }).status,
-      0,
-    );
-    assert.ok(
-      run.eventCtx.__state.notifications.some(
-        (entry: { message: string; level: string }) => entry.level === "info"
-          && /retained worktree/.test(entry.message)
-          && /agent_settled/.test(entry.message),
-      ),
-      "expected one lost-settlement blocked-gate notification naming the retained worktree",
-    );
-  } finally {
-    setPromptSettlementWatchdogDelayForTests(0);
-    run.cleanup();
   }
 });
 
@@ -11930,6 +11854,7 @@ test("completed prompt run captures next-workflow commands and renders the repor
         }],
       }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
 
     assert.match(
       ctx.__state.statuses.get("pi-usereq") ?? "",
@@ -12359,6 +12284,7 @@ test("result error orchestration refreshes the captured report and Next-Workflow
         }],
       }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
     assert.deepEqual(
       getNextWorkflowCommands().map((entry) => entry.command),
       ["req-fix"],
@@ -12385,6 +12311,7 @@ test("result error orchestration refreshes the captured report and Next-Workflow
         }],
       }],
     }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
 
     assert.match(
       ctx.__state.statuses.get("pi-usereq") ?? "",
@@ -12610,5 +12537,240 @@ test("req-audit audits configured static checkers into the editor without an LLM
   } finally {
     process.chdir(previousCwd);
     fs.rmSync(externalBase, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @brief Verifies a non-worktree-backed run stays `running` without prompt-end effects at an intermediate error `agent_end` and completes at `agent_settled`.
+ * @details Starts one non-worktree `req-change` execution with command-notify enabled for completed plus failed outcomes and a recording spawn fake, emits an `agent_end` whose last assistant message carries `stopReason` `error` (the provider connection failure class the pi host auto-retries), and asserts the workflow still renders `change ➔ running` with zero recorded notify commands (REQ-461, REQ-462, REQ-883). Restarts the agent run with a retried `stop` outcome, asserts the second intermediate end still dispatches nothing, settles the orchestration, and asserts exactly one `successed` notify command plus the `change ➔ done` terminal state (REQ-881, REQ-883). Runtime is dominated by temporary project setup plus fake lifecycle dispatch. Side effects are limited to temporary filesystem mutation and in-memory fake records.
+ * @return {Promise<void>} Promise resolved after the terminal assertions complete.
+ * @throws {AssertionError} Throws when the intermediate error parks `error`, dispatches a prompt-end effect, or when settlement skips the single completed effect.
+ * @satisfies REQ-461, REQ-462, REQ-463, REQ-464, REQ-881, REQ-883
+ */
+test("non-worktree run stays running without prompt-end effects at an intermediate error agent_end and completes at agent_settled", async () => {
+  const { projectBase } = initFixtureRepo({ fixtures: [] });
+  const previousCwd = process.cwd();
+  const pi = createFakePi();
+  piUsereqExtension(pi);
+  const ctx = createFakeCtx(projectBase);
+  const recordedCommands: string[] = [];
+  setPiNotifySpawnForTests(((_command: string, args?: readonly string[] | undefined) => {
+    recordedCommands.push(String(args && args.length > 0 ? args[args.length - 1] : ""));
+    const fakeChild = {
+      once(_eventName: string, _handler: (...handlerArgs: unknown[]) => void) {
+        return fakeChild;
+      },
+      unref() {
+        return undefined;
+      },
+    };
+    return fakeChild as unknown as ReturnType<typeof import("node:child_process").spawn>;
+  }) as typeof import("node:child_process").spawn);
+  try {
+    writeProjectConfigOverrides(projectBase, {
+      GIT_WORKTREE_ENABLED: "disable",
+      "notify-enabled": true,
+      "notify-on-completed": true,
+      "notify-on-failed": true,
+      "notify-sound": "none",
+      PI_NOTIFY_CMD: 'notify-send "%%PROMT%%" "%%RESULT%%"',
+    });
+    await pi.emit("session_start", { reason: "startup" }, ctx);
+    await pi.commands.get("req-change")!.handler("Adjust docs", ctx);
+    await pi.emit("agent_start", {}, ctx);
+
+    // Act: an in-flight provider connection error that the pi host auto-retries.
+    await pi.emit("agent_end", {
+      messages: [{ role: "assistant", stopReason: "error", errorMessage: "Connection error.", content: [] }],
+    }, ctx);
+    assert.ok(
+      (ctx.__state.statuses.get("pi-usereq") ?? "").includes(buildExpectedFakeStatusFieldFragment("running", "change")),
+      "expected the intermediate error agent_end to keep the workflow running",
+    );
+    assert.equal(recordedCommands.length, 0);
+
+    // Act: the retried agent run completes; this second agent_end is still non-terminal.
+    await pi.emit("agent_start", {}, ctx);
+    await pi.emit("agent_end", {
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Recovered.") }] }],
+    }, ctx);
+    assert.ok(
+      (ctx.__state.statuses.get("pi-usereq") ?? "").includes(buildExpectedFakeStatusFieldFragment("running", "change")),
+      "expected the retried agent_end to keep the workflow running until agent_settled",
+    );
+    assert.equal(recordedCommands.length, 0);
+
+    // Act: the terminal agent event consumes the recorded completed candidate exactly once.
+    await pi.emit("agent_settled", {}, ctx);
+    assert.equal(recordedCommands.length, 1);
+    assert.match(recordedCommands[0] ?? "", new RegExp(buildExpectedNotifyResult("stop")));
+    assert.ok(
+      (ctx.__state.statuses.get("pi-usereq") ?? "").includes(buildExpectedFakeStatusFieldFragment("done", "change")),
+      "expected the settled orchestration to render change ➔ done",
+    );
+  } finally {
+    setPiNotifySpawnForTests(undefined);
+    process.chdir(previousCwd);
+    clearPersistedPromptCommandRuntimeState();
+    clearPersistedPromptCommandFinalizationSnapshot();
+    fs.rmSync(projectBase, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @brief Verifies a worktree-backed run dispatches prompt-end effects once at `agent_settled` from the recorded candidate.
+ * @details Starts one worktree-backed `req-change` execution with Pushover enabled for completed plus failed outcomes and the deterministic HTTPS recorder, emits an `agent_end` whose last assistant message carries `stopReason` `error`, and asserts zero Pushover requests plus the `change ➔ running` render at that intermediate end (REQ-464, REQ-883). Settles the orchestration and asserts exactly one `failed` Pushover request, the retained worktree plus branch, and the `change ➔ error` park (REQ-209, REQ-881). Runtime is dominated by temporary git worktree setup plus fake lifecycle dispatch. Side effects are limited to temporary repository mutation and in-memory transport records.
+ * @return {Promise<void>} Promise resolved after the settlement assertions complete.
+ * @throws {AssertionError} Throws when the intermediate end dispatches an effect or settlement dispatches anything but one failed request.
+ * @satisfies REQ-209, REQ-463, REQ-464, REQ-881, REQ-882, REQ-883
+ */
+test("worktree-backed run dispatches prompt-end effects once at agent_settled from the recorded candidate", async () => {
+  const { projectBase } = initFixtureRepo({ fixtures: [] });
+  const previousCwd = process.cwd();
+  let executionBasePath = "";
+  const recorder = recordPiNotifyPushoverRequests();
+  try {
+    writeProjectConfigOverrides(projectBase, {
+      GIT_WORKTREE_ENABLED: "enable",
+      "notify-pushover-enabled": true,
+      "notify-pushover-on-completed": true,
+      "notify-pushover-on-failed": true,
+      "notify-pushover-user-key": "gzfjjvp1xxmhibqwzh9m7i1zwvf83j",
+      "notify-pushover-api-token": "ah6bf5u2sj63mcvou6qamiabeoubbe",
+      "notify-pushover-priority": 0,
+      "notify-pushover-title": "%%PROMT%% @ %%BASE%% [%%TIME%%]",
+      "notify-pushover-text": "%%RESULT%%",
+    });
+    const pi = createFakePi();
+    piUsereqExtension(pi);
+    const ctx = createFakeCtx(projectBase);
+    await pi.emit("session_start", { reason: "startup" }, ctx);
+    await pi.commands.get("req-change")!.handler("Adjust docs", ctx);
+    const promptText = String(pi.sentUserMessages[0]?.content ?? "");
+    const worktreeMatch = promptText.match(/created worktree-dir `([^`]+)` and prepared context-path `([^`]+)`\./);
+    assert.ok(worktreeMatch, promptText);
+    executionBasePath = worktreeMatch?.[2] ?? "";
+    const eventCtx = createFakeCtx(executionBasePath);
+    eventCtx.sessionManager.getSessionFile = () => ctx.sessionManager.getSessionFile() ?? "";
+    eventCtx.sessionManager.getSessionDir = () => path.dirname(ctx.sessionManager.getSessionFile() ?? "");
+    eventCtx.sessionManager.getCwd = () => executionBasePath;
+    eventCtx.cwd = executionBasePath;
+    delete eventCtx.switchSession;
+
+    // Act: the intermediate failed run end records the candidate without any prompt-end effect.
+    await pi.emit("before_agent_start", {}, eventCtx);
+    await pi.emit("agent_start", {}, eventCtx);
+    await pi.emit("agent_end", {
+      messages: [{ role: "assistant", stopReason: "error", content: [] }],
+    }, eventCtx);
+    assert.equal(recorder.requests.length, 0);
+    assert.ok(
+      (ctx.__state.statuses.get("pi-usereq") ?? "").includes(buildExpectedFakeStatusFieldFragment("running", "change")),
+      "expected the intermediate failed agent_end to keep the workflow running",
+    );
+
+    // Act: the terminal agent event dispatches the recorded failed outcome exactly once.
+    await pi.emit("agent_settled", {}, eventCtx);
+    assert.equal(recorder.requests.length, 1);
+    assert.equal(
+      new URLSearchParams(recorder.requests[0]?.body ?? "").get("message"),
+      buildExpectedNotifyResult("error"),
+    );
+    assert.equal(fs.existsSync(executionBasePath), true);
+    assert.ok(
+      (eventCtx.__state.statuses.get("pi-usereq") ?? "").includes(buildExpectedFakeStatusFieldFragment("error", "change")),
+      "expected the settled failed run to park change ➔ error",
+    );
+  } finally {
+    recorder.restore();
+    process.chdir(previousCwd);
+    clearPersistedPromptCommandRuntimeState();
+    clearPersistedPromptCommandFinalizationSnapshot();
+    fs.rmSync(projectBase, { recursive: true, force: true });
+    if (executionBasePath !== "") {
+      fs.rmSync(executionBasePath, { recursive: true, force: true });
+    }
+  }
+});
+
+/**
+ * @brief Verifies `agent_settled` with `aborted` `true` classifies a recorded completed candidate as interrupted and retains the worktree.
+ * @details Starts one worktree-backed `req-change` execution with a committed worktree change, emits an `agent_end` whose final assistant text block is one `result` `ok` final-output JSON, then emits `agent_settled` carrying `aborted` `true`. The test proves the pi CLI settlement flag overrides the recorded `stop` outcome (REQ-884): the closure parks `error`, retains the worktree directory plus branch, and emits the `interrupted` retention diagnostic instead of merging (REQ-209). Runtime is dominated by the temporary worktree fixture. Side effects are limited to temporary repository mutation and temporary session-file writes.
+ * @return {Promise<void>} Promise resolved after the aborted-settlement assertions complete.
+ * @throws {AssertionError} Throws when the aborted settlement merges the worktree or renders a non-`error` state.
+ * @satisfies REQ-209, REQ-463, REQ-884
+ */
+test("agent_settled aborted classifies a completed candidate as interrupted and retains the worktree", async () => {
+  const run = await startStatusMarkerClosureRun("aborted-settle.ts");
+  try {
+    await run.emitAgentEnd([{
+      role: "assistant",
+      stopReason: "stop",
+      content: [{ type: "text", text: buildFinalOutputText("Done before the abort flag.") }],
+    }]);
+    await run.pi.emit("agent_settled", { aborted: true }, run.eventCtx);
+
+    assert.equal(fs.existsSync(run.executionBasePath), true);
+    assert.equal(
+      spawnSync("git", ["show-ref", "--verify", "--quiet", `refs/heads/${run.worktreeName}`], {
+        cwd: run.projectBase,
+        encoding: "utf8",
+      }).status,
+      0,
+    );
+    assert.ok(
+      (run.eventCtx.__state.statuses.get("pi-usereq") ?? "").includes(buildExpectedFakeStatusFieldFragment("error", "change")),
+      "expected the aborted settlement to park change ➔ error",
+    );
+    assert.ok(run.eventCtx.__state.notifications.some((entry: { message: string; level: string }) =>
+      entry.level === "info"
+      && /Prompt closure retained worktree .* after interrupted outcome\./.test(entry.message)));
+  } finally {
+    run.cleanup();
+  }
+});
+
+/**
+ * @brief Verifies a lost `agent_settled` keeps the workflow `running` without timer-driven transitions or notifications.
+ * @details Starts one worktree-backed `req-change` execution with a committed worktree change, emits an `agent_end` whose final assistant text block is one `result` `ok` final-output JSON plus one mandated Next-Workflow entry, never emits `agent_settled`, and waits a bounded interval. The test proves agent lifecycle handling leaves `running` only at the terminal agent event (REQ-881): the status bar still renders `change ➔ running`, the worktree plus branch stay untouched, no merge or retention notification happens, and the terminal report plus Next-Workflow captures stay unpublished (REQ-463, REQ-882). Runtime is dominated by the temporary worktree fixture plus the bounded wait. Side effects are limited to temporary repository mutation and process-scoped capture state.
+ * @return {Promise<void>} Promise resolved after the lost-settlement assertions complete.
+ * @throws {AssertionError} Throws when the lost settlement transitions the workflow, merges the worktree, notifies, or publishes captures.
+ * @satisfies REQ-461, REQ-463, REQ-881, REQ-882
+ */
+test("lost agent_settled keeps the workflow running without timer-driven transitions", async () => {
+  resetNextWorkflowStateForTests();
+  const run = await startStatusMarkerClosureRun("lost-settle.ts");
+  try {
+    await run.emitAgentEnd([{
+      role: "assistant",
+      stopReason: "stop",
+      content: [{
+        type: "text",
+        text: buildFinalOutputText("Unsettled.", [{ command: "/req-check", text: "Check the static analysis gate." }]),
+      }],
+    }]);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    assert.ok(
+      (run.eventCtx.__state.statuses.get("pi-usereq") ?? "").includes(buildExpectedFakeStatusFieldFragment("running", "change")),
+      "expected the lost settlement to keep the workflow running",
+    );
+    assert.equal(fs.existsSync(run.executionBasePath), true);
+    assert.equal(
+      spawnSync("git", ["show-ref", "--verify", "--quiet", `refs/heads/${run.worktreeName}`], {
+        cwd: run.projectBase,
+        encoding: "utf8",
+      }).status,
+      0,
+    );
+    assert.equal(
+      run.eventCtx.__state.notifications.filter((entry: { message: string }) => /retained worktree|Context retained\./.test(entry.message)).length,
+      0,
+    );
+    assert.equal(getCapturedAgentFinalOutputReport(), undefined);
+    assert.deepEqual(getNextWorkflowCommands(), []);
+  } finally {
+    run.cleanup();
+    resetNextWorkflowStateForTests();
   }
 });
