@@ -4921,7 +4921,7 @@ function registerAgentTools(pi: ExtensionAPI): void {
     promptGuidelines: [
       "Input contract: no params. Scope is src-dir plus tests-dir from the cwd-derived project configuration.",
       "Output contract: monolithic text in content[0].text; details.execution preserves only exit code and residual diagnostics.",
-      "Selection contract: tests/fixtures and <tests-dir>/fixtures are excluded before checker dispatch; entries with scan-by-dir TRUE run one recursive invocation over src-dir plus tests-dir.",
+      "Selection contract: tests/fixtures and <tests-dir>/fixtures are excluded before checker dispatch; entries with effective scan-by-config TRUE run one config-file invocation from the project base, or one deterministic missing-config warning plus one batched per-file fallback invocation when the command config file is absent; entries with scan-by-dir TRUE run one recursive invocation over src-dir plus tests-dir; remaining entries run per file.",
       "Failure contract: execution diagnostics preserve failing checker output and skipped-selection warnings.",
     ],
     renderResult: buildStructuredToolRenderResult("req-static-check"),

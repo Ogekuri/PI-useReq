@@ -23,10 +23,15 @@ import { generateMarkdown } from "./generate-markdown.js";
 import {
   STATIC_CHECK_EXT_TO_LANG,
   buildStaticCheckEntryIdentity,
+  dispatchStaticCheckForConfig,
   dispatchStaticCheckForCrate,
   dispatchStaticCheckForDirectories,
   dispatchStaticCheckForFile,
+  dispatchStaticCheckForFiles,
+  getStaticCheckConfigScanFileName,
   isStaticCheckEntryExecutableAvailable,
+  resolveStaticCheckConfigScanFile,
+  supportsStaticCheckConfigScan,
   supportsStaticCheckCrateScan,
   supportsStaticCheckDirScan,
 } from "./static-check.js";
@@ -511,13 +516,33 @@ function recordUnavailableStaticCheckerSkip(stderr: string, language: string, la
 }
 
 /**
+ * @brief Appends one missing-config-file fallback warning to aggregated static-check stderr.
+ * @details Emits the deterministic residual line `  Warning: static-check config file '<config-file>' not found for checker '<cmd>' in language '<language>'; falling back to per-file scan.` joined to prior stderr by a single newline so `details.execution` records at most one diagnostic per fallback checker entry per run. Runtime is O(1). No external state is mutated.
+ * @param[in] stderr {string} Aggregated stderr text accumulated so far.
+ * @param[in] language {string} Canonical language name whose configured entry falls back.
+ * @param[in] langConfig {StaticCheckEntry} Fallback static-check configuration entry supplying the command.
+ * @return {string} Aggregated stderr text including the new fallback warning.
+ * @satisfies REQ-874
+ */
+function recordMissingConfigScanFallbackWarning(
+  stderr: string,
+  language: string,
+  langConfig: StaticCheckEntry,
+): string {
+  const cmd = typeof langConfig.cmd === "string" ? langConfig.cmd.trim() : "";
+  const configFile = getStaticCheckConfigScanFileName(cmd) ?? "tsconfig.json";
+  const line = `  Warning: static-check config file '${configFile}' not found for checker '${cmd}' in language '${language}'; falling back to per-file scan.`;
+  return `${stderr ? `${stderr}\n` : ""}${line}`;
+}
+
+/**
  * @brief Runs configured static checks for project source and test directories.
- * @details Collects source and test files, excludes fixture roots, then dispatches each enabled checker: entries with effective `scan-by-crate` TRUE and a crate-level-capable command execute exactly once from the project base through `dispatchStaticCheckForCrate` with fixture-root evidence filtering, entries with effective `scan-by-dir` TRUE and a directory-scan-capable command execute once over the selection directories through `dispatchStaticCheckForDirectories` with checker-native fixture-root exclusion arguments, and every other entry keeps per-file dispatch through `dispatchStaticCheckForFile`. Entries whose `Command` executable is unavailable are skipped before dispatch-mode selection with at most one deterministic stderr diagnostic per entry, so unavailability never fails the run and executed checkers alone determine the aggregate exit status. Crate-scan and directory-scan invocations append after all per-file results in first-encountered language and checker order. Returns the declared `NO_SOURCE_STATIC_CHECK_RESULT` payload with exit code 0 and dispatches no checker when the fixture-filtered selection holds no supported source file. Runtime is O(F * C + D) plus availability probing and external checker cost. Side effects include filesystem reads, stdout interception, and process spawning.
+ * @details Collects source and test files, excludes fixture roots, then dispatches each enabled checker by descending priority: entries with effective `scan-by-config` TRUE and a config-file-scan-capable command either execute exactly once from the project base through `dispatchStaticCheckForConfig` appending the command contract's config-file arguments when the project manages the configuration file, or fall back to one batched per-file invocation through `dispatchStaticCheckForFiles` appending the command contract's fallback arguments with one deterministic missing-config warning when the file is absent, entries with effective `scan-by-crate` TRUE and a crate-level-capable command execute exactly once from the project base through `dispatchStaticCheckForCrate` with fixture-root evidence filtering, entries with effective `scan-by-dir` TRUE and a directory-scan-capable command execute once over the selection directories through `dispatchStaticCheckForDirectories` with checker-native fixture-root exclusion arguments, and every other entry keeps per-file dispatch through `dispatchStaticCheckForFile`. Entries whose `Command` executable is unavailable are skipped before dispatch-mode selection with at most one deterministic stderr diagnostic per entry, so unavailability never fails the run and executed checkers alone determine the aggregate exit status. Directory-scan, crate-scan, config-file scan, and batched fallback invocations append after all per-file results in first-encountered language and checker order, grouped directory-scan, then crate-scan, then config-file scan, then batched fallback. Returns the declared `NO_SOURCE_STATIC_CHECK_RESULT` payload with exit code 0 and dispatches no checker when the fixture-filtered selection holds no supported source file. Runtime is O(F * C + D) plus availability probing and external checker cost. Side effects include filesystem reads, stdout interception, and process spawning.
  * @param[in] projectBase {string} Candidate project root.
  * @param[in] config {UseReqConfig | undefined} Optional preloaded configuration.
  * @return {ToolResult} Aggregated static-check result, or the declared no-source success payload with exit code 0 when the selection holds no supported source file.
  * @throws {ReqError} Throws when the project base or the effective configuration cannot be resolved.
- * @satisfies REQ-696, REQ-697, REQ-698, REQ-813, REQ-814, REQ-851, REQ-852, REQ-865, REQ-866, REQ-867, REQ-868
+ * @satisfies REQ-696, REQ-697, REQ-698, REQ-813, REQ-814, REQ-851, REQ-852, REQ-865, REQ-866, REQ-867, REQ-868, REQ-871, REQ-872, REQ-874, REQ-875
  */
 export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig): ToolResult {
   const base = resolveProjectBase(projectBase);
@@ -542,6 +567,11 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
   const dirScanEntries: StaticCheckEntry[] = [];
   const seenCrateScanIdentities = new Set<string>();
   const crateScanEntries: StaticCheckEntry[] = [];
+  const seenConfigScanIdentities = new Set<string>();
+  const configScanEntries: StaticCheckEntry[] = [];
+  const configScanFallbackIndex = new Map<string, number>();
+  const configScanFallbacks: { language: string; langConfig: StaticCheckEntry; filePaths: string[] }[] = [];
+  const configScanFilePresence = new Map<string, string | undefined>();
   let stderr = "";
   let overall = 0;
   let stdout = "";
@@ -556,6 +586,31 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
         if (!warnedUnavailableIdentities.has(identity)) {
           warnedUnavailableIdentities.add(identity);
           stderr = recordUnavailableStaticCheckerSkip(stderr, lang, langConfig);
+        }
+        continue;
+      }
+      if (
+        langConfig["scan-by-config"] === true
+        && typeof langConfig.cmd === "string"
+        && supportsStaticCheckConfigScan(langConfig.cmd)
+      ) {
+        const identity = buildStaticCheckEntryIdentity(lang, langConfig);
+        if (!configScanFilePresence.has(identity)) {
+          configScanFilePresence.set(identity, resolveStaticCheckConfigScanFile(langConfig.cmd, base));
+        }
+        if (configScanFilePresence.get(identity)) {
+          if (!seenConfigScanIdentities.has(identity)) {
+            seenConfigScanIdentities.add(identity);
+            configScanEntries.push(langConfig);
+          }
+        } else {
+          const fallbackIndex = configScanFallbackIndex.get(identity);
+          if (fallbackIndex === undefined) {
+            configScanFallbackIndex.set(identity, configScanFallbacks.length);
+            configScanFallbacks.push({ language: lang, langConfig, filePaths: [filePath] });
+          } else {
+            configScanFallbacks[fallbackIndex]!.filePaths.push(filePath);
+          }
         }
         continue;
       }
@@ -607,6 +662,25 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
         failOnly: true,
         projectBase: base,
         excludedDirectoryPaths: existingFixtureRoots,
+      });
+      if (rc !== 0) overall = 1;
+    });
+  }
+  for (const langConfig of configScanEntries) {
+    stdout += captureStaticCheckOutput(() => {
+      const rc = dispatchStaticCheckForConfig(langConfig, {
+        failOnly: true,
+        projectBase: base,
+      });
+      if (rc !== 0) overall = 1;
+    });
+  }
+  for (const fallback of configScanFallbacks) {
+    stderr = recordMissingConfigScanFallbackWarning(stderr, fallback.language, fallback.langConfig);
+    stdout += captureStaticCheckOutput(() => {
+      const rc = dispatchStaticCheckForFiles(fallback.filePaths, fallback.langConfig, {
+        failOnly: true,
+        projectBase: base,
       });
       if (rc !== 0) overall = 1;
     });

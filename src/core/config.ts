@@ -53,13 +53,13 @@ import {
   type DebugToolCommandsEnabled,
 } from "./debug-runtime.js";
 import { PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES, normalizeEnabledPiUsereqTools } from "./pi-usereq-tools.js";
-import { supportsStaticCheckCrateScan, supportsStaticCheckDirScan } from "./static-check.js";
+import { supportsStaticCheckConfigScan, supportsStaticCheckCrateScan, supportsStaticCheckDirScan } from "./static-check.js";
 import { makeRelativeIfContainsProject } from "./utils.js";
 
 /**
  * @brief Describes one static-check module configuration entry.
- * @details Each record identifies the checker module, optional command or parameter list, the optional `scan-by-dir` flag selecting recursive directory-scan execution over per-file execution, and the optional `scan-by-crate` flag selecting single crate-level execution over per-file execution used during per-language static analysis dispatch. The interface is type-only and has no runtime cost.
- * @satisfies REQ-694, REQ-849
+ * @details Each record identifies the checker module, optional command or parameter list, the optional `scan-by-dir` flag selecting recursive directory-scan execution over per-file execution, the optional `scan-by-crate` flag selecting single crate-level execution over per-file execution, and the optional `scan-by-config` flag selecting project config-file scan execution over every other dispatch mode used during per-language static analysis dispatch. The interface is type-only and has no runtime cost.
+ * @satisfies REQ-694, REQ-849, REQ-869
  */
 export interface StaticCheckEntry {
   module: string;
@@ -67,6 +67,7 @@ export interface StaticCheckEntry {
   params?: string[];
   "scan-by-dir"?: boolean;
   "scan-by-crate"?: boolean;
+  "scan-by-config"?: boolean;
 }
 
 /**
@@ -270,7 +271,7 @@ export const DEFAULT_STATIC_CHECK_LANGUAGES = [
 
 /**
  * @brief Defines the default static-check entries per language.
- * @details Seeds the documented default Command checker lists for enabled-by-default languages while languages omitted from the map default to empty checker lists. Directory-scan-capable shipped checkers (`cppcheck`, `ruff`, `eslint`) default to `scan-by-dir: true`; crate-level shipped checkers (`cargo clippy`, `cargo geiger`) default to `scan-by-crate: true`; every other shipped entry, including the PATH-resolved security checkers `clang-tidy`, `flawfinder`, and `bandit` and the bundled `tsc` compiler checker, defaults to `false`. The security checker parameters are fixed: `flawfinder` carries `--minlevel=3 --error-level=3`, `bandit` carries `--tests B602,B605,B606,B506`, and the `JavaScript` language seeds `node --check` plus a `scan-by-dir` TRUE empty-param `eslint` entry. Access complexity is O(1).
+ * @details Seeds the documented default Command checker lists for enabled-by-default languages while languages omitted from the map default to empty checker lists. Directory-scan-capable shipped checkers (`cppcheck`, `ruff`, `eslint`) default to `scan-by-dir: true`; crate-level shipped checkers (`cargo clippy`, `cargo geiger`) default to `scan-by-crate: true`; the config-file-scan-capable shipped `tsc` compiler checker defaults to `scan-by-config: true` with the common `["--noEmit"]` params shared by its config-file execution and its batched per-file fallback; every other shipped entry, including the PATH-resolved security checkers `clang-tidy`, `flawfinder`, and `bandit`, defaults to `false`. The security checker parameters are fixed: `flawfinder` carries `--minlevel=3 --error-level=3`, `bandit` carries `--tests B602,B605,B606,B506`, and the `JavaScript` language seeds `node --check` plus a `scan-by-dir` TRUE empty-param `eslint` entry. Access complexity is O(1).
  * @satisfies REQ-250, REQ-251, REQ-252, REQ-699, REQ-853, REQ-855, REQ-857, REQ-858, REQ-859
  */
 const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
@@ -370,6 +371,7 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
       module: "Command",
       cmd: "tsc",
       params: ["--noEmit"],
+      "scan-by-config": true,
     },
   ],
   Rust: [
@@ -390,7 +392,7 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
 
 /**
  * @brief Clones one static-check entry into its persisted shape.
- * @details Copies only the stable module, cmd, params, `scan-by-dir`, and `scan-by-crate` fields so runtime-only or unknown metadata never leaks into persisted configuration payloads. Runtime is O(p) in parameter count. No external state is mutated.
+ * @details Copies only the stable module, cmd, params, `scan-by-dir`, `scan-by-crate`, and `scan-by-config` fields so runtime-only or unknown metadata never leaks into persisted configuration payloads. Runtime is O(p) in parameter count. No external state is mutated.
  * @param[in] entry {StaticCheckEntry} Source static-check entry.
  * @return {StaticCheckEntry} Persistable static-check entry clone.
  */
@@ -404,6 +406,7 @@ function cloneStaticCheckEntry(entry: StaticCheckEntry): StaticCheckEntry {
     ...(params.length > 0 ? { params } : {}),
     ...(typeof entry["scan-by-dir"] === "boolean" ? { "scan-by-dir": entry["scan-by-dir"] } : {}),
     ...(typeof entry["scan-by-crate"] === "boolean" ? { "scan-by-crate": entry["scan-by-crate"] } : {}),
+    ...(typeof entry["scan-by-config"] === "boolean" ? { "scan-by-config": entry["scan-by-config"] } : {}),
   };
 }
 
@@ -807,10 +810,10 @@ export function getDefaultConfig(_projectBase: string): UseReqConfig {
 
 /**
  * @brief Normalizes one raw checker-entry array from persisted config.
- * @details Accepts only object entries with a non-empty module string, trims optional command text, filters blank params, preserves explicit persisted `scan-by-dir` and `scan-by-crate` booleans, defaults absent `scan-by-dir` flags to `true` for directory-scan-capable commands (`cppcheck`, `ruff`, `eslint`, `gosec`), defaults absent `scan-by-crate` flags to `true` for the crate-level-capable command (`cargo`), defaults both to FALSE otherwise, and drops malformed records without applying any legacy schema migrations. Runtime is O(c + p). No external state is mutated.
+ * @details Accepts only object entries with a non-empty module string, trims optional command text, filters blank params, preserves explicit persisted `scan-by-dir`, `scan-by-crate`, and `scan-by-config` booleans, defaults absent `scan-by-dir` flags to `true` for directory-scan-capable commands (`cppcheck`, `ruff`, `eslint`, `gosec`), defaults absent `scan-by-crate` flags to `true` for the crate-level-capable command (`cargo`), defaults absent `scan-by-config` flags to `true` for the config-file-scan-capable command (`tsc`), defaults all three to FALSE otherwise, and drops malformed records without applying any legacy schema migrations. Runtime is O(c + p). No external state is mutated.
  * @param[in] value {unknown} Candidate persisted checker array.
  * @return {StaticCheckEntry[]} Normalized checker-entry vector.
- * @satisfies REQ-694, REQ-695, REQ-849, REQ-850
+ * @satisfies REQ-694, REQ-695, REQ-849, REQ-850, REQ-869, REQ-870
  */
 function normalizeStaticCheckEntries(value: unknown): StaticCheckEntry[] {
   if (!Array.isArray(value)) {
@@ -838,6 +841,11 @@ function normalizeStaticCheckEntries(value: unknown): StaticCheckEntry[] {
         ? { "scan-by-crate": entry["scan-by-crate"] }
         : (supportsStaticCheckCrateScan(typeof entry.cmd === "string" ? entry.cmd : undefined)
           ? { "scan-by-crate": true }
+          : {})),
+      ...(typeof entry["scan-by-config"] === "boolean"
+        ? { "scan-by-config": entry["scan-by-config"] }
+        : (supportsStaticCheckConfigScan(typeof entry.cmd === "string" ? entry.cmd : undefined)
+          ? { "scan-by-config": true }
           : {})),
     }));
   }

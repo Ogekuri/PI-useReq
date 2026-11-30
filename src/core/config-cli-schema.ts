@@ -187,8 +187,8 @@ const PUSHOVER_PRIORITY_MEANINGS: Record<string, string> = {
 
 /**
  * @brief Defines the fixed object-array fields of one static-check checker entry.
- * @details `module` is required, while `cmd`, `params`, `scan-by-dir`, and `scan-by-crate` stay optional removable keys because persisted entries may omit them. Access complexity is O(1).
- * @satisfies REQ-555, REQ-556
+ * @details `module` is required, while `cmd`, `params`, `scan-by-dir`, `scan-by-crate`, and `scan-by-config` stay optional removable keys because persisted entries may omit them. Access complexity is O(1).
+ * @satisfies REQ-555, REQ-556, REQ-869
  */
 const STATIC_CHECK_FIELDS: ConfigSchemaField[] = [
   {
@@ -235,6 +235,16 @@ const STATIC_CHECK_FIELDS: ConfigSchemaField[] = [
     token: "scan-by-crate",
     type: "boolean",
     description: "Run the checker exactly once from the project base over the whole crate instead of per file.",
+    constraints: "Boolean",
+    required: false,
+    nonEmpty: false,
+    itemNonEmpty: false,
+    example: true,
+  },
+  {
+    token: "scan-by-config",
+    type: "boolean",
+    description: "Run the checker once from the project base through its project-managed config file, for example tsc -p tsconfig.json, instead of per directory or per file.",
     constraints: "Boolean",
     required: false,
     nonEmpty: false,

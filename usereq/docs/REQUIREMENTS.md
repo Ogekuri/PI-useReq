@@ -811,19 +811,27 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-693**: MUST NOT add absent parameter values to an existing persisted configuration file during `--set` or `--unset` unless the requested operation changes that parameter value.
 - **REQ-694**: MUST expose optional boolean `scan-by-dir` on every static-check Command entry selecting recursive directory-scan execution over per-file execution.
 - **REQ-695**: MUST resolve effective `scan-by-dir` from the persisted boolean, defaulting TRUE only for directory-scan-capable commands `cppcheck`, `ruff`, `eslint`, and `gosec`, FALSE otherwise.
-- **REQ-696**: MUST dispatch project static-check per file for checker entries whose effective `scan-by-dir` is FALSE or whose command is not directory-scan-capable.
+- **REQ-696**: MUST dispatch project static-check per file only for checker entries selecting no applicable config-file, crate-level, or directory-scan execution mode.
 - **REQ-697**: When effective `scan-by-dir` is TRUE, MUST execute each directory-scan-capable Command checker entry once over every configured `src-dir` directory plus `tests-dir`.
 - **REQ-698**: MUST exclude `tests/fixtures` and `<tests-dir>/fixtures` from directory-scan invocations through checker-native exclusion arguments for capable commands.
 - **REQ-699**: MUST default shipped `cppcheck`, `ruff`, and `eslint` checker entries to `scan-by-dir` TRUE and every other shipped entry to FALSE.
+- **REQ-869**: MUST expose optional boolean `scan-by-config` on every static-check `Command` entry selecting project config-file scan execution over directory-scan and per-file execution.
+- **REQ-870**: MUST resolve effective `scan-by-config` from the persisted boolean, defaulting TRUE only for the config-file-scan-capable command `tsc`, FALSE otherwise.
+- **REQ-871**: MUST apply the project static-check dispatch-mode priority `scan-by-config`, then `scan-by-crate`, then `scan-by-dir`, then per-file algorithmic scan to every available `Command` entry.
+- **REQ-872**: When effective `scan-by-config` is TRUE and the command config file exists at the project base, MUST execute the `Command` entry exactly once from the project base appending its config-file arguments to configured params.
 - **REQ-849**: MUST expose optional boolean `scan-by-crate` on every static-check Command entry selecting single crate-level execution over per-file execution.
 - **REQ-850**: MUST resolve effective `scan-by-crate` from the persisted boolean, defaulting TRUE only for the crate-level-capable command `cargo`, FALSE otherwise.
 - **REQ-851**: When effective `scan-by-crate` is TRUE, MUST execute the Command checker entry exactly once from the project base with configured params and no file or directory targets.
 - **REQ-852**: MUST filter captured crate-level checker evidence lines that reference an excluded fixture root by absolute or project-relative path, because crate-level commands expose no native exclusion flags.
 - **REQ-854**: MUST dispatch crate-level Command entries without appending the target file path during explicit-file static-check execution.
-- **REQ-855**: MUST default the TypeScript static-check `Command` entry `tsc` to `cmd: "tsc"` with params `["--noEmit"]`.
+- **REQ-855**: MUST default the TypeScript static-check `Command` entry `tsc` to `cmd: "tsc"` with common params `["--noEmit"]` and `scan-by-config` TRUE shared by the config-file execution and its fallback.
 - **REQ-856**: MUST include `tsc` in the `scripts/install-static-checkers.ts` bundled npm checker inventory probing and best-effort installing the bundled TypeScript checker executable.
-- **REQ-864**: MUST consume `--ignoreConfig` as a recognized static-check `Command` pseudo-parameter on `tsc` checkers, keeping invocation on explicit per-file targets that ignore the project `tsconfig.json`, and MUST NOT forward `--ignoreConfig` to the executable.
+- **REQ-864**: MUST consume `--ignoreConfig` as a recognized static-check `Command` pseudo-parameter on `tsc` checkers for explicit per-file and batched fallback invocations that ignore the project `tsconfig.json`, and MUST NOT forward `--ignoreConfig` to the executable.
+- **REQ-873**: MUST define the `tsc` config-file scan contract as config file `tsconfig.json`, config-file arguments `-p tsconfig.json`, and fallback arguments `--ignoreConfig --types node --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck`.
+- **REQ-874**: When effective `scan-by-config` is TRUE and the command config file is missing, MUST emit one deterministic stderr warning naming the missing config file and the fallback checker command.
+- **REQ-875**: When effective `scan-by-config` is TRUE and the command config file is missing, MUST run one batched per-file fallback invocation appending configured params plus command fallback arguments to the collected language file paths.
 - **REQ-700**: MUST keep `req-files-static-check` per-file dispatch independent of `scan-by-dir`.
+- **REQ-876**: MUST keep `req-files-static-check` per-file dispatch independent of `scan-by-config`.
 - **REQ-701**: MUST expose `req-result-json-validator` only through agent-tool registration.
 - **REQ-702**: MUST validate JSON formatting through native TypeScript parsing and MUST NOT declare a JSON-validation runtime dependency in `package.json`.
 - **REQ-703**: MUST make `req-result-json-validator` pass exactly one monolithic markdown verdict document to the LLM through `content[0].text`.
@@ -966,6 +974,9 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-274**: MUST verify `req-audit` renders configured static checkers grouped by language with `language`, `static-check`, and `installed` columns reporting per-entry executable verification.
 - **TST-275**: MUST verify `req-audit` resolves `--prj-base` as the audited project base, falls back to the live cwd without it, and writes the table into the editor without starting an LLM session or worktree.
 - **TST-279**: MUST verify `req-files-static-check` and `req-static-check` skip configured checkers whose executables are unavailable, emit at most one deterministic skip diagnostic per entry, and still execute remaining configured checkers.
+- **TST-280**: MUST verify project static-check executes effective `scan-by-config` entries exactly once from the project base with configured params plus config-file arguments when the config file exists.
+- **TST-281**: MUST verify a missing `scan-by-config` config file emits one deterministic stderr warning and one batched fallback invocation with configured params plus fallback arguments over the collected language files.
+- **TST-282**: MUST verify default configuration stores the TypeScript `tsc` entry with common params `["--noEmit"]` and `scan-by-config` TRUE.
 - **TST-037**: MUST verify the `Notifications` menu persists notification and boot-sound settings only in global configuration through `Notification events` and `Sound events` submenus using the documented labels and order.
 - **TST-038**: MUST verify the sound-toggle shortcut cycles only the active runtime sound level, leaves local and global configuration unchanged, and refreshes the status bar with the updated `sound` field.
 - **TST-097**: MUST verify `session_start` loads the active runtime sound level from persisted `notify-sound`.
@@ -1240,6 +1251,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - `fast-glob` provides wildcard expansion for static-check inputs evidence in `src/core/static-check.ts`, `package.json`, and `package-lock.json`.
 - `tsx` is the manifest-declared runtime dependency and TypeScript execution runner for package scripts, the `postinstall` checker installer, and the `.ts` extension entry, evidenced by `package.json` and `package-lock.json`.
 - `typescript` is the manifest-declared compiler and type-checker evidenced by `package.json`, `package-lock.json`, and `tsconfig.json`.
+- `@types/node` is the manifest-declared dev dependency supplying the Node.js type declarations required by `tsconfig.json` `types: ["node"]` type-checking and the `tsc` fallback `--types node` arguments, evidenced by `package.json`, `package-lock.json`, and `tsconfig.json`.
 - `git` CLI is a runtime dependency for repository discovery, source-file collection, bundled prompt-command worktree orchestration, and direct `req-references` commit orchestration evidenced in `src/core/tool-runner.ts`, `src/core/prompt-command-runtime.ts`, and `src/core/req-references-command.ts`.
 
 ### 5.3 Packaging and Tooling Surface
@@ -1615,7 +1627,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-693 | `src/core/config-cli.ts` :: `persistScopeMutation`; `src/core/config-cli-schema.ts` :: `buildScopeMutationWritePayload` :: write only raw-present chains plus operation-changed chains into the owning scope file. |
 | REQ-694 | `src/core/config.ts` :: `StaticCheckEntry` :: optional `scan-by-dir` boolean field on every Command entry. |
 | REQ-695 | `src/core/config.ts` :: `normalizeStaticCheckEntries`; `src/core/static-check.ts` :: `supportsStaticCheckDirScan` :: persisted boolean wins, capability default TRUE for `cppcheck`/`ruff`/`eslint`/`gosec`. |
-| REQ-696 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` per-file loop :: per-file `dispatchStaticCheckForFile` for FALSE entries. |
+| REQ-696 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` per-file loop :: per-file `dispatchStaticCheckForFile` only when no config-file, crate-level, or directory-scan mode applies. |
 | REQ-697 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` directory-scan loop; `src/core/static-check.ts` :: `dispatchStaticCheckForDirectories` :: one invocation per entry over selection directories. |
 | REQ-698 | `src/core/static-check.ts` :: `buildStaticCheckDirScanExclusionArgs` :: `cppcheck -i`, `ruff --exclude`, `eslint --ignore-pattern` fixture-root exclusion. |
 | REQ-699 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: `scan-by-dir: true` on `cppcheck`, `ruff`, `eslint` defaults. |
@@ -1632,6 +1644,14 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-858 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Python `bandit` default entry with `["--tests", "B602,B605,B606,B506"]` params. |
 | REQ-859 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: JavaScript `node --check` plus `scan-by-dir: true` `eslint` default entries. |
 | REQ-700 | `src/core/tool-runner.ts` :: `runFilesStaticCheck` :: explicit-file dispatch without directory-scan branching. |
+| REQ-869 | `src/core/config.ts` :: `StaticCheckEntry` :: optional `scan-by-config` boolean field on every Command entry. |
+| REQ-870 | `src/core/config.ts` :: `normalizeStaticCheckEntries`; `src/core/static-check.ts` :: `supportsStaticCheckConfigScan` :: persisted boolean wins, capability default TRUE for `tsc`. |
+| REQ-871 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` dispatch-mode selection :: config-file scan, then crate-level, then directory-scan, then per-file branch order. |
+| REQ-872 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` config-scan loop; `src/core/static-check.ts` :: `dispatchStaticCheckForConfig` :: one invocation from the project base appending config-file arguments. |
+| REQ-873 | `src/core/static-check.ts` :: `STATIC_CHECK_CONFIG_SCAN_COMMANDS` :: `tsc` contract with config file `tsconfig.json`, config arguments `-p tsconfig.json`, and the documented fallback arguments. |
+| REQ-874 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` fallback warning :: one deterministic stderr diagnostic naming the missing config file and command. |
+| REQ-875 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` fallback loop; `src/core/static-check.ts` :: `dispatchStaticCheckForFiles` :: one batched invocation with params plus fallback arguments over collected language files. |
+| REQ-876 | `src/core/tool-runner.ts` :: `runFilesStaticCheck` :: explicit-file dispatch without config-file-scan branching. |
 | REQ-830 | `src/core/static-check.ts` :: `STATIC_CHECK_DIR_SCAN_EXCLUSION_ARG_BUILDERS` :: `gosec -exclude-dir` fixture-root exclusion builder. |
 | REQ-768 | `src/index.ts` :: `formatContextFilesSummary` :: appends the shared-helper occupancy suffix so the top-level `Context Files` summary value wraps the suffix in intense-red ANSI styling exactly above 80 displayed percent. |
 | REQ-769 | `src/index.ts` :: `buildContextFilesMenuChoices` :: builds every submenu row value through the shared-helper occupancy suffix so each row wraps its suffix in intense-red ANSI styling exactly above 80 displayed percent. |
@@ -1794,6 +1814,10 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-273 | `tests/extension-registration.test.ts` :: `embedded pi CLI tool inventory covers powershell, codemode, and tool_search with codemode default-enabled and tool_search default-disabled` :: inventory membership, default states, and tail ordering. |
 | TST-276 | `tests/extension-registration.test.ts` :: `req-audit audits configured static checkers into the editor without an LLM session or worktree` :: default-inventory rows assert `tsc`, `bandit`, `clang-tidy`, and `flawfinder` verification outcomes. |
 | TST-277 | `tests/extension-registration.test.ts` :: `default configuration applies the documented static-check, debug, notify, sound, and pushover defaults` :: `flawfinder`, `bandit`, and JavaScript `eslint` default entry assertions. |
+| TST-280 | `tests/static-check-config-scan.test.ts` :: config-file invocation assertions :: one project-base invocation with configured params plus `-p tsconfig.json` and no per-file dispatch. |
+| TST-281 | `tests/static-check-config-scan.test.ts` :: missing-config fallback assertions :: one stderr warning plus one batched invocation with configured params plus fallback arguments over the collected `.ts` files. |
+| TST-282 | `tests/extension-registration.test.ts` :: `default configuration applies the documented static-check, debug, notify, sound, and pushover defaults` :: TypeScript `tsc` entry with `["--noEmit"]` params and `scan-by-config: true`. |
 
 ## 9. Performance Notes
 - Project static-check executes `scan-by-dir` Command checkers (`cppcheck`, `ruff`, `eslint`, `gosec`) as one recursive invocation per checker entry over the configured source and test directories instead of one process per file.
+- Project static-check executes effective `scan-by-config` `tsc` checkers as one `-p tsconfig.json` invocation from the project base, falling back to one batched per-file invocation with the documented fallback arguments when `tsconfig.json` is absent.

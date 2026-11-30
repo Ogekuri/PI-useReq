@@ -343,6 +343,94 @@ function isStaticCheckTscCommand(cmd: string): boolean {
 }
 
 /**
+ * @brief Describes the project config-file scan contract of one config-scan-capable command.
+ * @details Each contract names the project-managed configuration file, the config-file scan arguments appended to configured params for the primary project invocation, and the fallback arguments appended to configured params for the batched per-file fallback used when the configuration file is absent. The interface is compile-time only and introduces no runtime cost.
+ */
+interface StaticCheckConfigScanContract {
+  configFile: string;
+  configScanArgs: string[];
+  fallbackArgs: string[];
+}
+
+/**
+ * @brief Maps config-scan-capable command basenames to their project config-file scan contracts.
+ * @details The map keys define the config-file-scan-capable command set. `tsc` scans the project through the project-managed `tsconfig.json` with primary arguments `-p tsconfig.json` and falls back to batched per-file invocation with `--ignoreConfig --types node --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck` where `--ignoreConfig` is the recognized pseudo-parameter consumed before execution. Access complexity is O(1).
+ * @satisfies REQ-873
+ */
+const STATIC_CHECK_CONFIG_SCAN_COMMANDS: Record<string, StaticCheckConfigScanContract> = {
+  tsc: {
+    configFile: "tsconfig.json",
+    configScanArgs: ["-p", "tsconfig.json"],
+    fallbackArgs: [
+      STATIC_CHECK_TSC_IGNORE_CONFIG_PARAM,
+      "--types",
+      "node",
+      "--module",
+      "nodenext",
+      "--moduleResolution",
+      "nodenext",
+      "--target",
+      "es2022",
+      "--skipLibCheck",
+    ],
+  },
+};
+
+/**
+ * @brief Returns the project-managed config-file name of one config-scan-capable command.
+ * @details Looks the normalized command basename up in `STATIC_CHECK_CONFIG_SCAN_COMMANDS` and returns the contract's `configFile` value. Runtime is O(p) in command length. No side effects occur.
+ * @param[in] cmd {string} Configured checker executable name or installation-anchored path.
+ * @return {string | undefined} Project-managed config-file name, or `undefined` when the command is not config-scan capable.
+ * @satisfies REQ-873, REQ-874
+ */
+export function getStaticCheckConfigScanFileName(cmd: string): string | undefined {
+  return STATIC_CHECK_CONFIG_SCAN_COMMANDS[normalizeStaticCheckDirScanCommand(cmd)]?.configFile;
+}
+
+/**
+ * @brief Tests whether one Command checker supports project config-file scan execution.
+ * @details Accepts exactly the checkers whose normalized command basename maps to a contract in `STATIC_CHECK_CONFIG_SCAN_COMMANDS`; currently only `tsc`, whose project scan runs through the project-managed `tsconfig.json`. Runtime is O(p) in command length. No side effects occur.
+ * @param[in] cmd {string} Configured checker executable name, explicit path, or `%%INSTALLATION_PATH%%`-anchored path.
+ * @return {boolean} `true` when the command is config-file-scan capable.
+ * @satisfies REQ-870
+ */
+export function supportsStaticCheckConfigScan(cmd: string | undefined): boolean {
+  if (typeof cmd !== "string" || cmd.trim() === "") {
+    return false;
+  }
+  return normalizeStaticCheckDirScanCommand(cmd) in STATIC_CHECK_CONFIG_SCAN_COMMANDS;
+}
+
+/**
+ * @brief Resolves the project-managed config-file path of one config-scan-capable command.
+ * @details Joins the command contract's `configFile` name with the project base and probes regular-file existence so callers can select the config-file scan mode only when the project manages the configuration file. Runtime is O(1). Side effects are limited to filesystem reads.
+ * @param[in] cmd {string} Configured checker executable name or installation-anchored path.
+ * @param[in] projectBase {string} Absolute project root hosting the managed configuration file.
+ * @return {string | undefined} Absolute configuration-file path when it exists as a regular file; `undefined` when the command is not config-scan capable or the file is absent.
+ * @satisfies REQ-872, REQ-874
+ */
+export function resolveStaticCheckConfigScanFile(cmd: string, projectBase: string): string | undefined {
+  const configFile = getStaticCheckConfigScanFileName(cmd);
+  if (!configFile) {
+    return undefined;
+  }
+  const configFilePath = path.resolve(projectBase, configFile);
+  return fs.existsSync(configFilePath) && fs.statSync(configFilePath).isFile() ? configFilePath : undefined;
+}
+
+/**
+ * @brief Strips the recognized `tsc` `--ignoreConfig` pseudo-parameter from one argument vector.
+ * @details Filters `--ignoreConfig` out only when the command normalizes to `tsc` so the pseudo-parameter never reaches the executable while non-`tsc` argument vectors stay untouched. Runtime is O(a) in argument count. No side effects occur.
+ * @param[in] cmd {string} Configured checker executable name or installation-anchored path.
+ * @param[in] args {string[]} Candidate argument vector.
+ * @return {string[]} Argument vector without the `tsc` `--ignoreConfig` pseudo-parameter.
+ * @satisfies REQ-864
+ */
+function filterStaticCheckTscIgnoreConfigArgs(cmd: string, args: string[]): string[] {
+  return isStaticCheckTscCommand(cmd) ? args.filter((arg) => arg !== STATIC_CHECK_TSC_IGNORE_CONFIG_PARAM) : args;
+}
+
+/**
  * @brief Tests whether one Command checker supports recursive directory-scan execution.
  * @details Accepts exactly the checkers that natively accept recursive directory targets and expose a CLI exclusion flag for the project fixture roots: `cppcheck`, `ruff`, `eslint`, and `gosec`. Runtime is O(p) in command length. No side effects occur.
  * @param[in] cmd {string} Configured checker executable name, explicit path, or `%%INSTALLATION_PATH%%`-anchored path.
@@ -470,9 +558,7 @@ export class StaticCheckCommand extends StaticCheckBase {
    * @satisfies REQ-864
    */
   constructor(cmd: string, inputs: string[], extraArgs?: string[], failOnly = false) {
-    const forwardedArgs = isStaticCheckTscCommand(cmd)
-      ? (extraArgs ?? []).filter((arg) => arg !== STATIC_CHECK_TSC_IGNORE_CONFIG_PARAM)
-      : extraArgs;
+    const forwardedArgs = filterStaticCheckTscIgnoreConfigArgs(cmd, extraArgs ?? []);
     const resolvedCmd = resolveCheckerExecutable(cmd);
     if (!resolvedCmd) {
       throw new ReqError(`Error: external command '${cmd}' not found on PATH.`, 1);
@@ -565,6 +651,126 @@ export function dispatchStaticCheckForDirectories(
   const failOnly = options.failOnly ?? false;
   const header = `# Static-Check(Command[${cmd}] (scan-by-dir)): ${targets.join(" ")}`;
   const result = spawnSync(resolvedCmd, args, { encoding: "utf8", cwd: options.projectBase });
+  if (result.error) {
+    console.log(header);
+    console.log("Result: FAIL");
+    console.log("Evidence:");
+    console.log(`  command '${cmd}' not found on PATH`);
+    return 1;
+  }
+  if (result.status === 0) {
+    if (!failOnly) {
+      console.log(header);
+      console.log("Result: OK");
+    }
+    return 0;
+  }
+  console.log(header);
+  console.log("Result: FAIL");
+  console.log("Evidence:");
+  console.log(`${result.stdout ?? ""}${result.stderr ?? ""}`.trimEnd());
+  return 1;
+}
+
+/**
+ * @brief Dispatches one configured static checker as a single project config-file scan invocation.
+ * @details Resolves the Command executable, appends the command contract's config-file scan arguments to the configured params, and executes one process from the project base so the project-managed configuration file drives checker-native project discovery. Emits the standardized `# Static-Check(Command[<cmd>] (scan-by-config))` header naming the resolved configuration file with OK/FAIL result and captured evidence. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
+ * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying effective `scan-by-config` TRUE.
+ * @param[in] options {{ failOnly?: boolean; projectBase?: string }} Optional execution controls.
+ * @return {number} Checker exit status where `0` means success and non-zero means failure.
+ * @throws {ReqError} Throws for non-Command modules, missing `cmd`, non-config-scan-capable commands, or unresolvable executables.
+ * @satisfies REQ-872, REQ-873
+ */
+export function dispatchStaticCheckForConfig(
+  langConfig: StaticCheckEntry,
+  options: { failOnly?: boolean; projectBase?: string } = {},
+): number {
+  const moduleName = String(langConfig.module ?? "");
+  if (moduleName.toLowerCase() !== "command") {
+    throw new ReqError(`Error: static-check module '${moduleName}' does not support scan-by-config execution.`, 1);
+  }
+  const cmd = typeof langConfig.cmd === "string" ? langConfig.cmd : undefined;
+  if (!cmd) {
+    throw new ReqError("Error: Command module requires 'cmd' in static-check config for scan-by-config execution.", 1);
+  }
+  const contract = STATIC_CHECK_CONFIG_SCAN_COMMANDS[normalizeStaticCheckDirScanCommand(cmd)];
+  if (!contract) {
+    throw new ReqError(`Error: command '${cmd}' does not support scan-by-config execution.`, 1);
+  }
+  const resolvedCmd = resolveCheckerExecutable(cmd);
+  if (!resolvedCmd) {
+    throw new ReqError(`Error: external command '${cmd}' not found on PATH.`, 1);
+  }
+  const params = Array.isArray(langConfig.params) ? langConfig.params.map(String) : [];
+  const projectBase = options.projectBase ?? process.cwd();
+  const configFilePath = path.resolve(projectBase, contract.configFile);
+  const failOnly = options.failOnly ?? false;
+  const header = `# Static-Check(Command[${cmd}] (scan-by-config)): ${configFilePath}`;
+  const result = spawnSync(resolvedCmd, [...params, ...contract.configScanArgs], { encoding: "utf8", cwd: projectBase });
+  if (result.error) {
+    console.log(header);
+    console.log("Result: FAIL");
+    console.log("Evidence:");
+    console.log(`  command '${cmd}' not found on PATH`);
+    return 1;
+  }
+  if (result.status === 0) {
+    if (!failOnly) {
+      console.log(header);
+      console.log("Result: OK");
+    }
+    return 0;
+  }
+  console.log(header);
+  console.log("Result: FAIL");
+  console.log("Evidence:");
+  console.log(`${result.stdout ?? ""}${result.stderr ?? ""}`.trimEnd());
+  return 1;
+}
+
+/**
+ * @brief Dispatches one configured static checker as one batched per-file invocation over explicit file targets.
+ * @details Resolves the Command executable, strips the recognized `tsc` `--ignoreConfig` pseudo-parameter, appends the command contract's fallback arguments to the configured params, and executes one process carrying every supplied file path from the project base so the batched `{} +`-style fallback invocation replaces one-process-per-file dispatch when the project-managed configuration file is absent. Emits the standardized `# Static-Check(Command[<cmd>] (scan-by-file))` header naming every file target with OK/FAIL result and captured evidence. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
+ * @param[in] filePaths {string[]} Absolute file targets collected for the checker language.
+ * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying effective `scan-by-config` TRUE with an absent command config file.
+ * @param[in] options {{ failOnly?: boolean; projectBase?: string }} Optional execution controls.
+ * @return {number} Checker exit status where `0` means success and non-zero means failure.
+ * @throws {ReqError} Throws for non-Command modules, missing `cmd`, empty file targets, non-config-scan-capable commands, or unresolvable executables.
+ * @satisfies REQ-864, REQ-875
+ */
+export function dispatchStaticCheckForFiles(
+  filePaths: string[],
+  langConfig: StaticCheckEntry,
+  options: { failOnly?: boolean; projectBase?: string } = {},
+): number {
+  const moduleName = String(langConfig.module ?? "");
+  if (moduleName.toLowerCase() !== "command") {
+    throw new ReqError(`Error: static-check module '${moduleName}' does not support batched per-file execution.`, 1);
+  }
+  const cmd = typeof langConfig.cmd === "string" ? langConfig.cmd : undefined;
+  if (!cmd) {
+    throw new ReqError("Error: Command module requires 'cmd' in static-check config for batched per-file execution.", 1);
+  }
+  const contract = STATIC_CHECK_CONFIG_SCAN_COMMANDS[normalizeStaticCheckDirScanCommand(cmd)];
+  if (!contract) {
+    throw new ReqError(`Error: command '${cmd}' does not support batched per-file fallback execution.`, 1);
+  }
+  if (filePaths.length === 0) {
+    throw new ReqError("Error: no files resolved for batched per-file static check.", 1);
+  }
+  const resolvedCmd = resolveCheckerExecutable(cmd);
+  if (!resolvedCmd) {
+    throw new ReqError(`Error: external command '${cmd}' not found on PATH.`, 1);
+  }
+  const params = Array.isArray(langConfig.params) ? langConfig.params.map(String) : [];
+  const projectBase = options.projectBase ?? process.cwd();
+  const failOnly = options.failOnly ?? false;
+  const args = [
+    ...filterStaticCheckTscIgnoreConfigArgs(cmd, [...params, ...contract.fallbackArgs]),
+    ...filePaths,
+  ];
+  const header = `# Static-Check(Command[${cmd}] (scan-by-file)): ${filePaths.join(" ")}`;
+  const result = spawnSync(resolvedCmd, args, { encoding: "utf8", cwd: projectBase });
   if (result.error) {
     console.log(header);
     console.log("Result: FAIL");
