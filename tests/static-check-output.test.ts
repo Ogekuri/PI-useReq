@@ -2,7 +2,7 @@
  * @file
  * @brief Verifies the printed executed-command block contract of project and explicit-file static-check.
  * @details HDT Generator-mode suite over `runFilesStaticCheck` and `runProjectStaticCheck` (Level 1, composed over git collection, configuration loading, checker dispatch, and stdout capture). External dependencies are isolated through temporary git repositories and command-logging fake checker scripts addressed by explicit path; no real checker, network, or clock dependence. Runtime is dominated by git subprocesses and one fake-checker spawn per scenario. Side effects are limited to temporary files, temporary git repositories, and child processes.
- * @satisfies REQ-885, REQ-886, REQ-887, REQ-888, REQ-891, TST-291, TST-292
+ * @satisfies REQ-885, REQ-886, REQ-887, REQ-888, REQ-891, REQ-893, TST-291, TST-292
  */
 
 import test from "node:test";
@@ -118,10 +118,10 @@ test("explicit-file static-check prints one ERROR command block with captured ou
   // Act: run the explicit-file static-check for the single file.
   const result = runFilesStaticCheck([filePath], repo.projectBase, config);
 
-  // Assert: one block carrying the header, the captured output, the ERROR result, and one trailing empty line.
+  // Assert: one block carrying the header, the fenced captured output, the ERROR result, and one trailing empty line.
   assert.equal(
     result.stdout,
-    `# Static-Check(Command[${script}]): ${script} ${filePath}\nsynthetic failure evidence\nResult: ERROR\n\n`,
+    `# Static-Check(Command[${script}]): ${script} ${filePath}\n\`\`\`\nsynthetic failure evidence\n\`\`\`\nResult: ERROR\n\n`,
   );
   assert.equal(result.stderr, "");
   assert.equal(result.code, 1);
@@ -219,10 +219,10 @@ test("project static-check prints the batched fallback ERROR block with captured
   // Act: run the project static-check without the managed configuration file.
   const result = runProjectStaticCheck(repo.projectBase, config);
 
-  // Assert: one batched FAIL block naming the fallback argument vector and the file target.
+  // Assert: one batched FAIL block naming the fallback argument vector and the fenced captured evidence.
   assert.equal(
     result.stdout,
-    `# Static-Check(Command[${checker}] (scan-by-file)): ${checker} --noEmit ${TSC_FALLBACK_ARGS.join(" ")} ${sourceFile}\nsynthetic tsc failure\nResult: ERROR\n\n`,
+    `# Static-Check(Command[${checker}] (scan-by-file)): ${checker} --noEmit ${TSC_FALLBACK_ARGS.join(" ")} ${sourceFile}\n\`\`\`\nsynthetic tsc failure\n\`\`\`\nResult: ERROR\n\n`,
   );
   assert.equal(
     result.stderr,
@@ -258,7 +258,7 @@ test("project static-check prints nothing and exits 0 when the configured checke
   );
 });
 
-test("explicit-file static-check prints captured checker output between the header and Result: OK", (t) => {
+test("explicit-file static-check prints captured checker output fenced between the header and Result: OK", (t) => {
   // Arrange: one Python file checked by one successful checker that prints one output line.
   const repo = initFixtureRepo({ fixtures: [] });
   removeFixtureRepo(t, repo.projectBase);
@@ -278,10 +278,10 @@ test("explicit-file static-check prints captured checker output between the head
   // Act: run the explicit-file static-check for the single file.
   const result = runFilesStaticCheck([filePath], repo.projectBase, config);
 
-  // Assert: one block carrying the header, the captured output, the OK result, and one trailing empty line.
+  // Assert: one block carrying the header, the fenced captured output, the OK result, and one trailing empty line.
   assert.equal(
     result.stdout,
-    `# Static-Check(Command[${script}]): ${script} ${filePath}\nchecker report line\nResult: OK\n\n`,
+    `# Static-Check(Command[${script}]): ${script} ${filePath}\n\`\`\`\nchecker report line\n\`\`\`\nResult: OK\n\n`,
   );
   assert.equal(result.stderr, "");
   assert.equal(result.code, 0);

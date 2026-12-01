@@ -564,10 +564,10 @@ export class StaticCheckCommand extends StaticCheckBase {
 
   /**
    * @brief Runs the configured external command for one file.
-   * @details Executes the command with extra arguments followed by the target file, emits the executed-command header, then the captured stdout plus stderr when non-empty, then `Result: OK` on a zero exit status or `Result: ERROR` otherwise, covering both non-zero statuses and spawn failures. Runtime is dominated by external command execution. Side effects include process spawning and console output.
+   * @details Executes the command with extra arguments followed by the target file, emits the executed-command header, then the captured stdout plus stderr when non-empty rendered by `formatStaticCheckEvidence` as one Markdown fenced code block delimited by three-backtick fence lines, then `Result: OK` on a zero exit status or `Result: ERROR` otherwise, covering both non-zero statuses and spawn failures. Runtime is dominated by external command execution. Side effects include process spawning and console output.
    * @param[in] filePath {string} File to analyze.
    * @return {number} `0` on success; `1` on execution or analysis failure.
-   * @satisfies REQ-885, REQ-886, REQ-891
+   * @satisfies REQ-885, REQ-886, REQ-891, REQ-893
    */
   protected override checkFile(filePath: string): number {
     const result = spawnSync(this.cmd, [...this.extraArgs, filePath], { encoding: "utf8" });
@@ -577,9 +577,9 @@ export class StaticCheckCommand extends StaticCheckBase {
       this.emitLine("Result: ERROR");
       return 1;
     }
-    const capturedOutput = `${result.stdout ?? ""}${result.stderr ?? ""}`.trimEnd();
-    if (capturedOutput.length > 0) {
-      this.emitLine(capturedOutput);
+    const renderedEvidence = formatStaticCheckEvidence(`${result.stdout ?? ""}${result.stderr ?? ""}`);
+    if (renderedEvidence.length > 0) {
+      this.emitLine(renderedEvidence);
     }
     this.emitLine(result.status === 0 ? "Result: OK" : "Result: ERROR");
     return result.status === 0 ? 0 : 1;
@@ -603,18 +603,34 @@ function buildStaticCheckDirScanExclusionArgs(cmd: string, excludedDirectoryPath
 }
 
 /**
+ * @brief Wraps non-empty captured checker evidence in one Markdown fenced code block.
+ * @details Trims trailing newline characters, returns the empty string when no evidence remains so empty captured output emits no fence lines, and otherwise joins one three-backtick fence line, the evidence text, and one three-backtick fence line so rendered static-check output obeys Markdown fenced-code semantics. Runtime is O(n) in evidence length. No side effects occur.
+ * @param[in] evidence {string} Captured checker stdout plus stderr text.
+ * @return {string} The empty string when the trimmed evidence is empty; otherwise one fenced block string with embedded newline separators between fence lines and evidence.
+ * @satisfies REQ-893, REQ-886
+ */
+function formatStaticCheckEvidence(evidence: string): string {
+  const trimmedEvidence = evidence.trimEnd();
+  if (trimmedEvidence.length === 0) {
+    return "";
+  }
+  return ["```", trimmedEvidence, "```"].join("\n");
+}
+
+/**
  * @brief Emits one executed checker command block for a completed external command invocation.
- * @details Prints the header naming the executed command, then the supplied captured evidence text when non-empty, then the `Result: OK` or `Result: ERROR` result line, and terminates the block with exactly one empty line so every executed checker invocation produces one self-delimiting block regardless of exit status. Runtime is O(n) in emitted text length. Side effect: writes to stdout.
+ * @details Prints the header naming the executed command, then the supplied captured evidence text when non-empty rendered by `formatStaticCheckEvidence` as one Markdown fenced code block delimited by three-backtick fence lines, then the `Result: OK` or `Result: ERROR` result line, and terminates the block with exactly one empty line so every executed checker invocation produces one self-delimiting block regardless of exit status. Runtime is O(n) in emitted text length. Side effect: writes to stdout.
  * @param[in] header {string} Pre-rendered `# Static-Check(...)` header line naming the configured command and its complete executed argument vector.
  * @param[in] failed {boolean} `true` when the command exited non-zero or could not be spawned.
  * @param[in] evidence {string} Captured stdout plus stderr text, or the spawn-failure diagnostic, emitted between the header and the result line.
  * @return {void} No return value.
- * @satisfies REQ-885, REQ-886, REQ-887, REQ-891
+ * @satisfies REQ-885, REQ-886, REQ-887, REQ-891, REQ-893
  */
 function emitStaticCheckCommandBlock(header: string, failed: boolean, evidence: string): void {
   console.log(header);
-  if (evidence.length > 0) {
-    console.log(evidence);
+  const renderedEvidence = formatStaticCheckEvidence(evidence);
+  if (renderedEvidence.length > 0) {
+    console.log(renderedEvidence);
   }
   console.log(failed ? "Result: ERROR" : "Result: OK");
   console.log("");
