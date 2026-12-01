@@ -144,7 +144,7 @@ function createLoggingScript(projectBase: string, scriptName: string, tag: strin
   const escapedTag = tag.replace(/'/g, "'\\''");
   return writeExecutableScript(
     path.join(projectBase, "bin", scriptName),
-    `#!/usr/bin/env bash
+    `#!/bin/sh
 set -eu
 printf '%s|%s\n' '${escapedTag}' "$*" >> '${escapedLogPath}'
 `,
@@ -468,7 +468,7 @@ const TARGET_CASES: TargetParityCase[] = [
 
       const failingScript = writeExecutableScript(
         path.join(projectBase, "bin", "check-fail.sh"),
-        "#!/usr/bin/env bash\nset -eu\nprintf '%s\n' 'failing evidence'\nexit 1\n",
+        "#!/bin/sh\nset -eu\nprintf '%s\n' 'failing evidence'\nexit 1\n",
       );
       saveFixtureConfigs(projectBase, {
         ...updatedConfig,
@@ -557,7 +557,7 @@ const TARGET_CASES: TargetParityCase[] = [
 
       const failingScript = writeExecutableScript(
         path.join(projectBase, "bin", "collect-fail.sh"),
-        "#!/usr/bin/env bash\nset -eu\nprintf '%s\n' 'failing evidence'\nexit 1\n",
+        "#!/bin/sh\nset -eu\nprintf '%s\n' 'failing evidence'\nexit 1\n",
       );
       saveFixtureConfigs(projectBase, {
         ...config,

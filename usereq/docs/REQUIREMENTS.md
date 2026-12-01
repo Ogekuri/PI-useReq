@@ -1,7 +1,7 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.196"
+version: "0.0.197"
 date: "2026-12-01"
 author: "OpenAI Codex"
 scope:
@@ -835,7 +835,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-700**: MUST keep `req-files-static-check` per-file dispatch independent of `scan-by-dir`.
 - **REQ-876**: MUST keep `req-files-static-check` per-file dispatch independent of `scan-by-config`.
 - **REQ-885**: MUST print one `# Static-Check(...)` header naming the configured command and its complete argument vector for every executed checker invocation of `req-static-check` and `req-files-static-check`, regardless of exit status.
-- **REQ-886**: MUST print `Result: OK` or `Result: FAIL` after every executed checker header and the captured stdout plus stderr of the command on failure.
+- **REQ-886**: MUST emit the captured stdout plus stderr of every executed checker invocation, when non-empty, between its header and its result line.
+- **REQ-891**: MUST print `Result: OK` for checker exit status zero and `Result: ERROR` otherwise as the result line of every executed checker block.
 - **REQ-887**: MUST terminate every executed checker block with exactly one empty line following the command output.
 - **REQ-888**: MUST print executed checker blocks in execution order, naming directory-scan, crate-scan, and config-file-scan targets as paths and per-file or batched fallback targets as files.
 - **REQ-701**: MUST expose `req-result-json-validator` only through agent-tool registration.
@@ -1234,7 +1235,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-277**: MUST verify the shipped default inventory sets `flawfinder --minlevel=3 --error-level=3`, `bandit --tests B602,B605,B606,B506`, and the JavaScript `scan-by-dir` TRUE `eslint` entry.
 - **TST-290**: MUST verify `package.json` declares `eslint` and `typescript` only as dev dependencies and omits the removed checker installer from `scripts` and `files`.
 - **TST-291**: MUST verify project and explicit-file static-check print one `# Static-Check(...)` header naming the executed command and its complete argument vector for every executed checker, including successful invocations.
-- **TST-292**: MUST verify every executed checker block prints `Result: OK` or `Result: FAIL`, captured command output on failure, and exactly one trailing empty line in execution order.
+- **TST-292**: MUST verify every executed checker block prints its captured command output between the header and the `Result: OK` or `Result: ERROR` line and terminates with exactly one trailing empty line.
 - **TST-293**: MUST verify configuration loading merges an existing `<base-path>/.pi-usereq.json` into `~/.config/pi-usereq/config.json`, deletes the project-local file, and loads no project-local values afterwards.
 - **TST-294**: MUST verify an invalid project-local configuration file surfaces one `ReqError` and leaves both configuration files unchanged.
 - **TST-295**: MUST verify the configuration CLI schema exposes the single `Global` section holding directory, static-check enablement, and context-file parameters and exposes no `Local` section.
@@ -1736,7 +1737,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-883 | `src/index.ts` :: `dispatchPromptEndEffectsForCandidate` :: the only `runPiNotifyEffectsForOutcome` call, invoked once per orchestration at `agent_settled`; the legacy final `agent_end` path keeps the associated-run `runPiNotifyEffects` dispatch and intermediate `agent_end` events dispatch nothing. |
 | REQ-884 | `src/index.ts` :: `resolveSettledPromptOutcome` :: `aborted` `true` maps to `interrupted`, otherwise the recorded `classifyPromptCommandOutcome` result. |
 | REQ-885 | `src/core/static-check.ts` :: `StaticCheckBase.headerLine`, `StaticCheckCommand`, and the four mode dispatches :: one `# Static-Check(...)` header naming the configured command plus its complete argument vector for every executed invocation. |
-| REQ-886 | `src/core/static-check.ts` :: `StaticCheckBase.run` and each mode dispatch :: `Result: OK` or `Result: FAIL` after the header and captured stdout plus stderr under `Evidence:` on failure. |
+| REQ-886 | `src/core/static-check.ts` :: `emitStaticCheckCommandBlock` and `StaticCheckCommand.checkFile` :: captured stdout plus stderr emitted when non-empty between the executed-command header and the result line. |
+| REQ-891 | `src/core/static-check.ts` :: `emitStaticCheckCommandBlock` and `StaticCheckCommand.checkFile` :: `Result: OK` for checker exit status zero and `Result: ERROR` otherwise as the result line of every executed checker block. |
 | REQ-887 | `src/core/static-check.ts` :: `StaticCheckBase.run` and each mode dispatch :: exactly one empty line terminates every executed checker block. |
 | REQ-888 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` and `runFilesStaticCheck` :: blocks append in execution order with directory, crate, and config-file targets as paths and per-file or batched fallback targets as files. |
 | REQ-889 | `src/core/config.ts` :: `migrateLegacyLocalConfig(...)` invoked by `loadConfig(...)` :: reads `<base-path>/.pi-usereq.json`, overlays its parameter values, writes `~/.config/pi-usereq/config.json` through `saveGlobalConfig(...)`, then unlinks the project-local file. |
@@ -1865,7 +1867,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-123 | `tests/static-check-executable.test.ts` :: PATH-only `resolveCheckerExecutable` tests :: bare names resolve through `PATH`, installation-owned `node_modules/.bin` candidates are ignored, and explicit paths plus `%%INSTALLATION_PATH%%` still resolve. |
 | TST-290 | `tests/static-check-executable.test.ts` :: manifest tests :: `package.json` declares `eslint` and `typescript` only as dev dependencies and omits the removed checker installer from `scripts` and `files`. |
 | TST-291 | `tests/static-check-config-scan.test.ts` and `tests/static-check-output.test.ts` :: executed-command header assertions :: every executed checker prints one `# Static-Check(...)` header naming the command and its complete argument vector, including successful invocations. |
-| TST-292 | `tests/static-check-output.test.ts` and `tests/static-check-config-scan.test.ts` :: block-shape assertions :: `Result: OK` or `Result: FAIL` lines, captured command output on failure, one trailing empty line per block, and execution-order block sequencing. |
+| TST-292 | `tests/static-check-output.test.ts` and `tests/static-check-config-scan.test.ts` :: block-shape assertions :: captured command output between the header and the `Result: OK` or `Result: ERROR` line, one trailing empty line per block, and execution-order block sequencing. |
 | TST-293 | `tests/config-migration.test.ts` :: `loadConfig(...)` migrates a legacy project-local file into the global file and deletes it. |
 | TST-294 | `tests/config-migration.test.ts` :: invalid project-local JSON surfaces one `ReqError` and leaves both files unchanged. |
 | TST-295 | `tests/config-cli.test.ts` :: schema and path assertions expose the single `Global` section and reject `Local:` paths. |

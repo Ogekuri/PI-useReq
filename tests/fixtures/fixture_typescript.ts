@@ -315,6 +315,7 @@ export namespace MyNS {
  * @module MyMod
  * @brief Ambient module declaration for external library typings.
  */
+// @ts-ignore
 declare module MyMod {
     /** @brief Version string exposed by the external module. */
     export const version: string;
@@ -392,9 +393,13 @@ namespace ExtNSOne { export const v = 1; }
 namespace ExtNSTwo { export const v = 2; }
 namespace ExtNSThree { export const v = 3; }
 namespace ExtNSFour { export const v = 4; }
+// @ts-ignore
 declare module ExtOne { export const one: number; }
+// @ts-ignore
 module ExtTwo { export const two = 2; }
+// @ts-ignore
 module ExtThree { export const three = 3; }
+// @ts-ignore
 module ExtFour { export const four = 4; }
 
 // REQ-COVER-SRS-231 START

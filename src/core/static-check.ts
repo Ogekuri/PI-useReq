@@ -517,7 +517,7 @@ export class StaticCheckBase {
    * @details Emits the header line followed by `Result: OK` for every file. Concrete subclasses override this method to run real analyzers. Runtime is O(1). Side effects include console output.
    * @param[in] filePath {string} File being checked.
    * @return {number} Always returns `0`.
-   * @satisfies REQ-886
+   * @satisfies REQ-886, REQ-891
    */
   protected checkFile(filePath: string): number {
     this.emitLine(this.headerLine(filePath));
@@ -579,29 +579,25 @@ export class StaticCheckCommand extends StaticCheckBase {
 
   /**
    * @brief Runs the configured external command for one file.
-   * @details Executes the command with extra arguments followed by the target file, emits the executed-command header with `Result: OK` on a zero exit status, and emits `Result: FAIL` plus the `Evidence:` label and the captured stdout plus stderr on a non-zero status or spawn failure. Runtime is dominated by external command execution. Side effects include process spawning and console output.
+   * @details Executes the command with extra arguments followed by the target file, emits the executed-command header, then the captured stdout plus stderr when non-empty, then `Result: OK` on a zero exit status or `Result: ERROR` otherwise, covering both non-zero statuses and spawn failures. Runtime is dominated by external command execution. Side effects include process spawning and console output.
    * @param[in] filePath {string} File to analyze.
    * @return {number} `0` on success; `1` on execution or analysis failure.
-   * @satisfies REQ-885, REQ-886
+   * @satisfies REQ-885, REQ-886, REQ-891
    */
   protected override checkFile(filePath: string): number {
     const result = spawnSync(this.cmd, [...this.extraArgs, filePath], { encoding: "utf8" });
+    this.emitLine(this.headerLine(filePath));
     if (result.error) {
-      this.emitLine(this.headerLine(filePath));
-      this.emitLine("Result: FAIL");
-      this.emitLine("Evidence:");
       this.emitLine(`  command '${this.cmd}' not found on PATH`);
+      this.emitLine("Result: ERROR");
       return 1;
     }
-    this.emitLine(this.headerLine(filePath));
-    if (result.status === 0) {
-      this.emitLine("Result: OK");
-      return 0;
+    const capturedOutput = `${result.stdout ?? ""}${result.stderr ?? ""}`.trimEnd();
+    if (capturedOutput.length > 0) {
+      this.emitLine(capturedOutput);
     }
-    this.emitLine("Result: FAIL");
-    this.emitLine("Evidence:");
-    this.emitLine(`${result.stdout ?? ""}${result.stderr ?? ""}`.trimEnd());
-    return 1;
+    this.emitLine(result.status === 0 ? "Result: OK" : "Result: ERROR");
+    return result.status === 0 ? 0 : 1;
   }
 }
 
@@ -623,32 +619,31 @@ function buildStaticCheckDirScanExclusionArgs(cmd: string, excludedDirectoryPath
 
 /**
  * @brief Emits one executed checker command block for a completed external command invocation.
- * @details Prints the header naming the executed command, then `Result: OK`, or `Result: FAIL` followed by the `Evidence:` label and the supplied captured evidence text, and terminates the block with exactly one empty line so every executed checker invocation produces one self-delimiting block regardless of exit status. Runtime is O(n) in emitted text length. Side effect: writes to stdout.
+ * @details Prints the header naming the executed command, then the supplied captured evidence text when non-empty, then the `Result: OK` or `Result: ERROR` result line, and terminates the block with exactly one empty line so every executed checker invocation produces one self-delimiting block regardless of exit status. Runtime is O(n) in emitted text length. Side effect: writes to stdout.
  * @param[in] header {string} Pre-rendered `# Static-Check(...)` header line naming the configured command and its complete executed argument vector.
  * @param[in] failed {boolean} `true` when the command exited non-zero or could not be spawned.
- * @param[in] evidence {string} Captured stdout plus stderr text, or the spawn-failure diagnostic, emitted only when `failed` is `true`.
+ * @param[in] evidence {string} Captured stdout plus stderr text, or the spawn-failure diagnostic, emitted between the header and the result line.
  * @return {void} No return value.
- * @satisfies REQ-885, REQ-886, REQ-887
+ * @satisfies REQ-885, REQ-886, REQ-887, REQ-891
  */
 function emitStaticCheckCommandBlock(header: string, failed: boolean, evidence: string): void {
   console.log(header);
-  console.log(failed ? "Result: FAIL" : "Result: OK");
-  if (failed) {
-    console.log("Evidence:");
+  if (evidence.length > 0) {
     console.log(evidence);
   }
+  console.log(failed ? "Result: ERROR" : "Result: OK");
   console.log("");
 }
 
 /**
  * @brief Dispatches one configured static checker over directory roots as a single recursive invocation.
- * @details Resolves the Command executable, appends checker-native exclusion arguments for the supplied fixture roots, executes one process with `[..., params, ...exclusionArgs, ...directoryPaths]` from the project base so checker-native recursive discovery replaces per-file dispatch, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-dir))` header naming the configured command followed by the complete executed argument vector, `Result: OK` or `Result: FAIL` with the `Evidence:` label and captured stdout plus stderr, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
+ * @details Resolves the Command executable, appends checker-native exclusion arguments for the supplied fixture roots, executes one process with `[..., params, ...exclusionArgs, ...directoryPaths]` from the project base so checker-native recursive discovery replaces per-file dispatch, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-dir))` header naming the configured command followed by the complete executed argument vector, the captured stdout plus stderr when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
  * @param[in] directoryPaths {string[]} Absolute directory roots passed to the checker.
  * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying `scan-by-dir: true`.
  * @param[in] options {{ projectBase?: string; excludedDirectoryPaths?: string[] }} Optional execution controls.
  * @return {number} Checker exit status where `0` means success and non-zero means failure.
  * @throws {ReqError} Throws for non-Command modules, missing `cmd`, missing directories, or unresolvable executables.
- * @satisfies REQ-697, REQ-698, REQ-885, REQ-886, REQ-887
+ * @satisfies REQ-697, REQ-698, REQ-885, REQ-886, REQ-887, REQ-891
  */
 export function dispatchStaticCheckForDirectories(
   directoryPaths: string[],
@@ -690,12 +685,12 @@ export function dispatchStaticCheckForDirectories(
 
 /**
  * @brief Dispatches one configured static checker as a single project config-file scan invocation.
- * @details Resolves the Command executable, appends the command contract's config-file scan arguments to the configured params, executes one process from the project base so the project-managed configuration file drives checker-native project discovery, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-config))` header naming the configured command followed by the complete executed argument vector, `Result: OK` or `Result: FAIL` with the `Evidence:` label and captured stdout plus stderr, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
+ * @details Resolves the Command executable, appends the command contract's config-file scan arguments to the configured params, executes one process from the project base so the project-managed configuration file drives checker-native project discovery, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-config))` header naming the configured command followed by the complete executed argument vector, the captured stdout plus stderr when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
  * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying effective `scan-by-config` TRUE.
  * @param[in] options {{ projectBase?: string }} Optional execution controls.
  * @return {number} Checker exit status where `0` means success and non-zero means failure.
  * @throws {ReqError} Throws for non-Command modules, missing `cmd`, non-config-scan-capable commands, or unresolvable executables.
- * @satisfies REQ-872, REQ-873, REQ-885, REQ-886, REQ-887
+ * @satisfies REQ-872, REQ-873, REQ-885, REQ-886, REQ-887, REQ-891
  */
 export function dispatchStaticCheckForConfig(
   langConfig: StaticCheckEntry,
@@ -735,13 +730,13 @@ export function dispatchStaticCheckForConfig(
 
 /**
  * @brief Dispatches one configured static checker as one batched per-file invocation over explicit file targets.
- * @details Resolves the Command executable, strips the recognized `tsc` `--ignoreConfig` pseudo-parameter, appends the command contract's fallback arguments to the configured params, executes one process carrying every supplied file path from the project base so the batched `{} +`-style fallback invocation replaces one-process-per-file dispatch when the project-managed configuration file is absent, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-file))` header naming the configured command followed by the complete executed argument vector, `Result: OK` or `Result: FAIL` with the `Evidence:` label and captured stdout plus stderr, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
+ * @details Resolves the Command executable, strips the recognized `tsc` `--ignoreConfig` pseudo-parameter, appends the command contract's fallback arguments to the configured params, executes one process carrying every supplied file path from the project base so the batched `{} +`-style fallback invocation replaces one-process-per-file dispatch when the project-managed configuration file is absent, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-file))` header naming the configured command followed by the complete executed argument vector, the captured stdout plus stderr when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
  * @param[in] filePaths {string[]} Absolute file targets collected for the checker language.
  * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying effective `scan-by-config` TRUE with an absent command config file.
  * @param[in] options {{ projectBase?: string }} Optional execution controls.
  * @return {number} Checker exit status where `0` means success and non-zero means failure.
  * @throws {ReqError} Throws for non-Command modules, missing `cmd`, empty file targets, non-config-scan-capable commands, or unresolvable executables.
- * @satisfies REQ-864, REQ-875, REQ-885, REQ-886, REQ-887
+ * @satisfies REQ-864, REQ-875, REQ-885, REQ-886, REQ-887, REQ-891
  */
 export function dispatchStaticCheckForFiles(
   filePaths: string[],
@@ -824,12 +819,12 @@ function filterCrateEvidenceLines(
 
 /**
  * @brief Dispatches one configured static checker as a single crate-level invocation.
- * @details Resolves the Command executable, executes one process carrying only the configured params from the project base without file or directory targets, filters captured evidence through `filterCrateEvidenceLines` so fixture-root references never reach the report, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-crate))` header naming the configured command followed by its params, `Result: OK` or `Result: FAIL` with the `Evidence:` label and the filtered captured output, and one trailing empty line. A missing crate manifest surfaces as a checker FAIL carrying the cargo diagnostic. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
+ * @details Resolves the Command executable, executes one process carrying only the configured params from the project base without file or directory targets, filters captured evidence through `filterCrateEvidenceLines` so fixture-root references never reach the report, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-crate))` header naming the configured command followed by its params, the filtered captured output when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. A missing crate manifest surfaces as a `Result: ERROR` block carrying the cargo diagnostic. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
  * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying effective `scan-by-crate` TRUE.
  * @param[in] options {{ projectBase?: string; excludedDirectoryPaths?: string[] }} Optional execution controls.
  * @return {number} Checker exit status where `0` means success and non-zero means failure.
  * @throws {ReqError} Throws for non-Command modules, missing `cmd`, or unresolvable executables.
- * @satisfies REQ-851, REQ-852, REQ-885, REQ-886, REQ-887
+ * @satisfies REQ-851, REQ-852, REQ-885, REQ-886, REQ-887, REQ-891
  */
 export function dispatchStaticCheckForCrate(
   langConfig: StaticCheckEntry,
@@ -975,7 +970,7 @@ export function isStaticCheckEntryExecutableAvailable(langConfig: StaticCheckEnt
  * @param[in] options {{ projectBase?: string }} Optional execution controls.
  * @return {number} Checker exit status where `0` means success and non-zero means failure.
  * @throws {ReqError} Throws when configuration is incomplete or names an unknown module.
- * @satisfies REQ-854, REQ-885, REQ-886, REQ-887
+ * @satisfies REQ-854, REQ-885, REQ-886, REQ-887, REQ-891
  */
 export function dispatchStaticCheckForFile(
   filePath: string,

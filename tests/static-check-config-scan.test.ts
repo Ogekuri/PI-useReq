@@ -1,8 +1,8 @@
 /**
  * @file
  * @brief Verifies project static-check config-file scan execution, missing-config fallback, and dispatch-mode priority.
- * @details HDT Generator-mode suite over `runProjectStaticCheck` config-scan dispatch. UUT list: `supportsStaticCheckConfigScan` (Level 0), `getStaticCheckConfigScanFileName` (Level 0), `resolveStaticCheckConfigScanFile` (Level 0), `runProjectStaticCheck` (Level 1, composed over git collection, config loading, checker dispatch, and stdout capture). Every dispatch scenario asserts the exact printed command block — `# Static-Check(...)` header naming the executed command and its complete argument vector, `Result: OK` or `Result: FAIL` with captured evidence, and one trailing empty line. External dependencies isolated through temporary git repositories and a command-logging fake `tsc` executable; no real `tsc`, network, or clock dependence. Runtime is dominated by git subprocesses and one fake-checker spawn per scenario. Side effects are limited to temporary files, temporary git repositories, and child processes.
- * @satisfies TST-280, TST-281, TST-282, TST-291, TST-292
+ * @details HDT Generator-mode suite over `runProjectStaticCheck` config-scan dispatch. UUT list: `supportsStaticCheckConfigScan` (Level 0), `getStaticCheckConfigScanFileName` (Level 0), `resolveStaticCheckConfigScanFile` (Level 0), `runProjectStaticCheck` (Level 1, composed over git collection, config loading, checker dispatch, and stdout capture). Every dispatch scenario asserts the exact printed command block — `# Static-Check(...)` header naming the executed command and its complete argument vector, the captured stdout plus stderr when non-empty between the header and the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. External dependencies isolated through temporary git repositories and a command-logging fake `tsc` executable; no real `tsc`, network, or clock dependence. Runtime is dominated by git subprocesses and one fake-checker spawn per scenario. Side effects are limited to temporary files, temporary git repositories, and child processes.
+ * @satisfies REQ-886, REQ-891, TST-280, TST-281, TST-282, TST-291, TST-292
  */
 
 import test from "node:test";
@@ -50,7 +50,7 @@ function createLoggingTscScript(
   return writeExecutableScript(
     path.join(projectBase, "bin", "tsc"),
     [
-      "#!/usr/bin/env bash",
+      "#!/bin/sh",
       "set -u",
       `printf '%s\\n' "tsc-log|$*" >> '${escapedLogPath}'`,
       evidenceLine,
@@ -188,10 +188,10 @@ test("a failing batched fallback invocation propagates exit status and evidence"
     const result = runProjectStaticCheck(repo.projectBase);
     const [firstSource, secondSource] = repo.sourceFiles;
     assert.equal(result.code, 1);
-    const blockPrefix = `# Static-Check(Command[${repo.cmd}] (scan-by-file)): ${repo.cmd} --noEmit ${TSC_FALLBACK_ARGS.join(" ")} ${firstSource} ${secondSource}\nResult: FAIL\nEvidence:\n`;
-    assert.ok(result.stdout.startsWith(blockPrefix));
-    assert.ok(result.stdout.includes("synthetic tsc failure"));
-    assert.ok(result.stdout.endsWith("\n\n"));
+    assert.equal(
+      result.stdout,
+      `# Static-Check(Command[${repo.cmd}] (scan-by-file)): ${repo.cmd} --noEmit ${TSC_FALLBACK_ARGS.join(" ")} ${firstSource} ${secondSource}\nsynthetic tsc failure\nResult: ERROR\n\n`,
+    );
     assert.equal(
       result.stderr,
       `  Warning: static-check config file 'tsconfig.json' not found for checker '${repo.cmd}' in language 'TypeScript'; falling back to per-file scan.`,
