@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Loads, normalizes, and persists the single global pi-usereq configuration.
- * @details Defines the effective configuration schema, the single global-file persistence contract, the one-time merge-persist-delete migration of a legacy project-local configuration file, JSON serialization helpers, and prompt placeholder expansion paths. Runtime is dominated by filesystem reads and writes plus linear normalization over configured entries. Side effects include config-file persistence under `~/.config/pi-usereq/config.json` and the conditional migration of `<base-path>/.pi-usereq.json`.
+ * @details Defines the effective configuration schema, the single global-file persistence contract, JSON serialization helpers, and prompt placeholder expansion paths. Runtime is dominated by filesystem reads and writes plus linear normalization over configured entries. Side effects include config-file persistence under `~/.config/pi-usereq/config.json`.
  */
 
 import fs from "node:fs";
@@ -12,7 +12,6 @@ import {
   buildRuntimePathFacts,
   formatRuntimePathForDisplay,
   getGlobalConfigPath as resolveGlobalConfigPath,
-  getLegacyProjectConfigPath,
   normalizeRelativeDirContract,
 } from "./path-context.js";
 import {
@@ -30,7 +29,6 @@ import {
   normalizePiNotifyShortcut,
   normalizePiNotifySoundLevel,
   normalizePiNotifyTemplateValue,
-  upgradeLegacyPiNotifyPushoverText,
 } from "./pi-notify.js";
 import {
   DEFAULT_DEBUG_ENABLED,
@@ -468,17 +466,6 @@ export function normalizeGitWorktreePrefix(value: unknown): string {
   return trimmedValue === "" ? DEFAULT_GIT_WORKTREE_PREFIX : trimmedValue;
 }
 /**
- * @brief Computes the legacy project-local configuration file path.
- * @details Joins the project base with `.pi-usereq.json`, producing the location of the retired project-local configuration file consumed only by the one-time migration performed by `loadConfig(...)`. Time complexity is O(1). No I/O side effects occur.
- * @param[in] projectBase {string} Absolute project root path.
- * @return {string} Absolute legacy project-local config file path.
- * @satisfies REQ-889
- */
-export function getProjectConfigPath(projectBase: string): string {
-  return getLegacyProjectConfigPath(projectBase);
-}
-
-/**
  * @brief Computes the cross-project global config file path.
  * @details Resolves `~/.config/pi-usereq/config.json` through the shared runtime path helper so CLI and extension code use one canonical global persistence location. Time complexity is O(1). No I/O side effects occur.
  * @return {string} Absolute global config file path.
@@ -576,10 +563,10 @@ function normalizeGlobalConfigPayload(data: Record<string, unknown>): UseReqConf
       data["notify-pushover-title"],
       DEFAULT_PI_NOTIFY_PUSHOVER_TITLE,
     ),
-    "notify-pushover-text": upgradeLegacyPiNotifyPushoverText(normalizePiNotifyTemplateValue(
+    "notify-pushover-text": normalizePiNotifyTemplateValue(
       data["notify-pushover-text"],
       DEFAULT_PI_NOTIFY_PUSHOVER_TEXT,
-    )),
+    ),
     PI_NOTIFY_CMD: normalizePiNotifyCommand(data.PI_NOTIFY_CMD, DEFAULT_PI_NOTIFY_CMD),
     PI_NOTIFY_SOUND_LOW_CMD: normalizePiNotifyCommand(data.PI_NOTIFY_SOUND_LOW_CMD, DEFAULT_PI_NOTIFY_SOUND_LOW_CMD),
     PI_NOTIFY_SOUND_MID_CMD: normalizePiNotifyCommand(data.PI_NOTIFY_SOUND_MID_CMD, DEFAULT_PI_NOTIFY_SOUND_MID_CMD),
@@ -707,83 +694,15 @@ function loadGlobalConfig(): UseReqConfig {
 }
 
 /**
- * @brief Loads and sanitizes the effective global configuration, migrating one legacy project-local file.
- * @details Loads the global configuration, then migrates `<base-path>/.pi-usereq.json` into it and deletes that file when it exists; no runtime consumer reads project-local values afterwards. Runtime is O(n) in combined config size plus one conditional write and delete. Side effects include the conditional global-file write and project-local file deletion of the migration.
- * @param[in] projectBase {string} Absolute project root path.
+ * @brief Loads and sanitizes the effective global configuration.
+ * @details Loads the global configuration from `~/.config/pi-usereq/config.json` and returns its sanitized payload; no project-local configuration source is consulted. Runtime is O(n) in config size. Side effects are limited to filesystem reads.
+ * @param[in] _projectBase {string} Unused; the global configuration is project-independent and the parameter is retained for call-site shape.
  * @return {UseReqConfig} Sanitized effective configuration.
- * @throws {ReqError} Throws with exit code `11` when either persisted config file contains invalid JSON or a non-object payload.
- * @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-889, REQ-890, DES-050
+ * @throws {ReqError} Throws with exit code `11` when the global file contains invalid JSON or a non-object payload.
+ * @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019
  */
-export function loadConfig(projectBase: string): UseReqConfig {
-  return migrateLegacyLocalConfig(projectBase, loadGlobalConfig());
-}
-
-/**
- * @brief Migrates one legacy project-local configuration file into the global configuration.
- * @details Returns the supplied global configuration unchanged when `<base-path>/.pi-usereq.json` is absent. Otherwise reads the project-local payload, propagating the deterministic `ReqError` for malformed content before any mutation so both files stay unchanged, overlays its directory, context-file, and per-language static-check enable values onto the global configuration, persists the merged payload to `~/.config/pi-usereq/config.json`, and deletes the project-local file in that order so a failed write leaves the source file intact. Runtime is O(n) in payload size. Side effects include one global-file write and one file deletion.
- * @param[in] projectBase {string} Absolute project root path.
- * @param[in] globalConfig {UseReqConfig} Loaded global configuration receiving the migrated values.
- * @return {UseReqConfig} Migrated effective configuration.
- * @throws {ReqError} Throws with exit code `11` when the project-local file holds invalid JSON or a non-object payload.
- * @satisfies REQ-889, REQ-890, DES-050
- */
-function migrateLegacyLocalConfig(projectBase: string, globalConfig: UseReqConfig): UseReqConfig {
-  const legacyConfigPath = getProjectConfigPath(projectBase);
-  const legacyPayload = readConfigPayload(legacyConfigPath);
-  if (!legacyPayload) {
-    return globalConfig;
-  }
-  const mergedConfig = applyLegacyLocalOverrides(globalConfig, legacyPayload);
-  saveGlobalConfig(mergedConfig);
-  fs.unlinkSync(legacyConfigPath);
-  return mergedConfig;
-}
-
-/**
- * @brief Overlays one legacy project-local payload onto the global configuration.
- * @details Overrides `docs-dir`, `tests-dir`, `src-dir`, and the three context-file flags only with well-formed persisted values, and overrides the per-language enable flag for every object-valued `static-check` language entry while keeping the global checker list; unknown languages migrate as checker-less entries so the former local-scope merge semantics are preserved. Runtime is O(l + s). No external state is mutated.
- * @param[in] globalConfig {UseReqConfig} Loaded global configuration receiving the migrated values.
- * @param[in] legacyPayload {Record<string, unknown>} Parsed legacy project-local configuration payload.
- * @return {UseReqConfig} Configuration carrying the migrated values.
- */
-function applyLegacyLocalOverrides(
-  globalConfig: UseReqConfig,
-  legacyPayload: Record<string, unknown>,
-): UseReqConfig {
-  const staticCheck = { ...globalConfig["static-check"] };
-  const legacyStaticCheck = legacyPayload["static-check"];
-  if (legacyStaticCheck && typeof legacyStaticCheck === "object" && !Array.isArray(legacyStaticCheck)) {
-    for (const [language, languageValue] of Object.entries(legacyStaticCheck as Record<string, unknown>)) {
-      if (!languageValue || typeof languageValue !== "object" || Array.isArray(languageValue)) {
-        continue;
-      }
-      const currentLanguageConfig = staticCheck[language] ?? createStaticCheckLanguageConfig([]);
-      staticCheck[language] = createStaticCheckLanguageConfig(
-        currentLanguageConfig.checkers,
-        normalizeStaticCheckEnabled(
-          (languageValue as Record<string, unknown>).enabled,
-          currentLanguageConfig.enabled,
-        ),
-      );
-    }
-  }
-  const legacySrcDir = normalizePersistedDirArray(legacyPayload["src-dir"]);
-  return {
-    ...globalConfig,
-    "docs-dir": normalizePersistedDir(legacyPayload["docs-dir"]) || globalConfig["docs-dir"],
-    "tests-dir": normalizePersistedDir(legacyPayload["tests-dir"]) || globalConfig["tests-dir"],
-    "src-dir": legacySrcDir.length > 0 ? legacySrcDir : globalConfig["src-dir"],
-    "context-files-requirements": typeof legacyPayload["context-files-requirements"] === "boolean"
-      ? (legacyPayload["context-files-requirements"] as boolean)
-      : globalConfig["context-files-requirements"],
-    "context-files-references": typeof legacyPayload["context-files-references"] === "boolean"
-      ? (legacyPayload["context-files-references"] as boolean)
-      : globalConfig["context-files-references"],
-    "context-files-workflow": typeof legacyPayload["context-files-workflow"] === "boolean"
-      ? (legacyPayload["context-files-workflow"] as boolean)
-      : globalConfig["context-files-workflow"],
-    "static-check": staticCheck,
-  };
+export function loadConfig(_projectBase: string): UseReqConfig {
+  return loadGlobalConfig();
 }
 
 /**

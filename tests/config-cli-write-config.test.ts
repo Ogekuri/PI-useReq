@@ -7,8 +7,9 @@
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
-import { getGlobalConfigPath, getProjectConfigPath } from "../src/core/config.js";
+import { getGlobalConfigPath } from "../src/core/config.js";
 import { createTempDir, readGlobalConfigJson, runNodeCli } from "./helpers.js";
 
 /**
@@ -67,7 +68,7 @@ test("write-config materializes only absent defaults and preserves persisted val
   assert.equal(staticCheck.C.enabled, "enable");
   assert.equal(staticCheck.Lua.enabled, "disable");
   assert.ok(Array.isArray(staticCheck.C.checkers));
-  assert.equal(fs.existsSync(getProjectConfigPath(projectBase)), false);
+  assert.equal(fs.existsSync(path.join(projectBase, ".pi-usereq.json")), false);
 });
 
 /**
@@ -129,5 +130,5 @@ test("set persists requested mutations while keeping absent global parameters ab
   globalPayload = readGlobalConfigJson();
   assert.deepEqual(Object.keys(globalPayload), ["GIT_WORKTREE_PREFIX", "docs-dir", "context-files-workflow"]);
   assert.equal(runSuccessful(projectBase, ["--get", "Global:src-dir"]), "[\"src\"]\n");
-  assert.equal(fs.existsSync(getProjectConfigPath(projectBase)), false);
+  assert.equal(fs.existsSync(path.join(projectBase, ".pi-usereq.json")), false);
 });

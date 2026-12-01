@@ -11,13 +11,6 @@ import { fileURLToPath } from "node:url";
 import type { UseReqConfig } from "./config.js";
 
 /**
- * @brief Defines the retired per-project local configuration file name.
- * @details The file lived directly under `base-path` and is consumed only by the one-time migration into the global configuration. Access complexity is O(1).
- * @satisfies REQ-889
- */
-export const LEGACY_PROJECT_CONFIG_FILENAME = ".pi-usereq.json";
-
-/**
  * @brief Defines the home-relative global configuration file path.
  * @details The path is resolved against the current user home directory and stores the single persisted configuration shared by every project. Access complexity is O(1).
  * @satisfies CTN-001, CTN-018
@@ -237,17 +230,6 @@ export function normalizeRelativeDirContract(value: string): string {
     .replace(/^\.\//, "")
     .replace(/\/+/g, "/");
   return trimTrailingSeparatorsPreserveRoot(trimmedValue);
-}
-
-/**
- * @brief Computes the retired project-local configuration file path for one base path.
- * @details Appends `.pi-usereq.json` to the supplied base path, producing the legacy location consumed only by the one-time migration into the global configuration. Runtime is O(1). No external state is mutated.
- * @param[in] basePath {string} Absolute or relative base path.
- * @return {string} Absolute legacy project-local config-file path.
- * @satisfies REQ-889
- */
-export function getLegacyProjectConfigPath(basePath: string): string {
-  return path.join(path.resolve(basePath), LEGACY_PROJECT_CONFIG_FILENAME);
 }
 
 /**

@@ -87,25 +87,6 @@ export const DEFAULT_PI_NOTIFY_PUSHOVER_TITLE = "%%PROMT%% @ %%BASE%% [%%TIME%%]
 export const DEFAULT_PI_NOTIFY_PUSHOVER_TEXT = "%%RESULT%%\n%%OUTPUT%%";
 
 /**
- * @brief Enumerates the superseded legacy default Pushover text templates.
- * @details Captures every exact template persisted as the documented `notify-pushover-text` default before the current `%%RESULT%%\n%%OUTPUT%%` default: the original `%%RESULT%%\n%%ARGS%%` template and the interim output-only `%%OUTPUT%%` template; configuration loading upgrades persisted payloads that still equal one of these legacy defaults so prompt-end Pushover bodies resume carrying the current result-plus-output default. Access complexity is O(1).
- * @satisfies REQ-451
- * @see `DEFAULT_PI_NOTIFY_PUSHOVER_TEXT`
- */
-const LEGACY_PI_NOTIFY_PUSHOVER_TEXTS: readonly string[] = ["%%RESULT%%\n%%ARGS%%", "%%OUTPUT%%"];
-
-/**
- * @brief Upgrades one Pushover text template away from every superseded legacy default.
- * @details Returns the current result-plus-output default when the supplied persisted template exactly equals one of the superseded legacy defaults, and returns every distinct user-configured template unchanged so REQ-186 template honoring stays intact. Runtime is O(n) in template length for the membership probe. No external state is mutated.
- * @param[in] value {string} Normalized persisted `notify-pushover-text` payload.
- * @return {string} Upgraded template when a superseded legacy default is detected; otherwise the input unchanged.
- * @satisfies REQ-451, REQ-452
- */
-export function upgradeLegacyPiNotifyPushoverText(value: string): string {
-  return LEGACY_PI_NOTIFY_PUSHOVER_TEXTS.includes(value) ? DEFAULT_PI_NOTIFY_PUSHOVER_TEXT : value;
-}
-
-/**
  * @brief Defines the Pushover Message API `message` field limit in characters.
  * @details Caps substituted Pushover bodies per REQ-445 so over-limit payloads are head-truncated instead of rejected by the provider. Access complexity is O(1).
  * @satisfies REQ-445

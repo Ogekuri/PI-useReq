@@ -9,7 +9,6 @@ import {
   DEFAULT_DOCS_DIR,
   getDefaultConfig,
   getGlobalConfigPath,
-  getProjectConfigPath,
   saveGlobalConfig,
   type StaticCheckLanguageConfig,
   type UseReqConfig,
@@ -73,20 +72,6 @@ export function createTempDir(prefix: string): string {
  */
 export function saveFixtureConfigs(projectBase: string, config: UseReqConfig): void {
   saveGlobalConfig(config);
-}
-
-/**
- * @brief Writes one legacy project-local config payload for migration tests.
- * @details Writes `.pi-usereq.json` under the fixture project root exactly as supplied so tests can exercise the one-time merge-persist-delete migration performed by `loadConfig(...)`. Runtime is O(n) in serialized config size. Side effects include directory creation and file overwrite.
- * @param[in] projectBase {string} Fixture project root.
- * @param[in] payload {Record<string, unknown>} Raw legacy project-local configuration payload.
- * @return {string} Absolute legacy project-local config path.
- */
-export function writeLegacyProjectConfigJson(projectBase: string, payload: Record<string, unknown>): string {
-  const configPath = getProjectConfigPath(projectBase);
-  fs.mkdirSync(path.dirname(configPath), { recursive: true });
-  fs.writeFileSync(configPath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
-  return configPath;
 }
 
 /**

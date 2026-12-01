@@ -94,7 +94,6 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **DES-013**: MUST implement dedicated `req-references` git-validation, reference-write, staging, commit, and clean-repository verification logic in `src/core/req-references-command.ts` without starting an LLM session or creating a worktree.
 - **DES-048**: MUST implement dedicated `req-wtd` worktree-disposal orchestration in `src/core/req-wtd-command.ts`, reusing shared base-path restoration helpers without starting an LLM session or creating a worktree.
 - **DES-049**: MUST implement dedicated `req-audit` static-checker installation auditing in `src/core/req-audit-command.ts` outside `src/index.ts` business logic without starting an LLM session or creating a worktree.
-- **DES-050**: MUST implement the one-time project-local configuration migration inside `loadConfig(...)` in `src/core/config.ts` as one merge-persist-delete sequence without retaining any local-scope persistence helper.
 - **DES-004**: MUST implement modular static-check execution through debug-capable `StaticCheckBase` and user-facing `StaticCheckCommand`, selected by `dispatchStaticCheckForFile`.
 - **DES-005**: MUST centralize project file collection, token counting, summary generation, reference-file generation, compression, construct search, and static-check execution in `src/core/tool-runner.ts`.
 - **DES-006**: MUST reuse shared markdown and text renderers for CLI and agent-tool compression plus construct-search outputs, preserving source-leading tabs in emitted excerpts instead of dedicated agent-tool JSON payload builders.
@@ -594,8 +593,6 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-450**: MUST fall back the Pushover `message` body to the `%%RESULT%%` outcome token whenever the fully substituted Pushover text template resolves to empty.
 - **REQ-445**: MUST head-truncate the substituted Pushover `message` body with a fixed truncation marker whenever it exceeds the 1024-character Pushover Message API limit.
 - **REQ-446**: MUST document the `%%OUTPUT%%` token in the `Pushover text` menu row description.
-- **REQ-451**: MUST upgrade persisted `notify-pushover-text` payloads that exactly equal a superseded legacy default (`%%RESULT%%\n%%ARGS%%` or `%%OUTPUT%%`) to `%%RESULT%%\n%%OUTPUT%%` during global configuration loading.
-- **REQ-452**: MUST deliver user-configured `notify-pushover-text` payloads that differ from every superseded legacy default unchanged during configuration loading.
 - **REQ-453**: MUST head-truncate the substituted Pushover `title` with the fixed truncation marker whenever it exceeds the 250-character Pushover Message API limit.
 - **REQ-454**: MUST NOT send a Pushover `url` request field whose value exceeds the 512-character Pushover Message API limit.
 - **REQ-455**: MUST NOT send a Pushover `url_title` request field whose value exceeds the 100-character Pushover Message API limit.
@@ -955,8 +952,6 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-837**: MUST mark the status controller disposed at `session_shutdown` and MUST NOT restart its live elapsed ticker from a later transition on that disposed controller.
 - **REQ-838**: MUST keep persisting workflow-state and elapsed-timer transitions driven on a disposed controller into the process-scoped store so the replacement controller adopts them.
 - **REQ-839**: MUST let the replacement-session controller own live elapsed ticking after a switch-triggered `session_shutdown`, so its terminal transitions are never overwritten by a disposed initiating controller ticker.
-- **REQ-889**: MUST, when `<base-path>/.pi-usereq.json` exists during configuration loading, overlay its persisted parameter values onto the loaded global configuration, persist the merged payload to `~/.config/pi-usereq/config.json`, and then delete the project-local file.
-- **REQ-890**: MUST surface one deterministic `ReqError` and leave both configuration files unchanged when the existing project-local configuration file holds invalid JSON or a non-object payload.
 
 ## 4. Test Requirements
 - **TST-172**: MUST execute automated tests using repository-owned fixtures and test doubles without requiring an installed Python interpreter, external req application, or upstream source checkout.
@@ -1126,7 +1121,6 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-155**: MUST verify `%%OUTPUT%%` resolves from concatenated text blocks of the last assistant message while skipping thinking plus tool-call content blocks.
 - **TST-156**: MUST verify completed or failed `req-references` runs dispatch no command-notify, sound, or Pushover prompt-end effects.
 - **TST-157**: MUST verify the Pushover `message` body is head-truncated with a fixed marker when the substituted template exceeds 1024 characters.
-- **TST-158**: MUST verify configuration loading upgrades every superseded legacy `notify-pushover-text` default (`%%RESULT%%\n%%ARGS%%` and `%%OUTPUT%%`) to `%%RESULT%%\n%%OUTPUT%%` while delivering distinct user-configured templates unchanged.
 - **TST-159**: MUST verify `package.json` `version` is semver-valid and identical to both root-package `version` fields of `package-lock.json`.
 - **TST-160**: MUST verify `package.json` declares SPDX `GPL-3.0-only` matching the committed `LICENSE` text plus non-empty `description`, `author`, `keywords`, and `engines.node` metadata.
 - **TST-161**: MUST verify `package.json` declares `prepublishOnly` executing `npm test` for source-directory publishes while the release workflow publishes the pre-built tarball without executing package scripts.
@@ -1236,8 +1230,6 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-290**: MUST verify `package.json` declares `eslint` and `typescript` only as dev dependencies and omits the removed checker installer from `scripts` and `files`.
 - **TST-291**: MUST verify project and explicit-file static-check print one `# Static-Check(...)` header naming the executed command and its complete argument vector for every executed checker, including successful invocations.
 - **TST-292**: MUST verify every executed checker block prints its captured command output, when non-empty, fenced between one ```` ``` ```` line and one ```` ``` ```` line, between the header and the `Result: OK` or `Result: ERROR` line, and terminates with exactly one trailing empty line.
-- **TST-293**: MUST verify configuration loading merges an existing `<base-path>/.pi-usereq.json` into `~/.config/pi-usereq/config.json`, deletes the project-local file, and loads no project-local values afterwards.
-- **TST-294**: MUST verify an invalid project-local configuration file surfaces one `ReqError` and leaves both configuration files unchanged.
 - **TST-295**: MUST verify the configuration CLI schema exposes the single `Global` section holding directory, static-check enablement, and context-file parameters and exposes no `Local` section.
 - **TST-296**: MUST verify the `pi-usereq` menu exposes `Show configuration`, exposes no `Show local configuration` row, and writes no project-local configuration file.
 - **TST-297**: MUST seed one supported source file for every canonical static-check language in both `src` and `tests` directories of the static-check activation fixture so directory and per-file activation are both exercised.
@@ -1254,7 +1246,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - `src/core/source-analyzer.ts` defines `SourceElement`, language specs, extraction heuristics, Doxygen attachment, and Markdown rendering support.
 - `src/core/generate-markdown.ts`, `src/core/compress.ts`, and `src/core/find-constructs.ts` share analyzer and compressor logic to produce reusable Markdown outputs.
 - `src/core/static-check.ts` maps languages/extensions, parses Command-only enable specs, resolves inputs, dispatches modular checker classes per file, dispatches recursive directory-scan invocations for `scan-by-dir` Command entries, consumes the recognized `tsc` `--ignoreConfig` pseudo-parameter during per-file `Command` dispatch so it never reaches the `tsc` executable, and prints one command block naming every executed checker invocation with its result, captured output, and one trailing empty line.
-- `src/core/config.ts`, `src/core/resources.ts`, `src/core/prompts.ts`, and `src/core/req-references-command.ts` provide single-global-file config persistence with the one-time project-local file migration, installation-owned bundled-resource resolution, bundled-prompt rendering, and direct `req-references` slash-command orchestration.
+- `src/core/config.ts`, `src/core/resources.ts`, `src/core/prompts.ts`, and `src/core/req-references-command.ts` provide single-global-file config persistence, installation-owned bundled-resource resolution, bundled-prompt rendering, and direct `req-references` slash-command orchestration.
 - `src/core/agent-final-output.ts` extracts the one embedded JSON object from the terminal agent output and parses it as one validated final-output JSON object, renders its markdown report sections, and stores the process-scoped captured report consumed by the final context-retention notification.
 - `src/core/next-workflow.ts` provides Next-Workflow command capture from the parsed final-output JSON `next_commands` array, process-scoped Next-Workflow array storage, rounded-table rendering for the Next-Workflow and `/req-continue` command tables, ordinal selection, and `/req-continue` handler dispatch helpers.
 - `src/core/config-cli-schema.ts`, `src/core/config-cli-render.ts`, and `src/core/config-cli.ts` provide the additive configuration CLI schema, deterministic tree plus table rendering, and CLI dispatch over the single global scope, plus the `--write-config` absent-default materialization with absence-preserving mutation persistence.
@@ -1387,7 +1379,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | PRJ-004 | `src/core/prompt-command-runtime.ts` :: `validatePromptGitState`, `buildPromptWorktreeName`, `createPromptWorktree`, and `finalizePromptCommandExecution`; `src/core/req-references-command.ts` :: `prepareReqReferencesCommandExecution` and `executeReqReferencesCommandExecution` :: keep git orchestration internal to slash-command execution. |
 | PRJ-005 | `src/core/resources.ts` :: `ensureBundledResourcesAccessible` :: validates installation-owned `resources/{prompts,instructions,templates,guidelines}` directories; bundled tree exists under `src/resources/{prompts,instructions,templates,guidelines}`. |
 | PRJ-011 | `src/index.ts` :: `registerReqWtdCommand` :: registers the dedicated `req-wtd` worktree-disposal command; `src/core/req-wtd-command.ts` :: `prepareReqWtdCommandExecution` plus `executeReqWtdCommandExecution` :: restore base-path, switch the main branch, and force-remove the resolved target worktree plus its branch. |
-| CTN-001 | `src/core/config.ts` :: `getGlobalConfigPath` and `getDefaultConfig` :: returns `~/.config/pi-usereq/config.json`, `usereq/docs`, `tests`, and `["src"]`; no module writes `<base-path>/.pi-usereq.json` because `saveGlobalConfig(...)` is the only persistence writer. |
+| CTN-001 | `src/core/config.ts` :: `getGlobalConfigPath` and `getDefaultConfig` :: returns `~/.config/pi-usereq/config.json`, `usereq/docs`, `tests`, and `["src"]`; `saveGlobalConfig(...)` is the only persistence writer and no module writes a project-local configuration file. |
 | CTN-002 | `src/core/tool-runner.ts` :: `collectSourceFiles` :: executes `git -C <projectBase> ls-files --cached --others --exclude-standard` and fails on non-zero status. |
 | CTN-003 | `src/core/tool-runner.ts` :: `SUPPORTED_EXTENSIONS = new Set(Object.keys(STATIC_CHECK_EXT_TO_LANG))`; `src/core/source-analyzer.ts` :: alias assignments `specs.cc = specs.cpp`, `specs.cxx = specs.cpp`, `specs.hpp = specs.cpp`, `specs.exs = specs.elixir`. |
 | CTN-004 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` :: defines `fixtureRoots` with `tests/fixtures` and `${testsDirRel}/fixtures`, then filters matching files out before execution. |
@@ -1430,7 +1422,6 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | DES-042 | `src/core/agent-final-output.ts` :: `parseAgentFinalOutput`, `renderAgentFinalOutputMarkdownReport`, and the process-scoped report store :: one dedicated module implementing final-output JSON parsing, validation, report rendering, and capture outside `src/index.ts` business logic. |
 | DES-046 | `src/core/context-file-size.ts` :: `CONTEXT_OCCUPANCY_MENU_ALERT_THRESHOLD_PERCENT` and `formatConfigMenuContextOccupancySuffix` :: one shared alert-threshold helper consuming the occupancy facts and reused by both configuration-menu renderers. |
 | DES-047 | `src/core/prompt-command-args.ts` :: `resolvePromptCommandUserRequest`, `parsePromptCommandFileSpec`, `expandPromptCommandHomePath`, and `PROMPT_COMMAND_EMPTY_REQUEST_PLACEHOLDER` :: one dedicated user-request resolution module outside `src/index.ts` business logic. |
-| DES-050 | `src/core/config.ts` :: `loadConfig(...)` plus `migrateLegacyLocalConfig(...)` :: one merge-persist-delete sequence consuming the legacy project-local file; the module exposes no local-scope persistence helper. |
 | DES-048 | `src/core/req-wtd-command.ts` :: `prepareReqWtdCommandExecution` and `executeReqWtdCommandExecution` :: implement the dedicated `req-wtd` worktree-disposal workflow reusing shared base-path restoration helpers without starting an LLM session or creating a worktree. |
 | DES-017 | `package.json` :: `devDependencies` :: `eslint` and `typescript` declared as caret-range dev dependencies while runtime `dependencies` carry only `fast-glob`, `js-tiktoken`, and `tsx`. |
 | DES-018 | `src/core/static-check.ts` :: `resolveCheckerExecutable` :: substitutes `%%INSTALLATION_PATH%%`, verifies explicit paths, then falls back to `findExecutable` on `PATH` without probing `node_modules/.bin`. |
@@ -1516,8 +1507,6 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-466 | `.github/workflows/release-npm.yml` :: top-level `id-token: write` permission plus `actions/setup-node` `registry-url` with a publish step that provides no `NODE_AUTH_TOKEN` :: npm OIDC trusted publishing. |
 | REQ-141 | `.github/workflows/release-npm.yml` :: release job uses changelog-builder output as `softprops/action-gh-release` body with non-draft and non-prerelease flags. |
 | REQ-378 | `src/core/prompts.ts` :: `PI_DEV_CONFORMANCE_BLOCK` :: emits the `pi.dev-src/` read-only pi CLI client reference plus source-of-truth bullets injected into pi.dev-aware rendered prompts. |
-| REQ-451 | `src/core/pi-notify.ts` :: `LEGACY_PI_NOTIFY_PUSHOVER_TEXTS` plus `upgradeLegacyPiNotifyPushoverText` :: upgrade every superseded legacy `notify-pushover-text` default; `src/core/config.ts` :: `loadGlobalConfig` :: applies the upgrade to persisted global payloads. |
-| REQ-452 | `src/core/pi-notify.ts` :: `upgradeLegacyPiNotifyPushoverText` :: returns every distinct user-configured `notify-pushover-text` payload unchanged. |
 | REQ-532 | `src/cli.ts` :: `main(...)` :: adds configuration CLI dispatch without changing existing menu, prompt-command, or agent-tool registration. |
 | REQ-533 | `src/core/config-cli-schema.ts` :: `getConfigSchema` :: exposes the single `Global` scope backed by `getGlobalConfigPath`. |
 | REQ-534 | `src/core/config-cli.ts` :: `ensureGlobalConfigFile` :: initializes the missing global JSON file from defaults without rewriting an existing file. |
@@ -1746,8 +1735,6 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-891 | `src/core/static-check.ts` :: `emitStaticCheckCommandBlock` and `StaticCheckCommand.checkFile` :: `Result: OK` for checker exit status zero and `Result: ERROR` otherwise as the result line of every executed checker block. |
 | REQ-887 | `src/core/static-check.ts` :: `StaticCheckBase.run` and each mode dispatch :: exactly one empty line terminates every executed checker block. |
 | REQ-888 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` and `runFilesStaticCheck` :: blocks append in execution order with directory, crate, and config-file targets as paths and per-file or batched fallback targets as files. |
-| REQ-889 | `src/core/config.ts` :: `migrateLegacyLocalConfig(...)` invoked by `loadConfig(...)` :: reads `<base-path>/.pi-usereq.json`, overlays its parameter values, writes `~/.config/pi-usereq/config.json` through `saveGlobalConfig(...)`, then unlinks the project-local file. |
-| REQ-890 | `src/core/config.ts` :: `migrateLegacyLocalConfig(...)` :: propagates the `ReqError` thrown by `readConfigPayload(...)` before any write or delete so both files stay unchanged. |
 
 ### 8.4 TST Evidence
 | ID | Evidence |
@@ -1779,7 +1766,6 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-026 | `tests/extension-registration.test.ts` :: `source-extraction agent tools preserve leading tabs in emitted content` plus the explicit `req-files-compress` and `req-compress` monolithic-output tests. |
 | TST-039 | `tests/release-workflow.test.ts` :: mandatory Node YAML parsing plus tag-filter, `origin/master` gate, and Node.js `24.15.0` assertions. |
 | TST-133 | `tests/extension-registration.test.ts` :: `req-references` direct-commit workflow coverage verifies the guarded commit path against staged-change presence. |
-| TST-158 | `tests/extension-registration.test.ts` :: `prompt-end pushover requests honor global enable, event toggles, credentials, priority, and templates` verifies the superseded legacy default pushes the final assistant output while a distinct user-configured template is delivered unchanged. |
 | TST-159 | `tests/release-workflow.test.ts` :: `package manifest and lockfile keep one identical semver version for npm publication` verifies manifest/lock root version identity. |
 | TST-160 | `tests/release-workflow.test.ts` :: `package manifest declares npm compliance metadata for license, discoverability, and engines` verifies license, LICENSE text, description, author, keywords, and engines. |
 | TST-161 | `tests/release-workflow.test.ts` :: `package manifest declares prepublishOnly while release workflow publishes the pre-built tarball` verifies the source-directory script plus the script-free pre-built publish step. |
@@ -1873,8 +1859,6 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-290 | `tests/static-check-executable.test.ts` :: manifest tests :: `package.json` declares `eslint` and `typescript` only as dev dependencies and omits the removed checker installer from `scripts` and `files`. |
 | TST-291 | `tests/static-check-config-scan.test.ts` and `tests/static-check-output.test.ts` :: executed-command header assertions :: every executed checker prints one `# Static-Check(...)` header naming the command and its complete argument vector, including successful invocations. |
 | TST-292 | `tests/static-check-output.test.ts` and `tests/static-check-config-scan.test.ts` :: block-shape assertions :: captured command output fenced between ```` ``` ```` lines between the header and the `Result: OK` or `Result: ERROR` line, fence-free empty-evidence blocks, one trailing empty line per block, and execution-order block sequencing. |
-| TST-293 | `tests/config-migration.test.ts` :: `loadConfig(...)` migrates a legacy project-local file into the global file and deletes it. |
-| TST-294 | `tests/config-migration.test.ts` :: invalid project-local JSON surfaces one `ReqError` and leaves both files unchanged. |
 | TST-295 | `tests/config-cli.test.ts` :: schema and path assertions expose the single `Global` section and reject `Local:` paths. |
 | TST-296 | `tests/extension-registration.test.ts` :: top-level menu inventory exposes `Show configuration` and no `Show local configuration` row. |
 | TST-297 | `tests/static-check-activation.test.ts` :: fixture layout assertions :: one supported source file per canonical language in both `src` and `tests` plus explicit per-file targets over all twenty languages. |

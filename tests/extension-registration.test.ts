@@ -27,7 +27,6 @@ import {
   DEFAULT_STATIC_CHECK_LANGUAGES,
   getDefaultConfig,
   getGlobalConfigPath,
-  getProjectConfigPath,
   loadConfig,
 } from "../src/core/config.js";
 import {
@@ -1987,7 +1986,7 @@ test("debug tool wrapper commands mirror tool content and reject when disabled",
 
 test("configuration menu saves updated docs-dir in the global config", async () => {
   const cwd = createTempDir("pi-usereq-menu-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -1996,12 +1995,12 @@ test("configuration menu saves updated docs-dir in the global config", async () 
   await command!.handler("", createFakeCtx(cwd, { selects: ["docs-dir", "Save and close"], inputs: ["docs/custom"] }));
   const config = readGlobalConfigJson();
   assert.equal(config["docs-dir"], "docs/custom");
-  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
+  assert.equal(fs.existsSync(path.join(cwd, ".pi-usereq.json")), false);
 });
 
 test("configuration menu persists trailing-slash-free relative directory values", async () => {
   const cwd = createTempDir("pi-usereq-menu-path-contracts-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -2028,7 +2027,7 @@ test("configuration menu persists trailing-slash-free relative directory values"
 
 test("configuration menu forces worktree rows off and dim when auto git commit is disabled", async () => {
   const cwd = createTempDir("pi-usereq-menu-worktree-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -2046,14 +2045,14 @@ test("configuration menu forces worktree rows off and dim when auto git commit i
   assert.equal(globalConfig.AUTO_GIT_COMMIT, "disable");
   assert.equal(globalConfig.GIT_WORKTREE_ENABLED, "disable");
   assert.equal(globalConfig.GIT_WORKTREE_PREFIX, defaultConfig.GIT_WORKTREE_PREFIX);
-  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
+  assert.equal(fs.existsSync(path.join(cwd, ".pi-usereq.json")), false);
   assert.match(renderedLockedMenu, /<dim>Git worktree/);
   assert.match(renderedLockedMenu, /<dim>Worktree prefix/);
 });
 
 test("configuration menu omits prompt-delivery controls and persisted config omits removed runtime fields", async () => {
   const cwd = createTempDir("pi-usereq-menu-current-session-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -2064,14 +2063,14 @@ test("configuration menu omits prompt-delivery controls and persisted config omi
 
   const menuItems = ctx.__state.selectCalls[0]?.items ?? [];
   assert.equal(menuItems.some((item: string) => item.includes("reset-context")), false);
-  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
+  assert.equal(fs.existsSync(path.join(cwd, ".pi-usereq.json")), false);
 });
 
 test("configuration menus expose the documented row ordering with one Show configuration row and omit overview or notification-reference rows", async () => {
   const cwd = fs.mkdtempSync(
     path.join(process.env.HOME ?? process.cwd(), "pi-usereq-menu-structure-"),
   );
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -2136,7 +2135,7 @@ test("configuration menus expose the documented row ordering with one Show confi
 
 test("show configuration saves pending config, closes the menu, and writes the persisted global config file text into the editor without a project-local file", async () => {
   const cwd = createTempDir("pi-usereq-menu-show-config-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -2151,7 +2150,7 @@ test("show configuration saves pending config, closes the menu, and writes the p
   const persistedText = fs.readFileSync(getGlobalConfigPath(), "utf8");
   assert.equal(ctx.__state.editorText, persistedText);
   assert.match(ctx.__state.editorText, /"docs-dir": "docs\/custom"/);
-  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
+  assert.equal(fs.existsSync(path.join(cwd, ".pi-usereq.json")), false);
   assert.ok(
     (ctx.__state.selectCalls[0]?.items ?? []).includes("Show configuration"),
   );
@@ -2163,7 +2162,7 @@ test("show configuration saves pending config, closes the menu, and writes the p
 
 test("descendant configuration menus end with Reset defaults only", async () => {
   const cwd = createTempDir("pi-usereq-menu-terminal-rows-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -2230,7 +2229,7 @@ test("descendant configuration menus end with Reset defaults only", async () => 
 
 test("debug menu dims locked rows and persists debug settings with focus-preserving re-renders", async () => {
   const cwd = createTempDir("pi-usereq-menu-debug-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -2309,7 +2308,7 @@ test("debug menu dims locked rows and persists debug settings with focus-preserv
 
 test("debug menu rows derive from canonical tool and prompt inventories", async () => {
   const cwd = createTempDir("pi-usereq-menu-debug-inventory-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -2359,7 +2358,7 @@ test("debug menu rows derive from canonical tool and prompt inventories", async 
 
 test("tool debug logging honors global enablement and workflow-status filters", async () => {
   const idleBase = createTempDir("pi-usereq-tool-debug-idle-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(idleBase)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(idleBase, ".pi-usereq.json")), { recursive: true });
   saveFixtureConfigs(idleBase, {
     ...getDefaultConfig(idleBase),
     DEBUG_ENABLED: "enable",
@@ -2434,7 +2433,7 @@ test("tool debug logging honors global enablement and workflow-status filters", 
   assert.equal(runningLog[0].name, "req-files-tokens");
 
   const disabledBase = createTempDir("pi-usereq-tool-debug-disabled-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(disabledBase)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(disabledBase, ".pi-usereq.json")), { recursive: true });
   saveFixtureConfigs(disabledBase, {
     ...getDefaultConfig(disabledBase),
     DEBUG_PROMPTS_LOG_PATH: "debug-logs",
@@ -2543,7 +2542,7 @@ test("prompt debug logging captures failing and successful prompt orchestration 
  */
 test("debug menu persists prompt content logging settings and resets them to defaults", async () => {
   const cwd = createTempDir("pi-usereq-menu-debug-prompts-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const defaultConfig = getDefaultConfig(cwd);
   assert.equal(defaultConfig.DEBUG_PROMPTS_ENABLED, "enable");
   assert.equal(defaultConfig.DEBUG_PROMPTS_LOG_PATH, "/tmp/PI-useReq");
@@ -3385,7 +3384,7 @@ test("provider error payload capture follows the original base configuration dur
 
 test("notifications menu preserves focus on toggled and edited rows", async () => {
   const cwd = createTempDir("pi-usereq-menu-focus-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -3518,7 +3517,7 @@ test("shared settings menu keeps inline toggles focused and open for space and e
 
 test("notifications reset defaults preserves non-notification settings", async () => {
   const cwd = createTempDir("pi-usereq-menu-reset-notifications-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -3549,7 +3548,7 @@ test("notifications reset defaults preserves non-notification settings", async (
 
 test("top-level reset defaults restores all configuration values", async () => {
   const cwd = createTempDir("pi-usereq-menu-reset-all-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -3578,7 +3577,7 @@ test("top-level reset defaults restores all configuration values", async () => {
 
 test("configuration menus reuse CLI settings theme semantics", async () => {
   const cwd = createTempDir("pi-usereq-menu-theme-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const usedColors = new Set<string>();
   const pi = createFakePi();
   piUsereqExtension(pi);
@@ -8310,7 +8309,7 @@ test("embedded pi CLI tool inventory covers powershell, codemode, and tool_searc
 
 test("session_start applies configured pi-usereq startup tools", async () => {
   const cwd = createTempDir("pi-usereq-tools-startup-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   saveFixtureConfigs(cwd, {
     ...getDefaultConfig(cwd),
     "src-dir": ["src", "foobar"],
@@ -8346,7 +8345,7 @@ test("session_start applies configured pi-usereq startup tools", async () => {
  */
 test("session_start status bar prepends runtime extension identity before status", async () => {
   const cwd = createTempDir("pi-usereq-extension-identity-status-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const ctx = createFakeCtx(cwd);
@@ -8360,7 +8359,7 @@ test("session_start status bar prepends runtime extension identity before status
 
 test("session_start renders the 0-percent context icon when context usage is empty", async () => {
   const cwd = createTempDir("pi-usereq-context-empty-status-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const ctx = createFakeCtx(cwd, { selects: [] }, {
@@ -8392,7 +8391,7 @@ test("session_start renders the 0-percent context icon when context usage is emp
  */
 test("direct status rerenders refresh the context gauge after context reset", () => {
   const cwd = createTempDir("pi-usereq-context-direct-render-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const controller = createPiUsereqStatusController();
   setPiUsereqStatusConfig(controller, getDefaultConfig(cwd));
   const contextUsage: { tokens: number | null; contextWindow: number; percent: number | null } = {
@@ -8444,7 +8443,7 @@ test("direct status rerenders refresh the context gauge after context reset", ()
  */
 test("stale replacement contexts do not break workflow-state rendering", () => {
   const cwd = createTempDir("pi-usereq-stale-render-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const controller = createPiUsereqStatusController();
   setPiUsereqStatusConfig(controller, getDefaultConfig(cwd));
   const staleCtx = createFakeCtx(cwd);
@@ -8471,7 +8470,7 @@ test("stale replacement contexts do not break workflow-state rendering", () => {
  */
 test("disposed status controller never restarts its ticker after the post-handoff running transition", () => {
   const cwd = createTempDir("pi-usereq-disposed-controller-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   clearPersistedPromptCommandRuntimeState();
   const controller = createPiUsereqStatusController();
   setPiUsereqStatusConfig(controller, getDefaultConfig(cwd));
@@ -8555,7 +8554,7 @@ test("extension registers wrappers for all pi-usereq status hooks", () => {
 
 test("context hook refreshes context usage and rounds progress cells upward", async () => {
   const cwd = createTempDir("pi-usereq-context-status-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const contextUsage = { tokens: 0, contextWindow: 1000, percent: 0 };
   const pi = createFakePi();
   piUsereqExtension(pi);
@@ -8591,7 +8590,7 @@ test("context hook refreshes context usage and rounds progress cells upward", as
  */
 test("context hook applies warning-colored quarter-threshold gauge icons below the error range", async () => {
   const cwd = createTempDir("pi-usereq-context-threshold-status-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const contextUsage = { tokens: 0, contextWindow: 1000, percent: 0 };
   const pi = createFakePi();
   piUsereqExtension(pi);
@@ -8624,7 +8623,7 @@ test("context hook applies warning-colored quarter-threshold gauge icons below t
 
 test("context hook renders the error full context icon when usage exceeds ninety percent", async () => {
   const cwd = createTempDir("pi-usereq-context-full-status-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const contextUsage = { tokens: 910, contextWindow: 1000, percent: 91 };
   const pi = createFakePi();
   piUsereqExtension(pi);
@@ -8651,7 +8650,7 @@ test("context hook renders the error full context icon when usage exceeds ninety
 
 test("status overflow-threshold context icon uses only CLI-supported theme tokens", async () => {
   const cwd = createTempDir("pi-usereq-context-theme-contract-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const usedColors = new Set<string>();
   const pi = createFakePi();
   piUsereqExtension(pi);
@@ -9270,7 +9269,7 @@ test("terminal workflow adoptions freeze stale in-flight elapsed timers and stop
 
 test("session_start enables all configurable tools by default", async () => {
   const cwd = createTempDir("pi-usereq-default-tools-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
 
@@ -9394,7 +9393,7 @@ test("default configuration applies the documented static-check, debug, notify, 
   assert.equal((globalConfig["static-check"] as Record<string, any>).Ruby.enabled, "disable");
   assert.equal(globalConfig.DEBUG_ENABLED, "disable");
   assert.equal(globalConfig["docs-dir"], "usereq/docs");
-  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
+  assert.equal(fs.existsSync(path.join(cwd, ".pi-usereq.json")), false);
   assert.equal(globalConfig.DEBUG_TOOL_COMMANDS_ENABLED, DEFAULT_DEBUG_TOOL_COMMANDS_ENABLED);
   assert.deepEqual((globalConfig["static-check"] as Record<string, any>).Python.checkers, [
     { module: "Command", cmd: "pyright", params: ["--outputjson"] },
@@ -9419,7 +9418,7 @@ test("default configuration applies the documented static-check, debug, notify, 
 
 test("configuration menu orders tool toggles and can disable embedded builtin tools", async () => {
   const cwd = createTempDir("pi-usereq-menu-embedded-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -9462,7 +9461,7 @@ test("configuration menu orders tool toggles and can disable embedded builtin to
 
 test("configuration menu can disable configurable active tools", async () => {
   const cwd = createTempDir("pi-usereq-menu-tools-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -9482,7 +9481,7 @@ test("configuration menu can disable configurable active tools", async () => {
 
 test("enable-all persists the full configurable tool selection and Enable tools reset removes the default-equal enabled-tools entry", async () => {
   const cwd = createTempDir("pi-usereq-menu-tools-prune-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const customizedConfig = getDefaultConfig(cwd);
   customizedConfig["enabled-tools"] = ["req-search"];
   saveFixtureConfigs(cwd, customizedConfig);
@@ -9518,12 +9517,12 @@ test("enable-all persists the full configurable tool selection and Enable tools 
   for (const toolName of PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES) {
     assert.ok(activeTools.has(toolName), `missing default active tool ${toolName}`);
   }
-  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
+  assert.equal(fs.existsSync(path.join(cwd, ".pi-usereq.json")), false);
 });
 
 test("static-check reset removes restored-default static-check entries from the persisted global configuration", async () => {
   const cwd = createTempDir("pi-usereq-menu-static-prune-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const customizedConfig = getDefaultConfig(cwd);
   customizedConfig["static-check"].Python.checkers.push({ module: "Command", cmd: "custom-checker" });
   customizedConfig["static-check"].Ruby.enabled = "enable";
@@ -9545,7 +9544,7 @@ test("static-check reset removes restored-default static-check entries from the 
 
 test("configuration menu can persist notify and boot-sound settings without changing runtime sound", async () => {
   const cwd = createTempDir("pi-usereq-menu-notify-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -9612,7 +9611,7 @@ test("configuration menu can persist notify and boot-sound settings without chan
 
 test("configuration menu can persist pushover settings", async () => {
   const cwd = createTempDir("pi-usereq-menu-pushover-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -9669,7 +9668,7 @@ test("configuration menu can persist pushover settings", async () => {
 
 test("notifications menu escapes pushover text and locks pushover enablement until credentials exist", async () => {
   const cwd = createTempDir("pi-usereq-menu-pushover-display-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   saveFixtureConfigs(cwd, {
     ...getDefaultConfig(cwd),
     "notify-pushover-text": "first line\nsecond line",
@@ -10218,10 +10217,9 @@ test("agent_settled pushover reports the shared orchestration elapsed once acros
 });
 
 test("prompt-end pushover requests honor global enable, event toggles, credentials, priority, and templates", async () => {
-  // The first block persists the superseded legacy default `%%RESULT%%\n%%ARGS%%` (REQ-451): loading
-  // must upgrade it to `%%OUTPUT%%` so the pushed body carries the final assistant output instead of
-  // the outcome token plus arguments. The later blocks persist a distinct user-configured template
-  // (REQ-452) and verify it is delivered unchanged.
+  // The first block persists the default Pushover text template so the pushed body carries the
+  // terminal outcome plus the final assistant output. The later blocks persist a distinct
+  // user-configured template and verify it is delivered unchanged.
   const { projectBase: cwd } = initFixtureRepo({ fixtures: [] });
   const writeConfig = (overrides: Record<string, unknown>) => {
     writeProjectConfigOverrides(cwd, {
@@ -10267,7 +10265,7 @@ test("prompt-end pushover requests honor global enable, event toggles, credentia
       "notify-pushover-api-token": "ah6bf5u2sj63mcvou6qamiabeoubbe",
       "notify-pushover-priority": 1,
       "notify-pushover-title": "%%PROMT%% @ %%BASE%% [%%TIME%%]",
-      "notify-pushover-text": "%%RESULT%%\n%%ARGS%%",
+      "notify-pushover-text": "%%RESULT%%\n%%OUTPUT%%",
     });
     await pi.emit("session_start", { reason: "startup" }, ctx);
     recordedRequests.length = 0;
@@ -10699,7 +10697,7 @@ test("sound routing honors the selected sound state and per-event toggles", asyn
 
 test("sound toggle shortcut cycles active runtime pi-notify sound levels without persisting boot config", async () => {
   const cwd = createTempDir("pi-usereq-shortcut-notify-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const persistedConfig = getDefaultConfig(cwd);
   saveFixtureConfigs(cwd, persistedConfig);
   const persistedGlobalConfigText = fs.readFileSync(getGlobalConfigPath(), "utf8");
@@ -10737,7 +10735,7 @@ test("sound toggle shortcut cycles active runtime pi-notify sound levels without
 
 test("session_start loads the active runtime sound from persisted boot config", async () => {
   const cwd = createTempDir("pi-usereq-session-start-sound-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const persistedConfig = getDefaultConfig(cwd);
   persistedConfig["notify-sound"] = "mid";
   saveFixtureConfigs(cwd, persistedConfig);
@@ -10779,7 +10777,7 @@ test("static-check exposes the supported programming languages", () => {
 
 test("configuration menu omits removed static-check raw-spec and reference actions", async () => {
   const cwd = createTempDir("pi-usereq-menu-sc-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -10813,7 +10811,7 @@ test("configuration menu omits removed static-check raw-spec and reference actio
 
 test("configuration menu hides removed static-check modules from user-facing actions", async () => {
   const cwd = createTempDir("pi-usereq-menu-sc-hidden-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -10832,7 +10830,7 @@ test("configuration menu hides removed static-check modules from user-facing act
 
 test("configuration menu can toggle per-language static-check enablement", async () => {
   const cwd = createTempDir("pi-usereq-menu-sc-toggle-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -10848,12 +10846,12 @@ test("configuration menu can toggle per-language static-check enablement", async
   const globalConfig = readGlobalConfigJson();
   assert.equal((globalConfig["static-check"] as Record<string, any>).Python.enabled, "disable");
   assert.deepEqual((globalConfig["static-check"] as Record<string, any>).Python.checkers, getDefaultConfig(cwd)["static-check"].Python.checkers);
-  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
+  assert.equal(fs.existsSync(path.join(cwd, ".pi-usereq.json")), false);
 });
 
 test("configuration menu can add guided static-check entries for explicit supported languages", async () => {
   const cwd = createTempDir("pi-usereq-menu-sc-guided-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
@@ -10878,7 +10876,7 @@ test("configuration menu can add guided static-check entries for explicit suppor
   assert.deepEqual((globalConfig["static-check"] as Record<string, any>).Ruby.checkers, [
     { module: "Command", cmd: "true" },
   ]);
-  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
+  assert.equal(fs.existsSync(path.join(cwd, ".pi-usereq.json")), false);
 });
 
 /**

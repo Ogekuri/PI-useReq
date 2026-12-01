@@ -436,7 +436,7 @@ function buildRequestedRenderRoot(
 
 /**
  * @brief Loads mutable scope state from the existing configuration loader.
- * @details Reuses `loadConfig(...)` plus the persisted global projection so reads and writes observe the same state as the existing menu and prompt-command interfaces. Runtime is dominated by configuration I/O. Side effects are limited to filesystem reads plus the conditional legacy project-local migration performed by the loader.
+ * @details Reuses `loadConfig(...)` plus the persisted global projection so reads and writes observe the same state as the existing menu and prompt-command interfaces. Runtime is dominated by configuration I/O. Side effects are limited to filesystem reads.
  * @param[in] base {string} Absolute project base path.
  * @return {ConfigScopeState} Mutable scope state.
  * @satisfies REQ-532, REQ-533

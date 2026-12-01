@@ -7,8 +7,9 @@
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
-import { getDefaultConfig, getGlobalConfigPath, getProjectConfigPath, getPersistedGlobalConfigPayload } from "../src/core/config.js";
+import { getDefaultConfig, getGlobalConfigPath, getPersistedGlobalConfigPayload } from "../src/core/config.js";
 import { getConfigSchema } from "../src/core/config-cli-schema.js";
 import {
   formatConfigTable,
@@ -507,5 +508,5 @@ test("configuration CLI schema exposes the single Global scope and rejects Local
   assert.match(rejectedLocal.stderr, /Local:docs-dir/);
   assert.equal(runSuccessful(projectBase, ["--get", "Global:static-check:Python:enabled"]), "\"enable\"\n");
   assert.equal(runSuccessful(projectBase, ["--get", "Global:static-check:Ruby:enabled"]), "\"disable\"\n");
-  assert.equal(fs.existsSync(getProjectConfigPath(projectBase)), false);
+  assert.equal(fs.existsSync(path.join(projectBase, ".pi-usereq.json")), false);
 });

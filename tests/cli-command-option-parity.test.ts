@@ -13,7 +13,6 @@ import {
   createStaticCheckLanguageConfig,
   DEFAULT_DOCS_DIR,
   getDefaultConfig,
-  getProjectConfigPath,
   type UseReqConfig,
 } from "../src/core/config.js";
 import { detectLanguage } from "../src/core/generate-markdown.js";
@@ -599,7 +598,7 @@ const TARGET_CASES: TargetParityCase[] = [
       );
       assert.equal(result.status, 1);
       assert.match(result.stderr, /not an executable program/);
-      assert.ok(!fs.existsSync(getProjectConfigPath(projectBase)));
+      assert.ok(!fs.existsSync(path.join(projectBase, ".pi-usereq.json")));
       assert.deepEqual(readGlobalConfigJson(), originalGlobalConfig);
 
       const removedModule = runNodeCli(
@@ -608,7 +607,7 @@ const TARGET_CASES: TargetParityCase[] = [
       );
       assert.equal(removedModule.status, 1);
       assert.match(removedModule.stderr, /unknown module/i);
-      assert.ok(!fs.existsSync(getProjectConfigPath(projectBase)));
+      assert.ok(!fs.existsSync(path.join(projectBase, ".pi-usereq.json")));
       assert.deepEqual(readGlobalConfigJson(), originalGlobalConfig);
     },
   },
