@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.109.43](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.43) - 2026-12-01
+## [0.109.44](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.44) - 2026-12-01
 ### ⛰️  Features
 - copy node_modules into prompt worktrees [useReq] *(prompt-command-runtime)*
   Adds copyPromptWorktreeNodeModules(...) to createPromptWorktree: the new-worktree path now recursively copies <base-path>/node_modules into <worktree-path>/node_modules (REQ-877), skips creation when the source is absent (REQ-878), fails creation with full rollback on copy errors (REQ-879), and never runs on reused worktrees (REQ-880).
@@ -60,6 +60,18 @@
 - Update prompts.
 
 ### 🐛  Bug Fixes
+- merge stash warning into report notification [useReq] *(orchestration)*
+  The stash-assisted closure emitted the restored base-path warning as a second
+  back-to-back info notification; the pi CLI collapsing info status line replaced
+  the context-retention report printout with the warning, hiding the agent
+  final-output JSON report (REQ-292, REQ-712, REQ-719). notifyContextRetentionReminder
+  now appends the optional terminal diagnostic as the last intense-red line of the
+  same single notification and captures it for /req-print-result (REQ-771).
+  Merge-failure behavior is unchanged: the worktree stays retained with the session
+  re-pointed to it for manual recovery (REQ-665..REQ-667). Adds a reproducer test
+  for the merged warning-plus-report notification.
+- remove stale checker installer mention from project tree [useReq] *(readme)*
+  Documentation-only fix: the README project-tree scripts/ comment still named the removed bundled checker installer. Updated it to the actually present components (release/build gate, debug harness, launcher, prompt updater), aligning the documentation with the removed static-checker bundling (DES-017, REQ-351, TST-290). No source, requirements, or test changes; npm test 593/593, eslint and tsc --noEmit clean.
 - capture Next-Workflow entries at the settlement watchdog [useReq] *(orchestration)*
   Publish the watchdog-recovered final-output report and next_commands entries into the process-scoped capture stores before the lost-settlement blocked-gate notification, mirroring the agent_settled closure, so the Next-Workflow table prints and /req-continue consumes the mandated entries of a result error flow (REQ-653, REQ-654, REQ-656, REQ-587, REQ-712, REQ-796).
   Add regression tests for the settle and watchdog result error paths with non-empty next_commands; update WORKFLOW.md and REFERENCES.md.
@@ -209,6 +221,32 @@
   skip duplicate pi-usereq extension activation when another pi-managed\n  installation already owns registration in the same pi host process,\n  removing the per-tool extension conflict diagnostics\n- allow same-installation re-activation across /new, /resume, /fork, and\n  /reload session rebinds and release the claim on activation failure\n- repair the agent-bin pi-usereq launcher after every successful\n  same-source upgrade child so the management CLI never stays dangling\n- add reproducer tests plus WORKFLOW.md and REFERENCES.md updates
 
 ### 🚜  Changes
+- BREAKING CHANGE: remove legacy project-local config handling [useReq] *(config)*
+  Drop the one-time .pi-usereq.json migration (migrateLegacyLocalConfig, applyLegacyLocalOverrides, getLegacyProjectConfigPath, LEGACY_PROJECT_CONFIG_FILENAME, getProjectConfigPath) so configuration loads only from the global ~/.config/pi-usereq/config.json file, and drop the superseded Pushover text template upgrade (LEGACY_PI_NOTIFY_PUSHOVER_TEXTS, upgradeLegacyPiNotifyPushoverText). Remove REQ-889, REQ-890, REQ-451, REQ-452, DES-050, TST-158, TST-293, TST-294 with their mapping rows; delete tests/config-migration.test.ts and rework fixture setup; refresh WORKFLOW.md and REFERENCES.md call traces.
+- emit bandit output as JSON via -f json default params [useReq] *(static-check)*
+  REQ-858/TST-277: bandit shipped default entry params change from
+  ["--tests","B602,B605,B606,B506"] to ["-f","json","--tests","B602,B605,B606,B506"]
+  so bandit findings are emitted in JSON format.
+  Update DEFAULT_STATIC_CHECK_CHECKERS entry and @details doc in src/core/config.ts.; Align default-configuration test expectations in tests/extension-registration.test.ts.; Update WORKFLOW.md getDefaultStaticCheckConfig call-trace literal and SRS traceability rows.
+- fence non-empty captured checker output in markdown blocks [useReq] *(static-check)*
+  Add REQ-893: wrap emitted non-empty checker evidence between three-backtick fence lines; empty evidence stays fence-free (REQ-886 unchanged).; Add formatStaticCheckEvidence helper in src/core/static-check.ts consumed by emitStaticCheckCommandBlock and StaticCheckCommand.checkFile, covering scan-by-dir/config/file/crate and per-file blocks.; Realign TST-292 and HDT suites (static-check-output, static-check-config-scan) to assert fenced captured output and fence-free empty-evidence blocks.; Update SRS evidence tables, WORKFLOW.md call traces (12 nodes), and regenerate REFERENCES.md.
+- BREAKING CHANGE: remove debug Dummy module support [useReq] *(static-check)*
+  Delete the debug-only Dummy static-check module from dispatch, the standalone driver, and diagnostics; REQ-018 now exposes only the command subcommand, REQ-161 is deleted, and REQ-892 anchors non-Command module rejection.
+  Update requirements mapping tables, README CLI contract, WORKFLOW.md call traces, and regenerate REFERENCES.md. Replace Dummy-based test configs with Command node entries, drop legacy dummy parity mappings, and delete 21 attended-result dummy fixture archives.
+- add all-language static-check activation coverage suite [useReq] *(static-check)*
+  Introduce tests/static-check-activation.test.ts covering external-command
+  activation of project and explicit-file static-check over a fixture with
+  all twenty supported languages seeded in both src and tests directories.
+  A pre-flight audit gate verifies every configured checker executable as
+  installed before dispatch, and per-language invocation records prove
+  complete configured-entry coverage across per-file, scan-by-dir,
+  scan-by-crate, and scan-by-config modes (TST-297, TST-298, TST-299,
+  TST-300 added to the SRS with evidence rows).
+- always emit captured checker output and Result: ERROR line [useReq] *(static-check)*
+  Every executed static-check block now prints the captured checker stdout plus stderr, when non-empty, between the # Static-Check(...) header and the result line, which reads Result: OK on exit status zero and Result: ERROR otherwise, for req-static-check, req-files-static-check, and --test-static-check; the Evidence: label is removed.
+  Requirements: SRS 0.0.197 - REQ-886 rewritten and new REQ-891 with evidence rows; TST-292 rewritten.
+  Tests: static-check-output and static-check-config-scan suites updated plus one new captured-output-on-OK scenario; fake checkers switched to hermetic /bin/sh; 22 static-check archives and 7 fixture_typescript.ts analysis archives regenerated; fixture_typescript.ts gains // @ts-ignore guards so legacy module-keyword constructs stay compilable under the PATH TypeScript 7 checker.
+  Docs: WORKFLOW.md call-trace nodes updated, REFERENCES.md regenerated.
 - BREAKING CHANGE: Consolidate configuration into the single global file [useReq] *(config)*
   Persist every parameter only in ~/.config/pi-usereq/config.json; no project-local file is written (CTN-001).; Migrate a legacy <base-path>/.pi-usereq.json into the global file and delete it on load (REQ-889, REQ-890).; Remove the Local configuration CLI scope and the Show local configuration menu row; Show configuration remains.; Remove saveLocalConfig/getPersistedLocalConfigPayload; saveGlobalConfig is the only persistence writer.; Remove the tracked repository .pi-usereq.json and update requirements, tests, README, WORKFLOW, and REFERENCES.
 - BREAKING CHANGE: remove bundled static checkers and print every executed command [useReq] *(static-check)*
@@ -2038,7 +2076,7 @@
 - \[0.107.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.107.0
 - \[0.108.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.108.0
 - \[0.109.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.0
-- \[0.109.43\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.43
+- \[0.109.44\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.44
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2147,4 +2185,4 @@
 [0.107.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.106.0..v0.107.0
 [0.108.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.107.0..v0.108.0
 [0.109.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.108.0..v0.109.0
-[0.109.43]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.43
+[0.109.44]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.44
