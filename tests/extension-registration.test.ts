@@ -5820,6 +5820,108 @@ test("worktree-backed successful closure stashes tracked base-path changes, merg
 });
 
 /**
+ * @brief Verifies stash-assisted closure merges the dirty base-path warning into the single report retention notification.
+ * @details Mirrors the reported field incident: the agent terminates with one valid final-output JSON whose `result` is `ok` while tracked `base-path` changes exist and the worktree branch carries no commits (nothing to merge). The test proves the closure delivers exactly one `info` notification carrying both the parsed report printout and the `WARNING: Restored base-path changes after merge; base-path is not clean.` literal as its last line, and emits no standalone warning-only `info` notification, because the pi CLI renders info notifications through the collapsing status line in which a second back-to-back notification replaces the report printout and hides the agent final-output report. Runtime is dominated by temporary git worktree setup plus prompt finalization. Side effects are limited to temporary repository mutation and temporary session-file writes.
+ * @return {Promise<void>} Promise resolved after merged-notification assertions complete.
+ * @throws {AssertionError} Throws when the report printout and the warning are delivered as separate notifications or the closure retains the worktree.
+ * @satisfies REQ-291, REQ-292, REQ-361, REQ-712, REQ-719, REQ-771
+ */
+test("stash-assisted closure merges the base-path warning into the report retention notification", async () => {
+  resetNextWorkflowStateForTests();
+  const { projectBase } = initFixtureRepo({ fixtures: [] });
+  const previousCwd = process.cwd();
+  try {
+    const stagedBasePath = path.join(projectBase, "staged-base.txt");
+    const worktreeBasePath = path.join(projectBase, "worktree-base.txt");
+    fs.writeFileSync(stagedBasePath, "staged base clean\n", "utf8");
+    fs.writeFileSync(worktreeBasePath, "worktree base clean\n", "utf8");
+    assert.equal(
+      spawnSync("git", ["add", "staged-base.txt", "worktree-base.txt"], {
+        cwd: projectBase,
+        encoding: "utf8",
+      }).status,
+      0,
+    );
+    const baseCommit = spawnSync("git", ["commit", "-m", "tracked base files"], {
+      cwd: projectBase,
+      encoding: "utf8",
+    });
+    assert.equal(baseCommit.status, 0, baseCommit.stderr);
+
+    const pi = createFakePi();
+    piUsereqExtension(pi);
+    const ctx = createFakeCtx(projectBase);
+    await pi.emit("session_start", { reason: "startup" }, ctx);
+
+    await pi.commands.get("req-change")!.handler("Adjust docs", ctx);
+    const promptText = String(pi.sentUserMessages[0]?.content ?? "");
+    const worktreeMatch = promptText.match(/created worktree-dir `([^`]+)` and prepared context-path `([^`]+)`\./);
+    assert.ok(worktreeMatch, promptText);
+    const worktreeName = worktreeMatch?.[1] ?? "";
+    const executionBasePath = worktreeMatch?.[2] ?? "";
+
+    await pi.emit("before_agent_start", {}, ctx);
+    await pi.emit("agent_start", {}, ctx);
+    fs.writeFileSync(stagedBasePath, "staged base dirty\n", "utf8");
+    assert.equal(
+      spawnSync("git", ["add", "staged-base.txt"], {
+        cwd: projectBase,
+        encoding: "utf8",
+      }).status,
+      0,
+    );
+    fs.writeFileSync(worktreeBasePath, "worktree base dirty\n", "utf8");
+
+    await pi.emit("agent_end", {
+      messages: [{
+        role: "assistant",
+        stopReason: "stop",
+        content: [{ type: "text", text: buildFinalOutputText("StashWarningReportBody") }],
+      }],
+    }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
+
+    const warningLiteral = "WARNING: Restored base-path changes after merge; base-path is not clean.";
+    const infoNotifications = ctx.__state.notifications.filter(
+      (entry: { message: string; level: string }) => entry.level === "info",
+    );
+    const mergedNotifications = infoNotifications.filter(
+      (entry: { message: string }) => entry.message.includes("StashWarningReportBody") && entry.message.includes(warningLiteral),
+    );
+    assert.equal(mergedNotifications.length, 1);
+    assert.ok(
+      mergedNotifications[0]!.message.trimEnd().endsWith(warningLiteral),
+      "the warning must be the last line of the merged report notification",
+    );
+    assert.equal(
+      infoNotifications.some(
+        (entry: { message: string }) => entry.message.includes(warningLiteral) && !entry.message.includes("StashWarningReportBody"),
+      ),
+      false,
+      "the warning must not be delivered as a standalone notification that collapses the report printout",
+    );
+    assert.equal(ctx.__state.notifications.filter((entry: { message: string; level: string }) => entry.level === "error").length, 0);
+
+    assert.equal(process.cwd(), projectBase);
+    assert.equal(ctx.cwd, projectBase);
+    assert.equal(fs.readFileSync(stagedBasePath, "utf8"), "staged base dirty\n");
+    assert.equal(fs.readFileSync(worktreeBasePath, "utf8"), "worktree base dirty\n");
+    assert.equal(fs.existsSync(executionBasePath), false);
+    assert.notEqual(
+      spawnSync("git", ["show-ref", "--verify", "--quiet", `refs/heads/${worktreeName}`], {
+        cwd: projectBase,
+        encoding: "utf8",
+      }).status,
+      0,
+    );
+  } finally {
+    resetNextWorkflowStateForTests();
+    process.chdir(previousCwd);
+    fs.rmSync(projectBase, { recursive: true, force: true });
+  }
+});
+
+/**
  * @brief Verifies prompt-command bootstrap ignores stale deleted-worktree session metadata on later commands.
  * @details Simulates the `/tmp/debug.json` follow-up failure mode: one successful worktree-backed `req-change` run restores `base-path` and deletes its worktree, then a later `req-change` invocation receives a stale command context whose `cwd` and session getters still point at the removed execution worktree. The test proves command bootstrap MUST discard deleted-worktree cwd/session residue, prepare a fresh worktree with a new identifier, and complete the second successful run without reusing the removed execution path.
  * @return {Promise<void>} Promise resolved after two successful prompt-command runs complete.
