@@ -1,10 +1,7 @@
 # Changelog
 
-## [0.109.42](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.42) - 2026-11-30
+## [0.109.43](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.43) - 2026-12-01
 ### ⛰️  Features
-- remove bundled static checkers and print every executed command [useReq] *(static-check)*
-  Drops the bundled `pyright`, `ruff`, `eslint`, and `typescript` runtime dependencies, the `postinstall` checker installer (`scripts/install-static-checkers.ts` and `.js`), and the `node_modules/.bin` executable probing: `resolveCheckerExecutable` now resolves explicit paths and `PATH` only, so `req-static-check`, `req-files-static-check`, and `req-audit` use the checkers installed on the user system and skip the missing ones without failing the run. Every executed checker now always prints one block: the `# Static-Check(...)` header with the complete executed command line, `Result: OK` or `Result: FAIL` with the captured output, and one empty line.
-  Requirements: DES-017, DES-018, REQ-019, REQ-023, REQ-037, REQ-351, REQ-845, and TST-123 rewritten; DES-020, REQ-339, REQ-342, REQ-352, REQ-856, TST-124, and TST-130 removed; new REQ-885..REQ-888 and TST-290..TST-292 with evidence rows (SRS 0.0.195). Tests: new tests/static-check-executable.test.ts and tests/static-check-output.test.ts, updated attended-result archives, removed tests/install-static-checkers-bootstrap.test.ts and tests/static-check-bundled.test.ts. Docs: README, WORKFLOW.md call traces, regenerated REFERENCES.md.
 - copy node_modules into prompt worktrees [useReq] *(prompt-command-runtime)*
   Adds copyPromptWorktreeNodeModules(...) to createPromptWorktree: the new-worktree path now recursively copies <base-path>/node_modules into <worktree-path>/node_modules (REQ-877), skips creation when the source is absent (REQ-878), fails creation with full rollback on copy errors (REQ-879), and never runs on reused worktrees (REQ-880).
   Requirements: new REQ-877..REQ-880 and TST-283..TST-284 with evidence rows (SRS 0.0.193). Tests: new tests/prompt-worktree-node-modules.test.ts covering copy, skip, rollback, and reuse. Docs: WORKFLOW.md call-trace node and regenerated REFERENCES.md.
@@ -212,6 +209,15 @@
   skip duplicate pi-usereq extension activation when another pi-managed\n  installation already owns registration in the same pi host process,\n  removing the per-tool extension conflict diagnostics\n- allow same-installation re-activation across /new, /resume, /fork, and\n  /reload session rebinds and release the claim on activation failure\n- repair the agent-bin pi-usereq launcher after every successful\n  same-source upgrade child so the management CLI never stays dangling\n- add reproducer tests plus WORKFLOW.md and REFERENCES.md updates
 
 ### 🚜  Changes
+- BREAKING CHANGE: Consolidate configuration into the single global file [useReq] *(config)*
+  Persist every parameter only in ~/.config/pi-usereq/config.json; no project-local file is written (CTN-001).; Migrate a legacy <base-path>/.pi-usereq.json into the global file and delete it on load (REQ-889, REQ-890).; Remove the Local configuration CLI scope and the Show local configuration menu row; Show configuration remains.; Remove saveLocalConfig/getPersistedLocalConfigPayload; saveGlobalConfig is the only persistence writer.; Remove the tracked repository .pi-usereq.json and update requirements, tests, README, WORKFLOW, and REFERENCES.
+- BREAKING CHANGE: remove bundled static checkers and print every executed command [useReq] *(static-check)*
+  Remove the bundled pyright, ruff, eslint, and typescript runtime dependencies, the postinstall checker installer, and the node_modules/.bin probing; eslint and typescript stay as devDependencies for the repository compile and lint gates.
+  resolveCheckerExecutable resolves explicit paths and PATH only, so req-static-check, req-files-static-check, and req-audit use the checkers installed on the user system and skip the missing ones.
+  Every executed checker always prints one command block: # Static-Check(...) header with the complete executed command line, Result: OK or Result: FAIL with the captured output, and one trailing empty line.
+  Requirements: SRS 0.0.195 - DES-017, DES-018, REQ-019, REQ-023, REQ-037, REQ-351, REQ-845, TST-123 rewritten; DES-020, REQ-339, REQ-342, REQ-352, REQ-856, TST-124, TST-130 removed; new REQ-885..REQ-888 and TST-290..TST-292 with evidence rows.
+  Tests: new static-check-executable and static-check-output suites, attended-result archives updated, installer suites removed; npm test 592/592, eslint and tsc --noEmit clean.
+  Docs: README, WORKFLOW.md call traces, REFERENCES.md regenerated, CHANGELOG entry.
 - defer prompt outcome and effects to agent_settled [useReq] *(orchestration)*
   Requirements: reword REQ-461..REQ-464 for every prompt run regardless of worktree
   backing; add REQ-881 (terminal agent event definition, no timer-driven exit from
@@ -2032,7 +2038,7 @@
 - \[0.107.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.107.0
 - \[0.108.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.108.0
 - \[0.109.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.0
-- \[0.109.42\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.42
+- \[0.109.43\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.43
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2141,4 +2147,4 @@
 [0.107.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.106.0..v0.107.0
 [0.108.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.107.0..v0.108.0
 [0.109.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.108.0..v0.109.0
-[0.109.42]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.42
+[0.109.43]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.43
