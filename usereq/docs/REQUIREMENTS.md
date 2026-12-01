@@ -231,7 +231,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-252**: MUST default every global `static-check.<language>.checkers` array outside the `C`, `C++`, `Python`, `JavaScript`, `TypeScript`, and `Rust` defaults to `[]`.
 - **REQ-853**: MUST default global `static-check.Rust` checker array to documented `cargo clippy` and `cargo geiger` Command entries.
 - **REQ-857**: MUST default the `flawfinder` shipped static-check entry to `cmd: "flawfinder"` with params `["--minlevel=3", "--error-level=3"]`.
-- **REQ-858**: MUST default the `bandit` shipped static-check entry to `cmd: "bandit"` with params `["--tests", "B602,B605,B606,B506"]`.
+- **REQ-858**: MUST default the `bandit` shipped static-check entry to `cmd: "bandit"` with params `["-f", "json", "--tests", "B602,B605,B606,B506"]`.
 - **REQ-859**: MUST default the `JavaScript` checker array to `node --check` plus a `scan-by-dir` TRUE `eslint` Command entry with empty params.
 - **REQ-316**: MUST default `static-check.<language>.enabled` to `enable` when its `checkers` array is non-empty, otherwise `disable`.
 - **REQ-009**: MUST refresh shared runtime path context, apply configured startup tools, reset workflow state to `idle` and clear the active request for `session_start` reasons `startup|reload`, and publish single-line `pi-usereq` status text.
@@ -1232,7 +1232,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-270**: MUST verify static-check resets remove restored-default static-check entries from the persisted global configuration file while preserving unrelated persisted keys.
 - **TST-271**: MUST verify a controller disposed by a switch-triggered `session_shutdown` never restarts its ticker after the post-handoff `running` transition while still rendering and persisting that transition.
 - **TST-276**: MUST verify `req-audit` reports one `installed` verification row for every configured `Command` checker entry of the shipped default inventory, including `tsc`, `bandit`, `clang-tidy`, and `flawfinder`.
-- **TST-277**: MUST verify the shipped default inventory sets `flawfinder --minlevel=3 --error-level=3`, `bandit --tests B602,B605,B606,B506`, and the JavaScript `scan-by-dir` TRUE `eslint` entry.
+- **TST-277**: MUST verify the shipped default inventory sets `flawfinder --minlevel=3 --error-level=3`, `bandit -f json --tests B602,B605,B606,B506`, and the JavaScript `scan-by-dir` TRUE `eslint` entry.
 - **TST-290**: MUST verify `package.json` declares `eslint` and `typescript` only as dev dependencies and omits the removed checker installer from `scripts` and `files`.
 - **TST-291**: MUST verify project and explicit-file static-check print one `# Static-Check(...)` header naming the executed command and its complete argument vector for every executed checker, including successful invocations.
 - **TST-292**: MUST verify every executed checker block prints its captured command output, when non-empty, fenced between one ```` ``` ```` line and one ```` ``` ```` line, between the header and the `Result: OK` or `Result: ERROR` line, and terminates with exactly one trailing empty line.
@@ -1670,7 +1670,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-855 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: TypeScript `tsc` default entry with `cmd: "tsc"` and `["--noEmit"]` params. |
 | REQ-864 | `src/core/static-check.ts` :: `StaticCheckCommand` constructor plus `isStaticCheckTscCommand` :: consume the recognized `--ignoreConfig` pseudo-parameter from `tsc` Command params before invocation; explicit per-file targets keep the project `tsconfig.json` ignored. |
 | REQ-857 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: C and C++ `flawfinder` default entry with `["--minlevel=3", "--error-level=3"]` params. |
-| REQ-858 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Python `bandit` default entry with `["--tests", "B602,B605,B606,B506"]` params. |
+| REQ-858 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Python `bandit` default entry with `["-f", "json", "--tests", "B602,B605,B606,B506"]` params. |
 | REQ-859 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: JavaScript `node --check` plus `scan-by-dir: true` `eslint` default entries. |
 | REQ-700 | `src/core/tool-runner.ts` :: `runFilesStaticCheck` :: explicit-file dispatch without directory-scan branching. |
 | REQ-869 | `src/core/config.ts` :: `StaticCheckEntry` :: optional `scan-by-config` boolean field on every Command entry. |
