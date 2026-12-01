@@ -1240,6 +1240,10 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-294**: MUST verify an invalid project-local configuration file surfaces one `ReqError` and leaves both configuration files unchanged.
 - **TST-295**: MUST verify the configuration CLI schema exposes the single `Global` section holding directory, static-check enablement, and context-file parameters and exposes no `Local` section.
 - **TST-296**: MUST verify the `pi-usereq` menu exposes `Show configuration`, exposes no `Show local configuration` row, and writes no project-local configuration file.
+- **TST-297**: MUST seed one supported source file for every canonical static-check language in both `src` and `tests` directories of the static-check activation fixture so directory and per-file activation are both exercised.
+- **TST-298**: MUST verify the static-check activation pre-flight audit resolves every configured multi-language checker executable as installed before any dispatch scenario executes.
+- **TST-299**: MUST verify project static-check over the activation fixture activates every configured checker of every language across per-file, scan-by-dir, scan-by-crate, and scan-by-config dispatch modes with complete external-command coverage.
+- **TST-300**: MUST verify explicit-file static-check over the activation fixture activates every configured checker entry of each targeted file language once per file with complete external-command coverage.
 
 ## 5. Observed Component Model
 
@@ -1369,6 +1373,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - `tests/result-retention.test.ts` covers the process-scoped retained final-output notification capture, latest-capture replacement, wipe, byte-identical readback, and the pinned `/req-print-result` command description.
 - `tests/prompt-command-args.test.ts` covers `@` file-reference user-request resolution, the empty-input placeholder, inline and non-covered command passthrough, quoted, escaped, and plain path spellings, home-directory expansion, deterministic file-reference error causes, and rendered-prompt `%%ARGS%%` embedding.
 - `tests/static-check-executable.test.ts` covers PATH-only checker executable resolution and the checker-free package manifest; `tests/static-check-output.test.ts` covers the printed executed-command block contract of project and explicit-file static-check.
+- `tests/static-check-activation.test.ts` covers the all-language static-check activation fixture, the pre-flight installed audit of every configured checker, and complete external-command activation coverage for project directory and explicit-file static-check.
 - Test business logic focuses on repository-owned output contracts, persistent config mutation, startup-tool activation, prompt-command worktree lifecycle correctness, and npm release workflow structure.
 
 ## 8. Evidence Matrix
@@ -1872,6 +1877,10 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-294 | `tests/config-migration.test.ts` :: invalid project-local JSON surfaces one `ReqError` and leaves both files unchanged. |
 | TST-295 | `tests/config-cli.test.ts` :: schema and path assertions expose the single `Global` section and reject `Local:` paths. |
 | TST-296 | `tests/extension-registration.test.ts` :: top-level menu inventory exposes `Show configuration` and no `Show local configuration` row. |
+| TST-297 | `tests/static-check-activation.test.ts` :: fixture layout assertions :: one supported source file per canonical language in both `src` and `tests` plus explicit per-file targets over all twenty languages. |
+| TST-298 | `tests/static-check-activation.test.ts` :: pre-flight audit assertions :: every configured checker row reports `installed` `yes`, `missingCount` is zero, and `checkDefaultCheckersAvailability` returns no missing command. |
+| TST-299 | `tests/static-check-activation.test.ts` :: project static-check activation assertions :: per-language invocation records cover per-file, scan-by-dir, scan-by-crate, and scan-by-config external commands with complete configured-entry coverage. |
+| TST-300 | `tests/static-check-activation.test.ts` :: explicit-file static-check activation assertions :: every configured checker entry of each targeted file language executes once per targeted file. |
 
 ## 9. Performance Notes
 - Project static-check executes `scan-by-dir` Command checkers (`cppcheck`, `ruff`, `eslint`, `gosec`) as one recursive invocation per checker entry over the configured source and test directories instead of one process per file.
