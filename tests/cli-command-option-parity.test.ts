@@ -179,17 +179,14 @@ const IMPORTED_CASE_MAPPINGS: ImportedCaseMapping[] = [
   { sourceId: "test_files_commands.py::TestFindCommandVerbose::test_files_find_verbose_outputs_progress", targetId: "direct::standalone::files-find-modes" },
   { sourceId: "test_files_commands.py::TestFindCommandVerbose::test_find_verbose_outputs_progress", targetId: "direct::project::find-modes" },
   { sourceId: "test_files_commands.py::TestFindCommandVerbose::test_find_rejects_base", targetId: "direct::project::find-modes" },
-  { sourceId: "test_static_check.py::TestCLIIntegrationStaticCheck::test_main_dispatches_dummy", targetId: "direct::standalone::test-static-check-dispatch" },
   { sourceId: "test_static_check.py::TestCLIIntegrationStaticCheck::test_main_dispatches_unknown_subcommand", targetId: "direct::standalone::test-static-check-dispatch" },
   { sourceId: "test_static_check.py::TestCLIIntegrationStaticCheck::test_main_static_check_is_standalone", targetId: "direct::standalone::test-static-check-dispatch" },
-  { sourceId: "test_static_check.py::TestFilesStaticCheckCLI::test_files_static_check_dummy_language", targetId: "direct::files-static-check-matrix" },
   { sourceId: "test_static_check.py::TestFilesStaticCheckCLI::test_files_static_check_unknown_extension_skipped", targetId: "direct::files-static-check-matrix" },
   { sourceId: "test_static_check.py::TestFilesStaticCheckCLI::test_files_static_check_lang_not_in_config_skipped", targetId: "direct::files-static-check-matrix" },
   { sourceId: "test_static_check.py::TestFilesStaticCheckCLI::test_files_static_check_fail_propagates_exit_code", targetId: "direct::files-static-check-matrix" },
   { sourceId: "test_static_check.py::TestFilesStaticCheckCLI::test_files_static_check_multiple_files_mixed", targetId: "direct::files-static-check-matrix" },
   { sourceId: "test_static_check.py::TestFilesStaticCheckCLI::test_files_static_check_runs_all_entries_for_language_in_order", targetId: "direct::files-static-check-matrix" },
   { sourceId: "test_static_check.py::TestFilesStaticCheckCLI::test_files_static_check_command_invokes_params_before_filename", targetId: "direct::files-static-check-matrix" },
-  { sourceId: "test_static_check.py::TestStaticCheckProjectScan::test_static_check_dummy_on_project_files", targetId: "direct::project-static-check-matrix" },
   { sourceId: "test_static_check.py::TestStaticCheckProjectScan::test_static_check_skips_unconfigured_language", targetId: "direct::project-static-check-matrix" },
   { sourceId: "test_static_check.py::TestStaticCheckProjectScan::test_static_check_fail_propagates_exit_code", targetId: "direct::project-static-check-matrix" },
   { sourceId: "test_static_check.py::TestStaticCheckProjectScan::test_static_check_no_source_files_raises", targetId: "direct::project-static-check-matrix" },
@@ -400,10 +397,10 @@ const TARGET_CASES: TargetParityCase[] = [
   {
     id: "direct::standalone::test-static-check-dispatch",
     run(t) {
-      const filePath = createScratchFile(t, "sample.py", "value = 1\n");
+      const filePath = createScratchFile(t, "sample.js", "const value = 1;\n");
       const cwd = path.dirname(filePath);
-      const dummy = runNodeCli(["--test-static-check", "dummy", filePath], cwd);
-      assert.equal(dummy.status, 0, dummy.stderr);
+      const command = runNodeCli(["--test-static-check", "command", "node", filePath], cwd);
+      assert.equal(command.status, 0, command.stderr);
       const bad = runNodeCli(["--test-static-check", "badcmd"], cwd);
       assert.notEqual(bad.status, 0);
       assert.match(bad.stderr, /unknown --test-static-check subcommand/i);
@@ -425,7 +422,7 @@ const TARGET_CASES: TargetParityCase[] = [
             { module: "Command", cmd: firstScript },
             { module: "Command", cmd: secondScript, params: ["--check"] },
           ], "enable"),
-          Python: createStaticCheckLanguageConfig([{ module: "Dummy" }], "enable"),
+          Python: createStaticCheckLanguageConfig([{ module: "Command", cmd: "node", params: ["-e", "process.exit(0)"] }], "enable"),
         },
       };
       saveFixtureConfigs(projectBase, updatedConfig);
@@ -519,14 +516,14 @@ const TARGET_CASES: TargetParityCase[] = [
       saveFixtureConfigs(projectBase, {
         ...config,
         "static-check": {
-          Python: createStaticCheckLanguageConfig([{ module: "Dummy" }], "enable"),
+          Python: createStaticCheckLanguageConfig([{ module: "Command", cmd: "node", params: ["-e", "process.exit(0)"] }], "enable"),
         },
       });
-      const skipped = runNodeCli(["--static-check"], projectBase);
-      assert.equal(skipped.status, 0, skipped.stderr);
+      const silentScan = runNodeCli(["--static-check"], projectBase);
+      assert.equal(silentScan.status, 0, silentScan.stderr);
       assert.equal(
-        skipped.stdout,
-        `# Static-Check(Dummy): ${path.resolve(srcFile)}\nResult: OK\n\n# Static-Check(Dummy): ${path.resolve(testFile)}\nResult: OK\n\n`,
+        silentScan.stdout,
+        `# Static-Check(Command[node]): node -e process.exit(0) ${path.resolve(srcFile)}\nResult: OK\n\n# Static-Check(Command[node]): node -e process.exit(0) ${path.resolve(testFile)}\nResult: OK\n\n`,
       );
 
       const baseRejected = runNodeCli(["--base", projectBase, "--static-check"], projectBase);
@@ -576,7 +573,7 @@ const TARGET_CASES: TargetParityCase[] = [
       saveFixtureConfigs(emptyRepo.projectBase, {
         ...emptyRepo.config,
         "static-check": {
-          Python: createStaticCheckLanguageConfig([{ module: "Dummy" }], "enable"),
+          Python: createStaticCheckLanguageConfig([{ module: "Command", cmd: "node", params: ["-e", "process.exit(0)"] }], "enable"),
         },
       });
       const noSource = runNodeCli(["--static-check"], emptyRepo.projectBase);
@@ -685,18 +682,15 @@ const TARGET_CASES: TargetParityCase[] = [
     id: "direct::enable-static-check-merge",
     run(t) {
       const { projectBase, config } = createFixtureRepo(t, { fixtures: [] });
-      const preloaded = {
+      const preloaded: UseReqConfig = {
         ...config,
         "static-check": {
-          Python: {
-            enabled: "enable",
-            checkers: [{ module: "Dummy", meta: "debug-note" }],
-          } as unknown as UseReqConfig["static-check"][string],
+          Python: createStaticCheckLanguageConfig([{ module: "Command", cmd: "legacy-checker" }], "enable"),
           JavaScript: createStaticCheckLanguageConfig([
             { module: "Command", cmd: "git", params: ["--version"] },
           ], "enable"),
-        } as unknown as UseReqConfig["static-check"],
-      } as UseReqConfig;
+        },
+      };
       saveFixtureConfigs(projectBase, preloaded);
       const result = runNodeCli(
         [
@@ -713,7 +707,7 @@ const TARGET_CASES: TargetParityCase[] = [
       assert.equal(getStaticCheckLanguageConfig(projectBase, "Python")?.enabled, "enable");
       assert.equal(getStaticCheckLanguageConfig(projectBase, "JavaScript")?.enabled, "enable");
       assert.deepEqual(getStaticCheckEntries(projectBase, "Python"), [
-        { module: "Dummy" },
+        { module: "Command", cmd: "legacy-checker" },
         { module: "Command", cmd: "git", params: ["--version"] },
       ]);
       assert.deepEqual(getStaticCheckEntries(projectBase, "JavaScript"), [

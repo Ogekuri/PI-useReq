@@ -1441,7 +1441,7 @@ const PACKAGE_MANAGER_ANALYSIS_HELP_ROWS: readonly PackageManagerHelpSectionRow[
   },
   {
     token: "--test-static-check <subcommand>",
-    description: "Run the standalone static-check debug driver through the dummy or command subcommand without project configuration.",
+    description: "Run the standalone static-check debug driver through the command subcommand without project configuration.",
   },
   {
     token: "--enable-static-check <spec>",

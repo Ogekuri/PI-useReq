@@ -336,7 +336,7 @@ Analysis and static-check options mirror the agent tools for scripting and debug
 --find TAG PATTERN [--verbose]
 --tokens
 --static-check
---test-static-check {dummy,command} [FILES...]
+--test-static-check command [FILES...]
 --enable-static-check LANG=Command,CMD[,PARAM...]   (repeatable; e.g. --enable-static-check python=command,ruff,check)
 --base <path>        # project base for explicit-file and config-repair flows
 --here               # use the current directory as project base

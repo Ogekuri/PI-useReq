@@ -26,7 +26,7 @@ function createTemporaryProjectBase(): string {
 
 /**
  * @brief Verifies the audit renders every configured checker grouped by language with the documented columns.
- * @details Configures `Command` entries with a resolvable `node` executable, an unresolvable command, and a non-`Command` `Dummy` entry across `C`, disabled `Python`, and `TypeScript`, executes the audit, and verifies the row order stays grouped by canonical language while preserving configured entry order per language, the `installed` column reports `yes`, `no`, and `n/a` per entry kind, disabled-language checkers stay audited, and the report renders the `language`, `static-check`, and `installed` table. Runtime is dominated by executable resolution probing. Side effects are limited to temporary filesystem mutation.
+ * @details Configures `Command` entries with a resolvable `node` executable, an unresolvable command, and a non-`Command` `Legacy` entry across `C`, disabled `Python`, and `TypeScript`, executes the audit, and verifies the row order stays grouped by canonical language while preserving configured entry order per language, the `installed` column reports `yes`, `no`, and `n/a` per entry kind, disabled-language checkers stay audited, and the report renders the `language`, `static-check`, and `installed` table. Runtime is dominated by executable resolution probing. Side effects are limited to temporary filesystem mutation.
  * @return {void} No return value.
  * @throws {AssertionError} Throws when grouping, column values, or counts diverge from the documented contract.
  * @satisfies REQ-845, REQ-846, TST-274
@@ -39,7 +39,7 @@ test("req-audit renders configured checkers grouped by language with language, s
     config["static-check"] = {
       C: createStaticCheckLanguageConfig([
         { module: "Command", cmd: missingCommand },
-        { module: "Dummy", cmd: "dummy-driver" },
+        { module: "Legacy", cmd: "legacy-driver" },
       ]),
       Python: createStaticCheckLanguageConfig(
         [{ module: "Command", cmd: "node", params: ["--version"] }],
@@ -56,7 +56,7 @@ test("req-audit renders configured checkers grouped by language with language, s
       result.rows.map((row) => [row.language, row.checker, row.installed]),
       [
         ["C", missingCommand, "no"],
-        ["C", "dummy-driver", "n/a"],
+        ["C", "legacy-driver", "n/a"],
         ["Python", "node --version", "yes"],
         ["TypeScript", "node", "yes"],
       ],
@@ -71,14 +71,14 @@ test("req-audit renders configured checkers grouped by language with language, s
       return index;
     };
     const missingIndex = lineIndexOf(missingCommand);
-    const dummyIndex = lineIndexOf("dummy-driver");
+    const legacyIndex = lineIndexOf("legacy-driver");
     const pythonIndex = lineIndexOf("node --version");
     const typescriptIndex = reportLines.findIndex(
       (line, index) => index > pythonIndex && line.includes(" node "),
     );
     assert.notEqual(typescriptIndex, -1, "missing report line for the bare TypeScript node entry");
-    assert.ok(missingIndex < dummyIndex, "C rows stay grouped consecutively");
-    assert.ok(dummyIndex < pythonIndex, "Python rows follow the grouped C rows");
+    assert.ok(missingIndex < legacyIndex, "C rows stay grouped consecutively");
+    assert.ok(legacyIndex < pythonIndex, "Python rows follow the grouped C rows");
     assert.ok(pythonIndex < typescriptIndex, "TypeScript rows follow the grouped Python rows");
     assert.ok(result.report.includes(projectBase), "report names the audited project base");
   } finally {
@@ -100,7 +100,7 @@ test("req-audit frames the table with rounded corners and the double-line header
     config["static-check"] = {
       C: createStaticCheckLanguageConfig([
         { module: "Command", cmd: "pi-usereq-audit-missing-checker" },
-        { module: "Dummy", cmd: "dummy-driver" },
+        { module: "Legacy", cmd: "legacy-driver" },
       ]),
     };
 

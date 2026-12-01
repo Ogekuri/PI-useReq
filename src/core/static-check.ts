@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Defines static-check language mappings and checker dispatch implementations.
- * @details Parses Command-only user static-check specifications, preserves debug `Dummy` config handling, resolves file targets, and runs modular dummy or command-based analyzers. Runtime is linear in file count plus external tool cost. Side effects include filesystem reads, PATH probing, process spawning, and console output.
+ * @details Parses Command-only user static-check specifications, resolves file targets, and runs modular command-based analyzers. Runtime is linear in file count plus external tool cost. Side effects include filesystem reads, PATH probing, process spawning, and console output.
  */
 
 import fs from "node:fs";
@@ -80,12 +80,6 @@ export const STATIC_CHECK_EXT_TO_LANG: Record<string, string> = {
 export const STATIC_CHECK_MODULES = ["Command"] as const;
 
 /**
- * @brief Lists the persisted or debug-capable static-check module identifiers.
- * @details The tuple augments user-configurable modules with debug-only `Dummy` support used by existing config payloads and the standalone test driver. Access complexity is O(1).
- */
-const STATIC_CHECK_PERSISTED_MODULES = ["Dummy", "Command"] as const;
-
-/**
  * @brief Describes supported extensions for one canonical static-check language.
  * @details The interface is used for UI rendering and capability reporting only. It is compile-time only and adds no runtime cost.
  */
@@ -136,15 +130,6 @@ export function getSupportedStaticCheckLanguageSupport(): StaticCheckLanguageSup
  */
 function formatStaticCheckModules(): string {
   return STATIC_CHECK_MODULES.join(", ");
-}
-
-/**
- * @brief Formats the persisted or debug-capable module list for dispatch diagnostics.
- * @details Joins `STATIC_CHECK_PERSISTED_MODULES` with commas for error strings emitted while executing existing config entries or debug-driver requests. Time complexity is O(n). No side effects occur.
- * @return {string} Comma-delimited persisted module names.
- */
-function formatDispatchStaticCheckModules(): string {
-  return STATIC_CHECK_PERSISTED_MODULES.join(", ");
 }
 
 /**
@@ -460,11 +445,11 @@ export function supportsStaticCheckCrateScan(cmd: string | undefined): boolean {
 }
 
 /**
- * @brief Provides the shared and debug-capable base implementation for file-oriented static checks.
- * @details Resolves input files once, emits standardized headers, implements the debug `Dummy` checker behavior, and defines overridable `checkFile` plus `emitLine` hooks used by concrete analyzers. Runtime is O(f) plus subclass checker cost. Side effects include console output.
+ * @brief Provides the shared base implementation for file-oriented static checks.
+ * @details Resolves input files once, emits standardized headers, and defines overridable `checkFile` plus `emitLine` hooks used by concrete analyzers. Runtime is O(f) plus subclass checker cost. Side effects include console output.
  */
 export class StaticCheckBase {
-  static LABEL = "Dummy";
+  static LABEL = "Command";
   protected files: string[];
   protected extraArgs: string[];
   protected label: string;
@@ -964,7 +949,7 @@ export function isStaticCheckEntryExecutableAvailable(langConfig: StaticCheckEnt
 
 /**
  * @brief Dispatches one configured static checker for a single file.
- * @details Selects the debug `Dummy` or user-facing `Command` implementation by module name, normalizes parameter arrays, and runs exactly one checker instance against the target file; `Command` entries carrying `scan-by-crate: true` and a crate-level-capable command dispatch crate-level execution without the file target. Runtime is dominated by the selected checker. Side effects include console output and possible process spawning.
+ * @details Selects the user-facing `Command` implementation by module name, normalizes parameter arrays, and runs exactly one checker instance against the target file; `Command` entries carrying `scan-by-crate: true` and a crate-level-capable command dispatch crate-level execution without the file target. Runtime is dominated by the selected checker. Side effects include console output and possible process spawning.
  * @param[in] filePath {string} Absolute or relative file path to check.
  * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry.
  * @param[in] options {{ projectBase?: string }} Optional execution controls.
@@ -981,8 +966,6 @@ export function dispatchStaticCheckForFile(
   const params = Array.isArray(langConfig.params) ? langConfig.params.map(String) : [];
   const cmd = typeof langConfig.cmd === "string" ? langConfig.cmd : undefined;
   switch (moduleName.toLowerCase()) {
-    case "dummy":
-      return new StaticCheckBase([filePath], params).run();
     case "command":
       if (!cmd) {
         throw new ReqError(`Error: Command module requires 'cmd' in static-check config for '${filePath}'.`, 1);
@@ -993,7 +976,7 @@ export function dispatchStaticCheckForFile(
       return new StaticCheckCommand(cmd, [filePath], params).run();
     default:
       throw new ReqError(
-        `Error: unknown static-check module '${moduleName}'. Valid modules: ${formatDispatchStaticCheckModules()}`,
+        `Error: unknown static-check module '${moduleName}'. Valid modules: ${formatStaticCheckModules()}`,
         1,
       );
   }
@@ -1001,19 +984,17 @@ export function dispatchStaticCheckForFile(
 
 /**
  * @brief Runs the standalone static-check test driver.
- * @details Dispatches debug `dummy` or user-facing `command` subcommands without consulting project configuration. Runtime is O(n) in argument count plus checker cost. Side effects include console output and external process spawning.
+ * @details Dispatches the user-facing `command` subcommand without consulting project configuration. Runtime is O(n) in argument count plus checker cost. Side effects include console output and external process spawning.
  * @param[in] argv {string[]} Raw static-check subcommand arguments.
  * @return {number} Checker exit status where `0` means success.
  * @throws {ReqError} Throws when no subcommand is provided, the subcommand is unknown, or required arguments are missing.
  */
 export function runStaticCheck(argv: string[]): number {
   if (argv.length === 0) {
-    throw new ReqError("Error: --test-static-check requires a subcommand: dummy, command.", 1);
+    throw new ReqError("Error: --test-static-check requires a subcommand: command.", 1);
   }
   const [subcommand, ...rest] = argv;
   switch (subcommand) {
-    case "dummy":
-      return new StaticCheckBase(rest).run();
     case "command": {
       if (rest.length === 0) {
         throw new ReqError("Error: --test-static-check command requires a <cmd> argument.", 1);
@@ -1026,7 +1007,7 @@ export function runStaticCheck(argv: string[]): number {
     }
     default:
       throw new ReqError(
-        `Error: unknown --test-static-check subcommand '${subcommand}'. Valid subcommands: dummy, command.`,
+        `Error: unknown --test-static-check subcommand '${subcommand}'. Valid subcommands: command.`,
         1,
       );
   }

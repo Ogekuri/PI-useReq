@@ -325,11 +325,6 @@ function buildStandaloneScenarios(): AttendedScenario[] {
         ["--files-find", tagFilter, ".*", relativeFixturePath],
       ),
       createStandaloneScenario(
-        `standalone/test-static-check-dummy/${fixtureName}`,
-        path.posix.join("standalone", "test-static-check-dummy", `${fixtureName}.json`),
-        ["--test-static-check", "dummy", relativeFixturePath],
-      ),
-      createStandaloneScenario(
         `standalone/test-static-check-command/${fixtureName}`,
         path.posix.join("standalone", "test-static-check-command", `${fixtureName}.json`),
         ["--test-static-check", "command", "false", relativeFixturePath],

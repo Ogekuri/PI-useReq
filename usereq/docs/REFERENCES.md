@@ -7872,10 +7872,10 @@ import { collectSourceFiles } from "./tool-runner.js";
 
 ---
 
-# static-check.ts | TypeScript | 1033L | 35 symbols | 8 imports | 52 comments
+# static-check.ts | TypeScript | 1014L | 34 symbols | 8 imports | 50 comments
 > Path: `src/core/static-check.ts`
 - @brief Defines static-check language mappings and checker dispatch implementations.
-- @details Parses Command-only user static-check specifications, preserves debug `Dummy` config handling, resolves file targets, and runs modular dummy or command-based analyzers. Runtime is linear in file count plus external tool cost. Side effects include filesystem reads, PATH probing, process spawning, and console output.
+- @details Parses Command-only user static-check specifications, resolves file targets, and runs modular command-based analyzers. Runtime is linear in file count plus external tool cost. Side effects include filesystem reads, PATH probing, process spawning, and console output.
 
 ## Imports
 ```
@@ -7891,44 +7891,39 @@ import { getInstallationPath } from "./path-context.js";
 
 ## Definitions
 
-### iface `export interface StaticCheckLanguageSupport` (L92-95)
+### iface `export interface StaticCheckLanguageSupport` (L86-89)
 - @brief Describes supported extensions for one canonical static-check language.
 - @details The interface is used for UI rendering and capability reporting only. It is compile-time only and adds no runtime cost.
 
-### fn `export function getSupportedStaticCheckLanguages(): string[]` (L110-112)
+### fn `export function getSupportedStaticCheckLanguages(): string[]` (L104-106)
 - @brief Returns the sorted list of canonical languages with extension support.
 - @details Deduplicates the extension map values and sorts them alphabetically for stable UI and error messages. Runtime is O(n log n). No side effects occur.
 - @return {string[]} Sorted canonical language names.
 
-### fn `export function getSupportedStaticCheckLanguageSupport(): StaticCheckLanguageSupport[]` (L119-130)
+### fn `export function getSupportedStaticCheckLanguageSupport(): StaticCheckLanguageSupport[]` (L113-124)
 - @brief Returns supported languages paired with their known file extensions.
 - @details Groups extensions by canonical language and emits alphabetically sorted extension lists. Runtime is O(n log n). No external state is mutated.
 - @return {StaticCheckLanguageSupport[]} Sorted language-support descriptors.
 
-### fn `function formatStaticCheckModules(): string` (L137-139)
+### fn `function formatStaticCheckModules(): string` (L131-133)
 - @brief Formats the user-configurable module list for diagnostics.
 - @details Joins `STATIC_CHECK_MODULES` with commas for direct insertion into user-facing error strings. Time complexity is O(n). No side effects occur.
 - @return {string} Comma-delimited user-configurable module names.
 
-### fn `function formatDispatchStaticCheckModules(): string` (L146-148)
-- @brief Formats the persisted or debug-capable module list for dispatch diagnostics.
-- @details Joins `STATIC_CHECK_PERSISTED_MODULES` with commas for error strings emitted while executing existing config entries or debug-driver requests. Time complexity is O(n). No side effects occur.
-- @return {string} Comma-delimited persisted module names.
-
-### fn `function splitCsvLikeTokens(specRhs: string): string[]` (L156-178)
+### fn `function splitCsvLikeTokens(specRhs: string): string[]` (L141-163)
 - @brief Splits a comma-delimited static-check specification while honoring quotes.
 - @details Performs a single pass over the right-hand side of `LANG=...`, preserving commas inside quoted segments. Runtime is O(n). No side effects occur.
 - @param[in] specRhs {string} Right-hand side of the enable-static-check specification.
 - @return {string[]} Parsed tokens with surrounding whitespace trimmed.
 
-### fn `export function parseEnableStaticCheck(spec: string): [string, StaticCheckEntry]` (L187-235)
+### fn `export function parseEnableStaticCheck(spec: string): [string, StaticCheckEntry]` (L172-220)
 - @brief Parses one `LANG=Command,CMD[,PARAM...]` static-check specification.
 - @details Validates the language alias, canonicalizes the Command module name, enforces the required executable argument, and returns a config entry ready for persistence. Runtime is O(n) in specification length. No external state is mutated.
 - @param[in] spec {string} Raw static-check specification string.
 - @return {[string, StaticCheckEntry]} Tuple of canonical language name and normalized checker configuration.
 - @throws {ReqError} Throws for missing separators, unknown languages, non-Command modules, or missing required command arguments.
 
-### fn `export function buildStaticCheckEntryIdentity(language: string, entry: StaticCheckEntry): string` (L245-250)
+### fn `export function buildStaticCheckEntryIdentity(language: string, entry: StaticCheckEntry): string` (L230-235)
 - @brief Builds the duplicate-identity token for one static-check entry.
 - @details Canonicalizes the language key, module name, command name, and parameter list into a stable JSON tuple used for merge deduplication. Runtime is O(p) in parameter count. No side effects occur.
 - @param[in] language {string} Canonical or alias language name associated with the entry.
@@ -7936,7 +7931,7 @@ import { getInstallationPath } from "./path-context.js";
 - @return {string} Stable identity token suitable for equality comparison.
 - @satisfies REQ-036
 
-### fn `export function validateStaticCheckEntry(entry: StaticCheckEntry): void` (L260-271)
+### fn `export function validateStaticCheckEntry(entry: StaticCheckEntry): void` (L245-256)
 - @brief Validates pre-persistence invariants for one static-check entry.
 - @details Rejects `Command` entries whose executable cannot be resolved before config writes while leaving non-command modules untouched. Runtime is O(p) in PATH entry count. Side effects are limited to filesystem reads.
 - @param[in] entry {StaticCheckEntry} Static-check configuration entry to validate.
@@ -7944,44 +7939,44 @@ import { getInstallationPath } from "./path-context.js";
 - @throws {ReqError} Throws when a `Command` entry omits `cmd` or resolves to a non-executable program.
 - @satisfies REQ-037
 
-### fn `function resolveFiles(inputs: string[]): string[]` (L279-303)
+### fn `function resolveFiles(inputs: string[]): string[]` (L264-288)
 - @brief Resolves explicit files, directories, and glob patterns into absolute file paths.
 - @details Expands glob inputs with `fast-glob`, enumerates direct children for directory inputs, accepts regular files, and warns for invalid entries. Runtime is O(n + m) where m is the total matched path count. Side effects are filesystem reads and warning output to stderr.
 - @param[in] inputs {string[]} Raw file, directory, or glob inputs.
 - @return {string[]} Unique absolute file paths.
 
-### fn `function normalizeStaticCheckDirScanCommand(cmd: string): string` (L323-325)
+### fn `function normalizeStaticCheckDirScanCommand(cmd: string): string` (L308-310)
 - @brief Normalizes one checker command for directory-scan capability comparison.
 - @details Strips the `%%INSTALLATION_PATH%%` keyword, reduces the candidate to its basename, and lowercases it so explicit paths and bare command names compare identically. Runtime is O(p) in command length. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name or installation-anchored path.
 - @return {string} Normalized command basename.
 
-### fn `function isStaticCheckTscCommand(cmd: string): boolean` (L341-343)
+### fn `function isStaticCheckTscCommand(cmd: string): boolean` (L326-328)
 - @brief Tests whether one configured Command checker targets the `tsc` TypeScript compiler.
 - @details Normalizes the candidate through `normalizeStaticCheckDirScanCommand(...)` — stripping the `%%INSTALLATION_PATH%%` keyword and reducing to the lowercased basename — so bare names, explicit paths, and installation-anchored spellings classify identically. Runtime is O(p) in command length. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name or installation-anchored path.
 - @return {boolean} `true` when the normalized command basename equals `tsc`.
 - @satisfies REQ-864
 
-### iface `interface StaticCheckConfigScanContract` (L349-353)
+### iface `interface StaticCheckConfigScanContract` (L334-338)
 - @brief Describes the project config-file scan contract of one config-scan-capable command.
 - @details Each contract names the project-managed configuration file, the config-file scan arguments appended to configured params for the primary project invocation, and the fallback arguments appended to configured params for the batched per-file fallback used when the configuration file is absent. The interface is compile-time only and introduces no runtime cost.
 
-### fn `export function getStaticCheckConfigScanFileName(cmd: string): string | undefined` (L386-388)
+### fn `export function getStaticCheckConfigScanFileName(cmd: string): string | undefined` (L371-373)
 - @brief Returns the project-managed config-file name of one config-scan-capable command.
 - @details Looks the normalized command basename up in `STATIC_CHECK_CONFIG_SCAN_COMMANDS` and returns the contract's `configFile` value. Runtime is O(p) in command length. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name or installation-anchored path.
 - @return {string | undefined} Project-managed config-file name, or `undefined` when the command is not config-scan capable.
 - @satisfies REQ-873, REQ-874
 
-### fn `export function supportsStaticCheckConfigScan(cmd: string | undefined): boolean` (L397-402)
+### fn `export function supportsStaticCheckConfigScan(cmd: string | undefined): boolean` (L382-387)
 - @brief Tests whether one Command checker supports project config-file scan execution.
 - @details Accepts exactly the checkers whose normalized command basename maps to a contract in `STATIC_CHECK_CONFIG_SCAN_COMMANDS`; currently only `tsc`, whose project scan runs through the project-managed `tsconfig.json`. Runtime is O(p) in command length. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name, explicit path, or `%%INSTALLATION_PATH%%`-anchored path.
 - @return {boolean} `true` when the command is config-file-scan capable.
 - @satisfies REQ-870
 
-### fn `export function resolveStaticCheckConfigScanFile(cmd: string, projectBase: string): string | undefined` (L412-419)
+### fn `export function resolveStaticCheckConfigScanFile(cmd: string, projectBase: string): string | undefined` (L397-404)
 - @brief Resolves the project-managed config-file path of one config-scan-capable command.
 - @details Joins the command contract's `configFile` name with the project base and probes regular-file existence so callers can select the config-file scan mode only when the project manages the configuration file. Runtime is O(1). Side effects are limited to filesystem reads.
 - @param[in] cmd {string} Configured checker executable name or installation-anchored path.
@@ -7989,7 +7984,7 @@ import { getInstallationPath } from "./path-context.js";
 - @return {string | undefined} Absolute configuration-file path when it exists as a regular file; `undefined` when the command is not config-scan capable or the file is absent.
 - @satisfies REQ-872, REQ-874
 
-### fn `function filterStaticCheckTscIgnoreConfigArgs(cmd: string, args: string[]): string[]` (L429-431)
+### fn `function filterStaticCheckTscIgnoreConfigArgs(cmd: string, args: string[]): string[]` (L414-416)
 - @brief Strips the recognized `tsc` `--ignoreConfig` pseudo-parameter from one argument vector.
 - @details Filters `--ignoreConfig` out only when the command normalizes to `tsc` so the pseudo-parameter never reaches the executable while non-`tsc` argument vectors stay untouched. Runtime is O(a) in argument count. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name or installation-anchored path.
@@ -7997,7 +7992,7 @@ import { getInstallationPath } from "./path-context.js";
 - @return {string[]} Argument vector without the `tsc` `--ignoreConfig` pseudo-parameter.
 - @satisfies REQ-864
 
-### fn `export function supportsStaticCheckDirScan(cmd: string | undefined): boolean` (L441-446)
+### fn `export function supportsStaticCheckDirScan(cmd: string | undefined): boolean` (L426-431)
 - @brief Tests whether one Command checker supports recursive directory-scan execution.
 - @details Accepts exactly the checkers that natively accept recursive directory targets and expose a CLI exclusion flag for the project fixture roots: `cppcheck`, `ruff`, `eslint`, and `gosec`. Runtime is O(p) in command length. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name, explicit path, or `%%INSTALLATION_PATH%%`-anchored path.
@@ -8005,23 +8000,23 @@ import { getInstallationPath } from "./path-context.js";
 - @note `staticcheck` and `cargo clippy` are deliberately excluded: neither exposes a checker-native directory-exclusion flag (`staticcheck` analyzes Go packages without directory exclusion arguments; `cargo clippy` analyzes the whole crate and ignores directory targets), so they cannot honor the REQ-698 fixture-root exclusion contract; crate-level `cargo` analysis is handled by the `scan-by-crate` mode (`supportsStaticCheckCrateScan`).
 - @satisfies REQ-695
 
-### fn `export function supportsStaticCheckCrateScan(cmd: string | undefined): boolean` (L455-460)
+### fn `export function supportsStaticCheckCrateScan(cmd: string | undefined): boolean` (L440-445)
 - @brief Tests whether one Command checker supports crate-level execution.
 - @details Accepts exactly the checkers whose normalized command basename equals `cargo`: cargo subcommand invocations such as `cargo clippy` and `cargo geiger` analyze the whole crate from the manifest directory and accept neither file nor directory targets. Runtime is O(p) in command length. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name, explicit path, or `%%INSTALLATION_PATH%%`-anchored path.
 - @return {boolean} `true` when the command is crate-level capable.
 - @satisfies REQ-850
 
-### class `export class StaticCheckBase` (L466-537)
-- @brief Provides the shared and debug-capable base implementation for file-oriented static checks.
-- @details Resolves input files once, emits standardized headers, implements the debug `Dummy` checker behavior, and defines overridable `checkFile` plus `emitLine` hooks used by concrete analyzers. Runtime is O(f) plus subclass checker cost. Side effects include console output.
+### class `export class StaticCheckBase` (L451-522)
+- @brief Provides the shared base implementation for file-oriented static checks.
+- @details Resolves input files once, emits standardized headers, and defines overridable `checkFile` plus `emitLine` hooks used by concrete analyzers. Runtime is O(f) plus subclass checker cost. Side effects include console output.
 
-### class `export class StaticCheckCommand extends StaticCheckBase` : StaticCheckBase (L544-602)
+### class `export class StaticCheckCommand extends StaticCheckBase` : StaticCheckBase (L529-587)
 - @brief Runs the user-facing external-command static checker.
 - @details Validates command availability on PATH during construction, consumes the recognized `tsc` `--ignoreConfig` pseudo-parameter from the configured extra arguments before invocation, then invokes the command with the forwarded extra arguments plus one target file at a time. Runtime is dominated by external command execution. Side effects include PATH probing, process spawning, and console output.
 - @satisfies REQ-864
 
-### fn `function buildStaticCheckDirScanExclusionArgs(cmd: string, excludedDirectoryPaths: string[]): string[]` (L612-618)
+### fn `function buildStaticCheckDirScanExclusionArgs(cmd: string, excludedDirectoryPaths: string[]): string[]` (L597-603)
 - @brief Builds checker-native exclusion arguments for one directory-scan-capable command.
 - @details Maps the normalized command basename onto its native exclusion flag so directory-scan invocations honor the project fixture-root exclusion contract: `cppcheck -i <root>`, `ruff --exclude <root>`, `eslint --ignore-pattern <root>/**`, and `gosec -exclude-dir <root>`. Commands without a native exclusion flag produce no arguments. Runtime is O(r) in exclusion-root count. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name or installation-anchored path.
@@ -8029,7 +8024,7 @@ import { getInstallationPath } from "./path-context.js";
 - @return {string[]} Ordered exclusion argument tokens appended before directory targets.
 - @satisfies REQ-698, REQ-830
 
-### fn `function emitStaticCheckCommandBlock(header: string, failed: boolean, evidence: string): void` (L629-636)
+### fn `function emitStaticCheckCommandBlock(header: string, failed: boolean, evidence: string): void` (L614-621)
 - @brief Emits one executed checker command block for a completed external command invocation.
 - @details Prints the header naming the executed command, then the supplied captured evidence text when non-empty, then the `Result: OK` or `Result: ERROR` result line, and terminates the block with exactly one empty line so every executed checker invocation produces one self-delimiting block regardless of exit status. Runtime is O(n) in emitted text length. Side effect: writes to stdout.
 - @param[in] header {string} Pre-rendered `# Static-Check(...)` header line naming the configured command and its complete executed argument vector.
@@ -8038,7 +8033,7 @@ import { getInstallationPath } from "./path-context.js";
 - @return {void} No return value.
 - @satisfies REQ-885, REQ-886, REQ-887, REQ-891
 
-### fn `export function dispatchStaticCheckForDirectories(` (L648-651)
+### fn `export function dispatchStaticCheckForDirectories(` (L633-636)
 - @brief Dispatches one configured static checker over directory roots as a single recursive invocation.
 - @details Resolves the Command executable, appends checker-native exclusion arguments for the supplied fixture roots, executes one process with `[..., params, ...exclusionArgs, ...directoryPaths]` from the project base so checker-native recursive discovery replaces per-file dispatch, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-dir))` header naming the configured command followed by the complete executed argument vector, the captured stdout plus stderr when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
 - @param[in] directoryPaths {string[]} Absolute directory roots passed to the checker.
@@ -8048,7 +8043,7 @@ import { getInstallationPath } from "./path-context.js";
 - @throws {ReqError} Throws for non-Command modules, missing `cmd`, missing directories, or unresolvable executables.
 - @satisfies REQ-697, REQ-698, REQ-885, REQ-886, REQ-887, REQ-891
 
-### fn `export function dispatchStaticCheckForConfig(` (L695-697)
+### fn `export function dispatchStaticCheckForConfig(` (L680-682)
 - @brief Dispatches one configured static checker as a single project config-file scan invocation.
 - @details Resolves the Command executable, appends the command contract's config-file scan arguments to the configured params, executes one process from the project base so the project-managed configuration file drives checker-native project discovery, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-config))` header naming the configured command followed by the complete executed argument vector, the captured stdout plus stderr when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
 - @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying effective `scan-by-config` TRUE.
@@ -8057,7 +8052,7 @@ import { getInstallationPath } from "./path-context.js";
 - @throws {ReqError} Throws for non-Command modules, missing `cmd`, non-config-scan-capable commands, or unresolvable executables.
 - @satisfies REQ-872, REQ-873, REQ-885, REQ-886, REQ-887, REQ-891
 
-### fn `export function dispatchStaticCheckForFiles(` (L741-744)
+### fn `export function dispatchStaticCheckForFiles(` (L726-729)
 - @brief Dispatches one configured static checker as one batched per-file invocation over explicit file targets.
 - @details Resolves the Command executable, strips the recognized `tsc` `--ignoreConfig` pseudo-parameter, appends the command contract's fallback arguments to the configured params, executes one process carrying every supplied file path from the project base so the batched `{} +`-style fallback invocation replaces one-process-per-file dispatch when the project-managed configuration file is absent, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-file))` header naming the configured command followed by the complete executed argument vector, the captured stdout plus stderr when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
 - @param[in] filePaths {string[]} Absolute file targets collected for the checker language.
@@ -8067,7 +8062,7 @@ import { getInstallationPath } from "./path-context.js";
 - @throws {ReqError} Throws for non-Command modules, missing `cmd`, empty file targets, non-config-scan-capable commands, or unresolvable executables.
 - @satisfies REQ-864, REQ-875, REQ-885, REQ-886, REQ-887, REQ-891
 
-### fn `function filterCrateEvidenceLines(` (L794-818)
+### fn `function filterCrateEvidenceLines(` (L779-803)
 - @brief Filters captured crate-level checker evidence lines that reference excluded fixture roots.
 - @details Splits the captured checker output into lines and drops every line containing an excluded fixture-root token in absolute or project-relative form, with path separators normalized to `/`, because crate-level commands such as `cargo clippy` and `cargo geiger` expose no checker-native directory-exclusion flags. Runtime is O(l * r) in evidence-line and exclusion-token count. No side effects occur.
 - @param[in] evidence {string} Captured checker stdout plus stderr text.
@@ -8076,7 +8071,7 @@ import { getInstallationPath } from "./path-context.js";
 - @return {string} Evidence text with fixture-referencing lines removed.
 - @satisfies REQ-852
 
-### fn `export function dispatchStaticCheckForCrate(` (L829-831)
+### fn `export function dispatchStaticCheckForCrate(` (L814-816)
 - @brief Dispatches one configured static checker as a single crate-level invocation.
 - @details Resolves the Command executable, executes one process carrying only the configured params from the project base without file or directory targets, filters captured evidence through `filterCrateEvidenceLines` so fixture-root references never reach the report, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-crate))` header naming the configured command followed by its params, the filtered captured output when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. A missing crate manifest surfaces as a `Result: ERROR` block carrying the cargo diagnostic. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
 - @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying effective `scan-by-crate` TRUE.
@@ -8085,42 +8080,42 @@ import { getInstallationPath } from "./path-context.js";
 - @throws {ReqError} Throws for non-Command modules, missing `cmd`, or unresolvable executables.
 - @satisfies REQ-851, REQ-852, REQ-885, REQ-886, REQ-887, REQ-891
 
-### fn `function isExecutableFile(candidate: string): boolean` (L871-881)
+### fn `function isExecutableFile(candidate: string): boolean` (L856-866)
 - @brief Tests whether one filesystem path is executable.
 - @details Requires the candidate to exist, be a regular file, and pass `X_OK` access checks. Runtime is O(1). Side effects are limited to filesystem reads.
 - @param[in] candidate {string} Absolute or relative path to inspect.
 - @return {boolean} `true` when the candidate is executable by the current process.
 
-### fn `export function findExecutable(cmd: string): string | undefined` (L889-900)
+### fn `export function findExecutable(cmd: string): string | undefined` (L874-885)
 - @brief Locates an executable by scanning the current PATH.
 - @details Checks each PATH directory for an executable file named exactly as the requested command. Runtime is O(p) in PATH entry count. Side effects are filesystem reads.
 - @param[in] cmd {string} Executable name to locate.
 - @return {string | undefined} Absolute executable path, or `undefined` when not found.
 
-### fn `export function resolveCheckerExecutable(cmd: string): string | undefined` (L909-916)
+### fn `export function resolveCheckerExecutable(cmd: string): string | undefined` (L894-901)
 - @brief Resolves one checker executable across installation-keyword, explicit-path, and PATH locations.
 - @details Substitutes the `%%INSTALLATION_PATH%%` keyword with the runtime installation path and verifies the resulting explicit path when present, then delegates every other candidate to the `PATH` scan so default configuration resolves user-system executables without probing installation-owned `node_modules/.bin` directories. Runtime is O(p) in PATH entry count plus bounded filesystem metadata checks. Side effects are limited to filesystem reads.
 - @param[in] cmd {string} Executable name, explicit path, or `%%INSTALLATION_PATH%%`-anchored path to resolve.
 - @return {string | undefined} Absolute executable path, or `undefined` when not found in any probed location.
 - @satisfies REQ-023, REQ-037, DES-018, DES-019, REQ-350, REQ-351, REQ-865, REQ-866
 
-### fn `export function checkDefaultCheckersAvailability(config: UseReqConfig): string[]` (L925-945)
+### fn `export function checkDefaultCheckersAvailability(config: UseReqConfig): string[]` (L910-930)
 - @brief Determines which enabled static-check executables are missing from the runtime environment.
 - @details Iterates every enabled language checker entry in the effective config, resolves each `Command` entry executable through `resolveCheckerExecutable`, and collects the missing command names so the caller can surface one consolidated warning. Runtime is O(l * c * p) where l is language count, c is checker count, and p is PATH entry count. Side effects are limited to filesystem reads.
 - @param[in] config {UseReqConfig} Effective merged configuration.
 - @return {string[]} Unique command names that are enabled but unresolvable.
 - @satisfies REQ-341, REQ-343, REQ-344
 
-### fn `export function isStaticCheckEntryExecutableAvailable(langConfig: StaticCheckEntry): boolean` (L954-963)
+### fn `export function isStaticCheckEntryExecutableAvailable(langConfig: StaticCheckEntry): boolean` (L939-948)
 - @brief Reports whether one configured static-check entry has an available executable.
 - @details Gates only `Command` entries carrying a non-empty `cmd`; those resolve through the shared `resolveCheckerExecutable` probe covering `%%INSTALLATION_PATH%%`-anchored paths, explicit paths, and `PATH`. Non-`Command` modules and entries without `cmd` report available so configuration defects surface at dispatch instead of being silently skipped. Runtime is O(p) in PATH entry count. Side effects are limited to filesystem reads.
 - @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry.
 - @return {boolean} `true` when the entry is dispatchable or its `Command` executable resolves on the system; `false` when the configured `Command` executable is unavailable.
 - @satisfies REQ-023, REQ-865, REQ-866
 
-### fn `export function dispatchStaticCheckForFile(` (L975-978)
+### fn `export function dispatchStaticCheckForFile(` (L960-963)
 - @brief Dispatches one configured static checker for a single file.
-- @details Selects the debug `Dummy` or user-facing `Command` implementation by module name, normalizes parameter arrays, and runs exactly one checker instance against the target file; `Command` entries carrying `scan-by-crate: true` and a crate-level-capable command dispatch crate-level execution without the file target. Runtime is dominated by the selected checker. Side effects include console output and possible process spawning.
+- @details Selects the user-facing `Command` implementation by module name, normalizes parameter arrays, and runs exactly one checker instance against the target file; `Command` entries carrying `scan-by-crate: true` and a crate-level-capable command dispatch crate-level execution without the file target. Runtime is dominated by the selected checker. Side effects include console output and possible process spawning.
 - @param[in] filePath {string} Absolute or relative file path to check.
 - @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry.
 - @param[in] options {{ projectBase?: string }} Optional execution controls.
@@ -8128,9 +8123,9 @@ import { getInstallationPath } from "./path-context.js";
 - @throws {ReqError} Throws when configuration is incomplete or names an unknown module.
 - @satisfies REQ-854, REQ-885, REQ-886, REQ-887, REQ-891
 
-### fn `export function runStaticCheck(argv: string[]): number` (L1009-1033)
+### fn `export function runStaticCheck(argv: string[]): number` (L992-1014)
 - @brief Runs the standalone static-check test driver.
-- @details Dispatches debug `dummy` or user-facing `command` subcommands without consulting project configuration. Runtime is O(n) in argument count plus checker cost. Side effects include console output and external process spawning.
+- @details Dispatches the user-facing `command` subcommand without consulting project configuration. Runtime is O(n) in argument count plus checker cost. Side effects include console output and external process spawning.
 - @param[in] argv {string[]} Raw static-check subcommand arguments.
 - @return {number} Checker exit status where `0` means success.
 - @throws {ReqError} Throws when no subcommand is provided, the subcommand is unknown, or required arguments are missing.
@@ -8138,41 +8133,40 @@ import { getInstallationPath } from "./path-context.js";
 ## Symbol Index
 |Symbol|Kind|Vis|Lines|Sig|
 |---|---|---|---|---|
-|`StaticCheckLanguageSupport`|iface||92-95|export interface StaticCheckLanguageSupport|
-|`getSupportedStaticCheckLanguages`|fn||110-112|export function getSupportedStaticCheckLanguages(): string[]|
-|`getSupportedStaticCheckLanguageSupport`|fn||119-130|export function getSupportedStaticCheckLanguageSupport():...|
-|`formatStaticCheckModules`|fn||137-139|function formatStaticCheckModules(): string|
-|`formatDispatchStaticCheckModules`|fn||146-148|function formatDispatchStaticCheckModules(): string|
-|`splitCsvLikeTokens`|fn||156-178|function splitCsvLikeTokens(specRhs: string): string[]|
-|`parseEnableStaticCheck`|fn||187-235|export function parseEnableStaticCheck(spec: string): [st...|
-|`buildStaticCheckEntryIdentity`|fn||245-250|export function buildStaticCheckEntryIdentity(language: s...|
-|`validateStaticCheckEntry`|fn||260-271|export function validateStaticCheckEntry(entry: StaticChe...|
-|`resolveFiles`|fn||279-303|function resolveFiles(inputs: string[]): string[]|
-|`normalizeStaticCheckDirScanCommand`|fn||323-325|function normalizeStaticCheckDirScanCommand(cmd: string):...|
-|`isStaticCheckTscCommand`|fn||341-343|function isStaticCheckTscCommand(cmd: string): boolean|
-|`StaticCheckConfigScanContract`|iface||349-353|interface StaticCheckConfigScanContract|
-|`getStaticCheckConfigScanFileName`|fn||386-388|export function getStaticCheckConfigScanFileName(cmd: str...|
-|`supportsStaticCheckConfigScan`|fn||397-402|export function supportsStaticCheckConfigScan(cmd: string...|
-|`resolveStaticCheckConfigScanFile`|fn||412-419|export function resolveStaticCheckConfigScanFile(cmd: str...|
-|`filterStaticCheckTscIgnoreConfigArgs`|fn||429-431|function filterStaticCheckTscIgnoreConfigArgs(cmd: string...|
-|`supportsStaticCheckDirScan`|fn||441-446|export function supportsStaticCheckDirScan(cmd: string | ...|
-|`supportsStaticCheckCrateScan`|fn||455-460|export function supportsStaticCheckCrateScan(cmd: string ...|
-|`StaticCheckBase`|class||466-537|export class StaticCheckBase|
-|`StaticCheckCommand`|class||544-602|export class StaticCheckCommand extends StaticCheckBase|
-|`buildStaticCheckDirScanExclusionArgs`|fn||612-618|function buildStaticCheckDirScanExclusionArgs(cmd: string...|
-|`emitStaticCheckCommandBlock`|fn||629-636|function emitStaticCheckCommandBlock(header: string, fail...|
-|`dispatchStaticCheckForDirectories`|fn||648-651|export function dispatchStaticCheckForDirectories(|
-|`dispatchStaticCheckForConfig`|fn||695-697|export function dispatchStaticCheckForConfig(|
-|`dispatchStaticCheckForFiles`|fn||741-744|export function dispatchStaticCheckForFiles(|
-|`filterCrateEvidenceLines`|fn||794-818|function filterCrateEvidenceLines(|
-|`dispatchStaticCheckForCrate`|fn||829-831|export function dispatchStaticCheckForCrate(|
-|`isExecutableFile`|fn||871-881|function isExecutableFile(candidate: string): boolean|
-|`findExecutable`|fn||889-900|export function findExecutable(cmd: string): string | und...|
-|`resolveCheckerExecutable`|fn||909-916|export function resolveCheckerExecutable(cmd: string): st...|
-|`checkDefaultCheckersAvailability`|fn||925-945|export function checkDefaultCheckersAvailability(config: ...|
-|`isStaticCheckEntryExecutableAvailable`|fn||954-963|export function isStaticCheckEntryExecutableAvailable(lan...|
-|`dispatchStaticCheckForFile`|fn||975-978|export function dispatchStaticCheckForFile(|
-|`runStaticCheck`|fn||1009-1033|export function runStaticCheck(argv: string[]): number|
+|`StaticCheckLanguageSupport`|iface||86-89|export interface StaticCheckLanguageSupport|
+|`getSupportedStaticCheckLanguages`|fn||104-106|export function getSupportedStaticCheckLanguages(): string[]|
+|`getSupportedStaticCheckLanguageSupport`|fn||113-124|export function getSupportedStaticCheckLanguageSupport():...|
+|`formatStaticCheckModules`|fn||131-133|function formatStaticCheckModules(): string|
+|`splitCsvLikeTokens`|fn||141-163|function splitCsvLikeTokens(specRhs: string): string[]|
+|`parseEnableStaticCheck`|fn||172-220|export function parseEnableStaticCheck(spec: string): [st...|
+|`buildStaticCheckEntryIdentity`|fn||230-235|export function buildStaticCheckEntryIdentity(language: s...|
+|`validateStaticCheckEntry`|fn||245-256|export function validateStaticCheckEntry(entry: StaticChe...|
+|`resolveFiles`|fn||264-288|function resolveFiles(inputs: string[]): string[]|
+|`normalizeStaticCheckDirScanCommand`|fn||308-310|function normalizeStaticCheckDirScanCommand(cmd: string):...|
+|`isStaticCheckTscCommand`|fn||326-328|function isStaticCheckTscCommand(cmd: string): boolean|
+|`StaticCheckConfigScanContract`|iface||334-338|interface StaticCheckConfigScanContract|
+|`getStaticCheckConfigScanFileName`|fn||371-373|export function getStaticCheckConfigScanFileName(cmd: str...|
+|`supportsStaticCheckConfigScan`|fn||382-387|export function supportsStaticCheckConfigScan(cmd: string...|
+|`resolveStaticCheckConfigScanFile`|fn||397-404|export function resolveStaticCheckConfigScanFile(cmd: str...|
+|`filterStaticCheckTscIgnoreConfigArgs`|fn||414-416|function filterStaticCheckTscIgnoreConfigArgs(cmd: string...|
+|`supportsStaticCheckDirScan`|fn||426-431|export function supportsStaticCheckDirScan(cmd: string | ...|
+|`supportsStaticCheckCrateScan`|fn||440-445|export function supportsStaticCheckCrateScan(cmd: string ...|
+|`StaticCheckBase`|class||451-522|export class StaticCheckBase|
+|`StaticCheckCommand`|class||529-587|export class StaticCheckCommand extends StaticCheckBase|
+|`buildStaticCheckDirScanExclusionArgs`|fn||597-603|function buildStaticCheckDirScanExclusionArgs(cmd: string...|
+|`emitStaticCheckCommandBlock`|fn||614-621|function emitStaticCheckCommandBlock(header: string, fail...|
+|`dispatchStaticCheckForDirectories`|fn||633-636|export function dispatchStaticCheckForDirectories(|
+|`dispatchStaticCheckForConfig`|fn||680-682|export function dispatchStaticCheckForConfig(|
+|`dispatchStaticCheckForFiles`|fn||726-729|export function dispatchStaticCheckForFiles(|
+|`filterCrateEvidenceLines`|fn||779-803|function filterCrateEvidenceLines(|
+|`dispatchStaticCheckForCrate`|fn||814-816|export function dispatchStaticCheckForCrate(|
+|`isExecutableFile`|fn||856-866|function isExecutableFile(candidate: string): boolean|
+|`findExecutable`|fn||874-885|export function findExecutable(cmd: string): string | und...|
+|`resolveCheckerExecutable`|fn||894-901|export function resolveCheckerExecutable(cmd: string): st...|
+|`checkDefaultCheckersAvailability`|fn||910-930|export function checkDefaultCheckersAvailability(config: ...|
+|`isStaticCheckEntryExecutableAvailable`|fn||939-948|export function isStaticCheckEntryExecutableAvailable(lan...|
+|`dispatchStaticCheckForFile`|fn||960-963|export function dispatchStaticCheckForFile(|
+|`runStaticCheck`|fn||992-1014|export function runStaticCheck(argv: string[]): number|
 
 
 ---
@@ -9710,7 +9704,7 @@ registration and status updates.
 - @details Serializes guided Command-oriented add and remove actions, renders one direct on/off toggle row for every supported language, and appends canonical terminal rows while omitting raw-spec and reference-only actions. Runtime is O(l). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered static-check menu choices.
-- @satisfies REQ-008, REQ-150, REQ-151, REQ-152, REQ-153, REQ-154, REQ-160, REQ-161, REQ-193, REQ-248, REQ-345, REQ-347
+- @satisfies REQ-008, REQ-150, REQ-151, REQ-152, REQ-153, REQ-154, REQ-160, REQ-193, REQ-248, REQ-345, REQ-347
 
 ### fn `function buildSupportedStaticCheckLanguageChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L5157-5174)
 - @brief Builds the shared settings-menu choices for supported static-check languages.
@@ -9767,7 +9761,7 @@ registration and status updates.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
 - @param[in,out] config {UseReqConfig} Mutable configuration object.
 - @return {Promise<void>} Promise resolved when the menu closes.
-- @satisfies REQ-008, REQ-151, REQ-152, REQ-153, REQ-154, REQ-160, REQ-161, REQ-193, REQ-195, REQ-248, REQ-253, REQ-345, REQ-346, REQ-347, REQ-348, REQ-349
+- @satisfies REQ-008, REQ-151, REQ-152, REQ-153, REQ-154, REQ-160, REQ-193, REQ-195, REQ-248, REQ-253, REQ-345, REQ-346, REQ-347, REQ-348, REQ-349
 
 ### fn `function formatContextFilesSummary(` (L5550-5565)
 - @brief Summarizes the `Context Files` flag state with measured sizes and context occupancy for the top-level menu value column.

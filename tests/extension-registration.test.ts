@@ -1837,7 +1837,7 @@ test("req-static-check tools return monolithic text payloads with minimal execut
   const { projectBase } = initFixtureRepo({
     fixtures: [],
     staticCheck: {
-      TypeScript: createStaticCheckLanguageConfig([{ module: "Dummy" }], "enable"),
+      TypeScript: createStaticCheckLanguageConfig([{ module: "Command", cmd: "node", params: ["-e", "process.exit(0)"] }], "enable"),
     },
   });
   fs.writeFileSync(path.join(projectBase, "src", "check.ts"), "export const VALUE = 1;\n", "utf8");
@@ -1857,7 +1857,7 @@ test("req-static-check tools return monolithic text payloads with minimal execut
     };
     assert.equal(
       filesStaticCheckResult.content?.[0]?.text,
-      `# Static-Check(Dummy): ${path.join(projectBase, "src", "check.ts")}\nResult: OK`,
+      `# Static-Check(Command[node]): node -e process.exit(0) ${path.join(projectBase, "src", "check.ts")}\nResult: OK`,
     );
     assert.equal(filesStaticCheckResult.details?.execution.code, 0);
     assert.ok(filesStaticCheckResult.details?.execution.stderr_lines?.some((line) => /src\/missing\.ts/.test(line)));
@@ -1868,7 +1868,7 @@ test("req-static-check tools return monolithic text payloads with minimal execut
     };
     assert.equal(
       staticCheckResult.content?.[0]?.text,
-      `# Static-Check(Dummy): ${path.join(projectBase, "src", "check.ts")}\nResult: OK`,
+      `# Static-Check(Command[node]): node -e process.exit(0) ${path.join(projectBase, "src", "check.ts")}\nResult: OK`,
     );
     assert.equal(staticCheckResult.details?.execution.code, 0);
     assert.deepEqual(staticCheckResult.details?.execution.stderr_lines, undefined);
@@ -1879,7 +1879,7 @@ test("req-static-check tools return monolithic text payloads with minimal execut
       "tests-dir": "tests",
       "src-dir": ["src"],
       "static-check": {
-        TypeScript: createStaticCheckLanguageConfig([{ module: "Dummy" }], "disable"),
+        TypeScript: createStaticCheckLanguageConfig([{ module: "Command", cmd: "node", params: ["-e", "process.exit(0)"] }], "disable"),
       },
     });
     const disabledFilesStaticCheckResult = await executeRegisteredTool(pi, "req-files-static-check", projectBase, {
@@ -1907,7 +1907,7 @@ test("debug tool wrapper commands mirror tool content and reject when disabled",
   const { projectBase } = initFixtureRepo({
     fixtures: [],
     staticCheck: {
-      TypeScript: createStaticCheckLanguageConfig([{ module: "Dummy" }], "enable"),
+      TypeScript: createStaticCheckLanguageConfig([{ module: "Command", cmd: "node", params: ["-e", "process.exit(0)"] }], "enable"),
     },
   });
   fs.writeFileSync(path.join(projectBase, "src", "check.ts"), "export const VALUE = 1;\n", "utf8");
@@ -10726,7 +10726,6 @@ test("configuration menu hides removed static-check modules from user-facing act
   assert.match(renderedStaticCheckMenu, /Add static code checker/);
   assert.doesNotMatch(renderedStaticCheckMenu, /Pylance/);
   assert.doesNotMatch(renderedStaticCheckMenu, /Ruff/);
-  assert.doesNotMatch(renderedStaticCheckMenu, /Dummy/);
 });
 
 test("configuration menu can toggle per-language static-check enablement", async () => {
