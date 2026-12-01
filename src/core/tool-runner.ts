@@ -12,7 +12,7 @@ import {
   getActiveStaticCheckEntries,
   loadConfig,
   normalizeConfigPaths,
-  saveConfig,
+  saveGlobalConfig,
   type StaticCheckEntry,
   type UseReqConfig,
 } from "./config.js";
@@ -220,16 +220,16 @@ export function resolveProjectSrcDirs(projectBase: string, config?: UseReqConfig
 }
 
 /**
- * @brief Loads project configuration and persists normalized path fields.
- * @details Resolves the base path, normalizes persisted docs/tests/source directories into project-relative form, writes the normalized config back to disk, and returns the in-memory result without persisting runtime-derived path metadata. Runtime is dominated by config I/O. Side effects include config writes.
+ * @brief Loads the global configuration and persists normalized path fields.
+ * @details Resolves the base path, normalizes persisted docs/tests/source directories into project-relative form, writes the normalized config back to the global configuration file, and returns the in-memory result without persisting runtime-derived path metadata. Runtime is dominated by config I/O. Side effects include one global config write.
  * @param[in] projectBase {string} Candidate project root.
  * @return {UseReqConfig} Normalized effective configuration.
- * @satisfies CTN-012, REQ-146
+ * @satisfies CTN-001, CTN-012, REQ-146
  */
 export function loadAndRepairConfig(projectBase: string): UseReqConfig {
   const base = resolveProjectBase(projectBase);
   const config = normalizeConfigPaths(base, loadConfig(base));
-  saveConfig(base, config);
+  saveGlobalConfig(config);
   return config;
 }
 

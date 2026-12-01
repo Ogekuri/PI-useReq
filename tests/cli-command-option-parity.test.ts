@@ -23,7 +23,6 @@ import {
   getFixtureFiles,
   initFixtureRepo,
   readGlobalConfigJson,
-  readProjectConfigJson,
   runNodeCli,
   saveFixtureConfigs,
   writeExecutableScript,
@@ -101,14 +100,15 @@ function getFixtureTagFilter(filePath: string): string {
 }
 
 /**
- * @brief Returns the persisted local static-check config for one language.
- * @details Reads the raw local project config JSON so tests can assert enable-flag persistence and local-scope shape exactly as written. Runtime is O(n) in config file size. Side effects are limited to filesystem reads.
- * @param[in] projectBase {string} Fixture project root.
+ * @brief Returns the persisted static-check config for one language.
+ * @details Reads the raw global config JSON so tests can assert enable-flag and checker persistence exactly as written. Runtime is O(n) in config file size. Side effects are limited to filesystem reads.
+ * @param[in] projectBase {string} Fixture project root retained for stable call-site shape.
  * @param[in] language {string} Canonical language key.
- * @return {Record<string, unknown> | undefined} Persisted local language config object when present.
+ * @return {Record<string, unknown> | undefined} Persisted language config object when present.
  */
 function getStaticCheckLanguageConfig(projectBase: string, language: string): Record<string, unknown> | undefined {
-  const payload = readProjectConfigJson(projectBase);
+  void projectBase;
+  const payload = readGlobalConfigJson();
   const staticCheck = (payload["static-check"] ?? {}) as Record<string, Record<string, unknown>>;
   return staticCheck[language];
 }

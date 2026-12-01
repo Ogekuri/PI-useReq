@@ -71,8 +71,8 @@ in sync with the repository. All capabilities are exposed as slash commands and 
 
 - **20 slash commands** - 15 prompt-backed `req-*` commands plus the dedicated `/req-references`, `/req-audit`, `/req-wtd`, `/req-continue`, and `/req-print-result` commands.
 - **12 built-in agent tools** - token counting, summarization, compression, construct search, static-check, and final-output JSON validation tools for explicit files or for the configured project surface.
-- **Interactive configuration menu** - `/pi-usereq` manages local (`<base-path>/.pi-usereq.json`) and global (`~/.config/pi-usereq/config.json`) configuration with no manual JSON editing required.
-- **Standalone management and configuration CLI** - the `pi-usereq` bin exposes `--help`, `--ver`/`--version`, `--upgrade [--dev|--develop] [--force]`, `--uninstall`, plus `--get`/`--set`/`--unset`/`--print`/`--info`/`--print-raw`/`--write-config` over the same local and global scopes (see [Standalone CLI](#standalone-cli-pi-usereq)).
+- **Interactive configuration menu** - `/pi-usereq` manages the single global configuration (`~/.config/pi-usereq/config.json`) shared by every project with no manual JSON editing required; no project-local configuration file is written.
+- **Standalone management and configuration CLI** - the `pi-usereq` bin exposes `--help`, `--ver`/`--version`, `--upgrade [--dev|--develop] [--force]`, `--uninstall`, plus `--get`/`--set`/`--unset`/`--print`/`--info`/`--print-raw`/`--write-config` over the same global scope (see [Standalone CLI](#standalone-cli-pi-usereq)).
 - **Worktree-isolated runs** - prompt-command executions run in an isolated git worktree (created with `<prefix><project>-<branch>-<YYYYMMDDHHMMSS>` names) and are merged back with a stash-assisted fast-forward only when the final agent output parses as a final-output JSON object with `result` `ok`; runs carrying `result` `error` or violating the final-output JSON contract retain the worktree in `error`, and the next `/req-*` command auto-recovers the errored state and continues on the retained worktree instead of creating a new one.
 - **Automatic commit guidance** - `AUTO_GIT_COMMIT=enable` (default) injects structured commit instructions (`<TYPE>(<COMPONENT>)<BREAKING>: <DESCRIPTION> [useReq]`) into every prompt; disabling it forces read-only git behavior and turns worktree orchestration off.
 - **Notifications** - desktop notify command, sound effects (levels `none`/`low`/`mid`/`high`, default `alt+s` toggle) and Pushover push messages on prompt completion, interruption, or failure.
@@ -162,7 +162,6 @@ Click to zoom flowchart image.
 
 ```text
 .
-├── .pi-usereq.json              # local project configuration (auto-generated)
 ├── usereq/                      # configured docs-dir (default)
 │   └── docs/
 │       ├── REQUIREMENTS.md      # Software Requirements Specification (SRS)
@@ -174,11 +173,18 @@ Click to zoom flowchart image.
 ├── scripts/                     # release/build gate, debug harness, launcher, checker installer
 ├── images/                      # project assets (flowchart, logo)
 └── ~/.config/pi-usereq/         # global configuration (outside the repo)
-    └── config.json              # cross-project settings (checkers, git, notifications)
+    └── config.json              # the only configuration file, shared by every project
 ```
 
 The documentation directory, unit-tests directory, and source directories are configurable via the
-[settings menu](#extension-usage) (defaults: `usereq/docs`, `tests`, `src`).
+[settings menu](#extension-usage) (defaults: `usereq/docs`, `tests`, `src`) and are stored in the global
+configuration file, so the same values apply to every project on which pi-usereq is used.
+
+pi-usereq handles one global configuration file only. It never writes a project-local configuration file
+and never loads parameter values from one. When a legacy project-local `.pi-usereq.json` exists under the
+project base, the first configuration load moves its persisted values (directories, context-file toggles, and
+per-language static-check enablement) into `~/.config/pi-usereq/config.json` and then deletes the local file;
+a malformed legacy file aborts the load with an error and leaves both files unchanged.
 
 
 ## Install/Uninstall
@@ -238,8 +244,9 @@ Or, for a global npm installation, run the management CLI, which removes the glo
 pi-usereq --uninstall
 ```
 
-Then reload pi. Optionally delete the persisted configuration files: the global `~/.config/pi-usereq/config.json`
-and the project-local `.pi-usereq.json` files.
+Then reload pi. Optionally delete the persisted configuration file `~/.config/pi-usereq/config.json`.
+A legacy project-local `.pi-usereq.json` left by an earlier version is migrated into the global file and
+removed the next time pi-usereq loads the configuration for that project.
 
 
 ## Extension Usage
@@ -349,7 +356,7 @@ Management commands are dispatched before the analysis flags; an empty invocatio
 
 `--upgrade` updates through the pi CLI (`pi update npm:pi-usereq` by default; with `--dev`/`--develop` it resolves the latest GitHub release tag and runs `pi install git:github.com/Ogekuri/PI-useReq@<tag>`, aborting with an error when the release probe fails), skips the update when the npm channel is already latest, and reconciles a different installed source with `pi remove` plus `pi install`; `--force` only skips that already-latest gate (the pi CLI `--force` option affects its own self-update path and adds no forced-reinstall semantics for extension packages). `--uninstall` runs `npm uninstall -g pi-usereq` and removes the deployed launcher links.
 
-The additive configuration CLI reads and writes the same local and global scopes as the settings menu. Paths are case-sensitive, colon-separated, and rooted at `Local` (`<base-path>/.pi-usereq.json`) or `Global` (`~/.config/pi-usereq/config.json`); array tokens support `:append`, `:+`, `:insert:<Idx>`, `:<Idx>`, and `:<Idx>:<Field>`:
+The additive configuration CLI reads and writes the same global scope as the settings menu. Paths are case-sensitive, colon-separated, and rooted at `Global` (`~/.config/pi-usereq/config.json`); no project-local scope exists. Array tokens support `:append`, `:+`, `:insert:<Idx>`, `:<Idx>`, and `:<Idx>:<Field>`:
 
 ```text
 --print [Path]        # deterministic tree with current values and default/custom status
@@ -358,13 +365,13 @@ The additive configuration CLI reads and writes the same local and global scopes
 --get Path            # undecorated JSON value
 --set Path VALUE      # typed mutation; silent on success
 --unset Path          # restore a default, remove a row, or reset an optional field
---write-config        # materialize absent schema defaults into both configuration files, preserving persisted values
+--write-config        # materialize absent schema defaults into the global configuration file, preserving persisted values
 ```
 
 ```bash
-pi-usereq --get Local:docs-dir
-pi-usereq --set Local:docs-dir documentation
-pi-usereq --set Local:src-dir:+ lib
+pi-usereq --get Global:docs-dir
+pi-usereq --set Global:docs-dir documentation
+pi-usereq --set Global:src-dir:+ lib
 pi-usereq --print Global
 pi-usereq --info Global:static-check:Python:checkers
 ```
@@ -379,11 +386,11 @@ The interactive configuration menu exposes every user-facing setting; changes ar
 - **Context Files** — toggles to inject `REQUIREMENTS.md`, `REFERENCES.md`, and `WORKFLOW.md` into the prompt context through `%%CONTEXT_FILES%%`. Each toggle shows the measured file size (`<chars>c/<tokens>t`) plus its occupancy share, and the summary row appends the overall `[<percent>% context]` suffix. It is recommended to keep all three toggles enabled (`requirements:on • references:on • workflow:on`) so the analysis commands receive the canonical documents in their context.
 - **Auto git commit** — `enable` (default) injects git commit instructions into every prompt; `disable` forces read-only git behavior (`git_read-only.md`) and turns worktree orchestration off.
 - **Git worktree** / **Worktree prefix** — enable/disable prompt-command worktree isolation and set the name prefix (default `PI-useReq-`).
-- **Language static code checkers** — per-language `enable`/`disable` flags and the global `Command`-module checker definitions (view/remove/reset with confirmation).
+- **Language static code checkers** — per-language `enable`/`disable` flags and the `Command`-module checker definitions (view/remove/reset with confirmation).
 - **Enable tools** — the subset of configurable startup tools activated for the project: the `files-*` and project tools plus the embedded pi tools (`read`, `bash`, `edit`, `write` enabled by default; `find`, `grep`, `ls` configurable and disabled by default).
 - **Notifications** — command-notify, sound, and Pushover settings with per-event routing (completed/interrupted/failed). Non-agentic `/req-references`, `/req-audit`, and `/req-wtd` runs never dispatch command-notify, sound, or Pushover effects.
-- **Debug** — local debug logging: global enablement, prompt-content logging (`Enable debug prompts` plus `Log path for prompts`), log file, log-on-status filter, status-change/workflow-event toggles, enabled tools/prompts, and `Enable debug commands for tools`.
-- **Show local/global configuration** — write the exact config file contents into the editor.
+- **Debug** — debug logging: global enablement, prompt-content logging (`Enable debug prompts` plus `Log path for prompts`), log file, log-on-status filter, status-change/workflow-event toggles, enabled tools/prompts, and `Enable debug commands for tools`.
+- **Show configuration** — write the exact global config file contents into the editor.
 - **Reset defaults** — restore the default configuration with a confirmation preview.
 
 ### Extension Side Features

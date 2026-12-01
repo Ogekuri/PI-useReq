@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Implements the additive pi-usereq configuration CLI.
- * @details Dispatches the leading `--print`, `--info`, `--print-raw`, `--get`, `--set`, `--unset`, and `--write-config` commands over the canonical configuration schema. Loads the existing local and global scopes through the shared configuration loaders, bootstraps a missing global JSON file from schema defaults, renders `--print` and `--info` through one deterministic tree renderer, persists mutations through an atomic same-directory temporary-file replace while keeping absent parameter chains absent, and materializes absent effective defaults through `--write-config` without ever overwriting persisted values. Existing menu, prompt-command, and agent-tool behavior is untouched. Runtime is dominated by configuration I/O plus O(n) rendering in node count. Side effects include global-config bootstrapping and atomic configuration writes.
+ * @details Dispatches the leading `--print`, `--info`, `--print-raw`, `--get`, `--set`, `--unset`, and `--write-config` commands over the canonical configuration schema. Loads the single global scope through the shared configuration loader, bootstraps a missing global JSON file from schema defaults, renders `--print` and `--info` through one deterministic tree renderer, persists mutations through an atomic same-directory temporary-file replace while keeping absent parameter chains absent, and materializes absent effective defaults through `--write-config` without ever overwriting persisted values. Existing menu, prompt-command, and agent-tool behavior is untouched. Runtime is dominated by configuration I/O plus O(n) rendering in node count. Side effects include global-config bootstrapping and atomic configuration writes.
  * @satisfies PRJ-010, DES-032, DES-034, DES-043, REQ-532, REQ-533, REQ-534, REQ-537, REQ-538, REQ-540, REQ-541, REQ-544, REQ-548, REQ-549, REQ-550, REQ-551, REQ-552, REQ-553, REQ-554, REQ-555, REQ-557, REQ-558, REQ-559, REQ-560, REQ-563, REQ-689, REQ-690, REQ-691, REQ-692, REQ-693
  */
 
@@ -12,8 +12,6 @@ import {
   getDefaultConfig,
   getGlobalConfigPath,
   getPersistedGlobalConfigPayload,
-  getPersistedLocalConfigPayload,
-  getProjectConfigPath,
   loadConfig,
   normalizeConfigPaths,
   readConfigPayload,
@@ -40,7 +38,6 @@ import {
   type ConfigSchemaField,
   type ConfigSchemaParameter,
   type ConfigSchemaSection,
-  type ConfigScope,
   type ConfigScopeState,
   type ConfigTarget,
 } from "./config-cli-schema.js";
@@ -395,7 +392,7 @@ function buildParameterRenderNode(
 
 /**
  * @brief Builds the complete rendered root for one display command.
- * @details Emits the virtual `Application_Configuration` root with the documented heading and both real scope sections. Runtime is O(n) in schema node count. No external state is mutated.
+ * @details Emits the virtual `Application_Configuration` root with the documented heading and the single real `Global` scope section. Runtime is O(n) in schema node count. No external state is mutated.
  * @param[in] state {ConfigScopeState} Mutable scope state.
  * @param[in] info {boolean} When `true`, build `--info` content.
  * @return {ConfigRenderRoot} Rendered display root.
@@ -438,30 +435,17 @@ function buildRequestedRenderRoot(
 }
 
 /**
- * @brief Loads mutable scope state from the existing configuration loaders.
- * @details Reuses `loadConfig(...)` plus the persisted scope projections so reads and writes observe the same state as the existing menu and prompt-command interfaces. Runtime is dominated by configuration I/O. Side effects are limited to filesystem reads.
+ * @brief Loads mutable scope state from the existing configuration loader.
+ * @details Reuses `loadConfig(...)` plus the persisted global projection so reads and writes observe the same state as the existing menu and prompt-command interfaces. Runtime is dominated by configuration I/O. Side effects are limited to filesystem reads plus the conditional legacy project-local migration performed by the loader.
  * @param[in] base {string} Absolute project base path.
- * @return {ConfigScopeState} Mutable scope state pair.
+ * @return {ConfigScopeState} Mutable scope state.
  * @satisfies REQ-532, REQ-533
  */
 function loadConfigCliState(base: string): ConfigScopeState {
   const effective = normalizeConfigPaths(base, loadConfig(base));
   return {
-    local: getPersistedLocalConfigPayload(effective),
     global: getPersistedGlobalConfigPayload(effective),
   };
-}
-
-/**
- * @brief Resolves the persisted file path owned by one scope.
- * @details Uses the shared project-local and global configuration path helpers so writes target the same files as the existing interfaces. Runtime is O(p) in path length. No external state is mutated.
- * @param[in] scope {ConfigScope} Configuration scope.
- * @param[in] base {string} Absolute project base path.
- * @return {string} Absolute configuration file path.
- * @satisfies REQ-533
- */
-function resolveScopeWritePath(scope: ConfigScope, base: string): string {
-  return scope === "local" ? getProjectConfigPath(base) : getGlobalConfigPath();
 }
 
 /**
@@ -600,7 +584,7 @@ function assertPathArgument(candidate: string): void {
  * @satisfies REQ-560
  */
 function reconcileScopePolicy(target: ConfigTarget, payload: Record<string, unknown>): void {
-  if (target.scope !== "global" || payload.AUTO_GIT_COMMIT !== "disable") {
+  if (payload.AUTO_GIT_COMMIT !== "disable") {
     return;
   }
   const explicitlyAddressesWorktree = target.type === "section"
@@ -617,16 +601,12 @@ function reconcileScopePolicy(target: ConfigTarget, payload: Record<string, unkn
 /**
  * @brief Validates cross-field scope constraints before a write.
  * @details Enforces the Pushover credential prerequisite and the automatic-commit worktree policy so schema-valid payloads cannot encode unusable cross-field states. Runtime is O(1). No external state is mutated.
- * @param[in] scope {ConfigScope} Configuration scope.
  * @param[in] payload {Record<string, unknown>} Candidate scope payload.
  * @return {void} No return value.
  * @throws {ReqError} Throws when a cross-field constraint fails.
  * @satisfies REQ-559, REQ-560
  */
-function validateCrossFieldConstraints(scope: ConfigScope, payload: Record<string, unknown>): void {
-  if (scope !== "global") {
-    return;
-  }
+function validateCrossFieldConstraints(payload: Record<string, unknown>): void {
   if (payload.AUTO_GIT_COMMIT === "disable" && payload.GIT_WORKTREE_ENABLED === "enable") {
     throw new ReqError(
       'Error: cannot enable "Global:GIT_WORKTREE_ENABLED" while "Global:AUTO_GIT_COMMIT" is "disable".',
@@ -659,16 +639,15 @@ function validateCrossFieldConstraints(scope: ConfigScope, payload: Record<strin
  * @satisfies REQ-535, REQ-537, REQ-559, REQ-560, REQ-561, REQ-693
  */
 function persistScopeMutation(
-  base: string,
   target: ConfigTarget,
   payload: Record<string, unknown>,
   beforePayload: Record<string, unknown>,
 ): void {
   reconcileScopePolicy(target, payload);
-  validateCrossFieldConstraints(target.scope, payload);
+  validateCrossFieldConstraints(payload);
   const projected = projectScopePayload(target.scope, payload);
   validateScopePayload(target.scope, projected);
-  const writePath = resolveScopeWritePath(target.scope, base);
+  const writePath = getGlobalConfigPath();
   const rawPayload = readConfigPayload(writePath);
   const writtenPayload = buildScopeMutationWritePayload(target.scope, projected, beforePayload, rawPayload);
   if (JSON.stringify(writtenPayload) === JSON.stringify(rawPayload ?? {})) {
@@ -734,7 +713,7 @@ function runSetCommand(base: string, configPath: string, rawValue: string): void
   const state = loadConfigCliState(base);
   const beforePayload = structuredClone(state[target.scope]);
   applyConfigSet(state, target, rawValue);
-  persistScopeMutation(base, target, state[target.scope], beforePayload);
+  persistScopeMutation(target, state[target.scope], beforePayload);
 }
 
 /**
@@ -750,7 +729,7 @@ function runUnsetCommand(base: string, configPath: string): void {
   const state = loadConfigCliState(base);
   const beforePayload = structuredClone(state[target.scope]);
   applyConfigUnset(state, target);
-  persistScopeMutation(base, target, state[target.scope], beforePayload);
+  persistScopeMutation(target, state[target.scope], beforePayload);
 }
 
 /**
@@ -767,23 +746,21 @@ function runPrintRawCommand(base: string): void {
 
 /**
  * @brief Executes one `--write-config` command.
- * @details Loads the effective scope payloads, reads the raw persisted payload of each scope, merges the effective default value into every schema parameter chain absent from that raw payload while preserving persisted values, unknown keys, and key order, skips files whose merged payload equals the raw payload, and atomically persists the global scope before the local scope. Runtime is dominated by configuration I/O plus O(n) schema walking. Side effects include conditional atomic configuration writes.
+ * @details Loads the effective global payload, reads the raw persisted global payload, merges the effective default value into every schema parameter chain absent from that raw payload while preserving persisted values, unknown keys, and key order, and atomically persists the global file when the merged payload differs from the raw payload. Runtime is dominated by configuration I/O plus O(n) schema walking. Side effects include one conditional atomic configuration write.
  * @param[in] base {string} Absolute project base path.
  * @return {void} No return value.
- * @throws {ReqError} Throws when a persisted configuration file is malformed or a write fails.
+ * @throws {ReqError} Throws when the persisted configuration file is malformed or a write fails.
  * @satisfies REQ-689, REQ-690, REQ-691, REQ-692
  */
 function runWriteConfigCommand(base: string): void {
   const state = loadConfigCliState(base);
-  for (const scope of ["global", "local"] as const) {
-    const writePath = resolveScopeWritePath(scope, base);
-    const rawPayload = readConfigPayload(writePath);
-    const mergedPayload = mergeScopeAbsentDefaults(scope, rawPayload, state[scope]);
-    if (rawPayload !== undefined && JSON.stringify(mergedPayload) === JSON.stringify(rawPayload)) {
-      continue;
-    }
-    atomicWriteJsonPayload(writePath, mergedPayload);
+  const writePath = getGlobalConfigPath();
+  const rawPayload = readConfigPayload(writePath);
+  const mergedPayload = mergeScopeAbsentDefaults("global", rawPayload, state.global);
+  if (rawPayload !== undefined && JSON.stringify(mergedPayload) === JSON.stringify(rawPayload)) {
+    return;
   }
+  atomicWriteJsonPayload(writePath, mergedPayload);
 }
 
 /**

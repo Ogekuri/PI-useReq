@@ -38,7 +38,6 @@ import {
   getDefaultConfig,
   getDefaultStaticCheckConfig,
   getGlobalConfigPath,
-  getProjectConfigPath,
   loadConfig,
   normalizeConfigPaths,
   resolveEffectiveGitWorktreeEnabled,
@@ -376,7 +375,7 @@ function syncContextCwdMirror(ctx: { cwd?: string }, cwd: string): void {
 
 /**
  * @brief Loads the effective configuration anchored at one exact prompt-run project base.
- * @details Reads the split local and global configuration scoped to the supplied absolute `projectBase` without consulting the shared runtime path state, because during worktree-backed prompt runs the runtime `base-path` resolves to the execution checkout whose untracked `.pi-usereq.json` is absent while the prompt debug gating configuration lives at the original project base that also produced the `-request` and `-prompt` debug files. Runtime is dominated by config I/O. Side effects are limited to filesystem reads.
+ * @details Reads the single global configuration through `loadConfig(...)` anchored at the supplied absolute `projectBase`, so a legacy project-local file at that base is migrated before the prompt debug gating is evaluated, without consulting the shared runtime path state. Runtime is dominated by config I/O. Side effects are limited to filesystem reads plus the conditional legacy migration write.
  * @param[in] projectBase {string} Absolute original project base path recorded in the prompt execution plan.
  * @return {UseReqConfig} Effective configuration anchored at the exact supplied project base.
  * @satisfies REQ-416, REQ-421
@@ -547,34 +546,21 @@ function registerDebugToolCommands(pi: ExtensionAPI): void {
 }
 
 /**
- * @brief Persists effective project configuration from the extension runtime with default-equal pruning.
- * @details Resolves the project base, normalizes configured local directory paths into project-relative form, and delegates split local/global persistence to `saveConfigWithDefaultPruning` so the global `enabled-tools` entry is removed when the effective selection equals the default-enabled selection and `static-check` entries restored to their documented defaults are removed from both persisted payloads without serializing runtime-derived path metadata. Runtime is O(n) in config size. Side effects include config-file writes.
+ * @brief Persists effective configuration from the extension runtime with default-equal pruning.
+ * @details Resolves the project base, normalizes configured directory paths into project-relative form, and delegates persistence to `saveConfigWithDefaultPruning` so the `enabled-tools` entry is removed when the effective selection equals the default-enabled selection and `static-check` entries restored to their documented defaults are removed from the persisted global payload without serializing runtime-derived path metadata. Runtime is O(n) in config size. Side effects include one global config-file write.
  * @param[in] cwd {string} Current working directory.
  * @param[in] config {UseReqConfig} Effective configuration to persist.
  * @return {void} No return value.
- * @satisfies REQ-146, REQ-315, REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836
+ * @satisfies CTN-001, REQ-146, REQ-315, REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836
  */
 function saveProjectConfig(cwd: string, config: UseReqConfig): void {
   const projectBase = getProjectBase(cwd);
-  saveConfigWithDefaultPruning(projectBase, normalizeConfigPaths(projectBase, config));
+  saveConfigWithDefaultPruning(normalizeConfigPaths(projectBase, config));
 }
 
 /**
- * @brief Formats the current local config path for top-level menu display.
- * @details Resolves `<base-path>/.pi-usereq.json` from the cwd-derived project base and reuses the shared runtime-path formatter so the `Show local configuration` row uses the documented `~`-relative display contract. Runtime is O(p) in path length. No external state is mutated.
- * @param[in] cwd {string} Current working directory.
- * @return {string} `~`-relative or absolute local config-path display value.
- * @satisfies REQ-162
- */
-function formatLocalConfigPathForMenu(cwd: string): string {
-  return formatRuntimePathForDisplay(
-    getProjectConfigPath(getProjectBase(cwd)),
-  );
-}
-
-/**
- * @brief Formats the current global config path for top-level menu display.
- * @details Resolves `~/.config/pi-usereq/config.json` through the shared runtime-path formatter so the `Show global configuration` row uses the documented `~`-relative display contract. Runtime is O(p) in path length. No external state is mutated.
+ * @brief Formats the global config path for top-level menu display.
+ * @details Resolves `~/.config/pi-usereq/config.json` through the shared runtime-path formatter so the `Show configuration` row uses the documented `~`-relative display contract. Runtime is O(p) in path length. No external state is mutated.
  * @return {string} `~`-relative or absolute global config-path display value.
  * @satisfies REQ-319
  */
@@ -712,24 +698,8 @@ function writePersistedConfigToEditor(
 }
 
 /**
- * @brief Writes the already-persisted local configuration file text into the editor.
- * @details Reads `<base-path>/.pi-usereq.json` from disk after the caller has saved any pending local and global configuration changes, then forwards that exact persisted text into the editor. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
- * @param[in] ctx {ExtensionCommandContext} Active command context.
- * @param[in] cwd {string} Current working directory.
- * @return {void} No return value.
- * @satisfies REQ-031
- */
-function writePersistedLocalConfigToEditor(
-  ctx: ExtensionCommandContext,
-  cwd: string,
-): void {
-  const projectBase = getProjectBase(cwd);
-  writePersistedConfigToEditor(ctx, getProjectConfigPath(projectBase));
-}
-
-/**
  * @brief Writes the already-persisted global configuration file text into the editor.
- * @details Reads `~/.config/pi-usereq/config.json` from disk after the caller has saved any pending local and global configuration changes, then forwards that exact persisted text into the editor. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
+ * @details Reads `~/.config/pi-usereq/config.json` from disk after the caller has saved any pending configuration changes, then forwards that exact persisted text into the editor. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
  * @param[in] ctx {ExtensionCommandContext} Active command context.
  * @return {void} No return value.
  * @satisfies REQ-318
@@ -2059,7 +2029,7 @@ function buildAgentFinalOutputInspectionText(event: unknown): string {
 /**
  * @brief Handles one intercepted pi lifecycle hook for pi-usereq status updates.
  * @note Completed-run reports stay private candidates until the terminal agent event; invalid or failed terminal runs preserve existing captures. No timer or absent event transitions the workflow out of `running`.
- * @details Applies session-start-specific resource validation, project-config refresh, idle-time shared-tokenizer and context-file measurement pre-warm, startup-tool enablement, and selected debug-tool logging before forwarding the originating hook name and payload into the shared `updateExtensionStatus(...)` pipeline. After the status update, captures the exact `before_provider_request` provider payload for the live active or pending prompt run by reloading the prompt debug gating configuration from the prompt run's original `base-path` (worktree-backed checkouts do not contain the untracked `.pi-usereq.json`, so the cwd-derived cached config would silently disable capture), flushes the process-scoped captured payload as one `<timestamp>-<req-command>-error-<status>` file whenever `after_provider_response` reports a status >= 400 or whenever one finalized `message_end` assistant error message carries a leading HTTP status >= 400 (the provider-independent fallback for provider APIs whose SDK clients throw before emitting `after_provider_response` for non-2xx statuses) without requiring live workflow state, and discards the capture at prompt-run end so stale payloads never reach later runs; none of these provider-error diagnostics mutates workflow state. Before `agent_start`, re-verifies any prepared prompt execution session switch. On `agent_end`, the terminal agent event is `agent_settled` on hosts emitting it (REQ-881): for the live active prompt request, worktree-backed or not, the handler only records the run outcome, inspected merge gate, blocked message, parsed report, and strict last-assistant output text as the terminal candidate through `recordPromptTerminalCandidate(...)` (mirrored into the execution-session-keyed process-scoped snapshot for rebind recovery), so in-flight pi CLI errors the host retries or recovers (provider connection failures, agent-recovered errors) keep the workflow `running` without prompt-end effects, error parks, retention notifications, or ownership resets (REQ-461, REQ-462, REQ-464, REQ-882, REQ-883); unassociated runs keep their outcome-gated sound dispatch. On hosts without `agent_settled`, the final `agent_end` is the terminal agent event (REQ-465): associated runs dispatch prompt-end effects gated on post-update run association with the ended run's own resolved duration and then finalize directly through `finalizePromptOrchestration(...)`. On `agent_settled`, adopts the persisted candidate when a rebind lost the in-memory facts, reclassifies `aborted` settlements as interrupted (REQ-884), dispatches prompt-end effects exactly once from the recorded candidate with `%%OUTPUT%%` resolved from the final-output JSON `summary` for completed outcomes, and finalizes through `finalizePromptOrchestration(...)`: matched-success worktree-backed runs transition through `merging` into the deferred stash-assisted merge-and-delete finalization; blocked, interrupted, or failed worktree-backed runs park `error` with the worktree retained and the active request kept for `/req-wtd`; non-worktree runs restore `base-path` and transition to `done` or `error`. No timer or absent event transitions the workflow out of `running`. On `session_shutdown`, captures pre-update prompt snapshots so workflow-shutdown diagnostics and same-runtime command continuation preserve the active prompt workflow state across switch-triggered rebinding, then disposes the shared controller. Runtime is dominated by configuration loading during `session_start` and git finalization during matched successful closure handling; all other hooks are O(1). Side effects include resource checks, active-tool mutation, active-session replacement, status updates, live-ticker disposal on shutdown, optional child-process spawning, outbound HTTPS requests, branch merges, worktree deletion, and optional debug-log writes.
+ * @details Applies session-start-specific resource validation, project-config refresh, idle-time shared-tokenizer and context-file measurement pre-warm, startup-tool enablement, and selected debug-tool logging before forwarding the originating hook name and payload into the shared `updateExtensionStatus(...)` pipeline. After the status update, captures the exact `before_provider_request` provider payload for the live active or pending prompt run by reloading the prompt debug gating configuration through `loadConfig(...)` anchored at the prompt run's original `base-path` so a legacy project-local file at that base is migrated before the gating is evaluated, flushes the process-scoped captured payload as one `<timestamp>-<req-command>-error-<status>` file whenever `after_provider_response` reports a status >= 400 or whenever one finalized `message_end` assistant error message carries a leading HTTP status >= 400 (the provider-independent fallback for provider APIs whose SDK clients throw before emitting `after_provider_response` for non-2xx statuses) without requiring live workflow state, and discards the capture at prompt-run end so stale payloads never reach later runs; none of these provider-error diagnostics mutates workflow state. Before `agent_start`, re-verifies any prepared prompt execution session switch. On `agent_end`, the terminal agent event is `agent_settled` on hosts emitting it (REQ-881): for the live active prompt request, worktree-backed or not, the handler only records the run outcome, inspected merge gate, blocked message, parsed report, and strict last-assistant output text as the terminal candidate through `recordPromptTerminalCandidate(...)` (mirrored into the execution-session-keyed process-scoped snapshot for rebind recovery), so in-flight pi CLI errors the host retries or recovers (provider connection failures, agent-recovered errors) keep the workflow `running` without prompt-end effects, error parks, retention notifications, or ownership resets (REQ-461, REQ-462, REQ-464, REQ-882, REQ-883); unassociated runs keep their outcome-gated sound dispatch. On hosts without `agent_settled`, the final `agent_end` is the terminal agent event (REQ-465): associated runs dispatch prompt-end effects gated on post-update run association with the ended run's own resolved duration and then finalize directly through `finalizePromptOrchestration(...)`. On `agent_settled`, adopts the persisted candidate when a rebind lost the in-memory facts, reclassifies `aborted` settlements as interrupted (REQ-884), dispatches prompt-end effects exactly once from the recorded candidate with `%%OUTPUT%%` resolved from the final-output JSON `summary` for completed outcomes, and finalizes through `finalizePromptOrchestration(...)`: matched-success worktree-backed runs transition through `merging` into the deferred stash-assisted merge-and-delete finalization; blocked, interrupted, or failed worktree-backed runs park `error` with the worktree retained and the active request kept for `/req-wtd`; non-worktree runs restore `base-path` and transition to `done` or `error`. No timer or absent event transitions the workflow out of `running`. On `session_shutdown`, captures pre-update prompt snapshots so workflow-shutdown diagnostics and same-runtime command continuation preserve the active prompt workflow state across switch-triggered rebinding, then disposes the shared controller. Runtime is dominated by configuration loading during `session_start` and git finalization during matched successful closure handling; all other hooks are O(1). Side effects include resource checks, active-tool mutation, active-session replacement, status updates, live-ticker disposal on shutdown, optional child-process spawning, outbound HTTPS requests, branch merges, worktree deletion, and optional debug-log writes.
  * @param[in] pi {ExtensionAPI} Active extension API instance.
  * @param[in,out] statusController {PiUsereqStatusController} Mutable status controller.
  * @param[in] hookName {PiUsereqStatusHookName} Intercepted hook name.
@@ -2146,10 +2116,8 @@ async function handleExtensionStatusEvent(
   if (hookName === "before_provider_request" && livePromptRequest !== undefined) {
     const providerRequestEvent = event as { payload?: unknown };
     // The capture gate MUST resolve its gating configuration from the prompt run's ORIGINAL
-    // project base: worktree-backed runs execute in a checkout whose untracked
-    // `.pi-usereq.json` is absent, so the cwd-derived cached config silently reverts to
-    // `DEBUG_PROMPTS_ENABLED=disable` defaults and would skip the REQ-421 capture even though
-    // the base configuration already wrote the `-request` and `-prompt` debug files.
+    // project base so the loader migrates a legacy project-local file at that base before the
+    // debug gating is evaluated; the global configuration is otherwise shared by every project.
     capturePromptProviderRequestForDebug(
       loadPromptRunBaseConfig(livePromptRequest.basePath),
       livePromptRequest.promptName,
@@ -2464,7 +2432,7 @@ function getDebugToolToggleNames(): PiUsereqStartupToolName[] {
 
 /**
  * @brief Restores the debug configuration subtree to its documented defaults.
- * @details Resets the persisted local debug enablement plus log path, prompt-content debug enablement plus prompt log path, tool-wrapper command registration, workflow-state filter, dedicated workflow-event logging, and selected tool plus prompt debug toggles without mutating unrelated settings. Runtime is O(1). Side effect: mutates `config`.
+ * @details Resets the persisted debug enablement plus log path, prompt-content debug enablement plus prompt log path, tool-wrapper command registration, workflow-state filter, dedicated workflow-event logging, and selected tool plus prompt debug toggles without mutating unrelated settings. Runtime is O(1). Side effect: mutates `config`.
  * @param[in,out] config {UseReqConfig} Mutable configuration object.
  * @return {void} No return value.
  * @satisfies REQ-236, REQ-238, REQ-239, REQ-195, REQ-277, REQ-322, REQ-413, REQ-414, REQ-420
@@ -5383,7 +5351,7 @@ async function confirmStaticCheckRemoval(
 
 /**
  * @brief Runs the interactive static-check configuration menu.
- * @details Lets the user add, inspect, confirm-before-remove, and reset global Command entries, toggle direct local per-language enable flags, and reset the subtree to documented defaults through the shared settings-menu renderer until the user exits. Runtime depends on user interaction count. Side effects include UI updates and config mutation.
+ * @details Lets the user add, inspect, confirm-before-remove, and reset Command entries, toggle per-language enable flags, and reset the subtree to documented defaults through the shared settings-menu renderer until the user exits. Runtime depends on user interaction count. Side effects include UI updates and config mutation.
  * @param[in] ctx {ExtensionCommandContext} Active command context.
  * @param[in,out] config {UseReqConfig} Mutable configuration object.
  * @return {Promise<void>} Promise resolved when the menu closes.
@@ -5729,7 +5697,7 @@ async function configureContextFilesMenu(
  * @param[in] config {UseReqConfig} Effective project configuration.
  * @param[in] maxContextTokens {number | undefined} Selected model max input context tokens used by the `Context Files` occupancy suffix; undefined selects the documented 1,000,000-token fallback.
  * @return {PiUsereqSettingsMenuChoice[]} Ordered top-level menu choices.
- * @satisfies REQ-006, REQ-031, REQ-137, REQ-150, REQ-151, REQ-152, REQ-162, REQ-190, REQ-191, REQ-197, REQ-204, REQ-205, REQ-212, REQ-215, REQ-216, REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-314, REQ-318, REQ-319, REQ-320, REQ-326, REQ-376, REQ-405
+ * @satisfies REQ-006, REQ-137, REQ-150, REQ-151, REQ-152, REQ-190, REQ-191, REQ-197, REQ-204, REQ-205, REQ-212, REQ-215, REQ-216, REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-314, REQ-318, REQ-319, REQ-320, REQ-326, REQ-376, REQ-405, CTN-001
  */
 function buildPiUsereqMenuChoices(
   cwd: string,
@@ -5799,7 +5767,7 @@ function buildPiUsereqMenuChoices(
       id: "static-check",
       label: "Language static code checkers",
       value: formatStaticCheckLanguagesSummary(config),
-      description: "Manage global Command static-check entries and local per-language enable flags.",
+      description: "Manage Command static-check entries and per-language enable flags.",
     },
     {
       id: "startup-tools",
@@ -5817,24 +5785,17 @@ function buildPiUsereqMenuChoices(
       id: "debug",
       label: "Debug",
       value: formatDebugMenuSummary(config),
-      description: "Manage project-local debug logging for tools and `req-*` prompt orchestration.",
+      description: "Manage debug logging for tools and `req-*` prompt orchestration.",
     },
     {
-      id: "show-local-config",
-      label: "Show local configuration",
-      value: formatLocalConfigPathForMenu(cwd),
-      valueTone: "dim",
-      description: "Persist pending configuration changes and write the exact local config file text into the editor.",
-    },
-    {
-      id: "show-global-config",
-      label: "Show global configuration",
+      id: "show-config",
+      label: "Show configuration",
       value: formatGlobalConfigPathForMenu(),
       valueTone: "dim",
       description: "Persist pending configuration changes and write the exact global config file text into the editor.",
     },
     ...buildTerminalSettingsMenuChoices({
-      resetDefaultsDescription: "Restore the default pi-usereq configuration for the current project base.",
+      resetDefaultsDescription: "Restore the default global pi-usereq configuration.",
     }),
   ];
 }
@@ -5889,12 +5850,12 @@ function buildSrcDirRemovalChoices(config: UseReqConfig): PiUsereqSettingsMenuCh
 
 /**
  * @brief Runs the top-level pi-usereq configuration menu.
- * @details Loads the effective merged config, performs one yielding async context-file measurement warm pass so menu renders resolve through stat-signed cache hits instead of first-measurement encodes, exposes docs/test/source/automatic-commit/worktree/static-check/startup-tool/notification/debug actions through the shared settings-menu renderer, forces worktree disablement when automatic git commit is disabled, prevents locked row edits, persists changes on exit, closes immediately after `Show local configuration` or `Show global configuration`, and refreshes the single-line status bar. Runtime depends on user interaction count. Side effects include UI updates, config writes, active-tool changes, and editor text updates.
+ * @details Loads the effective global config, performs one yielding async context-file measurement warm pass so menu renders resolve through stat-signed cache hits instead of first-measurement encodes, exposes docs/test/source/automatic-commit/worktree/static-check/startup-tool/notification/debug actions through the shared settings-menu renderer, forces worktree disablement when automatic git commit is disabled, prevents locked row edits, persists changes on exit, closes immediately after `Show configuration`, and refreshes the single-line status bar. Runtime depends on user interaction count. Side effects include UI updates, global config writes, active-tool changes, and editor text updates.
  * @param[in] pi {ExtensionAPI} Active extension API instance.
  * @param[in] ctx {ExtensionCommandContext} Active command context.
  * @param[in,out] statusController {PiUsereqStatusController} Mutable status controller.
  * @return {Promise<void>} Promise resolved when configuration is saved and the menu closes.
- * @satisfies REQ-006, REQ-031, REQ-137, REQ-150, REQ-151, REQ-152, REQ-153, REQ-154, REQ-162, REQ-190, REQ-191, REQ-192, REQ-194, REQ-195, REQ-204, REQ-205, REQ-212, REQ-215, REQ-216, REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-241, REQ-242, REQ-243, REQ-314, REQ-318, REQ-319, REQ-320, REQ-326, REQ-327, REQ-328, REQ-333
+ * @satisfies REQ-006, REQ-137, REQ-150, REQ-151, REQ-152, REQ-153, REQ-154, REQ-190, REQ-191, REQ-192, REQ-194, REQ-195, REQ-204, REQ-205, REQ-212, REQ-215, REQ-216, REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-241, REQ-242, REQ-243, REQ-314, REQ-318, REQ-319, REQ-320, REQ-326, REQ-327, REQ-328, REQ-333, CTN-001
  */
 async function configurePiUsereq(
   pi: ExtensionAPI,
@@ -6144,16 +6105,12 @@ async function configurePiUsereq(
       ctx.ui.notify("Restored all default configuration values", "info");
       continue;
     }
-    if (choice === "show-local-config" || choice === "show-global-config") {
+    if (choice === "show-config") {
       persistConfigChange();
       if (config["notify-sound-toggle-shortcut"] !== initialShortcut) {
         ctx.ui.notify("Sound toggle hotkey bind updated; run /reload to apply the new binding", "info");
       }
-      if (choice === "show-local-config") {
-        writePersistedLocalConfigToEditor(ctx, ctx.cwd);
-      } else {
-        writePersistedGlobalConfigToEditor(ctx);
-      }
+      writePersistedGlobalConfigToEditor(ctx);
       return;
     }
   }

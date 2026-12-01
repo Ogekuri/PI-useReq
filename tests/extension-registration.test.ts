@@ -123,7 +123,6 @@ import {
   createTempDir,
   initFixtureRepo,
   readGlobalConfigJson,
-  readProjectConfigJson,
   saveFixtureConfigs,
 } from "./helpers.js";
 
@@ -159,8 +158,8 @@ type RegisteredShortcut = { description?: string; handler: (ctx: any) => Promise
 
 /**
  * @brief Applies targeted effective-config overrides inside one test project.
- * @details Loads the merged local/global config, merges the supplied top-level overrides, rewrites the split Node config files, and commits staged repository-local config changes when the fixture is a git repo. Global-only or unchanged overrides do not create empty commits. Runtime is O(n) in config size. Side effects include filesystem reads, file overwrite, and optional git commits.
- * @param[in] projectBase {string} Fixture project root.
+ * @details Loads the global config, merges the supplied top-level overrides, and rewrites the global config file shared by every project; no project-local configuration file or repository commit is involved. Runtime is O(n) in config size. Side effects include filesystem reads and one global config-file overwrite.
+ * @param[in] projectBase {string} Fixture project root retained for call-site shape.
  * @param[in] overrides {Record<string, unknown>} Top-level config overrides.
  * @return {void} No return value.
  */
@@ -168,33 +167,6 @@ function writeProjectConfigOverrides(projectBase: string, overrides: Record<stri
   const config = loadConfig(projectBase);
   Object.assign(config, overrides);
   saveFixtureConfigs(projectBase, config);
-  if (fs.existsSync(path.join(projectBase, ".git"))) {
-    const gitEnv = {
-      ...process.env,
-      GIT_AUTHOR_NAME: "pi-usereq",
-      GIT_AUTHOR_EMAIL: "pi-usereq@example.com",
-      GIT_COMMITTER_NAME: "pi-usereq",
-      GIT_COMMITTER_EMAIL: "pi-usereq@example.com",
-    };
-    assert.equal(spawnSync("git", ["add", ".pi-usereq.json"], {
-      cwd: projectBase,
-      encoding: "utf8",
-    }).status, 0);
-    const staged = spawnSync("git", ["diff", "--cached", "--quiet"], {
-      cwd: projectBase,
-      encoding: "utf8",
-    });
-    assert.ok(staged.status === 0 || staged.status === 1, staged.stderr);
-    if (staged.status === 0) {
-      return;
-    }
-    const commit = spawnSync("git", ["commit", "-m", "config override"], {
-      cwd: projectBase,
-      encoding: "utf8",
-      env: gitEnv,
-    });
-    assert.equal(commit.status, 0, commit.stderr);
-  }
 }
 
 /**
@@ -677,17 +649,7 @@ function buildExpectedNotifyBasePath(cwd: string): string {
 }
 
 /**
- * @brief Formats the expected `Show local configuration` path value.
- * @details Resolves the current local project config path and rewrites a leading home-directory prefix to `~` so top-level menu assertions match the documented display-only substitution without changing stored paths. Runtime is O(p) in path length. No external state is mutated.
- * @param[in] cwd {string} Runtime working directory.
- * @return {string} `~`-relative or absolute local config-path display string.
- */
-function buildExpectedShowLocalConfigPath(cwd: string): string {
-  return buildExpectedDisplayPath(getProjectConfigPath(cwd));
-}
-
-/**
- * @brief Formats the expected `Show global configuration` path value.
+ * @brief Formats the expected `Show configuration` path value.
  * @details Resolves the current global config path and rewrites a leading home-directory prefix to `~` so top-level menu assertions match the documented display-only substitution without changing stored paths. Runtime is O(p) in path length. No external state is mutated.
  * @return {string} `~`-relative or absolute global config-path display string.
  */
@@ -1538,10 +1500,7 @@ test("req-references overwrites the configured REFERENCES.md and returns status-
   const docsDir = path.join(projectBase, "docs", "custom");
   fs.mkdirSync(docsDir, { recursive: true });
   fs.writeFileSync(path.join(docsDir, "REFERENCES.md"), "stale\n", "utf8");
-  const configPath = getProjectConfigPath(projectBase);
-  const config = JSON.parse(fs.readFileSync(configPath, "utf8")) as Record<string, unknown>;
-  config["docs-dir"] = "docs/custom";
-  fs.writeFileSync(configPath, `${JSON.stringify(config, null, 2)}\n`, "utf8");
+  writeProjectConfigOverrides(projectBase, { "docs-dir": "docs/custom" });
 
   try {
     const pi = createFakePi();
@@ -1616,10 +1575,7 @@ test("req-references returns status-only errors for source-discovery and write f
 
   const writeFailure = initFixtureRepo({ fixtures: [] });
   fs.writeFileSync(path.join(writeFailure.projectBase, "src", "alpha.ts"), "export const ALPHA = 1;\n", "utf8");
-  const writeFailureConfigPath = getProjectConfigPath(writeFailure.projectBase);
-  const writeFailureConfig = JSON.parse(fs.readFileSync(writeFailureConfigPath, "utf8")) as Record<string, unknown>;
-  writeFailureConfig["docs-dir"] = "docs/missing/custom";
-  fs.writeFileSync(writeFailureConfigPath, `${JSON.stringify(writeFailureConfig, null, 2)}\n`, "utf8");
+  writeProjectConfigOverrides(writeFailure.projectBase, { "docs-dir": "docs/missing/custom" });
 
   try {
     const pi = createFakePi();
@@ -2029,7 +1985,7 @@ test("debug tool wrapper commands mirror tool content and reject when disabled",
   }
 });
 
-test("configuration menu saves updated docs-dir in project config", async () => {
+test("configuration menu saves updated docs-dir in the global config", async () => {
   const cwd = createTempDir("pi-usereq-menu-");
   fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
   const pi = createFakePi();
@@ -2038,8 +1994,9 @@ test("configuration menu saves updated docs-dir in project config", async () => 
   assert.ok(command);
 
   await command!.handler("", createFakeCtx(cwd, { selects: ["docs-dir", "Save and close"], inputs: ["docs/custom"] }));
-  const config = readProjectConfigJson(cwd);
+  const config = readGlobalConfigJson();
   assert.equal(config["docs-dir"], "docs/custom");
+  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
 });
 
 test("configuration menu persists trailing-slash-free relative directory values", async () => {
@@ -2063,7 +2020,7 @@ test("configuration menu persists trailing-slash-free relative directory values"
 
   await command!.handler("", ctx);
 
-  const config = readProjectConfigJson(cwd);
+  const config = readGlobalConfigJson();
   assert.equal(config["docs-dir"], "docs/custom");
   assert.equal(config["tests-dir"], "tests/custom");
   assert.deepEqual(config["src-dir"], ["src", "src/custom"]);
@@ -2083,14 +2040,13 @@ test("configuration menu forces worktree rows off and dim when auto git commit i
 
   await command!.handler("", ctx);
 
-  const localConfig = readProjectConfigJson(cwd);
   const globalConfig = readGlobalConfigJson();
   const defaultConfig = getDefaultConfig(cwd);
   const renderedLockedMenu = (ctx.__state.customRenderLines[1] ?? []).join("\n");
   assert.equal(globalConfig.AUTO_GIT_COMMIT, "disable");
   assert.equal(globalConfig.GIT_WORKTREE_ENABLED, "disable");
   assert.equal(globalConfig.GIT_WORKTREE_PREFIX, defaultConfig.GIT_WORKTREE_PREFIX);
-  assert.equal(Object.hasOwn(localConfig, "AUTO_GIT_COMMIT"), false);
+  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
   assert.match(renderedLockedMenu, /<dim>Git worktree/);
   assert.match(renderedLockedMenu, /<dim>Worktree prefix/);
 });
@@ -2111,7 +2067,7 @@ test("configuration menu omits prompt-delivery controls and persisted config omi
   assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
 });
 
-test("configuration menus expose local/global config ordering and omit overview or notification-reference rows", async () => {
+test("configuration menus expose the documented row ordering with one Show configuration row and omit overview or notification-reference rows", async () => {
   const cwd = fs.mkdtempSync(
     path.join(process.env.HOME ?? process.cwd(), "pi-usereq-menu-structure-"),
   );
@@ -2138,20 +2094,19 @@ test("configuration menus expose local/global config ordering and omit overview 
     "Enable tools",
     "Notifications",
     "Debug",
-    "Show local configuration",
-    "Show global configuration",
+    "Show configuration",
     "Reset defaults",
   ]);
-  assert.match(
-    renderedMenu,
-    new RegExp(`<dim>${buildExpectedShowLocalConfigPath(cwd).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</dim>`),
-  );
-  // `Show global configuration` renders off the first paginated page (14 top-level rows, 12-row budget per REQ-153);
-  // its presence and order are verified by the deepEqual items list above, and its `dim` styling shares the same
-  // `valueTone: "dim"` code path in `buildPiUsereqMenuChoices` confirmed for `Show local configuration` above.
+  assert.equal((ctx.__state.selectCalls[0]?.items ?? []).includes("Show local configuration"), false);
+  // `Show configuration` is the 12th of 13 top-level rows, so it renders on the first paginated page
+  // (12-row budget per REQ-153) and its `valueTone: "dim"` display is observable in the first render.
   assert.ok(
-    (ctx.__state.selectCalls[0]?.items ?? []).includes("Show global configuration"),
-    "Show global configuration must remain in the top-level menu item list",
+    renderedMenu.includes(`<dim>${buildExpectedShowGlobalConfigPath()}</dim>`),
+    "Show configuration must render the dim global config path",
+  );
+  assert.ok(
+    (ctx.__state.selectCalls[0]?.items ?? []).includes("Show configuration"),
+    "Show configuration must remain in the top-level menu item list",
   );
   assert.ok(renderedMenu.includes("notification:off • sound:none • pushover:off"));
   assert.ok(renderedMenu.includes("disable"));
@@ -2179,45 +2134,27 @@ test("configuration menus expose local/global config ordering and omit overview 
   ]);
 });
 
-test("show local configuration saves pending config, closes the menu, and writes the persisted local config file text into the editor", async () => {
-  const cwd = createTempDir("pi-usereq-menu-show-local-config-");
+test("show configuration saves pending config, closes the menu, and writes the persisted global config file text into the editor without a project-local file", async () => {
+  const cwd = createTempDir("pi-usereq-menu-show-config-");
   fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
   assert.ok(command);
   const ctx = createFakeCtx(cwd, {
-    selects: ["docs-dir", "show-local-config"],
+    selects: ["docs-dir", "show-config"],
     inputs: ["docs/custom"],
-  });
-
-  await command!.handler("", ctx);
-
-  const persistedText = fs.readFileSync(getProjectConfigPath(cwd), "utf8");
-  assert.equal(ctx.__state.editorText, persistedText);
-  assert.match(ctx.__state.editorText, /"docs-dir": "docs\/custom"/);
-  assert.equal(
-    ctx.__state.selectCalls.filter((call: { title: string; items: string[]; selectedChoiceId?: string }) => call.title === "pi-usereq").length,
-    2,
-  );
-});
-
-test("show global configuration saves pending config, closes the menu, and writes the persisted global config file text into the editor", async () => {
-  const cwd = createTempDir("pi-usereq-menu-show-global-config-");
-  fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
-  const pi = createFakePi();
-  piUsereqExtension(pi);
-  const command = pi.commands.get("pi-usereq");
-  assert.ok(command);
-  const ctx = createFakeCtx(cwd, {
-    selects: ["Auto git commit", "show-global-config"],
   });
 
   await command!.handler("", ctx);
 
   const persistedText = fs.readFileSync(getGlobalConfigPath(), "utf8");
   assert.equal(ctx.__state.editorText, persistedText);
-  assert.match(ctx.__state.editorText, /"AUTO_GIT_COMMIT": "disable"/);
+  assert.match(ctx.__state.editorText, /"docs-dir": "docs\/custom"/);
+  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
+  assert.ok(
+    (ctx.__state.selectCalls[0]?.items ?? []).includes("Show configuration"),
+  );
   assert.equal(
     ctx.__state.selectCalls.filter((call: { title: string; items: string[]; selectedChoiceId?: string }) => call.title === "pi-usereq").length,
     2,
@@ -2321,7 +2258,6 @@ test("debug menu dims locked rows and persists debug settings with focus-preserv
 
   const renderedInitialDebugMenu = (ctx.__state.customRenderLines[1] ?? []).join("\n");
   const persistedConfig = readGlobalConfigJson();
-  const persistedLocalConfig = readProjectConfigJson(cwd);
   const debugCalls = ctx.__state.selectCalls.filter((call: { title: string; items: string[]; selectedChoiceId?: string }) => call.title === "Debug");
   assert.match(renderedInitialDebugMenu, /<dim>Generated log files/);
   assert.match(renderedInitialDebugMenu, /<dim>Enable debug commands for tools/);
@@ -2334,7 +2270,6 @@ test("debug menu dims locked rows and persists debug settings with focus-preserv
   assert.match(renderedInitialDebugMenu, /<dim>Workflow events/);
   assert.match(renderedInitialDebugMenu, /<dim>req-compress/);
   assert.equal(persistedConfig.DEBUG_ENABLED, "enable");
-  assert.equal(Object.hasOwn(persistedLocalConfig, "DEBUG_ENABLED"), false);
   assert.equal(persistedConfig.DEBUG_TOOL_COMMANDS_ENABLED, "enable");
   assert.equal(persistedConfig.DEBUG_STATUS_CHANGES, "enable");
   assert.equal(persistedConfig.DEBUG_WORKFLOW_EVENTS, "enable");
@@ -3351,43 +3286,16 @@ test("provider error payload debug logging survives the host compact-and-retry a
 });
 
 /**
- * @brief Verifies provider error payload capture follows the original base configuration when the worktree checkout lacks the local project config.
- * @details Reproduces the live pi runtime flow reported for `/tmp/PI-useReq/20261009174607538-req-analyze-prompt`: the real repository keeps `.pi-usereq.json` untracked and git-ignored, so the prompt-command worktree checkout does not contain the local project configuration and the rebound extension instance operating from `worktree-path` resolves default debug values from the missing config file. The test proves the `before_provider_request` capture gate MUST resolve its gating configuration from the prompt execution plan's original `base-path` — the same configuration that wrote the `-request` and `-prompt` debug files — so a mid-run 400 still writes exactly one `<timestamp>-<req-command>-error-<status>` file beside them even though the worktree checkout itself has no `.pi-usereq.json`.
+ * @brief Verifies provider error payload capture follows the original base configuration during a worktree-backed run.
+ * @details Reproduces the live pi runtime flow reported for `/tmp/PI-useReq/20261009174607538-req-analyze-prompt`: the configuration is global and shared by every project, so the prompt-command worktree checkout reads the same configuration as the original base. The test proves the `before_provider_request` capture gate resolves its gating configuration through `loadConfig(...)` anchored at the prompt execution plan's original `base-path` — the same configuration that wrote the `-request` and `-prompt` debug files — so a mid-run 400 still writes exactly one `<timestamp>-<req-command>-error-<status>` file beside them.
  * @satisfies REQ-416, REQ-421, REQ-422, REQ-423, REQ-424, REQ-425, TST-146, TST-149
  */
-test("provider error payload capture follows base config when the worktree checkout lacks the local project config", async () => {
+test("provider error payload capture follows the original base configuration during a worktree-backed run", async () => {
   const { projectBase } = initFixtureRepo({ fixtures: [] });
   const previousCwd = process.cwd();
   try {
-    // Mirror the real repository layout: `.pi-usereq.json` is untracked and git-ignored at the
-    // original base, so `git worktree add` cannot materialize it inside the execution checkout.
-    const gitEnv = {
-      ...process.env,
-      GIT_AUTHOR_NAME: "pi-usereq",
-      GIT_AUTHOR_EMAIL: "pi-usereq@example.com",
-      GIT_COMMITTER_NAME: "pi-usereq",
-      GIT_COMMITTER_EMAIL: "pi-usereq@example.com",
-    };
-    assert.equal(
-      spawnSync("git", ["rm", "--cached", ".pi-usereq.json"], {
-        cwd: projectBase,
-        encoding: "utf8",
-      }).status,
-      0,
-    );
-    fs.writeFileSync(path.join(projectBase, ".gitignore"), ".pi-usereq.json\n", "utf8");
-    assert.equal(spawnSync("git", ["add", ".gitignore"], {
-      cwd: projectBase,
-      encoding: "utf8",
-    }).status, 0);
-    assert.equal(spawnSync("git", ["commit", "-m", "untrack local config"], {
-      cwd: projectBase,
-      encoding: "utf8",
-      env: gitEnv,
-    }).status, 0);
-    // Enable prompt debug logging through the global config file so the gating flags stay
-    // readable from both the original base and the worktree checkout, mirroring the global
-    // debug configuration scope shared by every project.
+    // Enable prompt debug logging through the global config file shared by the original base
+    // and the worktree checkout, mirroring the single global configuration scope.
     const globalConfigPath = getGlobalConfigPath();
     const globalConfigPayload = JSON.parse(fs.readFileSync(globalConfigPath, "utf8")) as Record<string, unknown>;
     globalConfigPayload.DEBUG_ENABLED = "enable";
@@ -3632,9 +3540,8 @@ test("notifications reset defaults preserves non-notification settings", async (
 
   await command!.handler("", ctx);
 
-  const localConfig = readProjectConfigJson(cwd);
   const globalConfig = readGlobalConfigJson();
-  assert.equal(localConfig["docs-dir"], "docs/custom");
+  assert.equal(globalConfig["docs-dir"], "docs/custom");
   assert.equal(globalConfig["notify-enabled"], false);
   assert.equal(globalConfig["notify-sound"], "none");
   assert.equal(globalConfig["notify-pushover-enabled"], false);
@@ -3662,10 +3569,9 @@ test("top-level reset defaults restores all configuration values", async () => {
 
   await command!.handler("", ctx);
 
-  const localConfig = readProjectConfigJson(cwd);
   const globalConfig = readGlobalConfigJson();
-  assert.equal(localConfig["docs-dir"], DEFAULT_DOCS_DIR);
-  assert.deepEqual(localConfig["src-dir"], ["src"]);
+  assert.equal(globalConfig["docs-dir"], DEFAULT_DOCS_DIR);
+  assert.deepEqual(globalConfig["src-dir"], ["src"]);
   assert.equal(globalConfig["notify-enabled"], false);
   assert.equal(globalConfig["notify-sound"], "none");
 });
@@ -9380,13 +9286,13 @@ test("default configuration applies the documented static-check, debug, notify, 
   assert.equal(config.PI_NOTIFY_CMD, 'notify-send -i %%INSTALLATION_PATH%%/resources/images/pi.dev.png -a "PI-useReq" "%%PROMT%% @ %%BASE%% [%%TIME%%]" "%%RESULT%%"');
   assert.equal(config["notify-pushover-text"], "%%RESULT%%\n%%OUTPUT%%");
 
-  const localConfig = readProjectConfigJson(cwd);
   const globalConfig = readGlobalConfigJson();
-  assert.equal((localConfig["static-check"] as Record<string, any>).Python.enabled, "enable");
-  assert.equal((localConfig["static-check"] as Record<string, any>).Rust.enabled, "enable");
-  assert.equal((localConfig["static-check"] as Record<string, any>).Ruby.enabled, "disable");
-  assert.equal(Object.hasOwn(localConfig, "DEBUG_ENABLED"), false);
+  assert.equal((globalConfig["static-check"] as Record<string, any>).Python.enabled, "enable");
+  assert.equal((globalConfig["static-check"] as Record<string, any>).Rust.enabled, "enable");
+  assert.equal((globalConfig["static-check"] as Record<string, any>).Ruby.enabled, "disable");
   assert.equal(globalConfig.DEBUG_ENABLED, "disable");
+  assert.equal(globalConfig["docs-dir"], "usereq/docs");
+  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
   assert.equal(globalConfig.DEBUG_TOOL_COMMANDS_ENABLED, DEFAULT_DEBUG_TOOL_COMMANDS_ENABLED);
   assert.deepEqual((globalConfig["static-check"] as Record<string, any>).Python.checkers, [
     { module: "Command", cmd: "pyright", params: ["--outputjson"] },
@@ -9405,8 +9311,8 @@ test("default configuration applies the documented static-check, debug, notify, 
   assert.equal(globalConfig.AUTO_GIT_COMMIT, "enable");
   assert.equal(globalConfig.GIT_WORKTREE_ENABLED, "enable");
   assert.equal(globalConfig["notify-enabled"], false);
-  assert.equal(Object.hasOwn(localConfig, "notify-enabled"), false);
-  assert.equal(Object.hasOwn(localConfig, "enabled-tools"), false);
+  assert.equal(Object.hasOwn(globalConfig, "DEBUG_LOG_FILE"), false);
+  assert.deepEqual(globalConfig["enabled-tools"], PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES);
 });
 
 test("configuration menu orders tool toggles and can disable embedded builtin tools", async () => {
@@ -9510,11 +9416,10 @@ test("enable-all persists the full configurable tool selection and Enable tools 
   for (const toolName of PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES) {
     assert.ok(activeTools.has(toolName), `missing default active tool ${toolName}`);
   }
-  const localConfig = readProjectConfigJson(cwd);
-  assert.equal(Object.hasOwn(localConfig, "enabled-tools"), false);
+  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
 });
 
-test("static-check reset removes restored-default static-check entries from persisted configuration files", async () => {
+test("static-check reset removes restored-default static-check entries from the persisted global configuration", async () => {
   const cwd = createTempDir("pi-usereq-menu-static-prune-");
   fs.mkdirSync(path.dirname(getProjectConfigPath(cwd)), { recursive: true });
   const customizedConfig = getDefaultConfig(cwd);
@@ -9530,12 +9435,10 @@ test("static-check reset removes restored-default static-check entries from pers
     selects: ["Language static code checkers", "Reset defaults", "Approve reset", "Save and close", "Save and close"],
   }));
 
-  const localConfig = readProjectConfigJson(cwd);
   const globalConfig = readGlobalConfigJson();
-  assert.equal(Object.hasOwn(localConfig, "static-check"), false);
   assert.equal(Object.hasOwn(globalConfig, "static-check"), false);
   assert.equal(globalConfig.AUTO_GIT_COMMIT, "enable");
-  assert.equal(localConfig["docs-dir"], "usereq/docs");
+  assert.equal(globalConfig["docs-dir"], "usereq/docs");
 });
 
 test("configuration menu can persist notify and boot-sound settings without changing runtime sound", async () => {
@@ -10841,10 +10744,10 @@ test("configuration menu can toggle per-language static-check enablement", async
     }),
   );
 
-  const localConfig = readProjectConfigJson(cwd);
   const globalConfig = readGlobalConfigJson();
-  assert.equal((localConfig["static-check"] as Record<string, any>).Python.enabled, "disable");
-  assert.equal(Object.hasOwn(globalConfig, "static-check"), false);
+  assert.equal((globalConfig["static-check"] as Record<string, any>).Python.enabled, "disable");
+  assert.deepEqual((globalConfig["static-check"] as Record<string, any>).Python.checkers, getDefaultConfig(cwd)["static-check"].Python.checkers);
+  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
 });
 
 test("configuration menu can add guided static-check entries for explicit supported languages", async () => {
@@ -10869,12 +10772,12 @@ test("configuration menu can add guided static-check entries for explicit suppor
     }),
   );
 
-  const localConfig = readProjectConfigJson(cwd);
   const globalConfig = readGlobalConfigJson();
-  assert.equal((localConfig["static-check"] as Record<string, any>).Ruby.enabled, "enable");
+  assert.equal((globalConfig["static-check"] as Record<string, any>).Ruby.enabled, "enable");
   assert.deepEqual((globalConfig["static-check"] as Record<string, any>).Ruby.checkers, [
     { module: "Command", cmd: "true" },
   ]);
+  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
 });
 
 /**

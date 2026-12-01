@@ -10,7 +10,6 @@ import {
   getDefaultConfig,
   getGlobalConfigPath,
   getProjectConfigPath,
-  saveConfig,
   saveGlobalConfig,
   type StaticCheckLanguageConfig,
   type UseReqConfig,
@@ -66,29 +65,33 @@ export function createTempDir(prefix: string): string {
 }
 
 /**
- * @brief Persists installation-owned local/global configs for integration tests.
- * @details Writes only split `.pi-usereq.json` and `~/.config/pi-usereq/config.json` files for the TypeScript runtime. Runtime is O(n) in serialized config size. Side effects include directory creation and file overwrite.
- * @param[in] projectBase {string} Fixture project root.
- * @param[in] config {UseReqConfig} Effective project configuration to persist.
+ * @brief Persists the installation-owned global config for integration tests.
+ * @details Writes only `~/.config/pi-usereq/config.json` for the TypeScript runtime; no project-local configuration file is written. Runtime is O(n) in serialized config size. Side effects include directory creation and file overwrite under the isolated test home.
+ * @param[in] projectBase {string} Fixture project root retained for call-site shape; the global configuration is project-independent.
+ * @param[in] config {UseReqConfig} Effective configuration to persist.
  * @return {void} No return value.
  */
 export function saveFixtureConfigs(projectBase: string, config: UseReqConfig): void {
-  saveConfig(projectBase, config);
+  saveGlobalConfig(config);
 }
 
 /**
- * @brief Reads the raw persisted TypeScript local project config JSON.
- * @details Loads `.pi-usereq.json` without normalization so tests can inspect local-scope merge order and unknown metadata preservation exactly as written. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
+ * @brief Writes one legacy project-local config payload for migration tests.
+ * @details Writes `.pi-usereq.json` under the fixture project root exactly as supplied so tests can exercise the one-time merge-persist-delete migration performed by `loadConfig(...)`. Runtime is O(n) in serialized config size. Side effects include directory creation and file overwrite.
  * @param[in] projectBase {string} Fixture project root.
- * @return {Record<string, unknown>} Parsed raw local configuration object.
+ * @param[in] payload {Record<string, unknown>} Raw legacy project-local configuration payload.
+ * @return {string} Absolute legacy project-local config path.
  */
-export function readProjectConfigJson(projectBase: string): Record<string, unknown> {
-  return JSON.parse(fs.readFileSync(getProjectConfigPath(projectBase), "utf8")) as Record<string, unknown>;
+export function writeLegacyProjectConfigJson(projectBase: string, payload: Record<string, unknown>): string {
+  const configPath = getProjectConfigPath(projectBase);
+  fs.mkdirSync(path.dirname(configPath), { recursive: true });
+  fs.writeFileSync(configPath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+  return configPath;
 }
 
 /**
  * @brief Reads the raw persisted TypeScript global config JSON.
- * @details Loads `~/.config/pi-usereq/config.json` without normalization so tests can inspect global-scope merge order and unknown metadata preservation exactly as written. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
+ * @details Loads `~/.config/pi-usereq/config.json` without normalization so tests can inspect persisted key order and unknown metadata preservation exactly as written. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
  * @return {Record<string, unknown>} Parsed raw global configuration object.
  */
 export function readGlobalConfigJson(): Record<string, unknown> {

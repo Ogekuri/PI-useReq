@@ -11,14 +11,16 @@ import { fileURLToPath } from "node:url";
 import type { UseReqConfig } from "./config.js";
 
 /**
- * @brief Defines the per-project local configuration file name.
- * @details The file lives directly under `base-path` and stores only persisted project-scoped configuration. Access complexity is O(1).
+ * @brief Defines the retired per-project local configuration file name.
+ * @details The file lived directly under `base-path` and is consumed only by the one-time migration into the global configuration. Access complexity is O(1).
+ * @satisfies REQ-889
  */
-export const PROJECT_CONFIG_FILENAME = ".pi-usereq.json";
+export const LEGACY_PROJECT_CONFIG_FILENAME = ".pi-usereq.json";
 
 /**
  * @brief Defines the home-relative global configuration file path.
- * @details The path is resolved against the current user home directory and stores persisted cross-project configuration. Access complexity is O(1).
+ * @details The path is resolved against the current user home directory and stores the single persisted configuration shared by every project. Access complexity is O(1).
+ * @satisfies CTN-001, CTN-018
  */
 export const GLOBAL_CONFIG_RELATIVE_PATH = ".config/pi-usereq/config.json";
 
@@ -238,19 +240,21 @@ export function normalizeRelativeDirContract(value: string): string {
 }
 
 /**
- * @brief Computes the absolute local project config path for one base path.
- * @details Appends `.pi-usereq.json` to the supplied base path using the canonical repository-local configuration layout. Runtime is O(1). No external state is mutated.
+ * @brief Computes the retired project-local configuration file path for one base path.
+ * @details Appends `.pi-usereq.json` to the supplied base path, producing the legacy location consumed only by the one-time migration into the global configuration. Runtime is O(1). No external state is mutated.
  * @param[in] basePath {string} Absolute or relative base path.
- * @return {string} Absolute local config-file path.
+ * @return {string} Absolute legacy project-local config-file path.
+ * @satisfies REQ-889
  */
-export function getConfigPath(basePath: string): string {
-  return path.join(path.resolve(basePath), PROJECT_CONFIG_FILENAME);
+export function getLegacyProjectConfigPath(basePath: string): string {
+  return path.join(path.resolve(basePath), LEGACY_PROJECT_CONFIG_FILENAME);
 }
 
 /**
  * @brief Computes the absolute global config path for the current user.
  * @details Resolves `~/.config/pi-usereq/config.json` from the current user home directory without consulting project state. Runtime is O(1). No external state is mutated.
  * @return {string} Absolute global config-file path.
+ * @satisfies CTN-018, REQ-317
  */
 export function getGlobalConfigPath(): string {
   return path.join(os.homedir(), GLOBAL_CONFIG_RELATIVE_PATH);
@@ -458,13 +462,13 @@ export function formatRuntimePathForDisplay(absolutePath: string): string {
 
 /**
  * @brief Builds the absolute runtime path context for one base path, context path, and configuration.
- * @details Derives static `install-path`, `git-path`, `parent-path`, and `base-dir`, resolves the static `config-path`, preserves the dynamic `context-path`, and resolves docs/tests/source absolute paths against `context-path` so worktree-backed execution uses the active checkout. Runtime is O(s + p) where s is configured source-directory count and p is aggregate path length. No external state is mutated.
+ * @details Derives static `install-path`, `git-path`, `parent-path`, and `base-dir`, resolves the static `config-path` to the global configuration file, preserves the dynamic `context-path`, and resolves docs/tests/source absolute paths against `context-path` so worktree-backed execution uses the active checkout. Runtime is O(s + p) where s is configured source-directory count and p is aggregate path length. No external state is mutated.
  * @param[in] basePath {string} Static base path.
  * @param[in] contextPath {string} Dynamic context path.
  * @param[in] config {Pick<UseReqConfig, "docs-dir" | "tests-dir" | "src-dir">} Effective relative directory configuration.
  * @param[in] options {{ installationPath?: string; gitPath?: string | undefined; worktreeDir?: string | undefined; worktreePath?: string | undefined } | undefined} Optional installation, repository, and worktree overrides.
  * @return {RuntimePathContext} Absolute runtime path context.
- * @satisfies CTN-001
+ * @satisfies REQ-030, CTN-018
  */
 export function buildRuntimePathContext(
   basePath: string,
@@ -506,7 +510,7 @@ export function buildRuntimePathContext(
     worktreePath: options.worktreePath
       ? path.resolve(options.worktreePath)
       : undefined,
-    configPath: getConfigPath(normalizedBasePath),
+    configPath: getGlobalConfigPath(),
     resourceRootPath,
     promptsPath: path.join(resourceRootPath, "prompts"),
     templatePath: path.join(resourceRootPath, "templates"),

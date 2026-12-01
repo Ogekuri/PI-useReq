@@ -281,22 +281,6 @@ test("replayCommand captures prompt command payloads", async () => {
     const config = loadConfig(projectBase);
     config.GIT_WORKTREE_ENABLED = "disable";
     saveFixtureConfigs(projectBase, config);
-    assert.equal(spawnSync("git", ["add", ".pi-usereq.json"], {
-      cwd: projectBase,
-      encoding: "utf8",
-    }).status, 0);
-    const commit = spawnSync("git", ["commit", "-m", "config override"], {
-      cwd: projectBase,
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        GIT_AUTHOR_NAME: "pi-usereq",
-        GIT_AUTHOR_EMAIL: "pi-usereq@example.com",
-        GIT_COMMITTER_NAME: "pi-usereq",
-        GIT_COMMITTER_EMAIL: "pi-usereq@example.com",
-      },
-    });
-    assert.equal(commit.status, 0, commit.stderr);
     const report = await replayCommand("req-analyze", "Inspect src/index.ts for prompt coverage", projectBase);
 
     assert.equal(report.effectiveCtxCwd, projectBase);

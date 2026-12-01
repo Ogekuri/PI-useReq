@@ -1,7 +1,7 @@
 /**
  * @file
- * @brief Loads, normalizes, merges, and persists pi-usereq configuration.
- * @details Defines the effective configuration schema, split local/global persistence contracts, JSON serialization helpers, and prompt placeholder expansion paths. Runtime is dominated by filesystem reads and writes plus linear normalization over configured entries. Side effects include config-file persistence under `.pi-usereq.json` and `~/.config/pi-usereq/config.json`.
+ * @brief Loads, normalizes, and persists the single global pi-usereq configuration.
+ * @details Defines the effective configuration schema, the single global-file persistence contract, the one-time merge-persist-delete migration of a legacy project-local configuration file, JSON serialization helpers, and prompt placeholder expansion paths. Runtime is dominated by filesystem reads and writes plus linear normalization over configured entries. Side effects include config-file persistence under `~/.config/pi-usereq/config.json` and the conditional migration of `<base-path>/.pi-usereq.json`.
  */
 
 import fs from "node:fs";
@@ -11,8 +11,8 @@ import {
   buildRuntimePathContext,
   buildRuntimePathFacts,
   formatRuntimePathForDisplay,
-  getConfigPath,
   getGlobalConfigPath as resolveGlobalConfigPath,
+  getLegacyProjectConfigPath,
   normalizeRelativeDirContract,
 } from "./path-context.js";
 import {
@@ -86,8 +86,9 @@ export interface StaticCheckLanguageConfig {
 }
 
 /**
- * @brief Defines the effective pi-usereq configuration schema.
- * @details Captures the merged runtime view produced from project-local and cross-project persisted scopes, including documentation paths, source/test directory selection, per-language static-check enablement plus checker configuration, prompt-command worktree settings, enabled startup tools, and notification settings while excluding runtime-derived path metadata. The interface is compile-time only and introduces no runtime side effects.
+ * @brief Defines the effective and persisted pi-usereq configuration schema.
+ * @details Captures the single global configuration persisted at `~/.config/pi-usereq/config.json` and shared by every project, including documentation paths, source/test directory selection, context-file injection flags, per-language static-check enablement plus checker configuration, prompt-command worktree settings, enabled startup tools, and notification settings while excluding runtime-derived path metadata. The interface is compile-time only and introduces no runtime side effects.
+ * @satisfies CTN-001, CTN-018
  */
 export interface UseReqConfig {
   "docs-dir": string;
@@ -97,81 +98,6 @@ export interface UseReqConfig {
   "context-files-references": boolean;
   "context-files-workflow": boolean;
   "static-check": Record<string, StaticCheckLanguageConfig>;
-  "enabled-tools": string[];
-  AUTO_GIT_COMMIT: "enable" | "disable";
-  GIT_WORKTREE_ENABLED: "enable" | "disable";
-  GIT_WORKTREE_PREFIX: string;
-  DEBUG_ENABLED: "enable" | "disable";
-  DEBUG_PROMPTS_ENABLED: DebugPromptsEnabled;
-  DEBUG_PROMPTS_LOG_PATH: string;
-  DEBUG_STATUS_CHANGES: "enable" | "disable";
-  DEBUG_WORKFLOW_EVENTS: "enable" | "disable";
-  DEBUG_TOOL_COMMANDS_ENABLED: DebugToolCommandsEnabled;
-  DEBUG_LOG_ON_STATUS: "any" | "idle" | "checking" | "running" | "merging" | "done" | "warning" | "error";
-  DEBUG_ENABLED_TOOLS: string[];
-  DEBUG_ENABLED_PROMPTS: string[];
-  "notify-enabled": boolean;
-  "notify-on-completed": boolean;
-  "notify-on-interrupted": boolean;
-  "notify-on-failed": boolean;
-  "notify-sound": "none" | "low" | "mid" | "high";
-  "notify-sound-on-completed": boolean;
-  "notify-sound-on-interrupted": boolean;
-  "notify-sound-on-failed": boolean;
-  "notify-sound-toggle-shortcut": string;
-  "notify-pushover-enabled": boolean;
-  "notify-pushover-on-completed": boolean;
-  "notify-pushover-on-interrupted": boolean;
-  "notify-pushover-on-failed": boolean;
-  "notify-pushover-user-key": string;
-  "notify-pushover-api-token": string;
-  "notify-pushover-priority": 0 | 1;
-  "notify-pushover-title": string;
-  "notify-pushover-text": string;
-  PI_NOTIFY_CMD: string;
-  PI_NOTIFY_SOUND_LOW_CMD: string;
-  PI_NOTIFY_SOUND_MID_CMD: string;
-  PI_NOTIFY_SOUND_HIGH_CMD: string;
-}
-
-/**
- * @brief Defines one persisted local static-check language configuration.
- * @details Stores only the project-local enable flag so checker command definitions can live exclusively in global configuration. The interface is compile-time only and introduces no runtime cost.
- */
-interface LocalStaticCheckLanguageConfig {
-  enabled: StaticCheckEnabled;
-}
-
-/**
- * @brief Defines one persisted global static-check language configuration.
- * @details Stores only the cross-project checker-entry array so project-local files do not duplicate command definitions. The interface is compile-time only and introduces no runtime cost.
- */
-interface GlobalStaticCheckLanguageConfig {
-  checkers: StaticCheckEntry[];
-}
-
-/**
- * @brief Defines the persisted local pi-usereq configuration schema.
- * @details Captures project-scoped directory and static-check enablement fields written to `<base-path>/.pi-usereq.json` while excluding global notification, tool, git, debug, and checker-command settings. The interface is compile-time only and introduces no runtime side effects.
- * @satisfies REQ-426
- */
-interface UseReqLocalConfig {
-  "docs-dir": string;
-  "tests-dir": string;
-  "src-dir": string[];
-  "context-files-requirements": boolean;
-  "context-files-references": boolean;
-  "context-files-workflow": boolean;
-  "static-check": Record<string, LocalStaticCheckLanguageConfig>;
-}
-
-/**
- * @brief Defines the persisted global pi-usereq configuration schema.
- * @details Captures cross-project static-check checker commands, enabled tool names, git automation fields, debug logging controls, and notification settings written to `~/.config/pi-usereq/config.json` while excluding project-local directory fields. The interface is compile-time only and introduces no runtime side effects.
- * @satisfies CTN-013, CTN-019, REQ-236, REQ-426, REQ-413, REQ-414
- */
-interface UseReqGlobalConfig {
-  "static-check": Record<string, GlobalStaticCheckLanguageConfig>;
   "enabled-tools": string[];
   AUTO_GIT_COMMIT: "enable" | "disable";
   GIT_WORKTREE_ENABLED: "enable" | "disable";
@@ -429,100 +355,16 @@ export function createStaticCheckLanguageConfig(
 }
 
 /**
- * @brief Builds one persisted local static-check language configuration object.
- * @details Stores only the normalized enable flag so local project files do not duplicate checker command definitions. Runtime is O(1). No external state is mutated.
- * @param[in] enabled {StaticCheckEnabled} Canonical per-language enable flag.
- * @return {LocalStaticCheckLanguageConfig} Persistable local static-check language config.
- */
-function createLocalStaticCheckLanguageConfig(
-  enabled: StaticCheckEnabled,
-): LocalStaticCheckLanguageConfig {
-  return { enabled };
-}
-
-/**
- * @brief Builds one persisted global static-check language configuration object.
- * @details Clones the supplied checker entries so global configuration retains only stable module, command, and parameter fields. Runtime is O(c + p). No external state is mutated.
- * @param[in] checkers {StaticCheckEntry[]} Ordered checker entries.
- * @return {GlobalStaticCheckLanguageConfig} Persistable global static-check language config.
- */
-function createGlobalStaticCheckLanguageConfig(
-  checkers: StaticCheckEntry[],
-): GlobalStaticCheckLanguageConfig {
-  return {
-    checkers: checkers.map(cloneStaticCheckEntry),
-  };
-}
-
-/**
- * @brief Returns the documented default global static-check checker map.
- * @details Emits one checker-array object for every supported language, preserving documented Command entries for default-enabled languages and `[]` for every other language. Runtime is O(l + c). No external state is mutated.
- * @return {Record<string, GlobalStaticCheckLanguageConfig>} Fresh default global checker map.
- */
-function getDefaultGlobalStaticCheckConfig(): Record<string, GlobalStaticCheckLanguageConfig> {
-  return Object.fromEntries(DEFAULT_STATIC_CHECK_LANGUAGES.map((language) => [
-    language,
-    createGlobalStaticCheckLanguageConfig(DEFAULT_STATIC_CHECK_CHECKERS[language] ?? []),
-  ]));
-}
-
-/**
- * @brief Returns the documented default local static-check enable map.
- * @details Derives each per-language enable flag from the supplied global checker definitions using the rule `enable` when `checkers` is non-empty and `disable` otherwise. Runtime is O(l). No external state is mutated.
- * @param[in] globalStaticCheckConfig {Record<string, GlobalStaticCheckLanguageConfig>} Global checker map used to derive default enablement.
- * @return {Record<string, LocalStaticCheckLanguageConfig>} Fresh default local enable map.
- */
-function getDefaultLocalStaticCheckConfig(
-  globalStaticCheckConfig: Record<string, GlobalStaticCheckLanguageConfig>,
-): Record<string, LocalStaticCheckLanguageConfig> {
-  return Object.fromEntries(Object.entries(globalStaticCheckConfig).map(([language, languageConfig]) => [
-    language,
-    createLocalStaticCheckLanguageConfig(
-      languageConfig.checkers.length > 0 ? "enable" : "disable",
-    ),
-  ]));
-}
-
-/**
- * @brief Merges local enable flags with global checker definitions into the effective static-check map.
- * @details Unifies all language keys present in either persisted scope, applies the default-enable rule when the local scope omits a language, and clones checker entries into the effective runtime config. Runtime is O(l + c + p). No external state is mutated.
- * @param[in] localStaticCheckConfig {Record<string, LocalStaticCheckLanguageConfig>} Persisted local enable map.
- * @param[in] globalStaticCheckConfig {Record<string, GlobalStaticCheckLanguageConfig>} Persisted global checker map.
- * @return {Record<string, StaticCheckLanguageConfig>} Effective per-language static-check config.
- */
-function mergeStaticCheckConfig(
-  localStaticCheckConfig: Record<string, LocalStaticCheckLanguageConfig>,
-  globalStaticCheckConfig: Record<string, GlobalStaticCheckLanguageConfig>,
-): Record<string, StaticCheckLanguageConfig> {
-  const languages = new Set<string>([
-    ...Object.keys(globalStaticCheckConfig),
-    ...Object.keys(localStaticCheckConfig),
-  ]);
-  return Object.fromEntries([...languages].map((language) => {
-    const globalLanguageConfig = globalStaticCheckConfig[language]
-      ?? createGlobalStaticCheckLanguageConfig([]);
-    const checkers = globalLanguageConfig.checkers.map(cloneStaticCheckEntry);
-    const defaultEnabled = checkers.length > 0 ? "enable" : "disable";
-    const enabled = normalizeStaticCheckEnabled(
-      localStaticCheckConfig[language]?.enabled,
-      defaultEnabled,
-    );
-    return [language, createStaticCheckLanguageConfig(checkers, enabled)];
-  }));
-}
-
-/**
  * @brief Returns the documented default static-check configuration.
- * @details Emits one effective per-language config object for every supported language by merging documented global checker defaults with derived local enable defaults. Runtime is O(l + c). No external state is mutated.
- * @return {Record<string, StaticCheckLanguageConfig>} Fresh default effective static-check config.
+ * @details Emits one per-language object for every supported language, coupling the documented Command checker entries with the derived enable flag (`enable` when the checker list is non-empty, otherwise `disable`) so defaults, persisted normalization, and reset actions share one source. Runtime is O(l + c). No external state is mutated.
+ * @return {Record<string, StaticCheckLanguageConfig>} Fresh default per-language static-check config.
  * @satisfies REQ-249, REQ-250, REQ-251, REQ-252, REQ-316, REQ-853
  */
 export function getDefaultStaticCheckConfig(): Record<string, StaticCheckLanguageConfig> {
-  const globalStaticCheckConfig = getDefaultGlobalStaticCheckConfig();
-  return mergeStaticCheckConfig(
-    getDefaultLocalStaticCheckConfig(globalStaticCheckConfig),
-    globalStaticCheckConfig,
-  );
+  return Object.fromEntries(DEFAULT_STATIC_CHECK_LANGUAGES.map((language) => [
+    language,
+    createStaticCheckLanguageConfig(DEFAULT_STATIC_CHECK_CHECKERS[language] ?? []),
+  ]));
 }
 
 /**
@@ -626,13 +468,14 @@ export function normalizeGitWorktreePrefix(value: unknown): string {
   return trimmedValue === "" ? DEFAULT_GIT_WORKTREE_PREFIX : trimmedValue;
 }
 /**
- * @brief Computes the per-project local config file path.
- * @details Joins the project base with `.pi-usereq.json`, producing the canonical local persistence location used by CLI and extension code. Time complexity is O(1). No I/O side effects occur.
+ * @brief Computes the legacy project-local configuration file path.
+ * @details Joins the project base with `.pi-usereq.json`, producing the location of the retired project-local configuration file consumed only by the one-time migration performed by `loadConfig(...)`. Time complexity is O(1). No I/O side effects occur.
  * @param[in] projectBase {string} Absolute project root path.
- * @return {string} Absolute local config file path.
+ * @return {string} Absolute legacy project-local config file path.
+ * @satisfies REQ-889
  */
 export function getProjectConfigPath(projectBase: string): string {
-  return getConfigPath(projectBase);
+  return getLegacyProjectConfigPath(projectBase);
 }
 
 /**
@@ -645,167 +488,114 @@ export function getGlobalConfigPath(): string {
 }
 
 /**
- * @brief Builds the default persisted local configuration.
- * @details Populates canonical docs/test/source directories and derives local static-check enable defaults from the supplied global checker definitions without any cross-project fields. Runtime is O(l). No filesystem side effects occur.
- * @param[in] globalStaticCheckConfig {Record<string, GlobalStaticCheckLanguageConfig>} Global checker definitions used to derive local enable defaults.
- * @return {UseReqLocalConfig} Fresh default local configuration object.
- * @satisfies CTN-001, REQ-328, REQ-426
+ * @brief Normalizes one persisted relative-directory string.
+ * @details Returns the trailing-slash-free relative form for non-empty string input and the empty string otherwise so callers can substitute the documented default. Runtime is O(p) in path length. No external state is mutated.
+ * @param[in] value {unknown} Candidate persisted directory value.
+ * @return {string} Normalized relative directory, or the empty string.
+ * @satisfies REQ-104, CTN-014
  */
-function getDefaultLocalConfig(
-  globalStaticCheckConfig: Record<string, GlobalStaticCheckLanguageConfig>,
-): UseReqLocalConfig {
-  return {
-    "docs-dir": DEFAULT_DOCS_DIR,
-    "tests-dir": DEFAULT_TESTS_DIR,
-    "src-dir": [...DEFAULT_SRC_DIRS],
-    "context-files-requirements": DEFAULT_CONTEXT_FILES_FLAG,
-    "context-files-references": DEFAULT_CONTEXT_FILES_FLAG,
-    "context-files-workflow": DEFAULT_CONTEXT_FILES_FLAG,
-    "static-check": getDefaultLocalStaticCheckConfig(globalStaticCheckConfig),
-  };
+function normalizePersistedDir(value: unknown): string {
+  return typeof value === "string" ? normalizeRelativeDirContract(value) : "";
 }
 
 /**
- * @brief Builds the default persisted global configuration.
- * @details Populates documented cross-project static-check checker commands, enabled tools, git automation fields, debug logging controls, and notification defaults without any project-local directory fields. Runtime is O(l + c). No filesystem side effects occur.
- * @return {UseReqGlobalConfig} Fresh default global configuration object.
- * @satisfies CTN-013, CTN-019, REQ-236, REQ-237, REQ-238, REQ-239, REQ-254, REQ-277, REQ-413, REQ-414
+ * @brief Normalizes one persisted string-array directory list.
+ * @details Keeps only string entries, normalizes every entry into trailing-slash-free relative form, and drops empty results while preserving persisted order. Runtime is O(s * p) in entry count and path length. No external state is mutated.
+ * @param[in] value {unknown} Candidate persisted directory array.
+ * @return {string[]} Normalized relative directory list; empty for non-array payloads.
+ * @satisfies REQ-104, CTN-014
  */
-function getDefaultGlobalConfig(): UseReqGlobalConfig {
-  return {
-    "static-check": getDefaultGlobalStaticCheckConfig(),
-    "enabled-tools": normalizeEnabledPiUsereqTools(undefined),
-    AUTO_GIT_COMMIT: DEFAULT_AUTO_GIT_COMMIT,
-    GIT_WORKTREE_ENABLED: DEFAULT_GIT_WORKTREE_ENABLED,
-    GIT_WORKTREE_PREFIX: DEFAULT_GIT_WORKTREE_PREFIX,
-    DEBUG_ENABLED: DEFAULT_DEBUG_ENABLED,
-    DEBUG_PROMPTS_ENABLED: DEFAULT_DEBUG_PROMPTS_ENABLED,
-    DEBUG_PROMPTS_LOG_PATH: DEFAULT_DEBUG_PROMPTS_LOG_PATH,
-    DEBUG_STATUS_CHANGES: DEFAULT_DEBUG_STATUS_CHANGES,
-    DEBUG_WORKFLOW_EVENTS: DEFAULT_DEBUG_WORKFLOW_EVENTS,
-    DEBUG_TOOL_COMMANDS_ENABLED: DEFAULT_DEBUG_TOOL_COMMANDS_ENABLED,
-    DEBUG_LOG_ON_STATUS: DEFAULT_DEBUG_LOG_ON_STATUS,
-    DEBUG_ENABLED_TOOLS: [],
-    DEBUG_ENABLED_PROMPTS: [],
-    "notify-enabled": false,
-    "notify-on-completed": true,
-    "notify-on-interrupted": false,
-    "notify-on-failed": false,
-    "notify-sound": "none",
-    "notify-sound-on-completed": true,
-    "notify-sound-on-interrupted": false,
-    "notify-sound-on-failed": false,
-    "notify-sound-toggle-shortcut": DEFAULT_PI_NOTIFY_SOUND_TOGGLE_SHORTCUT,
-    "notify-pushover-enabled": false,
-    "notify-pushover-on-completed": true,
-    "notify-pushover-on-interrupted": false,
-    "notify-pushover-on-failed": false,
-    "notify-pushover-user-key": "",
-    "notify-pushover-api-token": "",
-    "notify-pushover-priority": 0,
-    "notify-pushover-title": DEFAULT_PI_NOTIFY_PUSHOVER_TITLE,
-    "notify-pushover-text": DEFAULT_PI_NOTIFY_PUSHOVER_TEXT,
-    PI_NOTIFY_CMD: DEFAULT_PI_NOTIFY_CMD,
-    PI_NOTIFY_SOUND_LOW_CMD: DEFAULT_PI_NOTIFY_SOUND_LOW_CMD,
-    PI_NOTIFY_SOUND_MID_CMD: DEFAULT_PI_NOTIFY_SOUND_MID_CMD,
-    PI_NOTIFY_SOUND_HIGH_CMD: DEFAULT_PI_NOTIFY_SOUND_HIGH_CMD,
-  };
+function normalizePersistedDirArray(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => normalizeRelativeDirContract(item))
+    .filter((item) => item !== "");
 }
 
 /**
- * @brief Merges persisted local and global configuration scopes into the effective runtime config.
- * @details Normalizes local directories, combines local static-check enable flags with global checker arrays, resolves effective worktree disablement when automatic git commit is off, normalizes debug and notification fields including tool-wrapper command registration, sources every persisted debug field from the global scope, and disables Pushover until both credentials are populated. Runtime is O(l + c + p). No external state is mutated.
- * @param[in] localConfig {UseReqLocalConfig} Persisted local configuration.
- * @param[in] globalConfig {UseReqGlobalConfig} Persisted global configuration.
- * @return {UseReqConfig} Effective merged configuration.
- * @satisfies CTN-013, CTN-019, REQ-236, REQ-328, REQ-413, REQ-414, REQ-426
+ * @brief Normalizes one raw persisted global configuration payload into the effective configuration.
+ * @details Normalizes directory, context-file, static-check, tool, git, debug, and notification fields from the supplied payload, resolves effective worktree disablement when automatic git commit is off, and disables Pushover until both credentials are populated; every absent or invalid field resolves to its documented default, so an empty payload yields the default configuration. Runtime is O(l + c + p). No external state is mutated.
+ * @param[in] data {Record<string, unknown>} Raw persisted global configuration payload.
+ * @return {UseReqConfig} Normalized effective configuration.
+ * @satisfies CTN-013, CTN-019, REQ-066, REQ-104, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-215, REQ-234, REQ-235, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-254, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-426
  */
-function mergeConfigScopes(
-  localConfig: UseReqLocalConfig,
-  globalConfig: UseReqGlobalConfig,
-): UseReqConfig {
-  const docsDir = normalizeRelativeDirContract(localConfig["docs-dir"]) || DEFAULT_DOCS_DIR;
-  const testsDir = normalizeRelativeDirContract(localConfig["tests-dir"]) || DEFAULT_TESTS_DIR;
-  const srcDir = localConfig["src-dir"]
-    .map((entry) => normalizeRelativeDirContract(entry))
-    .filter((entry) => entry !== "");
-  const autoGitCommit = normalizeAutoGitCommit(globalConfig.AUTO_GIT_COMMIT);
-  const gitWorktreeEnabled = resolveEffectiveGitWorktreeEnabled(
-    autoGitCommit,
-    normalizeGitWorktreeEnabled(globalConfig.GIT_WORKTREE_ENABLED),
-  );
-  const pushoverUserKey = normalizePiNotifyPushoverCredential(globalConfig["notify-pushover-user-key"]);
-  const pushoverApiToken = normalizePiNotifyPushoverCredential(globalConfig["notify-pushover-api-token"]);
-  const pushoverEnabled = globalConfig["notify-pushover-enabled"] === true
+function normalizeGlobalConfigPayload(data: Record<string, unknown>): UseReqConfig {
+  const autoGitCommit = normalizeAutoGitCommit(data.AUTO_GIT_COMMIT);
+  const pushoverUserKey = normalizePiNotifyPushoverCredential(data["notify-pushover-user-key"]);
+  const pushoverApiToken = normalizePiNotifyPushoverCredential(data["notify-pushover-api-token"]);
+  const pushoverEnabled = data["notify-pushover-enabled"] === true
     && hasPiNotifyPushoverCredentials({
       "notify-pushover-user-key": pushoverUserKey,
       "notify-pushover-api-token": pushoverApiToken,
     });
+  const srcDir = normalizePersistedDirArray(data["src-dir"]);
   return {
-    "docs-dir": docsDir,
-    "tests-dir": testsDir,
+    "docs-dir": normalizePersistedDir(data["docs-dir"]) || DEFAULT_DOCS_DIR,
+    "tests-dir": normalizePersistedDir(data["tests-dir"]) || DEFAULT_TESTS_DIR,
     "src-dir": srcDir.length > 0 ? srcDir : [...DEFAULT_SRC_DIRS],
-    "context-files-requirements": localConfig["context-files-requirements"],
-    "context-files-references": localConfig["context-files-references"],
-    "context-files-workflow": localConfig["context-files-workflow"],
-    "static-check": mergeStaticCheckConfig(localConfig["static-check"], globalConfig["static-check"]),
-    "enabled-tools": normalizeEnabledPiUsereqTools(globalConfig["enabled-tools"]),
+    "context-files-requirements": normalizeContextFilesFlag(data["context-files-requirements"]),
+    "context-files-references": normalizeContextFilesFlag(data["context-files-references"]),
+    "context-files-workflow": normalizeContextFilesFlag(data["context-files-workflow"]),
+    "static-check": normalizeStaticCheckConfig(data["static-check"]),
+    "enabled-tools": normalizeEnabledPiUsereqTools(data["enabled-tools"]),
     AUTO_GIT_COMMIT: autoGitCommit,
-    GIT_WORKTREE_ENABLED: gitWorktreeEnabled,
-    GIT_WORKTREE_PREFIX: normalizeGitWorktreePrefix(globalConfig.GIT_WORKTREE_PREFIX),
-    DEBUG_ENABLED: normalizeDebugEnabled(globalConfig.DEBUG_ENABLED),
-    DEBUG_PROMPTS_ENABLED: normalizeDebugPromptsEnabled(globalConfig.DEBUG_PROMPTS_ENABLED),
-    DEBUG_PROMPTS_LOG_PATH: normalizeDebugPromptsLogPath(globalConfig.DEBUG_PROMPTS_LOG_PATH),
-    DEBUG_STATUS_CHANGES: normalizeDebugStatusChanges(globalConfig.DEBUG_STATUS_CHANGES),
-    DEBUG_WORKFLOW_EVENTS: normalizeDebugWorkflowEvents(globalConfig.DEBUG_WORKFLOW_EVENTS),
-    DEBUG_TOOL_COMMANDS_ENABLED: normalizeDebugToolCommandsEnabled(globalConfig.DEBUG_TOOL_COMMANDS_ENABLED),
-    DEBUG_LOG_ON_STATUS: normalizeDebugLogOnStatus(globalConfig.DEBUG_LOG_ON_STATUS),
-    DEBUG_ENABLED_TOOLS: normalizeDebugEnabledTools(globalConfig.DEBUG_ENABLED_TOOLS),
-    DEBUG_ENABLED_PROMPTS: normalizeDebugEnabledPrompts(globalConfig.DEBUG_ENABLED_PROMPTS),
-    "notify-enabled": globalConfig["notify-enabled"] === true,
-    "notify-on-completed": globalConfig["notify-on-completed"] !== false,
-    "notify-on-interrupted": globalConfig["notify-on-interrupted"] === true,
-    "notify-on-failed": globalConfig["notify-on-failed"] === true,
-    "notify-sound": normalizePiNotifySoundLevel(globalConfig["notify-sound"]),
-    "notify-sound-on-completed": globalConfig["notify-sound-on-completed"] !== false,
-    "notify-sound-on-interrupted": globalConfig["notify-sound-on-interrupted"] === true,
-    "notify-sound-on-failed": globalConfig["notify-sound-on-failed"] === true,
-    "notify-sound-toggle-shortcut": normalizePiNotifyShortcut(globalConfig["notify-sound-toggle-shortcut"]),
+    GIT_WORKTREE_ENABLED: resolveEffectiveGitWorktreeEnabled(
+      autoGitCommit,
+      normalizeGitWorktreeEnabled(data.GIT_WORKTREE_ENABLED),
+    ),
+    GIT_WORKTREE_PREFIX: normalizeGitWorktreePrefix(data.GIT_WORKTREE_PREFIX),
+    DEBUG_ENABLED: normalizeDebugEnabled(data.DEBUG_ENABLED),
+    DEBUG_PROMPTS_ENABLED: normalizeDebugPromptsEnabled(data.DEBUG_PROMPTS_ENABLED),
+    DEBUG_PROMPTS_LOG_PATH: normalizeDebugPromptsLogPath(data.DEBUG_PROMPTS_LOG_PATH),
+    DEBUG_STATUS_CHANGES: normalizeDebugStatusChanges(data.DEBUG_STATUS_CHANGES),
+    DEBUG_WORKFLOW_EVENTS: normalizeDebugWorkflowEvents(data.DEBUG_WORKFLOW_EVENTS),
+    DEBUG_TOOL_COMMANDS_ENABLED: normalizeDebugToolCommandsEnabled(data.DEBUG_TOOL_COMMANDS_ENABLED),
+    DEBUG_LOG_ON_STATUS: normalizeDebugLogOnStatus(data.DEBUG_LOG_ON_STATUS),
+    DEBUG_ENABLED_TOOLS: normalizeDebugEnabledTools(data.DEBUG_ENABLED_TOOLS),
+    DEBUG_ENABLED_PROMPTS: normalizeDebugEnabledPrompts(data.DEBUG_ENABLED_PROMPTS),
+    "notify-enabled": data["notify-enabled"] === true,
+    "notify-on-completed": data["notify-on-completed"] !== false,
+    "notify-on-interrupted": data["notify-on-interrupted"] === true,
+    "notify-on-failed": data["notify-on-failed"] === true,
+    "notify-sound": normalizePiNotifySoundLevel(data["notify-sound"]),
+    "notify-sound-on-completed": data["notify-sound-on-completed"] !== false,
+    "notify-sound-on-interrupted": data["notify-sound-on-interrupted"] === true,
+    "notify-sound-on-failed": data["notify-sound-on-failed"] === true,
+    "notify-sound-toggle-shortcut": normalizePiNotifyShortcut(data["notify-sound-toggle-shortcut"]),
     "notify-pushover-enabled": pushoverEnabled,
-    "notify-pushover-on-completed": globalConfig["notify-pushover-on-completed"] !== false,
-    "notify-pushover-on-interrupted": globalConfig["notify-pushover-on-interrupted"] === true,
-    "notify-pushover-on-failed": globalConfig["notify-pushover-on-failed"] === true,
+    "notify-pushover-on-completed": data["notify-pushover-on-completed"] !== false,
+    "notify-pushover-on-interrupted": data["notify-pushover-on-interrupted"] === true,
+    "notify-pushover-on-failed": data["notify-pushover-on-failed"] === true,
     "notify-pushover-user-key": pushoverUserKey,
     "notify-pushover-api-token": pushoverApiToken,
-    "notify-pushover-priority": normalizePiNotifyPushoverPriority(globalConfig["notify-pushover-priority"]),
+    "notify-pushover-priority": normalizePiNotifyPushoverPriority(data["notify-pushover-priority"]),
     "notify-pushover-title": normalizePiNotifyTemplateValue(
-      globalConfig["notify-pushover-title"],
+      data["notify-pushover-title"],
       DEFAULT_PI_NOTIFY_PUSHOVER_TITLE,
     ),
-    "notify-pushover-text": normalizePiNotifyTemplateValue(
-      globalConfig["notify-pushover-text"],
+    "notify-pushover-text": upgradeLegacyPiNotifyPushoverText(normalizePiNotifyTemplateValue(
+      data["notify-pushover-text"],
       DEFAULT_PI_NOTIFY_PUSHOVER_TEXT,
-    ),
-    PI_NOTIFY_CMD: normalizePiNotifyCommand(globalConfig.PI_NOTIFY_CMD, DEFAULT_PI_NOTIFY_CMD),
-    PI_NOTIFY_SOUND_LOW_CMD: normalizePiNotifyCommand(globalConfig.PI_NOTIFY_SOUND_LOW_CMD, DEFAULT_PI_NOTIFY_SOUND_LOW_CMD),
-    PI_NOTIFY_SOUND_MID_CMD: normalizePiNotifyCommand(globalConfig.PI_NOTIFY_SOUND_MID_CMD, DEFAULT_PI_NOTIFY_SOUND_MID_CMD),
-    PI_NOTIFY_SOUND_HIGH_CMD: normalizePiNotifyCommand(globalConfig.PI_NOTIFY_SOUND_HIGH_CMD, DEFAULT_PI_NOTIFY_SOUND_HIGH_CMD),
+    )),
+    PI_NOTIFY_CMD: normalizePiNotifyCommand(data.PI_NOTIFY_CMD, DEFAULT_PI_NOTIFY_CMD),
+    PI_NOTIFY_SOUND_LOW_CMD: normalizePiNotifyCommand(data.PI_NOTIFY_SOUND_LOW_CMD, DEFAULT_PI_NOTIFY_SOUND_LOW_CMD),
+    PI_NOTIFY_SOUND_MID_CMD: normalizePiNotifyCommand(data.PI_NOTIFY_SOUND_MID_CMD, DEFAULT_PI_NOTIFY_SOUND_MID_CMD),
+    PI_NOTIFY_SOUND_HIGH_CMD: normalizePiNotifyCommand(data.PI_NOTIFY_SOUND_HIGH_CMD, DEFAULT_PI_NOTIFY_SOUND_HIGH_CMD),
   };
 }
 
 /**
  * @brief Builds the default effective configuration.
- * @details Composes documented local and global defaults, then merges them into the effective runtime config consumed by CLI and extension code. Time complexity is O(l + c). No filesystem side effects occur.
- * @param[in] _projectBase {string} Absolute project root path retained for stable call sites.
+ * @details Normalizes an empty payload, so every field resolves to its documented default including `docs-dir=usereq/docs`, `tests-dir=tests`, `src-dir=["src"]`, and the derived static-check enable flags. Time complexity is O(l + c). No filesystem side effects occur.
+ * @param[in] _projectBase {string} Unused; the global configuration is project-independent and the parameter is retained for call-site shape.
  * @return {UseReqConfig} Fresh default effective configuration object.
- * @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-066, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-250, REQ-251, REQ-252, REQ-277, REQ-315, REQ-316, REQ-413, REQ-414, REQ-853
+ * @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-066, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-250, REQ-251, REQ-252, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-853
  */
 export function getDefaultConfig(_projectBase: string): UseReqConfig {
-  const globalConfig = getDefaultGlobalConfig();
-  return mergeConfigScopes(
-    getDefaultLocalConfig(globalConfig["static-check"]),
-    globalConfig,
-  );
+  return normalizeGlobalConfigPayload({});
 }
 
 /**
@@ -878,23 +668,14 @@ export function readConfigPayload(configPath: string): Record<string, unknown> |
 }
 
 /**
- * @brief Normalizes the persisted local static-check enable map.
- * @details Starts from the supplied default enable map, accepts only object-valued language entries, reads only `enabled`, and ignores misplaced checker arrays or legacy non-object payloads without migration. Runtime is O(l). No external state is mutated.
- * @param[in] value {unknown} Candidate persisted local static-check payload.
- * @param[in] defaultConfig {Record<string, LocalStaticCheckLanguageConfig>} Default enable map derived from global checker definitions.
- * @return {Record<string, LocalStaticCheckLanguageConfig>} Normalized local static-check enable map.
- * @satisfies REQ-249, REQ-316
+ * @brief Normalizes the persisted static-check map.
+ * @details Starts from documented defaults for every supported language, accepts only object-valued language entries, replaces the checker list only when a `checkers` array is persisted, and normalizes the enable flag with the checker-derived default (`enable` when the resulting checker list is non-empty, otherwise `disable`) when the flag is absent or invalid. Runtime is O(l + c + p). No external state is mutated.
+ * @param[in] value {unknown} Candidate persisted static-check payload.
+ * @return {Record<string, StaticCheckLanguageConfig>} Normalized per-language static-check map.
+ * @satisfies REQ-249, REQ-250, REQ-251, REQ-252, REQ-316
  */
-function normalizeLocalStaticCheckConfig(
-  value: unknown,
-  defaultConfig: Record<string, LocalStaticCheckLanguageConfig>,
-): Record<string, LocalStaticCheckLanguageConfig> {
-  const config: Record<string, LocalStaticCheckLanguageConfig> = Object.fromEntries(
-    Object.entries(defaultConfig).map(([language, languageConfig]) => [
-      language,
-      createLocalStaticCheckLanguageConfig(languageConfig.enabled),
-    ]),
-  );
+function normalizeStaticCheckConfig(value: unknown): Record<string, StaticCheckLanguageConfig> {
+  const config = getDefaultStaticCheckConfig();
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return config;
   }
@@ -903,171 +684,117 @@ function normalizeLocalStaticCheckConfig(
       continue;
     }
     const languageRecord = languageValue as Record<string, unknown>;
-    const defaultEnabled = config[language]?.enabled ?? "disable";
-    config[language] = createLocalStaticCheckLanguageConfig(
-      normalizeStaticCheckEnabled(languageRecord.enabled, defaultEnabled),
+    const checkers = Array.isArray(languageRecord.checkers)
+      ? normalizeStaticCheckEntries(languageRecord.checkers)
+      : config[language]?.checkers ?? [];
+    config[language] = createStaticCheckLanguageConfig(
+      checkers,
+      normalizeStaticCheckEnabled(languageRecord.enabled, checkers.length > 0 ? "enable" : "disable"),
     );
   }
   return config;
-}
-
-/**
- * @brief Normalizes the persisted global static-check checker map.
- * @details Starts from documented global checker defaults, accepts only object-valued language entries, reads only `checkers`, and ignores misplaced local enable flags or legacy non-object payloads without migration. Runtime is O(l + c + p). No external state is mutated.
- * @param[in] value {unknown} Candidate persisted global static-check payload.
- * @return {Record<string, GlobalStaticCheckLanguageConfig>} Normalized global static-check checker map.
- * @satisfies REQ-249, REQ-250, REQ-251, REQ-252
- */
-function normalizeGlobalStaticCheckConfig(
-  value: unknown,
-): Record<string, GlobalStaticCheckLanguageConfig> {
-  const config = getDefaultGlobalStaticCheckConfig();
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    return config;
-  }
-  for (const [language, languageValue] of Object.entries(value as Record<string, unknown>)) {
-    if (!languageValue || typeof languageValue !== "object" || Array.isArray(languageValue)) {
-      continue;
-    }
-    const languageRecord = languageValue as Record<string, unknown>;
-    config[language] = createGlobalStaticCheckLanguageConfig(
-      normalizeStaticCheckEntries(languageRecord.checkers),
-    );
-  }
-  return config;
-}
-
-/**
- * @brief Loads and sanitizes the persisted local configuration.
- * @details Returns defaults when `<base-path>/.pi-usereq.json` is absent. Otherwise parses the local JSON payload, normalizes project-scoped directory and static-check enable fields, and ignores misplaced global keys including debug fields without migration. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
- * @param[in] projectBase {string} Absolute project root path.
- * @param[in] defaultStaticCheckConfig {Record<string, LocalStaticCheckLanguageConfig>} Local static-check enable defaults derived from the current global checker map.
- * @return {UseReqLocalConfig} Sanitized local configuration.
- * @satisfies CTN-001, REQ-328, REQ-426
- */
-function loadLocalConfig(
-  projectBase: string,
-  defaultStaticCheckConfig: Record<string, LocalStaticCheckLanguageConfig>,
-): UseReqLocalConfig {
-  const configPath = getProjectConfigPath(projectBase);
-  const data = readConfigPayload(configPath);
-  if (!data) {
-    return {
-      "docs-dir": DEFAULT_DOCS_DIR,
-      "tests-dir": DEFAULT_TESTS_DIR,
-      "src-dir": [...DEFAULT_SRC_DIRS],
-      "context-files-requirements": DEFAULT_CONTEXT_FILES_FLAG,
-      "context-files-references": DEFAULT_CONTEXT_FILES_FLAG,
-      "context-files-workflow": DEFAULT_CONTEXT_FILES_FLAG,
-      "static-check": normalizeLocalStaticCheckConfig(undefined, defaultStaticCheckConfig),
-    };
-  }
-  const docsDirCandidate = typeof data["docs-dir"] === "string"
-    ? normalizeRelativeDirContract(data["docs-dir"])
-    : "";
-  const testsDirCandidate = typeof data["tests-dir"] === "string"
-    ? normalizeRelativeDirContract(data["tests-dir"])
-    : "";
-  const srcDirCandidate = Array.isArray(data["src-dir"])
-    ? data["src-dir"]
-        .filter((item): item is string => typeof item === "string")
-        .map((item) => normalizeRelativeDirContract(item))
-        .filter((item) => item !== "")
-    : [];
-  return {
-    "docs-dir": docsDirCandidate || DEFAULT_DOCS_DIR,
-    "tests-dir": testsDirCandidate || DEFAULT_TESTS_DIR,
-    "src-dir": srcDirCandidate.length > 0 ? srcDirCandidate : [...DEFAULT_SRC_DIRS],
-    "context-files-requirements": normalizeContextFilesFlag(data["context-files-requirements"]),
-    "context-files-references": normalizeContextFilesFlag(data["context-files-references"]),
-    "context-files-workflow": normalizeContextFilesFlag(data["context-files-workflow"]),
-    "static-check": normalizeLocalStaticCheckConfig(data["static-check"], defaultStaticCheckConfig),
-  };
 }
 
 /**
  * @brief Loads and sanitizes the persisted global configuration.
- * @details Returns defaults when `~/.config/pi-usereq/config.json` is absent. Otherwise parses the global JSON payload, normalizes cross-project checker, tool, git, debug, and notification fields, and ignores misplaced local keys without migration. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
- * @return {UseReqGlobalConfig} Sanitized global configuration.
- * @satisfies CTN-013, CTN-019, REQ-236, REQ-254, REQ-277, REQ-413, REQ-414
+ * @details Returns defaults when `~/.config/pi-usereq/config.json` is absent. Otherwise parses the global JSON payload and normalizes directory, context-file, static-check, tool, git, debug, and notification fields. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
+ * @return {UseReqConfig} Sanitized global configuration.
+ * @throws {ReqError} Throws with exit code `11` when the global file contains invalid JSON or a non-object payload.
+ * @satisfies CTN-001, CTN-013, CTN-018, CTN-019, REQ-104, REQ-249, REQ-254, REQ-277, REQ-328, REQ-413, REQ-414, REQ-426
  */
-function loadGlobalConfig(): UseReqGlobalConfig {
-  const configPath = getGlobalConfigPath();
-  const data = readConfigPayload(configPath);
-  if (!data) {
-    return getDefaultGlobalConfig();
+function loadGlobalConfig(): UseReqConfig {
+  return normalizeGlobalConfigPayload(readConfigPayload(getGlobalConfigPath()) ?? {});
+}
+
+/**
+ * @brief Loads and sanitizes the effective global configuration, migrating one legacy project-local file.
+ * @details Loads the global configuration, then migrates `<base-path>/.pi-usereq.json` into it and deletes that file when it exists; no runtime consumer reads project-local values afterwards. Runtime is O(n) in combined config size plus one conditional write and delete. Side effects include the conditional global-file write and project-local file deletion of the migration.
+ * @param[in] projectBase {string} Absolute project root path.
+ * @return {UseReqConfig} Sanitized effective configuration.
+ * @throws {ReqError} Throws with exit code `11` when either persisted config file contains invalid JSON or a non-object payload.
+ * @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-889, REQ-890, DES-050
+ */
+export function loadConfig(projectBase: string): UseReqConfig {
+  return migrateLegacyLocalConfig(projectBase, loadGlobalConfig());
+}
+
+/**
+ * @brief Migrates one legacy project-local configuration file into the global configuration.
+ * @details Returns the supplied global configuration unchanged when `<base-path>/.pi-usereq.json` is absent. Otherwise reads the project-local payload, propagating the deterministic `ReqError` for malformed content before any mutation so both files stay unchanged, overlays its directory, context-file, and per-language static-check enable values onto the global configuration, persists the merged payload to `~/.config/pi-usereq/config.json`, and deletes the project-local file in that order so a failed write leaves the source file intact. Runtime is O(n) in payload size. Side effects include one global-file write and one file deletion.
+ * @param[in] projectBase {string} Absolute project root path.
+ * @param[in] globalConfig {UseReqConfig} Loaded global configuration receiving the migrated values.
+ * @return {UseReqConfig} Migrated effective configuration.
+ * @throws {ReqError} Throws with exit code `11` when the project-local file holds invalid JSON or a non-object payload.
+ * @satisfies REQ-889, REQ-890, DES-050
+ */
+function migrateLegacyLocalConfig(projectBase: string, globalConfig: UseReqConfig): UseReqConfig {
+  const legacyConfigPath = getProjectConfigPath(projectBase);
+  const legacyPayload = readConfigPayload(legacyConfigPath);
+  if (!legacyPayload) {
+    return globalConfig;
   }
+  const mergedConfig = applyLegacyLocalOverrides(globalConfig, legacyPayload);
+  saveGlobalConfig(mergedConfig);
+  fs.unlinkSync(legacyConfigPath);
+  return mergedConfig;
+}
+
+/**
+ * @brief Overlays one legacy project-local payload onto the global configuration.
+ * @details Overrides `docs-dir`, `tests-dir`, `src-dir`, and the three context-file flags only with well-formed persisted values, and overrides the per-language enable flag for every object-valued `static-check` language entry while keeping the global checker list; unknown languages migrate as checker-less entries so the former local-scope merge semantics are preserved. Runtime is O(l + s). No external state is mutated.
+ * @param[in] globalConfig {UseReqConfig} Loaded global configuration receiving the migrated values.
+ * @param[in] legacyPayload {Record<string, unknown>} Parsed legacy project-local configuration payload.
+ * @return {UseReqConfig} Configuration carrying the migrated values.
+ */
+function applyLegacyLocalOverrides(
+  globalConfig: UseReqConfig,
+  legacyPayload: Record<string, unknown>,
+): UseReqConfig {
+  const staticCheck = { ...globalConfig["static-check"] };
+  const legacyStaticCheck = legacyPayload["static-check"];
+  if (legacyStaticCheck && typeof legacyStaticCheck === "object" && !Array.isArray(legacyStaticCheck)) {
+    for (const [language, languageValue] of Object.entries(legacyStaticCheck as Record<string, unknown>)) {
+      if (!languageValue || typeof languageValue !== "object" || Array.isArray(languageValue)) {
+        continue;
+      }
+      const currentLanguageConfig = staticCheck[language] ?? createStaticCheckLanguageConfig([]);
+      staticCheck[language] = createStaticCheckLanguageConfig(
+        currentLanguageConfig.checkers,
+        normalizeStaticCheckEnabled(
+          (languageValue as Record<string, unknown>).enabled,
+          currentLanguageConfig.enabled,
+        ),
+      );
+    }
+  }
+  const legacySrcDir = normalizePersistedDirArray(legacyPayload["src-dir"]);
   return {
-    "static-check": normalizeGlobalStaticCheckConfig(data["static-check"]),
-    "enabled-tools": normalizeEnabledPiUsereqTools(data["enabled-tools"]),
-    AUTO_GIT_COMMIT: normalizeAutoGitCommit(data.AUTO_GIT_COMMIT),
-    GIT_WORKTREE_ENABLED: normalizeGitWorktreeEnabled(data.GIT_WORKTREE_ENABLED),
-    GIT_WORKTREE_PREFIX: normalizeGitWorktreePrefix(data.GIT_WORKTREE_PREFIX),
-    DEBUG_ENABLED: normalizeDebugEnabled(data.DEBUG_ENABLED),
-    DEBUG_PROMPTS_ENABLED: normalizeDebugPromptsEnabled(data.DEBUG_PROMPTS_ENABLED),
-    DEBUG_PROMPTS_LOG_PATH: normalizeDebugPromptsLogPath(data.DEBUG_PROMPTS_LOG_PATH),
-    DEBUG_STATUS_CHANGES: normalizeDebugStatusChanges(data.DEBUG_STATUS_CHANGES),
-    DEBUG_WORKFLOW_EVENTS: normalizeDebugWorkflowEvents(data.DEBUG_WORKFLOW_EVENTS),
-    DEBUG_TOOL_COMMANDS_ENABLED: normalizeDebugToolCommandsEnabled(data.DEBUG_TOOL_COMMANDS_ENABLED),
-    DEBUG_LOG_ON_STATUS: normalizeDebugLogOnStatus(data.DEBUG_LOG_ON_STATUS),
-    DEBUG_ENABLED_TOOLS: normalizeDebugEnabledTools(data.DEBUG_ENABLED_TOOLS),
-    DEBUG_ENABLED_PROMPTS: normalizeDebugEnabledPrompts(data.DEBUG_ENABLED_PROMPTS),
-    "notify-enabled": data["notify-enabled"] === true,
-    "notify-on-completed": data["notify-on-completed"] !== false,
-    "notify-on-interrupted": data["notify-on-interrupted"] === true,
-    "notify-on-failed": data["notify-on-failed"] === true,
-    "notify-sound": normalizePiNotifySoundLevel(data["notify-sound"]),
-    "notify-sound-on-completed": data["notify-sound-on-completed"] !== false,
-    "notify-sound-on-interrupted": data["notify-sound-on-interrupted"] === true,
-    "notify-sound-on-failed": data["notify-sound-on-failed"] === true,
-    "notify-sound-toggle-shortcut": normalizePiNotifyShortcut(data["notify-sound-toggle-shortcut"]),
-    "notify-pushover-enabled": data["notify-pushover-enabled"] === true,
-    "notify-pushover-on-completed": data["notify-pushover-on-completed"] !== false,
-    "notify-pushover-on-interrupted": data["notify-pushover-on-interrupted"] === true,
-    "notify-pushover-on-failed": data["notify-pushover-on-failed"] === true,
-    "notify-pushover-user-key": normalizePiNotifyPushoverCredential(data["notify-pushover-user-key"]),
-    "notify-pushover-api-token": normalizePiNotifyPushoverCredential(data["notify-pushover-api-token"]),
-    "notify-pushover-priority": normalizePiNotifyPushoverPriority(data["notify-pushover-priority"]),
-    "notify-pushover-title": normalizePiNotifyTemplateValue(
-      data["notify-pushover-title"],
-      DEFAULT_PI_NOTIFY_PUSHOVER_TITLE,
-    ),
-    "notify-pushover-text": upgradeLegacyPiNotifyPushoverText(normalizePiNotifyTemplateValue(
-      data["notify-pushover-text"],
-      DEFAULT_PI_NOTIFY_PUSHOVER_TEXT,
-    )),
-    PI_NOTIFY_CMD: normalizePiNotifyCommand(data.PI_NOTIFY_CMD, DEFAULT_PI_NOTIFY_CMD),
-    PI_NOTIFY_SOUND_LOW_CMD: normalizePiNotifyCommand(data.PI_NOTIFY_SOUND_LOW_CMD, DEFAULT_PI_NOTIFY_SOUND_LOW_CMD),
-    PI_NOTIFY_SOUND_MID_CMD: normalizePiNotifyCommand(data.PI_NOTIFY_SOUND_MID_CMD, DEFAULT_PI_NOTIFY_SOUND_MID_CMD),
-    PI_NOTIFY_SOUND_HIGH_CMD: normalizePiNotifyCommand(data.PI_NOTIFY_SOUND_HIGH_CMD, DEFAULT_PI_NOTIFY_SOUND_HIGH_CMD),
+    ...globalConfig,
+    "docs-dir": normalizePersistedDir(legacyPayload["docs-dir"]) || globalConfig["docs-dir"],
+    "tests-dir": normalizePersistedDir(legacyPayload["tests-dir"]) || globalConfig["tests-dir"],
+    "src-dir": legacySrcDir.length > 0 ? legacySrcDir : globalConfig["src-dir"],
+    "context-files-requirements": typeof legacyPayload["context-files-requirements"] === "boolean"
+      ? (legacyPayload["context-files-requirements"] as boolean)
+      : globalConfig["context-files-requirements"],
+    "context-files-references": typeof legacyPayload["context-files-references"] === "boolean"
+      ? (legacyPayload["context-files-references"] as boolean)
+      : globalConfig["context-files-references"],
+    "context-files-workflow": typeof legacyPayload["context-files-workflow"] === "boolean"
+      ? (legacyPayload["context-files-workflow"] as boolean)
+      : globalConfig["context-files-workflow"],
+    "static-check": staticCheck,
   };
 }
 
 /**
- * @brief Loads and sanitizes the effective merged configuration.
- * @details Loads global configuration first so local static-check enable defaults can be derived from the active global checker map, then merges both scopes into the effective runtime config without applying legacy single-file migrations. Runtime is O(n) in combined local and global config size. Side effects are limited to filesystem reads.
- * @param[in] projectBase {string} Absolute project root path.
- * @return {UseReqConfig} Sanitized effective configuration.
- * @throws {ReqError} Throws with exit code `11` when either persisted config file contains invalid JSON or a non-object payload.
- * @satisfies CTN-012, CTN-013, CTN-018, CTN-019, REQ-066, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-215, REQ-234, REQ-235, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-277, REQ-315, REQ-316, REQ-413, REQ-414
- */
-export function loadConfig(projectBase: string): UseReqConfig {
-  const globalConfig = loadGlobalConfig();
-  const localConfig = loadLocalConfig(
-    projectBase,
-    getDefaultLocalStaticCheckConfig(globalConfig["static-check"]),
-  );
-  return mergeConfigScopes(localConfig, globalConfig);
-}
-
-/**
- * @brief Builds the persisted local configuration payload.
- * @details Copies only project-scoped keys into a fresh object so runtime-derived metadata and global checker, tool, git, debug, and notification fields never reach `.pi-usereq.json`. Runtime is O(n) in config size. No external state is mutated.
+ * @brief Builds the persisted global configuration payload.
+ * @details Copies every schema key into a fresh object in persisted-key order, normalizes directory fields into trailing-slash-free relative form, persists each static-check language with both its normalized enable flag and its checker list, forces persisted worktree disablement when automatic git commit is disabled, and forces persisted Pushover disablement until both credentials are populated. Runtime is O(n) in config size. No external state is mutated.
  * @param[in] config {UseReqConfig} Effective configuration object.
- * @return {UseReqLocalConfig} Persistable local configuration payload.
- * @satisfies CTN-012, CTN-013, CTN-019, REQ-104, REQ-146, REQ-236, REQ-249, REQ-316, REQ-328, REQ-426
+ * @return {UseReqConfig} Persistable global configuration payload.
+ * @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-104, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-196, REQ-204, REQ-205, REQ-212, REQ-234, REQ-236, REQ-238, REQ-239, REQ-249, REQ-254, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-426
  */
-function buildPersistedLocalConfig(config: UseReqConfig): UseReqLocalConfig {
+function buildPersistedGlobalConfig(config: UseReqConfig): UseReqConfig {
+  const autoGitCommit = normalizeAutoGitCommit(config.AUTO_GIT_COMMIT);
   const normalizedSrcDir = config["src-dir"]
     .map((entry) => normalizeRelativeDirContract(entry))
     .filter((entry) => entry !== "");
@@ -1081,31 +808,13 @@ function buildPersistedLocalConfig(config: UseReqConfig): UseReqLocalConfig {
     "static-check": Object.fromEntries(
       Object.entries(config["static-check"]).map(([language, languageConfig]) => [
         language,
-        createLocalStaticCheckLanguageConfig(
+        createStaticCheckLanguageConfig(
+          languageConfig.checkers,
           normalizeStaticCheckEnabled(
             languageConfig.enabled,
             languageConfig.checkers.length > 0 ? "enable" : "disable",
           ),
         ),
-      ]),
-    ),
-  };
-}
-
-/**
- * @brief Builds the persisted global configuration payload.
- * @details Copies only cross-project keys into a fresh object so local directory fields never reach `~/.config/pi-usereq/config.json`, persists every debug logging control beside the git automation fields, forces persisted worktree disablement when automatic git commit is disabled, and forces persisted Pushover disablement until both credentials are populated. Runtime is O(n) in config size. No external state is mutated.
- * @param[in] config {UseReqConfig} Effective configuration object.
- * @return {UseReqGlobalConfig} Persistable global configuration payload.
- * @satisfies CTN-013, CTN-019, REQ-137, REQ-163, REQ-174, REQ-178, REQ-184, REQ-196, REQ-204, REQ-205, REQ-212, REQ-234, REQ-236, REQ-238, REQ-239, REQ-249, REQ-254, REQ-277, REQ-315, REQ-413, REQ-414, REQ-426
- */
-function buildPersistedGlobalConfig(config: UseReqConfig): UseReqGlobalConfig {
-  const autoGitCommit = normalizeAutoGitCommit(config.AUTO_GIT_COMMIT);
-  return {
-    "static-check": Object.fromEntries(
-      Object.entries(config["static-check"]).map(([language, languageConfig]) => [
-        language,
-        createGlobalStaticCheckLanguageConfig(languageConfig.checkers),
       ]),
     ),
     "enabled-tools": normalizeEnabledPiUsereqTools(config["enabled-tools"]),
@@ -1162,61 +871,25 @@ function writeConfigFile(configPath: string, payload: object): void {
 }
 
 /**
- * @brief Builds the persisted local configuration payload for external writers.
- * @details Exposes the same project-scoped projection used by `saveLocalConfig(...)` so additive CLI persistence layers can write an identical local JSON payload through their own atomic-write path without duplicating the schema mapping. Runtime is O(n) in config size. No external state is mutated.
- * @param[in] config {UseReqConfig} Effective configuration object.
- * @return {Record<string, unknown>} Persistable local configuration payload.
- * @satisfies REQ-533, REQ-561
- */
-export function getPersistedLocalConfigPayload(config: UseReqConfig): Record<string, unknown> {
-  return { ...buildPersistedLocalConfig(config) };
-}
-
-/**
  * @brief Builds the persisted global configuration payload for external writers.
- * @details Exposes the same cross-project projection used by `saveGlobalConfig(...)` so additive CLI persistence layers can write an identical global JSON payload through their own atomic-write path without duplicating the schema mapping. Runtime is O(n) in config size. No external state is mutated.
+ * @details Exposes the same complete projection used by `saveGlobalConfig(...)` so additive CLI persistence layers can write an identical global JSON payload through their own atomic-write path without duplicating the schema mapping. Runtime is O(n) in config size. No external state is mutated.
  * @param[in] config {UseReqConfig} Effective configuration object.
  * @return {Record<string, unknown>} Persistable global configuration payload.
- * @satisfies REQ-533, REQ-561
+ * @satisfies CTN-001, REQ-533, REQ-561
  */
 export function getPersistedGlobalConfigPayload(config: UseReqConfig): Record<string, unknown> {
   return { ...buildPersistedGlobalConfig(config) };
 }
 
 /**
- * @brief Persists the local configuration scope to disk.
- * @details Serializes only project-scoped fields into `<base-path>/.pi-usereq.json`, excluding runtime-derived metadata and every global-scope configuration key. Runtime is O(n) in serialized local config size. Side effects include directory creation and file overwrite.
- * @param[in] projectBase {string} Absolute project root path.
+ * @brief Persists the configuration to the global config file.
+ * @details Serializes every schema field into `~/.config/pi-usereq/config.json` with normalized JSON formatting; no project-local configuration file is ever written. Runtime is O(n) in serialized config size. Side effects include directory creation and file overwrite.
  * @param[in] config {UseReqConfig} Effective configuration object to persist.
  * @return {void} No return value.
- * @satisfies CTN-012, REQ-104, REQ-146
- */
-export function saveLocalConfig(projectBase: string, config: UseReqConfig): void {
-  writeConfigFile(getProjectConfigPath(projectBase), buildPersistedLocalConfig(config));
-}
-
-/**
- * @brief Persists the global configuration scope to disk.
- * @details Serializes only cross-project fields into `~/.config/pi-usereq/config.json`, excluding every project-local directory and debug setting. Runtime is O(n) in serialized global config size. Side effects include directory creation and file overwrite.
- * @param[in] config {UseReqConfig} Effective configuration object to persist.
- * @return {void} No return value.
- * @satisfies CTN-012, CTN-018, REQ-137, REQ-146, REQ-315
+ * @satisfies CTN-001, CTN-012, CTN-018, REQ-104, REQ-137, REQ-146, REQ-315
  */
 export function saveGlobalConfig(config: UseReqConfig): void {
   writeConfigFile(getGlobalConfigPath(), buildPersistedGlobalConfig(config));
-}
-
-/**
- * @brief Persists the effective configuration to local and global config files.
- * @details Splits the effective runtime config into project-scoped and cross-project payloads, then writes both files with normalized JSON formatting. Runtime is O(n) in combined serialized config size. Side effects include directory creation and file overwrite in both persistence locations.
- * @param[in] projectBase {string} Absolute project root path.
- * @param[in] config {UseReqConfig} Effective configuration object to persist.
- * @return {void} No return value.
- * @satisfies CTN-012, CTN-018, REQ-137, REQ-146, REQ-315
- */
-export function saveConfig(projectBase: string, config: UseReqConfig): void {
-  saveLocalConfig(projectBase, config);
-  saveGlobalConfig(config);
 }
 
 /**
@@ -1231,9 +904,9 @@ function isSamePersistedConfigValue(left: unknown, right: unknown): boolean {
 }
 
 /**
- * @brief Deletes every `static-check` entry equal to its documented default from one persisted scope payload.
+ * @brief Deletes every `static-check` entry equal to its documented default from one persisted payload.
  * @details Removes per-language `static-check` entries whose projected value deep-equals the documented default, deletes the whole `static-check` container when it already equals the default subtree or becomes empty, and preserves every other payload key. Runtime is O(n) in static-check entry size. Side effects include in-place payload mutation.
- * @param[in,out] payload {Record<string, unknown>} Persisted scope payload to prune.
+ * @param[in,out] payload {Record<string, unknown>} Persisted payload to prune.
  * @param[in] defaultPayload {Record<string, unknown>} Schema-projected default payload supplying the documented default subtree.
  * @return {void} No return value.
  * @satisfies REQ-835, REQ-836
@@ -1267,16 +940,14 @@ function pruneStaticCheckDefaultsFromPayload(payload: Record<string, unknown>, d
 }
 
 /**
- * @brief Persists both configuration scopes while pruning default-equal tool and static-check entries.
- * @details Projects the effective configuration into local and global payloads, deletes the global `enabled-tools` entry when the normalized effective enabled-tool set equals the default-enabled set, deletes every `static-check` entry equal to its documented default from both payloads, and writes both scope files with the pruning result so absence re-selects the documented defaults on later loads while every other persisted key is preserved. Runtime is O(n) in config size. Side effects include local and global configuration writes.
- * @param[in] projectBase {string} Absolute project root path.
+ * @brief Persists the global configuration while pruning default-equal tool and static-check entries.
+ * @details Projects the effective configuration into the global payload, deletes the `enabled-tools` entry when the normalized effective enabled-tool set equals the default-enabled set, deletes every `static-check` entry equal to its documented default, and writes the global file with the pruning result so absence re-selects the documented defaults on later loads while every other persisted key is preserved. Runtime is O(n) in config size. Side effects include one global configuration write.
  * @param[in] config {UseReqConfig} Effective configuration object to persist.
  * @return {void} No return value.
- * @satisfies REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836
+ * @satisfies CTN-001, REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836
  */
-export function saveConfigWithDefaultPruning(projectBase: string, config: UseReqConfig): void {
-  const defaultConfig = getDefaultConfig(projectBase);
-  const localPayload = getPersistedLocalConfigPayload(config);
+export function saveConfigWithDefaultPruning(config: UseReqConfig): void {
+  const defaultConfig = getDefaultConfig("");
   const globalPayload = getPersistedGlobalConfigPayload(config);
   const enabledTools = normalizeEnabledPiUsereqTools(config["enabled-tools"]);
   const enabledToolsMatchDefault = enabledTools.length === PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES.length
@@ -1284,9 +955,7 @@ export function saveConfigWithDefaultPruning(projectBase: string, config: UseReq
   if (enabledToolsMatchDefault) {
     delete globalPayload["enabled-tools"];
   }
-  pruneStaticCheckDefaultsFromPayload(localPayload, getPersistedLocalConfigPayload(defaultConfig));
   pruneStaticCheckDefaultsFromPayload(globalPayload, getPersistedGlobalConfigPayload(defaultConfig));
-  writeConfigFile(getProjectConfigPath(projectBase), localPayload);
   writeConfigFile(getGlobalConfigPath(), globalPayload);
 }
 

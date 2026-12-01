@@ -110,12 +110,12 @@ import {
 
 ### fn `function applyEnableStaticCheckSpecs(projectBase: string, specs: string[]): UseReqConfig` (L227-250)
 - @brief Applies repeatable `--enable-static-check` specifications to project config.
-- @details Parses each specification, validates command-backed entries before persistence, appends only non-duplicate identities in argument order, preserves existing per-language checker lists, forces each targeted language enable flag to `enable`, and writes the merged config once after all validations succeed. Runtime is O(s + e) plus PATH probing where s is spec count and e is existing entry count. Side effects include config writes.
+- @details Parses each specification, validates command-backed entries before persistence, appends only non-duplicate identities in argument order, preserves existing per-language checker lists, forces each targeted language enable flag to `enable`, and writes the merged config once to the global configuration file after all validations succeed. Runtime is O(s + e) plus PATH probing where s is spec count and e is existing entry count. Side effects include one global config write.
 - @param[in] projectBase {string} Candidate project root path.
 - @param[in] specs {string[]} Raw `--enable-static-check` specifications in CLI order.
-- @return {UseReqConfig} Persisted merged project configuration.
+- @return {UseReqConfig} Persisted merged configuration.
 - @throws {ReqError} Throws when parsing or validation fails.
-- @satisfies REQ-035, REQ-036, REQ-037, REQ-253
+- @satisfies REQ-035, REQ-036, REQ-037, REQ-253, CTN-001
 
 ### fn `export function main(argv = process.argv.slice(2)): number` (L260-329)
 - @brief Executes one pi-usereq CLI invocation.
@@ -1015,10 +1015,10 @@ import { buildLanguageSpecs } from "./source-analyzer.js";
 
 ---
 
-# config-cli-schema.ts | TypeScript | 1825L | 49 symbols | 5 imports | 58 comments
+# config-cli-schema.ts | TypeScript | 1799L | 49 symbols | 5 imports | 58 comments
 > Path: `src/core/config-cli-schema.ts`
 - @brief Defines the canonical configuration CLI schema plus typed path operations.
-- @details Supplies one strict schema for the additive `--get`, `--set`, `--unset`, `--print`, and `--info` commands over the existing local and global configuration scopes. Defaults derive from `getDefaultConfig(...)` and enum domains derive from the existing configuration inventories, so the CLI never keeps a diverging parameter list. The module resolves case-sensitive colon paths, parses typed input, validates whole payloads, projects payloads onto the schema, and applies mutations to in-memory scope payloads. Runtime is O(n) in schema node count plus payload size. No filesystem writes occur here.
+- @details Supplies one strict schema for the additive `--get`, `--set`, `--unset`, `--print`, and `--info` commands over the single global configuration scope. Defaults derive from `getDefaultConfig(...)` and enum domains derive from the existing configuration inventories, so the CLI never keeps a diverging parameter list. The module resolves case-sensitive colon paths, parses typed input, validates whole payloads, projects payloads onto the schema, and applies mutations to in-memory scope payloads. Runtime is O(n) in schema node count plus payload size. No filesystem writes occur here.
 - @satisfies REQ-533, REQ-535, REQ-536, REQ-541, REQ-545, REQ-546, REQ-551, REQ-556, REQ-561, REQ-562
 
 ## Imports
@@ -1032,63 +1032,63 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 
 ## Definitions
 
-- type `export type ConfigScope = "local" | "global";` (L24)
+- type `export type ConfigScope = "global";` (L23)
 - @brief Enumerates the supported configuration scopes.
-- @details Distinguishes the project-local `.pi-usereq.json` scope from the cross-project global scope used by `~/.config/pi-usereq/config.json`. The alias is compile-time only and introduces no runtime cost.
+- @details Narrows the configuration CLI to the single global scope used by `~/.config/pi-usereq/config.json`; no project-local scope exists. The alias is compile-time only and introduces no runtime cost.
 - @satisfies REQ-533
-- type `export type ConfigValueKind =` (L31)
+- type `export type ConfigValueKind =` (L30)
 - @brief Enumerates supported parameter value kinds.
 - @details Restricts typed parsing, validation, display, and mutation to the documented scalar, selection, array, and object-array kinds present in the application schema. The alias is compile-time only and introduces no runtime cost.
 - @satisfies REQ-536
-### iface `export interface ConfigSchemaField` (L45-55)
+### iface `export interface ConfigSchemaField` (L44-54)
 - @brief Describes one fixed field inside an object-array item schema.
 - @details Carries the exact persisted field token, its scalar or array type, English documentation, constraint text, requirement flag, optional default, and a schema-valid example used by generated commands. The interface is compile-time only and introduces no runtime cost.
 - @satisfies REQ-555
 
-### iface `export interface ConfigSchemaSection` (L62-70)
+### iface `export interface ConfigSchemaSection` (L61-69)
 - @brief Describes one fixed-schema configuration section.
 - @details Stores the exact schema token, its full canonical path, owning scope, access key chain, English description, and ordered real children. The interface is compile-time only and introduces no runtime cost.
 - @satisfies REQ-541, REQ-543
 
-### iface `export interface ConfigSchemaParameter` (L77-95)
+### iface `export interface ConfigSchemaParameter` (L76-94)
 - @brief Describes one configurable parameter leaf.
 - @details Stores the exact persisted token, full canonical path, owning scope, access key chain, English documentation, value kind, constraint text, default value, enum domain, optional item domain, object fields, and a schema-valid example. The interface is compile-time only and introduces no runtime cost.
 - @satisfies REQ-552, REQ-554, REQ-555
 
-- type `export type ConfigSchemaNode = ConfigSchemaSection | ConfigSchemaParameter;` (L102)
+- type `export type ConfigSchemaNode = ConfigSchemaSection | ConfigSchemaParameter;` (L101)
 - @brief Represents one schema section or parameter.
 - @details Discriminated union consumed by path resolution, validation, projection, and rendering. The alias is compile-time only and introduces no runtime cost.
 - @satisfies REQ-541
-- type `export type ConfigTarget =` (L109)
+- type `export type ConfigTarget =` (L108)
 - @brief Describes one resolved display or mutation target.
 - @details Narrows a canonical path onto a section, a parameter, one array element, one object-array field, or one append/insert operation while retaining the parsed index. The alias is compile-time only and introduces no runtime cost.
 - @satisfies REQ-545, REQ-546
-### iface `export interface ConfigScopeState` (L122-125)
-- @brief Stores one mutable configuration scope state pair.
-- @details Keys the projected local and global payloads used by read and mutation commands so a single invocation can resolve any schema path. The interface is compile-time only and introduces no runtime cost.
+### iface `export interface ConfigScopeState` (L121-123)
+- @brief Stores one mutable configuration scope state.
+- @details Keys the projected global payload used by read and mutation commands so a single invocation can resolve any schema path. The interface is compile-time only and introduces no runtime cost.
 - @satisfies REQ-533
 
-### fn `function getSchemaDefaults(): ConfigScopeState` (L269-278)
-- @brief Resolves the projected default payloads for both scopes.
+### fn `function getSchemaDefaults(): ConfigScopeState` (L267-275)
+- @brief Resolves the projected default payloads for the global scope.
 - @details Derives defaults from the canonical `getDefaultConfig(...)` composition rather than duplicating literals. Runtime is O(n) on the first call in config size and O(1) afterwards. Side effect: initializes the module-local cache.
-- @return {ConfigScopeState} Projected default payloads keyed by scope.
+- @return {ConfigScopeState} Projected default payload keyed by scope.
 - @satisfies REQ-562
 
-### fn `function isPlainObject(value: unknown): value is Record<string, unknown>` (L294-296)
+### fn `function isPlainObject(value: unknown): value is Record<string, unknown>` (L291-293)
 - @brief Tests whether one value is a plain JSON object.
 - @details Rejects null, arrays, and non-objects so payload handling never misclassifies containers. Runtime is O(1). No external state is mutated.
 - @param[in] value {unknown} Candidate value.
 - @return {boolean} `true` when the value is a plain object.
 - @satisfies REQ-535
 
-### fn `export function cloneConfigSchemaValue(value: unknown): unknown` (L305-307)
+### fn `export function cloneConfigSchemaValue(value: unknown): unknown` (L302-304)
 - @brief Clones one JSON-compatible schema value.
 - @details Uses `structuredClone` so populated defaults never leak mutations back into the cached schema. Runtime is O(n) in value size. No external state is mutated.
 - @param[in] value {unknown} Value to clone.
 - @return {unknown} Detached clone.
 - @satisfies REQ-561
 
-### fn `function getAtPath(source: unknown, keys: readonly string[]): unknown` (L317-326)
+### fn `function getAtPath(source: unknown, keys: readonly string[]): unknown` (L314-323)
 - @brief Reads one nested value from a payload.
 - @details Walks the supplied key chain, returning `undefined` when any intermediate value is not a plain object. Runtime is O(k) in key count. No external state is mutated.
 - @param[in] source {unknown} Payload root.
@@ -1096,7 +1096,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @return {unknown} Nested value or `undefined`.
 - @satisfies REQ-545
 
-### fn `function setAtPath(target: Record<string, unknown>, keys: readonly string[], value: unknown): void` (L337-351)
+### fn `function setAtPath(target: Record<string, unknown>, keys: readonly string[], value: unknown): void` (L334-348)
 - @brief Writes one nested value into a payload, creating intermediate objects.
 - @details Mutates the supplied payload so mutation commands can share one scope state. Runtime is O(k) in key count. Side effect: mutates `target`.
 - @param[in] keys {readonly string[]} Key chain.
@@ -1105,41 +1105,39 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @return {void} No return value.
 - @satisfies REQ-545
 
-### fn `function getScopeToken(scope: ConfigScope): string` (L360-362)
+### fn `function getScopeToken(): string` (L356-358)
 - @brief Resolves the scope token rendered as the top-level section identifier.
-- @details Maps each persisted scope onto the documented capitalised section token. Runtime is O(1). No external state is mutated.
-- @param[in] scope {ConfigScope} Configuration scope.
+- @details Emits the documented capitalised `Global` section token identifying the single persisted scope. Runtime is O(1). No external state is mutated.
 - @return {string} Top-level section token.
 - @satisfies REQ-533
 
-### fn `function createParameter(input:` (L371-409)
+### fn `function createParameter(input:` (L367-405)
 - @brief Builds one parameter schema node with defaults resolved from the shared default payloads.
 - @details Computes the full canonical path, resolves the default value by access chain, and copies every supplied domain or field descriptor. Runtime is O(1) plus clone cost of the default. No external state is mutated.
 - @param[in] input {object} Parameter descriptor without path and default.
 - @return {ConfigSchemaParameter} Completed parameter node.
 - @satisfies REQ-552, REQ-562
 
-### fn `function createStaticCheckLanguageSections(scope: ConfigScope): ConfigSchemaSection[]` (L418-455)
-- @brief Builds the per-language static-check sections for one scope.
-- @details Emits one fixed-schema branch per documented language, exposing only the persisted `enabled` leaf for the local scope and only the persisted `checkers` array for the global scope. Runtime is O(l). No external state is mutated.
-- @param[in] scope {ConfigScope} Configuration scope.
+### fn `function createStaticCheckLanguageSections(): ConfigSchemaSection[]` (L413-450)
+- @brief Builds the per-language static-check sections.
+- @details Emits one fixed-schema branch per documented language holding the persisted `enabled` leaf and the persisted `checkers` array of the global scope. Runtime is O(l). No external state is mutated.
 - @return {ConfigSchemaSection[]} Ordered language sections.
-- @satisfies REQ-541, REQ-562
+- @satisfies REQ-249, REQ-541, REQ-562
 
-### fn `export function getConfigSchema(): ConfigSchemaSection[]` (L463-762)
+### fn `export function getConfigSchema(): ConfigSchemaSection[]` (L458-757)
 - @brief Builds the complete canonical configuration schema tree.
-- @details Composes the `Local` and `Global` scopes in persisted-key order, including the fixed-schema `static-check` dictionary branches, and memoizes the result. Runtime is O(n) on the first call in schema size and O(1) afterwards. No external state is mutated beyond the module-local cache.
+- @details Composes the single `Global` scope in persisted-key order, including the fixed-schema `static-check` dictionary branches, and memoizes the result. Runtime is O(n) on the first call in schema size and O(1) afterwards. No external state is mutated beyond the module-local cache.
 - @return {ConfigSchemaSection[]} Top-level schema sections.
 - @satisfies REQ-533, REQ-541, REQ-562
 
-### fn `export function getScopeSection(scope: ConfigScope): ConfigSchemaSection` (L964-966)
-- @brief Resolves one top-level schema section by scope.
-- @details Looks up the `Local` or `Global` section from the cached schema. Runtime is O(1). No external state is mutated.
+### fn `export function getScopeSection(scope: ConfigScope): ConfigSchemaSection` (L938-940)
+- @brief Resolves the top-level `Global` schema section.
+- @details Looks up the single `Global` section from the cached schema. Runtime is O(1). No external state is mutated.
 - @param[in] scope {ConfigScope} Configuration scope.
 - @return {ConfigSchemaSection} Matching top-level section.
 - @satisfies REQ-533
 
-### fn `function parseIndexToken(token: string, configPath: string): number` (L977-982)
+### fn `function parseIndexToken(token: string, configPath: string): number` (L951-956)
 - @brief Parses one array index token into a non-negative integer.
 - @details Accepts only canonical decimal text without signs or leading zeroes so ambiguous indices are rejected deterministically. Runtime is O(n) in token length. No external state is mutated.
 - @param[in] token {string} Raw index token.
@@ -1148,7 +1146,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @throws {ReqError} Throws when the token is not a canonical non-negative decimal index.
 - @satisfies REQ-545, REQ-546
 
-### fn `function resolveParameterTail(` (L994-1033)
+### fn `function resolveParameterTail(` (L968-1007)
 - @brief Resolves the array-operation tail of one parameter path.
 - @details Recognises `:append`, `:+`, `:insert:<Idx>`, `:<Idx>`, and `:<Idx>:<Field>` tails for array parameters and rejects every other extension deterministically. Runtime is O(t) in tail token count. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Array parameter being extended.
@@ -1158,7 +1156,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @throws {ReqError} Throws when the tail cannot address the parameter.
 - @satisfies REQ-545, REQ-546
 
-### fn `export function resolveConfigTarget(configPath: string): ConfigTarget` (L1043-1072)
+### fn `export function resolveConfigTarget(configPath: string): ConfigTarget` (L1017-1046)
 - @brief Resolves one canonical configuration path against the schema.
 - @details Performs a case-sensitive token walk from the top-level scope section and delegates array tails to `resolveParameterTail(...)`. Runtime is O(p) in path token count. No external state is mutated.
 - @param[in] configPath {string} Canonical colon-separated path.
@@ -1166,7 +1164,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @throws {ReqError} Throws for empty, malformed, or unknown paths.
 - @satisfies REQ-545, REQ-546
 
-### fn `export function readParameterValue(` (L1082-1088)
+### fn `export function readParameterValue(` (L1056-1062)
 - @brief Reads one parameter value from a scope payload with default fallback.
 - @details Returns the persisted value when present and a detached default clone otherwise. Runtime is O(k) in key count. No external state is mutated.
 - @param[in] scopePayload {Record<string, unknown>} Scope payload.
@@ -1174,7 +1172,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @return {unknown} Parameter value.
 - @satisfies REQ-539
 
-### fn `function projectObjectRow(` (L1098-1116)
+### fn `function projectObjectRow(` (L1072-1090)
 - @brief Projects one object-array row onto the fixed field schema.
 - @details Copies only known field tokens, preserves string-array fields as string arrays, and drops unknown keys so payloads stay schema-strict. Runtime is O(f) in field count. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Object-array parameter.
@@ -1182,7 +1180,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @return {Record<string, unknown>} Projected row.
 - @satisfies REQ-561
 
-### fn `export function projectParameterValue(` (L1126-1140)
+### fn `export function projectParameterValue(` (L1100-1114)
 - @brief Projects one parameter value onto the schema.
 - @details Normalizes object-array rows and string arrays so `--print` and `--get` always expose schema-shaped values. Runtime is O(n) in array size. No external state is mutated.
 - @param[in] scopePayload {Record<string, unknown>} Scope payload.
@@ -1190,7 +1188,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @return {unknown} Projected value.
 - @satisfies REQ-561
 
-### fn `export function projectSectionValue(` (L1150-1161)
+### fn `export function projectSectionValue(` (L1124-1135)
 - @brief Projects one section subtree onto the schema.
 - @details Emits the exact persisted key order for every schema child, reading values through the absolute access chain so nested `static-check` branches resolve correctly. Runtime is O(n) in subtree node count. No external state is mutated.
 - @param[in] section {ConfigSchemaSection} Section to project.
@@ -1198,7 +1196,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @return {Record<string, unknown>} Projected subtree.
 - @satisfies REQ-561
 
-### fn `export function projectScopePayload(` (L1171-1176)
+### fn `export function projectScopePayload(` (L1145-1150)
 - @brief Projects one complete scope payload onto the schema.
 - @details Drops every key absent from the canonical schema before a write so the persisted file always validates against the strict schema. Runtime is O(n) in schema node count. No external state is mutated.
 - @param[in] scope {ConfigScope} Configuration scope.
@@ -1206,29 +1204,29 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @return {Record<string, unknown>} Schema-projected payload.
 - @satisfies REQ-561
 
-### fn `export function getSectionDefaultValue(section: ConfigSchemaSection): Record<string, unknown>` (L1185-1187)
+### fn `export function getSectionDefaultValue(section: ConfigSchemaSection): Record<string, unknown>` (L1159-1161)
 - @brief Resolves the projected default subtree of one section.
 - @details Projects the section against the cached default payload so `--unset` and branch completion restore documented defaults. Runtime is O(n) in subtree node count. No external state is mutated.
 - @param[in] section {ConfigSchemaSection} Section to resolve.
 - @return {Record<string, unknown>} Default subtree.
 - @satisfies REQ-556, REQ-562
 
-### fn `function collectScopeParameters(section: ConfigSchemaSection): ConfigSchemaParameter[]` (L1195-1206)
+### fn `function collectScopeParameters(section: ConfigSchemaSection): ConfigSchemaParameter[]` (L1169-1180)
 - @brief Collects every schema parameter leaf of one scope section.
 - @details Performs one depth-first walk over the section children, recursing into nested sections and collecting parameter leaves in schema declaration order so default-merge and write-pruning consumers iterate one canonical parameter list. Runtime is O(n) in subtree node count. No external state is mutated.
 - @param[in] section {ConfigSchemaSection} Section subtree to walk.
 - @return {ConfigSchemaParameter[]} Parameter leaves in schema order.
 
-### fn `const visit = (node: ConfigSchemaNode): void =>` (L1197-1203)
+### fn `const visit = (node: ConfigSchemaNode): void =>` (L1171-1177)
 
-### fn `function isSameSchemaValue(left: unknown, right: unknown): boolean` (L1215-1217)
+### fn `function isSameSchemaValue(left: unknown, right: unknown): boolean` (L1189-1191)
 - @brief Tests whether two schema values render identical JSON text.
 - @details Compares `JSON.stringify(...)` renderings so typed scalars, arrays, and objects compare structurally while `undefined` equals only `undefined`. Runtime is O(n) in serialized size. No external state is mutated.
 - @param[in] left {unknown} First schema value.
 - @param[in] right {unknown} Second schema value.
 - @return {boolean} `true` when both values render identical JSON text.
 
-### fn `export function mergeScopeAbsentDefaults(` (L1228-1244)
+### fn `export function mergeScopeAbsentDefaults(` (L1202-1218)
 - @brief Merges one fallback value into every absent parameter chain of one raw scope payload.
 - @details Starts from a detached clone of the raw payload so persisted values, unknown persisted keys, and key order stay verbatim, then writes the fallback payload value into every schema parameter chain absent from the raw payload. Runtime is O(n) in schema node count plus clone size. No external state is mutated beyond the returned clone.
 - @param[in] scope {ConfigScope} Owning configuration scope.
@@ -1237,7 +1235,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @return {Record<string, unknown>} Merged payload holding every persisted value plus one fallback value per absent parameter chain.
 - @satisfies REQ-690, REQ-691
 
-### fn `export function buildScopeMutationWritePayload(` (L1256-1276)
+### fn `export function buildScopeMutationWritePayload(` (L1230-1250)
 - @brief Builds the sparse write payload of one `--set` or `--unset` mutation.
 - @details Starts from a detached clone of the raw persisted payload so absent parameter chains stay absent, writes the projected post-mutation value into every chain present in the raw payload, and additionally writes only chains whose value the requested operation changed relative to the pre-mutation payload; unknown raw keys are preserved verbatim. Runtime is O(n) in schema node count plus clone size. No external state is mutated beyond the returned clone.
 - @param[in] scope {ConfigScope} Owning configuration scope.
@@ -1247,7 +1245,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @return {Record<string, unknown>} Sparse payload holding every persisted chain plus operation-changed chains only.
 - @satisfies REQ-693
 
-### fn `function parseJsonInput(rawValue: string, pathLabel: string): unknown` (L1287-1294)
+### fn `function parseJsonInput(rawValue: string, pathLabel: string): unknown` (L1261-1268)
 - @brief Parses one raw JSON value for a configuration input.
 - @details Wraps `JSON.parse(...)` with a deterministic English diagnostic naming the target path. Runtime is O(n) in input length. No external state is mutated.
 - @param[in] rawValue {string} Raw JSON text.
@@ -1256,7 +1254,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @throws {ReqError} Throws when the text is not valid JSON.
 - @satisfies REQ-536
 
-### fn `function validateStringArray(` (L1307-1327)
+### fn `function validateStringArray(` (L1281-1301)
 - @brief Validates one string-array field or parameter item list.
 - @details Requires string items, enforces non-empty items when configured, and checks the optional enum domain before reporting the first failure. Runtime is O(n) in item count. No external state is mutated.
 - @param[in] value {unknown} Candidate array.
@@ -1267,7 +1265,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @throws {ReqError} Throws when the array or one item is invalid.
 - @satisfies REQ-535, REQ-536
 
-### fn `function validateFieldValue(field: ConfigSchemaField, value: unknown, pathLabel: string): void` (L1339-1356)
+### fn `function validateFieldValue(field: ConfigSchemaField, value: unknown, pathLabel: string): void` (L1313-1330)
 - @brief Validates one fixed object-array field value.
 - @details Branches between scalar strings and string arrays so field updates share one validation contract. Runtime is O(n) in array size. No external state is mutated.
 - @param[in] field {ConfigSchemaField} Field schema.
@@ -1277,7 +1275,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @throws {ReqError} Throws when the value violates the field schema.
 - @satisfies REQ-535
 
-### fn `function validateObjectRow(` (L1368-1392)
+### fn `function validateObjectRow(` (L1342-1366)
 - @brief Validates one object-array row against its fixed field schema.
 - @details Rejects non-objects, unknown field tokens, missing required fields, and invalid field values so rows stay strict. Runtime is O(f) in field count. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Object-array parameter.
@@ -1287,7 +1285,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @throws {ReqError} Throws when the row violates the schema.
 - @satisfies REQ-535, REQ-555
 
-### fn `export function validateParameterValue(` (L1404-1448)
+### fn `export function validateParameterValue(` (L1378-1422)
 - @brief Validates one parameter value against the strict schema.
 - @details Enforces scalar type, non-empty constraints, selection domains, integer domains, and array item or row schemas. Runtime is O(n) in array size. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Parameter schema.
@@ -1297,7 +1295,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @throws {ReqError} Throws when the value violates the schema.
 - @satisfies REQ-535
 
-### fn `function validateSectionPayload(` (L1459-1477)
+### fn `function validateSectionPayload(` (L1433-1451)
 - @brief Recursively validates one section subtree against the schema.
 - @details Requires section values to be objects, every schema leaf to be present, and every leaf value to validate; unknown keys are ignored here because projection already removed them. Runtime is O(n) in subtree node count. No external state is mutated.
 - @param[in] section {ConfigSchemaSection} Section schema.
@@ -1306,7 +1304,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @throws {ReqError} Throws when a section or leaf violates the schema.
 - @satisfies REQ-535
 
-### fn `export function validateScopePayload(scope: ConfigScope, payload: Record<string, unknown>): void` (L1488-1490)
+### fn `export function validateScopePayload(scope: ConfigScope, payload: Record<string, unknown>): void` (L1462-1464)
 - @brief Validates one complete schema-projected scope payload.
 - @details Enforces every leaf constraint of the supplied scope before a write so invalid payloads never reach disk. Runtime is O(n) in schema node count. No external state is mutated.
 - @param[in] scope {ConfigScope} Configuration scope.
@@ -1315,7 +1313,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @throws {ReqError} Throws when the payload violates the schema.
 - @satisfies REQ-535
 
-### fn `export function parseWholeParameterInput(` (L1501-1517)
+### fn `export function parseWholeParameterInput(` (L1475-1491)
 - @brief Parses one whole-parameter `--set` input into the schema type.
 - @details Keeps strings verbatim, parses JSON for typed scalars and arrays, and delegates value-shape errors to the caller validation. Runtime is O(n) in input length. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Target parameter.
@@ -1324,7 +1322,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @return {unknown} Parsed candidate value.
 - @satisfies REQ-536
 
-### fn `export function parseArrayItemInput(` (L1529-1542)
+### fn `export function parseArrayItemInput(` (L1503-1516)
 - @brief Parses one array-item `--set` input into the item type.
 - @details Keeps primitive string items verbatim and requires exactly one JSON object for object-array items. Runtime is O(n) in input length. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Array parameter.
@@ -1334,7 +1332,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @throws {ReqError} Throws when an object-array item is not one JSON object.
 - @satisfies REQ-536, REQ-555
 
-### fn `export function parseFieldInput(` (L1553-1559)
+### fn `export function parseFieldInput(` (L1527-1533)
 - @brief Parses one object-array field `--set` input into the field type.
 - @details Keeps string fields verbatim and parses JSON for string-array fields. Runtime is O(n) in input length. No external state is mutated.
 - @param[in] field {ConfigSchemaField} Target field.
@@ -1343,7 +1341,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @return {unknown} Parsed field value.
 - @satisfies REQ-536
 
-### fn `function parseSectionInput(rawValue: string, pathLabel: string): Record<string, unknown>` (L1570-1576)
+### fn `function parseSectionInput(rawValue: string, pathLabel: string): Record<string, unknown>` (L1544-1550)
 - @brief Parses one section `--set` input into a JSON object.
 - @details Requires exactly one JSON object for branch replacement so arrays and scalars are rejected deterministically. Runtime is O(n) in input length. No external state is mutated.
 - @param[in] rawValue {string} Raw CLI value.
@@ -1352,7 +1350,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @throws {ReqError} Throws when the input is not one JSON object.
 - @satisfies REQ-536
 
-### fn `function completeSectionValue(` (L1588-1618)
+### fn `function completeSectionValue(` (L1562-1592)
 - @brief Completes one section replacement value from supplied keys plus schema defaults.
 - @details Rejects unknown keys, fills omitted children with documented defaults, and validates every supplied leaf so branch replacement always yields a complete schema-compatible subtree. Runtime is O(n) in subtree node count. No external state is mutated.
 - @param[in] section {ConfigSchemaSection} Target section.
@@ -1362,7 +1360,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @throws {ReqError} Throws when the supplied object violates the schema.
 - @satisfies REQ-535, REQ-561
 
-### fn `function getMutableArray(` (L1628-1640)
+### fn `function getMutableArray(` (L1602-1614)
 - @brief Resolves the mutable array value of one array parameter.
 - @details Returns the persisted array or installs a detached default array when the payload omits one. Runtime is O(k) in access chain length. Side effect: may mutate the supplied payload.
 - @param[in] parameter {ConfigSchemaParameter} Array parameter.
@@ -1370,7 +1368,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @return {unknown[]} Mutable array value.
 - @satisfies REQ-546
 
-### fn `function throwIndexRangeError(` (L1653-1665)
+### fn `function throwIndexRangeError(` (L1627-1639)
 - @brief Rejects one out-of-range array index with a deterministic diagnostic.
 - @details Reports the target path, rejected index, valid range, and append affordance so index failures stay actionable. Runtime is O(1). No external state is mutated.
 - @param[in] index {number} Rejected index.
@@ -1381,7 +1379,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @throws {ReqError} Always throws.
 - @satisfies REQ-546
 
-### fn `export function applyConfigSet(` (L1677-1741)
+### fn `export function applyConfigSet(` (L1651-1715)
 - @brief Applies one `--set` mutation to a mutable scope state.
 - @details Parses and validates the supplied input for the resolved target kind, then mutates the owning scope payload: whole branches, whole parameters, single array rows, single fields, appends, and inserts. Runtime is O(n) in affected array or subtree size. Side effect: mutates `state`.
 - @param[in] target {ConfigTarget} Resolved target.
@@ -1391,7 +1389,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @throws {ReqError} Throws on invalid input or out-of-range indices without mutating state.
 - @satisfies REQ-535, REQ-536, REQ-546, REQ-556
 
-### fn `export function applyConfigUnset(state: ConfigScopeState, target: ConfigTarget): void` (L1752-1793)
+### fn `export function applyConfigUnset(state: ConfigScopeState, target: ConfigTarget): void` (L1726-1767)
 - @brief Applies one `--unset` mutation to a mutable scope state.
 - @details Restores documented defaults for parameters and branches, removes one array row with index compaction, and resets or removes one object-array field under the required-field rule. Runtime is O(n) in affected array or subtree size. Side effect: mutates `state`.
 - @param[in] target {ConfigTarget} Resolved reset target.
@@ -1400,7 +1398,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 - @throws {ReqError} Throws for append/insert targets, out-of-range indices, or required field resets.
 - @satisfies REQ-546, REQ-556
 
-### fn `export function readArrayTargetValue(` (L1804-1806)
+### fn `export function readArrayTargetValue(` (L1778-1780)
 - @brief Reads one array row or field value for `--get`.
 - @details Resolves the array, enforces the read index range, and projects object rows onto the schema. Runtime is O(1) plus row projection. No external state is mutated.
 - @param[in] scopePayload {Record<string, unknown>} Scope payload.
@@ -1412,63 +1410,63 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 ## Symbol Index
 |Symbol|Kind|Vis|Lines|Sig|
 |---|---|---|---|---|
-|`ConfigScope`|type||24||
-|`ConfigValueKind`|type||31||
-|`ConfigSchemaField`|iface||45-55|export interface ConfigSchemaField|
-|`ConfigSchemaSection`|iface||62-70|export interface ConfigSchemaSection|
-|`ConfigSchemaParameter`|iface||77-95|export interface ConfigSchemaParameter|
-|`ConfigSchemaNode`|type||102||
-|`ConfigTarget`|type||109||
-|`ConfigScopeState`|iface||122-125|export interface ConfigScopeState|
-|`getSchemaDefaults`|fn||269-278|function getSchemaDefaults(): ConfigScopeState|
-|`isPlainObject`|fn||294-296|function isPlainObject(value: unknown): value is Record<s...|
-|`cloneConfigSchemaValue`|fn||305-307|export function cloneConfigSchemaValue(value: unknown): u...|
-|`getAtPath`|fn||317-326|function getAtPath(source: unknown, keys: readonly string...|
-|`setAtPath`|fn||337-351|function setAtPath(target: Record<string, unknown>, keys:...|
-|`getScopeToken`|fn||360-362|function getScopeToken(scope: ConfigScope): string|
-|`createParameter`|fn||371-409|function createParameter(input:|
-|`createStaticCheckLanguageSections`|fn||418-455|function createStaticCheckLanguageSections(scope: ConfigS...|
-|`getConfigSchema`|fn||463-762|export function getConfigSchema(): ConfigSchemaSection[]|
-|`getScopeSection`|fn||964-966|export function getScopeSection(scope: ConfigScope): Conf...|
-|`parseIndexToken`|fn||977-982|function parseIndexToken(token: string, configPath: strin...|
-|`resolveParameterTail`|fn||994-1033|function resolveParameterTail(|
-|`resolveConfigTarget`|fn||1043-1072|export function resolveConfigTarget(configPath: string): ...|
-|`readParameterValue`|fn||1082-1088|export function readParameterValue(|
-|`projectObjectRow`|fn||1098-1116|function projectObjectRow(|
-|`projectParameterValue`|fn||1126-1140|export function projectParameterValue(|
-|`projectSectionValue`|fn||1150-1161|export function projectSectionValue(|
-|`projectScopePayload`|fn||1171-1176|export function projectScopePayload(|
-|`getSectionDefaultValue`|fn||1185-1187|export function getSectionDefaultValue(section: ConfigSch...|
-|`collectScopeParameters`|fn||1195-1206|function collectScopeParameters(section: ConfigSchemaSect...|
-|`visit`|fn||1197-1203|const visit = (node: ConfigSchemaNode): void =>|
-|`isSameSchemaValue`|fn||1215-1217|function isSameSchemaValue(left: unknown, right: unknown)...|
-|`mergeScopeAbsentDefaults`|fn||1228-1244|export function mergeScopeAbsentDefaults(|
-|`buildScopeMutationWritePayload`|fn||1256-1276|export function buildScopeMutationWritePayload(|
-|`parseJsonInput`|fn||1287-1294|function parseJsonInput(rawValue: string, pathLabel: stri...|
-|`validateStringArray`|fn||1307-1327|function validateStringArray(|
-|`validateFieldValue`|fn||1339-1356|function validateFieldValue(field: ConfigSchemaField, val...|
-|`validateObjectRow`|fn||1368-1392|function validateObjectRow(|
-|`validateParameterValue`|fn||1404-1448|export function validateParameterValue(|
-|`validateSectionPayload`|fn||1459-1477|function validateSectionPayload(|
-|`validateScopePayload`|fn||1488-1490|export function validateScopePayload(scope: ConfigScope, ...|
-|`parseWholeParameterInput`|fn||1501-1517|export function parseWholeParameterInput(|
-|`parseArrayItemInput`|fn||1529-1542|export function parseArrayItemInput(|
-|`parseFieldInput`|fn||1553-1559|export function parseFieldInput(|
-|`parseSectionInput`|fn||1570-1576|function parseSectionInput(rawValue: string, pathLabel: s...|
-|`completeSectionValue`|fn||1588-1618|function completeSectionValue(|
-|`getMutableArray`|fn||1628-1640|function getMutableArray(|
-|`throwIndexRangeError`|fn||1653-1665|function throwIndexRangeError(|
-|`applyConfigSet`|fn||1677-1741|export function applyConfigSet(|
-|`applyConfigUnset`|fn||1752-1793|export function applyConfigUnset(state: ConfigScopeState,...|
-|`readArrayTargetValue`|fn||1804-1806|export function readArrayTargetValue(|
+|`ConfigScope`|type||23||
+|`ConfigValueKind`|type||30||
+|`ConfigSchemaField`|iface||44-54|export interface ConfigSchemaField|
+|`ConfigSchemaSection`|iface||61-69|export interface ConfigSchemaSection|
+|`ConfigSchemaParameter`|iface||76-94|export interface ConfigSchemaParameter|
+|`ConfigSchemaNode`|type||101||
+|`ConfigTarget`|type||108||
+|`ConfigScopeState`|iface||121-123|export interface ConfigScopeState|
+|`getSchemaDefaults`|fn||267-275|function getSchemaDefaults(): ConfigScopeState|
+|`isPlainObject`|fn||291-293|function isPlainObject(value: unknown): value is Record<s...|
+|`cloneConfigSchemaValue`|fn||302-304|export function cloneConfigSchemaValue(value: unknown): u...|
+|`getAtPath`|fn||314-323|function getAtPath(source: unknown, keys: readonly string...|
+|`setAtPath`|fn||334-348|function setAtPath(target: Record<string, unknown>, keys:...|
+|`getScopeToken`|fn||356-358|function getScopeToken(): string|
+|`createParameter`|fn||367-405|function createParameter(input:|
+|`createStaticCheckLanguageSections`|fn||413-450|function createStaticCheckLanguageSections(): ConfigSchem...|
+|`getConfigSchema`|fn||458-757|export function getConfigSchema(): ConfigSchemaSection[]|
+|`getScopeSection`|fn||938-940|export function getScopeSection(scope: ConfigScope): Conf...|
+|`parseIndexToken`|fn||951-956|function parseIndexToken(token: string, configPath: strin...|
+|`resolveParameterTail`|fn||968-1007|function resolveParameterTail(|
+|`resolveConfigTarget`|fn||1017-1046|export function resolveConfigTarget(configPath: string): ...|
+|`readParameterValue`|fn||1056-1062|export function readParameterValue(|
+|`projectObjectRow`|fn||1072-1090|function projectObjectRow(|
+|`projectParameterValue`|fn||1100-1114|export function projectParameterValue(|
+|`projectSectionValue`|fn||1124-1135|export function projectSectionValue(|
+|`projectScopePayload`|fn||1145-1150|export function projectScopePayload(|
+|`getSectionDefaultValue`|fn||1159-1161|export function getSectionDefaultValue(section: ConfigSch...|
+|`collectScopeParameters`|fn||1169-1180|function collectScopeParameters(section: ConfigSchemaSect...|
+|`visit`|fn||1171-1177|const visit = (node: ConfigSchemaNode): void =>|
+|`isSameSchemaValue`|fn||1189-1191|function isSameSchemaValue(left: unknown, right: unknown)...|
+|`mergeScopeAbsentDefaults`|fn||1202-1218|export function mergeScopeAbsentDefaults(|
+|`buildScopeMutationWritePayload`|fn||1230-1250|export function buildScopeMutationWritePayload(|
+|`parseJsonInput`|fn||1261-1268|function parseJsonInput(rawValue: string, pathLabel: stri...|
+|`validateStringArray`|fn||1281-1301|function validateStringArray(|
+|`validateFieldValue`|fn||1313-1330|function validateFieldValue(field: ConfigSchemaField, val...|
+|`validateObjectRow`|fn||1342-1366|function validateObjectRow(|
+|`validateParameterValue`|fn||1378-1422|export function validateParameterValue(|
+|`validateSectionPayload`|fn||1433-1451|function validateSectionPayload(|
+|`validateScopePayload`|fn||1462-1464|export function validateScopePayload(scope: ConfigScope, ...|
+|`parseWholeParameterInput`|fn||1475-1491|export function parseWholeParameterInput(|
+|`parseArrayItemInput`|fn||1503-1516|export function parseArrayItemInput(|
+|`parseFieldInput`|fn||1527-1533|export function parseFieldInput(|
+|`parseSectionInput`|fn||1544-1550|function parseSectionInput(rawValue: string, pathLabel: s...|
+|`completeSectionValue`|fn||1562-1592|function completeSectionValue(|
+|`getMutableArray`|fn||1602-1614|function getMutableArray(|
+|`throwIndexRangeError`|fn||1627-1639|function throwIndexRangeError(|
+|`applyConfigSet`|fn||1651-1715|export function applyConfigSet(|
+|`applyConfigUnset`|fn||1726-1767|export function applyConfigUnset(state: ConfigScopeState,...|
+|`readArrayTargetValue`|fn||1778-1780|export function readArrayTargetValue(|
 
 
 ---
 
-# config-cli.ts | TypeScript | 861L | 37 symbols | 7 imports | 42 comments
+# config-cli.ts | TypeScript | 838L | 36 symbols | 7 imports | 41 comments
 > Path: `src/core/config-cli.ts`
 - @brief Implements the additive pi-usereq configuration CLI.
-- @details Dispatches the leading `--print`, `--info`, `--print-raw`, `--get`, `--set`, `--unset`, and `--write-config` commands over the canonical configuration schema. Loads the existing local and global scopes through the shared configuration loaders, bootstraps a missing global JSON file from schema defaults, renders `--print` and `--info` through one deterministic tree renderer, persists mutations through an atomic same-directory temporary-file replace while keeping absent parameter chains absent, and materializes absent effective defaults through `--write-config` without ever overwriting persisted values. Existing menu, prompt-command, and agent-tool behavior is untouched. Runtime is dominated by configuration I/O plus O(n) rendering in node count. Side effects include global-config bootstrapping and atomic configuration writes.
+- @details Dispatches the leading `--print`, `--info`, `--print-raw`, `--get`, `--set`, `--unset`, and `--write-config` commands over the canonical configuration schema. Loads the single global scope through the shared configuration loader, bootstraps a missing global JSON file from schema defaults, renders `--print` and `--info` through one deterministic tree renderer, persists mutations through an atomic same-directory temporary-file replace while keeping absent parameter chains absent, and materializes absent effective defaults through `--write-config` without ever overwriting persisted values. Existing menu, prompt-command, and agent-tool behavior is untouched. Runtime is dominated by configuration I/O plus O(n) rendering in node count. Side effects include global-config bootstrapping and atomic configuration writes.
 - @satisfies PRJ-010, DES-032, DES-034, DES-043, REQ-532, REQ-533, REQ-534, REQ-537, REQ-538, REQ-540, REQ-541, REQ-544, REQ-548, REQ-549, REQ-550, REQ-551, REQ-552, REQ-553, REQ-554, REQ-555, REQ-557, REQ-558, REQ-559, REQ-560, REQ-563, REQ-689, REQ-690, REQ-691, REQ-692, REQ-693
 
 ## Imports
@@ -1484,28 +1482,28 @@ import { ReqError } from "./errors.js";
 
 ## Definitions
 
-### fn `export function isConfigCliInvocation(argv: readonly string[]): boolean` (L63-65)
+### fn `export function isConfigCliInvocation(argv: readonly string[]): boolean` (L60-62)
 - @brief Tests whether one argv belongs to the configuration CLI surface.
 - @details Requires the configuration flag to be the leading token so the additive commands never capture existing option values. Runtime is O(1). No external state is mutated.
 - @param[in] argv {readonly string[]} Raw CLI arguments excluding the executable and script path.
 - @return {boolean} `true` when the invocation targets the configuration CLI.
 - @satisfies REQ-558
 
-### fn `function renderJsonValue(value: unknown): string` (L74-77)
+### fn `function renderJsonValue(value: unknown): string` (L71-74)
 - @brief Renders one value as compact JSON text.
 - @details Serializes strings with JSON quoting while keeping numbers and booleans literal, and maps an unserializable value to `null`. Runtime is O(n) in value size. No external state is mutated.
 - @param[in] value {unknown} Value to render.
 - @return {string} JSON text.
 - @satisfies REQ-539, REQ-548
 
-### fn `function formatShellArgument(value: unknown): string` (L86-95)
+### fn `function formatShellArgument(value: unknown): string` (L83-92)
 - @brief Formats one shell-safe argument for a generated command example.
 - @details Leaves simple tokens bare, single-quotes every string containing spaces or shell metacharacters while escaping embedded single quotes, and renders numbers plus booleans as JSON literals. Runtime is O(n) in value length. No external state is mutated.
 - @param[in] value {unknown} Example value.
 - @return {string} Shell-ready argument text.
 - @satisfies REQ-553
 
-### fn `function formatSetCommand(commandPath: string, value: unknown): string` (L105-107)
+### fn `function formatSetCommand(commandPath: string, value: unknown): string` (L102-104)
 - @brief Formats one `--set` command example.
 - @details Combines the canonical target path with a shell-safe example argument. Runtime is O(n) in argument length. No external state is mutated.
 - @param[in] commandPath {string} Canonical target path.
@@ -1513,7 +1511,7 @@ import { ReqError } from "./errors.js";
 - @return {string} Complete `--set` command text.
 - @satisfies REQ-553
 
-### fn `function formatValueStatus(currentValue: unknown, defaultValue: unknown): string` (L117-122)
+### fn `function formatValueStatus(currentValue: unknown, defaultValue: unknown): string` (L114-119)
 - @brief Formats the default-or-custom status suffix of one `--print` value.
 - @details Compares the rendered value with the rendered schema default so typed values stay comparable without ad-hoc equality logic. Runtime is O(n) in value size. No external state is mutated.
 - @param[in] currentValue {unknown} Current typed value.
@@ -1521,21 +1519,21 @@ import { ReqError } from "./errors.js";
 - @return {string} `(default)` or `(custom | default: <JSON>)`.
 - @satisfies REQ-548
 
-### fn `function renderTableCell(value: unknown): string` (L131-133)
+### fn `function renderTableCell(value: unknown): string` (L128-130)
 - @brief Renders one table cell from a typed configuration value.
 - @details Uses JSON text for present values and `-` for absent optional keys so multi-line strings stay escaped on one physical line. Runtime is O(n) in value size. No external state is mutated.
 - @param[in] value {unknown} Cell value.
 - @return {string} Rendered cell text.
 - @satisfies REQ-547
 
-### fn `function getArrayItemExample(parameter: ConfigSchemaParameter): unknown` (L142-144)
+### fn `function getArrayItemExample(parameter: ConfigSchemaParameter): unknown` (L139-141)
 - @brief Resolves the example item used by append, insert, and replace commands.
 - @details Returns the schema example verbatim so generated commands stay schema-valid. Runtime is O(1). No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Array parameter.
 - @return {unknown} Example item value.
 - @satisfies REQ-551
 
-### fn `function buildPrintParameterHeading(parameter: ConfigSchemaParameter, value: unknown): string` (L154-166)
+### fn `function buildPrintParameterHeading(parameter: ConfigSchemaParameter, value: unknown): string` (L151-163)
 - @brief Builds the complete `--print` heading of one parameter.
 - @details Emits primitive values as JSON with default status, selection values as JSON with default status, and array collections with the documented count, target, and append summaries; empty collections receive a complete-path add hint instead of a table. Runtime is O(n) in collection size. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Parameter schema.
@@ -1543,7 +1541,7 @@ import { ReqError } from "./errors.js";
 - @return {string} Parameter heading.
 - @satisfies REQ-548, REQ-550, REQ-551
 
-### fn `function buildPrintParameterDetails(parameter: ConfigSchemaParameter, value: unknown): string[]` (L176-207)
+### fn `function buildPrintParameterDetails(parameter: ConfigSchemaParameter, value: unknown): string[]` (L173-204)
 - @brief Builds the attached `--print` details of one parameter.
 - @details Emits the `Sel | Value` selection table with exactly one active row and the `Idx`-prefixed primitive or object-array tables for non-empty collections, every table rendered through `formatConfigTable` with the rounded frame carrying the rounded `╭╮╰╯` corners and the double-line `╞═╪╡` header separator. Runtime is O(r * c) in table size. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Parameter schema.
@@ -1551,56 +1549,56 @@ import { ReqError } from "./errors.js";
 - @return {string[]} Attached detail lines.
 - @satisfies REQ-549, REQ-550, REQ-551, REQ-861, REQ-862, REQ-863
 
-### fn `function buildInfoParameterHeading(parameter: ConfigSchemaParameter): string` (L216-218)
+### fn `function buildInfoParameterHeading(parameter: ConfigSchemaParameter): string` (L213-215)
 - @brief Builds the complete `--info` heading of one parameter.
 - @details Emits the exact token, typed constraint text, and one concise English description. Runtime is O(n) in text length. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Parameter schema.
 - @return {string} Parameter heading.
 - @satisfies REQ-552
 
-### fn `function resolveInfoExampleValue(parameter: ConfigSchemaParameter): unknown` (L227-238)
+### fn `function resolveInfoExampleValue(parameter: ConfigSchemaParameter): unknown` (L224-235)
 - @brief Resolves one schema-valid example value distinct from the default when possible.
 - @details Selects an example that exercises the set command without restating the default for booleans, selections, and integer domains, and reuses the schema example otherwise. Runtime is O(e) in enum size. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Parameter schema.
 - @return {unknown} Example value.
 - @satisfies REQ-553
 
-### fn `function buildInfoAllowedValuesTable(parameter: ConfigSchemaParameter): string[]` (L247-259)
+### fn `function buildInfoAllowedValuesTable(parameter: ConfigSchemaParameter): string[]` (L244-256)
 - @brief Builds the provided `Value`, `Default`, `Meaning`, and `Set cmd` table.
 - @details Renders one row per enum or integer value with a complete valid set command so `--info` documents the whole selection domain, rendered through `formatConfigTable` with the rounded frame carrying the rounded `╭╮╰╯` corners and the double-line `╞═╪╡` header separator. Runtime is O(v * c) in value count. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Selection or integer-enum parameter.
 - @return {string[]} Rendered table lines.
 - @satisfies REQ-554, REQ-861, REQ-862, REQ-863
 
-### fn `function formatItemSchemaDescription(field: ConfigSchemaField): string` (L268-270)
+### fn `function formatItemSchemaDescription(field: ConfigSchemaField): string` (L265-267)
 - @brief Builds the field-description cell of one item-schema row.
 - @details Appends the schema-valid example to the English field description so downstream agents can construct valid rows without extra lookups. Runtime is O(n) in text length. No external state is mutated.
 - @param[in] field {ConfigSchemaField} Field schema.
 - @return {string} Description and example cell text.
 - @satisfies REQ-555
 
-### fn `function buildInfoItemSchemaTable(parameter: ConfigSchemaParameter): string[]` (L279-292)
+### fn `function buildInfoItemSchemaTable(parameter: ConfigSchemaParameter): string[]` (L276-289)
 - @brief Builds the `Item Schema` table of one object-array parameter.
 - @details Emits the exact field tokens, type constraints, default-or-requirement status, and description with example for every fixed field, rendered through `formatConfigTable` with the rounded frame carrying the rounded `╭╮╰╯` corners and the double-line `╞═╪╡` header separator. Runtime is O(f * c) in field count. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Object-array parameter.
 - @return {string[]} Rendered table lines.
 - @satisfies REQ-555, REQ-861, REQ-862, REQ-863
 
-### fn `function buildInfoArrayDetails(parameter: ConfigSchemaParameter): string[]` (L301-325)
+### fn `function buildInfoArrayDetails(parameter: ConfigSchemaParameter): string[]` (L298-322)
 - @brief Builds the array command details of one primitive or object array.
 - @details Emits complete overwrite, append, insert, replace, delete, and reset commands with canonical paths; single-row operations receive exactly one item, whole-array overwrite receives one JSON array, and object arrays additionally emit the item-schema table plus update and reset cell commands. Runtime is O(f * c) in field count. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Array parameter.
 - @return {string[]} Attached detail lines.
 - @satisfies REQ-553, REQ-555, REQ-556
 
-### fn `function buildInfoParameterDetails(parameter: ConfigSchemaParameter): string[]` (L334-349)
+### fn `function buildInfoParameterDetails(parameter: ConfigSchemaParameter): string[]` (L331-346)
 - @brief Builds the attached `--info` details of one parameter.
 - @details Emits the default line with its reset command, the set or array command family with complete canonical paths and schema-valid examples, the selection allowed-values table, and the object-array item-schema commands. Runtime is O(f + v) in field and value count. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Parameter schema.
 - @return {string[]} Attached detail lines.
 - @satisfies REQ-553, REQ-554, REQ-555, REQ-556
 
-### fn `function buildSectionRenderNode(` (L360-372)
+### fn `function buildSectionRenderNode(` (L357-369)
 - @brief Builds one rendered section node.
 - @details Emits the canonical `[Path: ...]` badge, an optional `--info` reset block, and every real child in schema order. Runtime is O(n) in subtree node count. No external state is mutated.
 - @param[in] section {ConfigSchemaSection} Section schema.
@@ -1609,7 +1607,7 @@ import { ReqError } from "./errors.js";
 - @return {ConfigRenderTreeNode} Rendered section node.
 - @satisfies REQ-541, REQ-543
 
-### fn `function buildParameterRenderNode(` (L383-394)
+### fn `function buildParameterRenderNode(` (L380-391)
 - @brief Builds one rendered parameter node.
 - @details Chooses the `--print` or `--info` heading and detail formatters over the same real node so both commands share one tree topology. Runtime is O(n) in value and table size. No external state is mutated.
 - @param[in] parameter {ConfigSchemaParameter} Parameter schema.
@@ -1618,15 +1616,15 @@ import { ReqError } from "./errors.js";
 - @return {ConfigRenderTreeNode} Rendered parameter node.
 - @satisfies REQ-541, REQ-548, REQ-549, REQ-550, REQ-552, REQ-553
 
-### fn `function buildFullRenderRoot(state: ConfigScopeState, info: boolean): ConfigRenderRoot` (L404-411)
+### fn `function buildFullRenderRoot(state: ConfigScopeState, info: boolean): ConfigRenderRoot` (L401-408)
 - @brief Builds the complete rendered root for one display command.
-- @details Emits the virtual `Application_Configuration` root with the documented heading and both real scope sections. Runtime is O(n) in schema node count. No external state is mutated.
+- @details Emits the virtual `Application_Configuration` root with the documented heading and the single real `Global` scope section. Runtime is O(n) in schema node count. No external state is mutated.
 - @param[in] state {ConfigScopeState} Mutable scope state.
 - @param[in] info {boolean} When `true`, build `--info` content.
 - @return {ConfigRenderRoot} Rendered display root.
 - @satisfies REQ-541, REQ-543
 
-### fn `function buildRequestedRenderRoot(` (L423-438)
+### fn `function buildRequestedRenderRoot(` (L420-435)
 - @brief Builds the rendered root for one requested subtree or parameter.
 - @details Emits the requested section or parameter as the unconnected display root with a four-space detail indent and renders only its own descendants, never invented ancestors. Runtime is O(n) in subtree size. No external state is mutated.
 - @param[in] state {ConfigScopeState} Mutable scope state.
@@ -1636,22 +1634,14 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws when the path does not address a section or parameter.
 - @satisfies REQ-544, REQ-545
 
-### fn `function loadConfigCliState(base: string): ConfigScopeState` (L447-453)
-- @brief Loads mutable scope state from the existing configuration loaders.
-- @details Reuses `loadConfig(...)` plus the persisted scope projections so reads and writes observe the same state as the existing menu and prompt-command interfaces. Runtime is dominated by configuration I/O. Side effects are limited to filesystem reads.
+### fn `function loadConfigCliState(base: string): ConfigScopeState` (L444-449)
+- @brief Loads mutable scope state from the existing configuration loader.
+- @details Reuses `loadConfig(...)` plus the persisted global projection so reads and writes observe the same state as the existing menu and prompt-command interfaces. Runtime is dominated by configuration I/O. Side effects are limited to filesystem reads plus the conditional legacy project-local migration performed by the loader.
 - @param[in] base {string} Absolute project base path.
-- @return {ConfigScopeState} Mutable scope state pair.
+- @return {ConfigScopeState} Mutable scope state.
 - @satisfies REQ-532, REQ-533
 
-### fn `function resolveScopeWritePath(scope: ConfigScope, base: string): string` (L463-465)
-- @brief Resolves the persisted file path owned by one scope.
-- @details Uses the shared project-local and global configuration path helpers so writes target the same files as the existing interfaces. Runtime is O(p) in path length. No external state is mutated.
-- @param[in] scope {ConfigScope} Configuration scope.
-- @param[in] base {string} Absolute project base path.
-- @return {string} Absolute configuration file path.
-- @satisfies REQ-533
-
-### fn `function atomicWriteJsonPayload(filePath: string, payload: Record<string, unknown>): void` (L476-527)
+### fn `function atomicWriteJsonPayload(filePath: string, payload: Record<string, unknown>): void` (L460-511)
 - @brief Atomically replaces one JSON configuration file.
 - @details Writes the complete payload into a same-directory temporary file with exclusive creation, flushes and fsyncs it, preserves the existing permission bits when the target already exists, atomically renames it over the target, and best-effort fsyncs the directory. Failures remove the temporary file and surface one English diagnostic without touching the target. Runtime is O(n) in serialized size plus filesystem I/O. Side effects include directory creation, temporary-file creation, rename, and conditional fsync.
 - @param[in] filePath {string} Absolute target path.
@@ -1660,7 +1650,7 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws when the write fails.
 - @satisfies REQ-537
 
-### fn `function ensureGlobalConfigFile(base: string): void` (L537-553)
+### fn `function ensureGlobalConfigFile(base: string): void` (L521-537)
 - @brief Initializes the global configuration file from schema defaults when missing.
 - @details Creates the parent directory and writes the documented default payload atomically when the global JSON file is absent, and leaves any existing valid file untouched while rejecting malformed JSON. Runtime is dominated by configuration I/O. Side effects include directory creation and conditional global-file creation.
 - @param[in] base {string} Absolute project base path.
@@ -1668,7 +1658,7 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws when the existing global file is malformed or not a JSON object.
 - @satisfies REQ-534
 
-### fn `function assertCommandArgumentCount(` (L567-577)
+### fn `function assertCommandArgumentCount(` (L551-561)
 - @brief Enforces the exact argument count of one configuration command.
 - @details Emits one English diagnostic naming the command and its required operands. Runtime is O(1). No external state is mutated.
 - @param[in] command {string} Configuration command token.
@@ -1680,7 +1670,7 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws when the operand count is outside the requested range.
 - @satisfies REQ-557
 
-### fn `function assertPathArgument(candidate: string): void` (L587-591)
+### fn `function assertPathArgument(candidate: string): void` (L571-575)
 - @brief Rejects one path operand that is actually another option token.
 - @details Keeps the configuration CLI grammar unambiguous by refusing option-like path values. Runtime is O(1). No external state is mutated.
 - @param[in] candidate {string} Path operand.
@@ -1688,7 +1678,7 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws when the operand starts with `--`.
 - @satisfies REQ-545
 
-### fn `function reconcileScopePolicy(target: ConfigTarget, payload: Record<string, unknown>): void` (L602-615)
+### fn `function reconcileScopePolicy(target: ConfigTarget, payload: Record<string, unknown>): void` (L586-599)
 - @brief Reconciles scope-level policy after one mutation.
 - @details Forces persisted worktree disablement whenever automatic git commit is disabled and rejects an explicit attempt to enable worktrees under that policy. Runtime is O(1). Side effect: may mutate the supplied payload.
 - @param[in] target {ConfigTarget} Resolved mutation target.
@@ -1697,16 +1687,15 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws when the mutation contradicts the automatic-commit policy.
 - @satisfies REQ-560
 
-### fn `function validateCrossFieldConstraints(scope: ConfigScope, payload: Record<string, unknown>): void` (L626-648)
+### fn `function validateCrossFieldConstraints(payload: Record<string, unknown>): void` (L609-628)
 - @brief Validates cross-field scope constraints before a write.
 - @details Enforces the Pushover credential prerequisite and the automatic-commit worktree policy so schema-valid payloads cannot encode unusable cross-field states. Runtime is O(1). No external state is mutated.
-- @param[in] scope {ConfigScope} Configuration scope.
 - @param[in] payload {Record<string, unknown>} Candidate scope payload.
 - @return {void} No return value.
 - @throws {ReqError} Throws when a cross-field constraint fails.
 - @satisfies REQ-559, REQ-560
 
-### fn `function persistScopeMutation(` (L661-678)
+### fn `function persistScopeMutation(` (L641-657)
 - @brief Validates, projects, and atomically persists one mutated scope.
 - @details Applies scope policy, checks cross-field constraints, projects the payload onto the canonical schema, validates every leaf, reads the raw persisted payload, builds the sparse write payload holding only persisted chains plus operation-changed chains so absent parameter chains stay absent, and writes only the owning file when the sparse payload differs from the persisted payload. Runtime is dominated by configuration I/O. Side effects include conditional directory creation and atomic file replacement.
 - @param[in] base {string} Absolute project base path.
@@ -1717,7 +1706,7 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws without writing when validation fails.
 - @satisfies REQ-535, REQ-537, REQ-559, REQ-560, REQ-561, REQ-693
 
-### fn `function runDisplayCommand(base: string, configPath: string | undefined, info: boolean): void` (L689-695)
+### fn `function runDisplayCommand(base: string, configPath: string | undefined, info: boolean): void` (L668-674)
 - @brief Executes one `--print` or `--info` display command.
 - @details Loads scope state, builds the full or requested render root, and writes the rendered tree to stdout. Runtime is O(n) in rendered node and table size. Side effect: writes to stdout.
 - @param[in] base {string} Absolute project base path.
@@ -1726,7 +1715,7 @@ import { ReqError } from "./errors.js";
 - @return {void} No return value.
 - @satisfies REQ-541, REQ-543, REQ-544, REQ-557
 
-### fn `function runGetCommand(base: string, configPath: string): void` (L705-721)
+### fn `function runGetCommand(base: string, configPath: string): void` (L684-700)
 - @brief Executes one `--get` command.
 - @details Resolves the canonical target, reads the typed value from the owning scope, and writes valid JSON to stdout without decoration. Runtime is O(n) in value size. Side effect: writes to stdout.
 - @param[in] base {string} Absolute project base path.
@@ -1734,7 +1723,7 @@ import { ReqError } from "./errors.js";
 - @return {void} No return value.
 - @satisfies REQ-539, REQ-545
 
-### fn `function runSetCommand(base: string, configPath: string, rawValue: string): void` (L732-738)
+### fn `function runSetCommand(base: string, configPath: string, rawValue: string): void` (L711-717)
 - @brief Executes one `--set` command.
 - @details Resolves the canonical target, loads the scope state, snapshots the pre-mutation payload, applies the typed mutation to in-memory scope state, validates and persists the owning scope atomically while keeping absent parameter chains absent, and writes nothing to stdout on success. Runtime is dominated by configuration I/O. Side effects include atomic configuration writes.
 - @param[in] base {string} Absolute project base path.
@@ -1743,7 +1732,7 @@ import { ReqError } from "./errors.js";
 - @return {void} No return value.
 - @satisfies REQ-535, REQ-536, REQ-537, REQ-546, REQ-556, REQ-563, REQ-693
 
-### fn `function runUnsetCommand(base: string, configPath: string): void` (L748-754)
+### fn `function runUnsetCommand(base: string, configPath: string): void` (L727-733)
 - @brief Executes one `--unset` command.
 - @details Resolves the canonical target, loads the scope state, snapshots the pre-mutation payload, restores the documented default or removes the addressed row or optional field in memory, validates and persists the owning scope atomically while keeping absent parameter chains absent, and writes nothing to stdout on success. Runtime is dominated by configuration I/O. Side effects include atomic configuration writes.
 - @param[in] base {string} Absolute project base path.
@@ -1751,22 +1740,22 @@ import { ReqError } from "./errors.js";
 - @return {void} No return value.
 - @satisfies REQ-535, REQ-546, REQ-556, REQ-563, REQ-693
 
-### fn `function runPrintRawCommand(base: string): void` (L763-766)
+### fn `function runPrintRawCommand(base: string): void` (L742-745)
 - @brief Executes one `--print-raw` command.
 - @details Bootstraps a missing global file, then writes the selected global configuration file bytes to stdout without parsing, reformatting, or tree decoration. Runtime is O(n) in file size. Side effect: writes raw bytes to stdout.
 - @param[in] base {string} Absolute project base path used for bootstrapping.
 - @return {void} No return value.
 - @satisfies REQ-540
 
-### fn `function runWriteConfigCommand(base: string): void` (L776-787)
+### fn `function runWriteConfigCommand(base: string): void` (L755-764)
 - @brief Executes one `--write-config` command.
-- @details Loads the effective scope payloads, reads the raw persisted payload of each scope, merges the effective default value into every schema parameter chain absent from that raw payload while preserving persisted values, unknown keys, and key order, skips files whose merged payload equals the raw payload, and atomically persists the global scope before the local scope. Runtime is dominated by configuration I/O plus O(n) schema walking. Side effects include conditional atomic configuration writes.
+- @details Loads the effective global payload, reads the raw persisted global payload, merges the effective default value into every schema parameter chain absent from that raw payload while preserving persisted values, unknown keys, and key order, and atomically persists the global file when the merged payload differs from the raw payload. Runtime is dominated by configuration I/O plus O(n) schema walking. Side effects include one conditional atomic configuration write.
 - @param[in] base {string} Absolute project base path.
 - @return {void} No return value.
-- @throws {ReqError} Throws when a persisted configuration file is malformed or a write fails.
+- @throws {ReqError} Throws when the persisted configuration file is malformed or a write fails.
 - @satisfies REQ-689, REQ-690, REQ-691, REQ-692
 
-### fn `function executeConfigCli(argv: readonly string[]): void` (L797-843)
+### fn `function executeConfigCli(argv: readonly string[]): void` (L774-820)
 - @brief Executes one parsed configuration CLI invocation.
 - @details Validates the operand shape, bootstraps the global JSON file, and dispatches the selected display, read, mutation, or default-materialization command. Runtime is dominated by the delegated command. Side effects include global-config bootstrapping, stdout writes, and atomic configuration writes.
 - @param[in] argv {readonly string[]} Raw configuration CLI arguments.
@@ -1774,7 +1763,7 @@ import { ReqError } from "./errors.js";
 - @throws {ReqError} Throws on malformed invocations or failing commands.
 - @satisfies REQ-534, REQ-538, REQ-558, REQ-689
 
-### fn `export function runConfigCli(argv: readonly string[]): number` (L852-861)
+### fn `export function runConfigCli(argv: readonly string[]): number` (L829-838)
 - @brief Runs one configuration CLI invocation and normalizes its exit contract.
 - @details Executes the selected command, returns `0` on success, and converts every failure into one English stderr diagnostic with exit code `1` without partial stdout success output. Runtime is dominated by the delegated command. Side effects are stdout or stderr writes plus delegated configuration changes.
 - @param[in] argv {readonly string[]} Raw configuration CLI arguments.
@@ -1784,51 +1773,50 @@ import { ReqError } from "./errors.js";
 ## Symbol Index
 |Symbol|Kind|Vis|Lines|Sig|
 |---|---|---|---|---|
-|`isConfigCliInvocation`|fn||63-65|export function isConfigCliInvocation(argv: readonly stri...|
-|`renderJsonValue`|fn||74-77|function renderJsonValue(value: unknown): string|
-|`formatShellArgument`|fn||86-95|function formatShellArgument(value: unknown): string|
-|`formatSetCommand`|fn||105-107|function formatSetCommand(commandPath: string, value: unk...|
-|`formatValueStatus`|fn||117-122|function formatValueStatus(currentValue: unknown, default...|
-|`renderTableCell`|fn||131-133|function renderTableCell(value: unknown): string|
-|`getArrayItemExample`|fn||142-144|function getArrayItemExample(parameter: ConfigSchemaParam...|
-|`buildPrintParameterHeading`|fn||154-166|function buildPrintParameterHeading(parameter: ConfigSche...|
-|`buildPrintParameterDetails`|fn||176-207|function buildPrintParameterDetails(parameter: ConfigSche...|
-|`buildInfoParameterHeading`|fn||216-218|function buildInfoParameterHeading(parameter: ConfigSchem...|
-|`resolveInfoExampleValue`|fn||227-238|function resolveInfoExampleValue(parameter: ConfigSchemaP...|
-|`buildInfoAllowedValuesTable`|fn||247-259|function buildInfoAllowedValuesTable(parameter: ConfigSch...|
-|`formatItemSchemaDescription`|fn||268-270|function formatItemSchemaDescription(field: ConfigSchemaF...|
-|`buildInfoItemSchemaTable`|fn||279-292|function buildInfoItemSchemaTable(parameter: ConfigSchema...|
-|`buildInfoArrayDetails`|fn||301-325|function buildInfoArrayDetails(parameter: ConfigSchemaPar...|
-|`buildInfoParameterDetails`|fn||334-349|function buildInfoParameterDetails(parameter: ConfigSchem...|
-|`buildSectionRenderNode`|fn||360-372|function buildSectionRenderNode(|
-|`buildParameterRenderNode`|fn||383-394|function buildParameterRenderNode(|
-|`buildFullRenderRoot`|fn||404-411|function buildFullRenderRoot(state: ConfigScopeState, inf...|
-|`buildRequestedRenderRoot`|fn||423-438|function buildRequestedRenderRoot(|
-|`loadConfigCliState`|fn||447-453|function loadConfigCliState(base: string): ConfigScopeState|
-|`resolveScopeWritePath`|fn||463-465|function resolveScopeWritePath(scope: ConfigScope, base: ...|
-|`atomicWriteJsonPayload`|fn||476-527|function atomicWriteJsonPayload(filePath: string, payload...|
-|`ensureGlobalConfigFile`|fn||537-553|function ensureGlobalConfigFile(base: string): void|
-|`assertCommandArgumentCount`|fn||567-577|function assertCommandArgumentCount(|
-|`assertPathArgument`|fn||587-591|function assertPathArgument(candidate: string): void|
-|`reconcileScopePolicy`|fn||602-615|function reconcileScopePolicy(target: ConfigTarget, paylo...|
-|`validateCrossFieldConstraints`|fn||626-648|function validateCrossFieldConstraints(scope: ConfigScope...|
-|`persistScopeMutation`|fn||661-678|function persistScopeMutation(|
-|`runDisplayCommand`|fn||689-695|function runDisplayCommand(base: string, configPath: stri...|
-|`runGetCommand`|fn||705-721|function runGetCommand(base: string, configPath: string):...|
-|`runSetCommand`|fn||732-738|function runSetCommand(base: string, configPath: string, ...|
-|`runUnsetCommand`|fn||748-754|function runUnsetCommand(base: string, configPath: string...|
-|`runPrintRawCommand`|fn||763-766|function runPrintRawCommand(base: string): void|
-|`runWriteConfigCommand`|fn||776-787|function runWriteConfigCommand(base: string): void|
-|`executeConfigCli`|fn||797-843|function executeConfigCli(argv: readonly string[]): void|
-|`runConfigCli`|fn||852-861|export function runConfigCli(argv: readonly string[]): nu...|
+|`isConfigCliInvocation`|fn||60-62|export function isConfigCliInvocation(argv: readonly stri...|
+|`renderJsonValue`|fn||71-74|function renderJsonValue(value: unknown): string|
+|`formatShellArgument`|fn||83-92|function formatShellArgument(value: unknown): string|
+|`formatSetCommand`|fn||102-104|function formatSetCommand(commandPath: string, value: unk...|
+|`formatValueStatus`|fn||114-119|function formatValueStatus(currentValue: unknown, default...|
+|`renderTableCell`|fn||128-130|function renderTableCell(value: unknown): string|
+|`getArrayItemExample`|fn||139-141|function getArrayItemExample(parameter: ConfigSchemaParam...|
+|`buildPrintParameterHeading`|fn||151-163|function buildPrintParameterHeading(parameter: ConfigSche...|
+|`buildPrintParameterDetails`|fn||173-204|function buildPrintParameterDetails(parameter: ConfigSche...|
+|`buildInfoParameterHeading`|fn||213-215|function buildInfoParameterHeading(parameter: ConfigSchem...|
+|`resolveInfoExampleValue`|fn||224-235|function resolveInfoExampleValue(parameter: ConfigSchemaP...|
+|`buildInfoAllowedValuesTable`|fn||244-256|function buildInfoAllowedValuesTable(parameter: ConfigSch...|
+|`formatItemSchemaDescription`|fn||265-267|function formatItemSchemaDescription(field: ConfigSchemaF...|
+|`buildInfoItemSchemaTable`|fn||276-289|function buildInfoItemSchemaTable(parameter: ConfigSchema...|
+|`buildInfoArrayDetails`|fn||298-322|function buildInfoArrayDetails(parameter: ConfigSchemaPar...|
+|`buildInfoParameterDetails`|fn||331-346|function buildInfoParameterDetails(parameter: ConfigSchem...|
+|`buildSectionRenderNode`|fn||357-369|function buildSectionRenderNode(|
+|`buildParameterRenderNode`|fn||380-391|function buildParameterRenderNode(|
+|`buildFullRenderRoot`|fn||401-408|function buildFullRenderRoot(state: ConfigScopeState, inf...|
+|`buildRequestedRenderRoot`|fn||420-435|function buildRequestedRenderRoot(|
+|`loadConfigCliState`|fn||444-449|function loadConfigCliState(base: string): ConfigScopeState|
+|`atomicWriteJsonPayload`|fn||460-511|function atomicWriteJsonPayload(filePath: string, payload...|
+|`ensureGlobalConfigFile`|fn||521-537|function ensureGlobalConfigFile(base: string): void|
+|`assertCommandArgumentCount`|fn||551-561|function assertCommandArgumentCount(|
+|`assertPathArgument`|fn||571-575|function assertPathArgument(candidate: string): void|
+|`reconcileScopePolicy`|fn||586-599|function reconcileScopePolicy(target: ConfigTarget, paylo...|
+|`validateCrossFieldConstraints`|fn||609-628|function validateCrossFieldConstraints(payload: Record<st...|
+|`persistScopeMutation`|fn||641-657|function persistScopeMutation(|
+|`runDisplayCommand`|fn||668-674|function runDisplayCommand(base: string, configPath: stri...|
+|`runGetCommand`|fn||684-700|function runGetCommand(base: string, configPath: string):...|
+|`runSetCommand`|fn||711-717|function runSetCommand(base: string, configPath: string, ...|
+|`runUnsetCommand`|fn||727-733|function runUnsetCommand(base: string, configPath: string...|
+|`runPrintRawCommand`|fn||742-745|function runPrintRawCommand(base: string): void|
+|`runWriteConfigCommand`|fn||755-764|function runWriteConfigCommand(base: string): void|
+|`executeConfigCli`|fn||774-820|function executeConfigCli(argv: readonly string[]): void|
+|`runConfigCli`|fn||829-838|export function runConfigCli(argv: readonly string[]): nu...|
 
 
 ---
 
-# config.ts | TypeScript | 1370L | 49 symbols | 9 imports | 59 comments
+# config.ts | TypeScript | 1039L | 36 symbols | 9 imports | 46 comments
 > Path: `src/core/config.ts`
-- @brief Loads, normalizes, merges, and persists pi-usereq configuration.
-- @details Defines the effective configuration schema, split local/global persistence contracts, JSON serialization helpers, and prompt placeholder expansion paths. Runtime is dominated by filesystem reads and writes plus linear normalization over configured entries. Side effects include config-file persistence under `.pi-usereq.json` and `~/.config/pi-usereq/config.json`.
+- @brief Loads, normalizes, and persists the single global pi-usereq configuration.
+- @details Defines the effective configuration schema, the single global-file persistence contract, the one-time merge-persist-delete migration of a legacy project-local configuration file, JSON serialization helpers, and prompt placeholder expansion paths. Runtime is dominated by filesystem reads and writes plus linear normalization over configured entries. Side effects include config-file persistence under `~/.config/pi-usereq/config.json` and the conditional migration of `<base-path>/.pi-usereq.json`.
 
 ## Imports
 ```
@@ -1857,85 +1845,38 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 - @brief Describes one persisted per-language static-check configuration object.
 - @details Couples the per-language enable flag with the ordered checker-entry list so menu toggles, config serialization, and execution dispatch can distinguish configured-but-disabled languages from enabled active checker lists. The interface is compile-time only and introduces no runtime cost.
 
-### iface `export interface UseReqConfig` (L92-135)
-- @brief Defines the effective pi-usereq configuration schema.
-- @details Captures the merged runtime view produced from project-local and cross-project persisted scopes, including documentation paths, source/test directory selection, per-language static-check enablement plus checker configuration, prompt-command worktree settings, enabled startup tools, and notification settings while excluding runtime-derived path metadata. The interface is compile-time only and introduces no runtime side effects.
+### iface `export interface UseReqConfig` (L93-136)
+- @brief Defines the effective and persisted pi-usereq configuration schema.
+- @details Captures the single global configuration persisted at `~/.config/pi-usereq/config.json` and shared by every project, including documentation paths, source/test directory selection, context-file injection flags, per-language static-check enablement plus checker configuration, prompt-command worktree settings, enabled startup tools, and notification settings while excluding runtime-derived path metadata. The interface is compile-time only and introduces no runtime side effects.
+- @satisfies CTN-001, CTN-018
 
-### iface `interface LocalStaticCheckLanguageConfig` (L141-143)
-- @brief Defines one persisted local static-check language configuration.
-- @details Stores only the project-local enable flag so checker command definitions can live exclusively in global configuration. The interface is compile-time only and introduces no runtime cost.
-
-### iface `interface GlobalStaticCheckLanguageConfig` (L149-151)
-- @brief Defines one persisted global static-check language configuration.
-- @details Stores only the cross-project checker-entry array so project-local files do not duplicate command definitions. The interface is compile-time only and introduces no runtime cost.
-
-### iface `interface UseReqLocalConfig` (L158-166)
-- @brief Defines the persisted local pi-usereq configuration schema.
-- @details Captures project-scoped directory and static-check enablement fields written to `<base-path>/.pi-usereq.json` while excluding global notification, tool, git, debug, and checker-command settings. The interface is compile-time only and introduces no runtime side effects.
-- @satisfies REQ-426
-
-### iface `interface UseReqGlobalConfig` (L173-210)
-- @brief Defines the persisted global pi-usereq configuration schema.
-- @details Captures cross-project static-check checker commands, enabled tool names, git automation fields, debug logging controls, and notification settings written to `~/.config/pi-usereq/config.json` while excluding project-local directory fields. The interface is compile-time only and introduces no runtime side effects.
-- @satisfies CTN-013, CTN-019, REQ-236, REQ-426, REQ-413, REQ-414
-
-### fn `export function normalizeContextFilesFlag(value: unknown): boolean` (L242-244)
+### fn `export function normalizeContextFilesFlag(value: unknown): boolean` (L168-170)
 - @brief Normalizes one persisted context-file injection flag.
 - @details Returns the documented default (`true`) for missing or non-boolean values and preserves only explicit boolean input, so any malformed persisted entry keeps context-file injection enabled. Runtime is O(1). No external state is mutated.
 - @param[in] value {unknown} Candidate persisted context-file flag.
 - @return {boolean} Normalized context-file injection flag.
 - @satisfies REQ-328
 
-### fn `function cloneStaticCheckEntry(entry: StaticCheckEntry): StaticCheckEntry` (L399-411)
+### fn `function cloneStaticCheckEntry(entry: StaticCheckEntry): StaticCheckEntry` (L325-337)
 - @brief Clones one static-check entry into its persisted shape.
 - @details Copies only the stable module, cmd, params, `scan-by-dir`, `scan-by-crate`, and `scan-by-config` fields so runtime-only or unknown metadata never leaks into persisted configuration payloads. Runtime is O(p) in parameter count. No external state is mutated.
 - @param[in] entry {StaticCheckEntry} Source static-check entry.
 - @return {StaticCheckEntry} Persistable static-check entry clone.
 
-### fn `export function createStaticCheckLanguageConfig(` (L420-429)
+### fn `export function createStaticCheckLanguageConfig(` (L346-355)
 - @brief Builds one per-language static-check configuration object.
 - @details Clones the supplied checker entries, derives `enabled` from the explicit argument or checker-list emptiness, and preserves checker order for menu and dispatch determinism. Runtime is O(c + p). No external state is mutated.
 - @param[in] checkers {StaticCheckEntry[]} Ordered checker entries.
 - @param[in] enabled {StaticCheckEnabled | undefined} Optional explicit enable flag.
 - @return {StaticCheckLanguageConfig} Normalized per-language config object.
 
-### fn `function createLocalStaticCheckLanguageConfig(` (L437-441)
-- @brief Builds one persisted local static-check language configuration object.
-- @details Stores only the normalized enable flag so local project files do not duplicate checker command definitions. Runtime is O(1). No external state is mutated.
-- @param[in] enabled {StaticCheckEnabled} Canonical per-language enable flag.
-- @return {LocalStaticCheckLanguageConfig} Persistable local static-check language config.
-
-### fn `function createGlobalStaticCheckLanguageConfig(` (L449-455)
-- @brief Builds one persisted global static-check language configuration object.
-- @details Clones the supplied checker entries so global configuration retains only stable module, command, and parameter fields. Runtime is O(c + p). No external state is mutated.
-- @param[in] checkers {StaticCheckEntry[]} Ordered checker entries.
-- @return {GlobalStaticCheckLanguageConfig} Persistable global static-check language config.
-
-### fn `function getDefaultGlobalStaticCheckConfig(): Record<string, GlobalStaticCheckLanguageConfig>` (L462-467)
-- @brief Returns the documented default global static-check checker map.
-- @details Emits one checker-array object for every supported language, preserving documented Command entries for default-enabled languages and `[]` for every other language. Runtime is O(l + c). No external state is mutated.
-- @return {Record<string, GlobalStaticCheckLanguageConfig>} Fresh default global checker map.
-
-### fn `function getDefaultLocalStaticCheckConfig(` (L475-484)
-- @brief Returns the documented default local static-check enable map.
-- @details Derives each per-language enable flag from the supplied global checker definitions using the rule `enable` when `checkers` is non-empty and `disable` otherwise. Runtime is O(l). No external state is mutated.
-- @param[in] globalStaticCheckConfig {Record<string, GlobalStaticCheckLanguageConfig>} Global checker map used to derive default enablement.
-- @return {Record<string, LocalStaticCheckLanguageConfig>} Fresh default local enable map.
-
-### fn `function mergeStaticCheckConfig(` (L493-512)
-- @brief Merges local enable flags with global checker definitions into the effective static-check map.
-- @details Unifies all language keys present in either persisted scope, applies the default-enable rule when the local scope omits a language, and clones checker entries into the effective runtime config. Runtime is O(l + c + p). No external state is mutated.
-- @param[in] localStaticCheckConfig {Record<string, LocalStaticCheckLanguageConfig>} Persisted local enable map.
-- @param[in] globalStaticCheckConfig {Record<string, GlobalStaticCheckLanguageConfig>} Persisted global checker map.
-- @return {Record<string, StaticCheckLanguageConfig>} Effective per-language static-check config.
-
-### fn `export function getDefaultStaticCheckConfig(): Record<string, StaticCheckLanguageConfig>` (L520-526)
+### fn `export function getDefaultStaticCheckConfig(): Record<string, StaticCheckLanguageConfig>` (L363-368)
 - @brief Returns the documented default static-check configuration.
-- @details Emits one effective per-language config object for every supported language by merging documented global checker defaults with derived local enable defaults. Runtime is O(l + c). No external state is mutated.
-- @return {Record<string, StaticCheckLanguageConfig>} Fresh default effective static-check config.
+- @details Emits one per-language object for every supported language, coupling the documented Command checker entries with the derived enable flag (`enable` when the checker list is non-empty, otherwise `disable`) so defaults, persisted normalization, and reset actions share one source. Runtime is O(l + c). No external state is mutated.
+- @return {Record<string, StaticCheckLanguageConfig>} Fresh default per-language static-check config.
 - @satisfies REQ-249, REQ-250, REQ-251, REQ-252, REQ-316, REQ-853
 
-### fn `export function normalizeStaticCheckEnabled(` (L536-541)
+### fn `export function normalizeStaticCheckEnabled(` (L378-383)
 - @brief Normalizes one persisted per-language static-check enable flag.
 - @details Accepts only the documented `enable|disable` values and falls back to the supplied default when the candidate is absent or invalid. Runtime is O(1). No external state is mutated.
 - @param[in] value {unknown} Candidate persisted enable flag.
@@ -1943,7 +1884,7 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 - @return {StaticCheckEnabled} Canonical per-language enable flag.
 - @satisfies REQ-249
 
-### fn `export function getActiveStaticCheckEntries(` (L551-560)
+### fn `export function getActiveStaticCheckEntries(` (L393-402)
 - @brief Resolves the active checker list for one language.
 - @details Returns the persisted checker list only when the language is enabled; disabled or missing languages yield an empty list without mutating the source config. Runtime is O(c). No external state is mutated.
 - @param[in] staticCheckConfig {Record<string, StaticCheckLanguageConfig>} Effective static-check config.
@@ -1951,21 +1892,21 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 - @return {StaticCheckEntry[]} Active checker list for the language.
 - @satisfies REQ-019
 
-### fn `export function normalizeAutoGitCommit(value: unknown): "enable" | "disable"` (L575-577)
+### fn `export function normalizeAutoGitCommit(value: unknown): "enable" | "disable"` (L417-419)
 - @brief Normalizes one persisted automatic git-commit mode value.
 - @details Accepts only the documented `enable|disable` values and falls back to `DEFAULT_AUTO_GIT_COMMIT` for all other payloads. Runtime is O(1). No side effects occur.
 - @param[in] value {unknown} Candidate persisted automatic git-commit payload.
 - @return {"enable" | "disable"} Canonical automatic git-commit mode.
 - @satisfies REQ-212
 
-### fn `export function normalizeGitWorktreeEnabled(value: unknown): "enable" | "disable"` (L591-593)
+### fn `export function normalizeGitWorktreeEnabled(value: unknown): "enable" | "disable"` (L433-435)
 - @brief Normalizes one persisted worktree-enable flag value.
 - @details Accepts only the documented `enable|disable` values and falls back to `DEFAULT_GIT_WORKTREE_ENABLED` for all other payloads. Runtime is O(1). No side effects occur.
 - @param[in] value {unknown} Candidate persisted worktree-enable payload.
 - @return {"enable" | "disable"} Canonical persisted worktree-enable mode.
 - @satisfies REQ-204
 
-### fn `export function resolveEffectiveGitWorktreeEnabled(` (L602-607)
+### fn `export function resolveEffectiveGitWorktreeEnabled(` (L444-449)
 - @brief Resolves the effective worktree mode after automatic-commit policy is applied.
 - @details Forces `disable` whenever `AUTO_GIT_COMMIT` is disabled; otherwise preserves the normalized persisted worktree flag. Runtime is O(1). No side effects occur.
 - @param[in] autoGitCommit {"enable" | "disable"} Effective automatic git-commit mode.
@@ -1973,192 +1914,163 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 - @return {"enable" | "disable"} Effective worktree mode used by menus, persistence, and prompt execution.
 - @satisfies REQ-204, REQ-215
 
-### fn `export function normalizeGitWorktreePrefix(value: unknown): string` (L621-627)
+### fn `export function normalizeGitWorktreePrefix(value: unknown): string` (L463-469)
 - @brief Normalizes one persisted worktree-name prefix value.
 - @details Accepts only non-empty strings, trims surrounding whitespace, and falls back to `DEFAULT_GIT_WORKTREE_PREFIX` when the candidate is absent or blank. Runtime is O(n) in prefix length. No side effects occur.
 - @param[in] value {unknown} Candidate persisted prefix payload.
 - @return {string} Canonical worktree-name prefix.
 - @satisfies REQ-205
 
-### fn `export function getProjectConfigPath(projectBase: string): string` (L634-636)
-- @brief Computes the per-project local config file path.
-- @details Joins the project base with `.pi-usereq.json`, producing the canonical local persistence location used by CLI and extension code. Time complexity is O(1). No I/O side effects occur.
+### fn `export function getProjectConfigPath(projectBase: string): string` (L477-479)
+- @brief Computes the legacy project-local configuration file path.
+- @details Joins the project base with `.pi-usereq.json`, producing the location of the retired project-local configuration file consumed only by the one-time migration performed by `loadConfig(...)`. Time complexity is O(1). No I/O side effects occur.
 - @param[in] projectBase {string} Absolute project root path.
-- @return {string} Absolute local config file path.
+- @return {string} Absolute legacy project-local config file path.
+- @satisfies REQ-889
 
-### fn `export function getGlobalConfigPath(): string` (L643-645)
+### fn `export function getGlobalConfigPath(): string` (L486-488)
 - @brief Computes the cross-project global config file path.
 - @details Resolves `~/.config/pi-usereq/config.json` through the shared runtime path helper so CLI and extension code use one canonical global persistence location. Time complexity is O(1). No I/O side effects occur.
 - @return {string} Absolute global config file path.
 
-### fn `function getDefaultLocalConfig(` (L654-666)
-- @brief Builds the default persisted local configuration.
-- @details Populates canonical docs/test/source directories and derives local static-check enable defaults from the supplied global checker definitions without any cross-project fields. Runtime is O(l). No filesystem side effects occur.
-- @param[in] globalStaticCheckConfig {Record<string, GlobalStaticCheckLanguageConfig>} Global checker definitions used to derive local enable defaults.
-- @return {UseReqLocalConfig} Fresh default local configuration object.
-- @satisfies CTN-001, REQ-328, REQ-426
+### fn `function normalizePersistedDir(value: unknown): string` (L497-499)
+- @brief Normalizes one persisted relative-directory string.
+- @details Returns the trailing-slash-free relative form for non-empty string input and the empty string otherwise so callers can substitute the documented default. Runtime is O(p) in path length. No external state is mutated.
+- @param[in] value {unknown} Candidate persisted directory value.
+- @return {string} Normalized relative directory, or the empty string.
+- @satisfies REQ-104, CTN-014
 
-### fn `function getDefaultGlobalConfig(): UseReqGlobalConfig` (L674-713)
-- @brief Builds the default persisted global configuration.
-- @details Populates documented cross-project static-check checker commands, enabled tools, git automation fields, debug logging controls, and notification defaults without any project-local directory fields. Runtime is O(l + c). No filesystem side effects occur.
-- @return {UseReqGlobalConfig} Fresh default global configuration object.
-- @satisfies CTN-013, CTN-019, REQ-236, REQ-237, REQ-238, REQ-239, REQ-254, REQ-277, REQ-413, REQ-414
+### fn `function normalizePersistedDirArray(value: unknown): string[]` (L508-516)
+- @brief Normalizes one persisted string-array directory list.
+- @details Keeps only string entries, normalizes every entry into trailing-slash-free relative form, and drops empty results while preserving persisted order. Runtime is O(s * p) in entry count and path length. No external state is mutated.
+- @param[in] value {unknown} Candidate persisted directory array.
+- @return {string[]} Normalized relative directory list; empty for non-array payloads.
+- @satisfies REQ-104, CTN-014
 
-### fn `function mergeConfigScopes(` (L723-794)
-- @brief Merges persisted local and global configuration scopes into the effective runtime config.
-- @details Normalizes local directories, combines local static-check enable flags with global checker arrays, resolves effective worktree disablement when automatic git commit is off, normalizes debug and notification fields including tool-wrapper command registration, sources every persisted debug field from the global scope, and disables Pushover until both credentials are populated. Runtime is O(l + c + p). No external state is mutated.
-- @param[in] localConfig {UseReqLocalConfig} Persisted local configuration.
-- @param[in] globalConfig {UseReqGlobalConfig} Persisted global configuration.
-- @return {UseReqConfig} Effective merged configuration.
-- @satisfies CTN-013, CTN-019, REQ-236, REQ-328, REQ-413, REQ-414, REQ-426
+### fn `function normalizeGlobalConfigPayload(data: Record<string, unknown>): UseReqConfig` (L525-588)
+- @brief Normalizes one raw persisted global configuration payload into the effective configuration.
+- @details Normalizes directory, context-file, static-check, tool, git, debug, and notification fields from the supplied payload, resolves effective worktree disablement when automatic git commit is off, and disables Pushover until both credentials are populated; every absent or invalid field resolves to its documented default, so an empty payload yields the default configuration. Runtime is O(l + c + p). No external state is mutated.
+- @param[in] data {Record<string, unknown>} Raw persisted global configuration payload.
+- @return {UseReqConfig} Normalized effective configuration.
+- @satisfies CTN-013, CTN-019, REQ-066, REQ-104, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-215, REQ-234, REQ-235, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-254, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-426
 
-### fn `export function getDefaultConfig(_projectBase: string): UseReqConfig` (L803-809)
+### fn `export function getDefaultConfig(_projectBase: string): UseReqConfig` (L597-599)
 - @brief Builds the default effective configuration.
-- @details Composes documented local and global defaults, then merges them into the effective runtime config consumed by CLI and extension code. Time complexity is O(l + c). No filesystem side effects occur.
-- @param[in] _projectBase {string} Absolute project root path retained for stable call sites.
+- @details Normalizes an empty payload, so every field resolves to its documented default including `docs-dir=usereq/docs`, `tests-dir=tests`, `src-dir=["src"]`, and the derived static-check enable flags. Time complexity is O(l + c). No filesystem side effects occur.
+- @param[in] _projectBase {string} Unused; the global configuration is project-independent and the parameter is retained for call-site shape.
 - @return {UseReqConfig} Fresh default effective configuration object.
-- @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-066, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-250, REQ-251, REQ-252, REQ-277, REQ-315, REQ-316, REQ-413, REQ-414, REQ-853
+- @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-066, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-250, REQ-251, REQ-252, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-853
 
-### fn `function normalizeStaticCheckEntries(value: unknown): StaticCheckEntry[]` (L818-853)
+### fn `function normalizeStaticCheckEntries(value: unknown): StaticCheckEntry[]` (L608-643)
 - @brief Normalizes one raw checker-entry array from persisted config.
 - @details Accepts only object entries with a non-empty module string, trims optional command text, filters blank params, preserves explicit persisted `scan-by-dir`, `scan-by-crate`, and `scan-by-config` booleans, defaults absent `scan-by-dir` flags to `true` for directory-scan-capable commands (`cppcheck`, `ruff`, `eslint`, `gosec`), defaults absent `scan-by-crate` flags to `true` for the crate-level-capable command (`cargo`), defaults absent `scan-by-config` flags to `true` for the config-file-scan-capable command (`tsc`), defaults all three to FALSE otherwise, and drops malformed records without applying any legacy schema migrations. Runtime is O(c + p). No external state is mutated.
 - @param[in] value {unknown} Candidate persisted checker array.
 - @return {StaticCheckEntry[]} Normalized checker-entry vector.
 - @satisfies REQ-694, REQ-695, REQ-849, REQ-850, REQ-869, REQ-870
 
-### fn `export function readConfigPayload(configPath: string): Record<string, unknown> | undefined` (L862-878)
+### fn `export function readConfigPayload(configPath: string): Record<string, unknown> | undefined` (L652-668)
 - @brief Reads and validates one persisted config payload.
 - @details Returns `undefined` when the target file does not exist. Otherwise parses UTF-8 JSON, rejects array or primitive payloads, and surfaces deterministic `ReqError` diagnostics keyed by the exact path. Exported for configuration CLI raw-payload readers that must distinguish persisted keys from effective defaults. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
 - @param[in] configPath {string} Absolute config file path.
 - @return {Record<string, unknown> | undefined} Parsed object payload or `undefined` when the file is absent.
 - @throws {ReqError} Throws with exit code `11` when the config file contains invalid JSON or a non-object payload.
 
-### fn `function normalizeLocalStaticCheckConfig(` (L888-912)
-- @brief Normalizes the persisted local static-check enable map.
-- @details Starts from the supplied default enable map, accepts only object-valued language entries, reads only `enabled`, and ignores misplaced checker arrays or legacy non-object payloads without migration. Runtime is O(l). No external state is mutated.
-- @param[in] value {unknown} Candidate persisted local static-check payload.
-- @param[in] defaultConfig {Record<string, LocalStaticCheckLanguageConfig>} Default enable map derived from global checker definitions.
-- @return {Record<string, LocalStaticCheckLanguageConfig>} Normalized local static-check enable map.
-- @satisfies REQ-249, REQ-316
+### fn `function normalizeStaticCheckConfig(value: unknown): Record<string, StaticCheckLanguageConfig>` (L677-696)
+- @brief Normalizes the persisted static-check map.
+- @details Starts from documented defaults for every supported language, accepts only object-valued language entries, replaces the checker list only when a `checkers` array is persisted, and normalizes the enable flag with the checker-derived default (`enable` when the resulting checker list is non-empty, otherwise `disable`) when the flag is absent or invalid. Runtime is O(l + c + p). No external state is mutated.
+- @param[in] value {unknown} Candidate persisted static-check payload.
+- @return {Record<string, StaticCheckLanguageConfig>} Normalized per-language static-check map.
+- @satisfies REQ-249, REQ-250, REQ-251, REQ-252, REQ-316
 
-### fn `function normalizeGlobalStaticCheckConfig(` (L921-938)
-- @brief Normalizes the persisted global static-check checker map.
-- @details Starts from documented global checker defaults, accepts only object-valued language entries, reads only `checkers`, and ignores misplaced local enable flags or legacy non-object payloads without migration. Runtime is O(l + c + p). No external state is mutated.
-- @param[in] value {unknown} Candidate persisted global static-check payload.
-- @return {Record<string, GlobalStaticCheckLanguageConfig>} Normalized global static-check checker map.
-- @satisfies REQ-249, REQ-250, REQ-251, REQ-252
-
-### fn `function loadLocalConfig(` (L948-986)
-- @brief Loads and sanitizes the persisted local configuration.
-- @details Returns defaults when `<base-path>/.pi-usereq.json` is absent. Otherwise parses the local JSON payload, normalizes project-scoped directory and static-check enable fields, and ignores misplaced global keys including debug fields without migration. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
-- @param[in] projectBase {string} Absolute project root path.
-- @param[in] defaultStaticCheckConfig {Record<string, LocalStaticCheckLanguageConfig>} Local static-check enable defaults derived from the current global checker map.
-- @return {UseReqLocalConfig} Sanitized local configuration.
-- @satisfies CTN-001, REQ-328, REQ-426
-
-### fn `function loadGlobalConfig(): UseReqGlobalConfig` (L994-1044)
+### fn `function loadGlobalConfig(): UseReqConfig` (L705-707)
 - @brief Loads and sanitizes the persisted global configuration.
-- @details Returns defaults when `~/.config/pi-usereq/config.json` is absent. Otherwise parses the global JSON payload, normalizes cross-project checker, tool, git, debug, and notification fields, and ignores misplaced local keys without migration. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
-- @return {UseReqGlobalConfig} Sanitized global configuration.
-- @satisfies CTN-013, CTN-019, REQ-236, REQ-254, REQ-277, REQ-413, REQ-414
+- @details Returns defaults when `~/.config/pi-usereq/config.json` is absent. Otherwise parses the global JSON payload and normalizes directory, context-file, static-check, tool, git, debug, and notification fields. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
+- @return {UseReqConfig} Sanitized global configuration.
+- @throws {ReqError} Throws with exit code `11` when the global file contains invalid JSON or a non-object payload.
+- @satisfies CTN-001, CTN-013, CTN-018, CTN-019, REQ-104, REQ-249, REQ-254, REQ-277, REQ-328, REQ-413, REQ-414, REQ-426
 
-### fn `export function loadConfig(projectBase: string): UseReqConfig` (L1054-1061)
-- @brief Loads and sanitizes the effective merged configuration.
-- @details Loads global configuration first so local static-check enable defaults can be derived from the active global checker map, then merges both scopes into the effective runtime config without applying legacy single-file migrations. Runtime is O(n) in combined local and global config size. Side effects are limited to filesystem reads.
+### fn `export function loadConfig(projectBase: string): UseReqConfig` (L717-719)
+- @brief Loads and sanitizes the effective global configuration, migrating one legacy project-local file.
+- @details Loads the global configuration, then migrates `<base-path>/.pi-usereq.json` into it and deletes that file when it exists; no runtime consumer reads project-local values afterwards. Runtime is O(n) in combined config size plus one conditional write and delete. Side effects include the conditional global-file write and project-local file deletion of the migration.
 - @param[in] projectBase {string} Absolute project root path.
 - @return {UseReqConfig} Sanitized effective configuration.
 - @throws {ReqError} Throws with exit code `11` when either persisted config file contains invalid JSON or a non-object payload.
-- @satisfies CTN-012, CTN-013, CTN-018, CTN-019, REQ-066, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-215, REQ-234, REQ-235, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-277, REQ-315, REQ-316, REQ-413, REQ-414
+- @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-889, REQ-890, DES-050
 
-### fn `function buildPersistedLocalConfig(config: UseReqConfig): UseReqLocalConfig` (L1070-1093)
-- @brief Builds the persisted local configuration payload.
-- @details Copies only project-scoped keys into a fresh object so runtime-derived metadata and global checker, tool, git, debug, and notification fields never reach `.pi-usereq.json`. Runtime is O(n) in config size. No external state is mutated.
-- @param[in] config {UseReqConfig} Effective configuration object.
-- @return {UseReqLocalConfig} Persistable local configuration payload.
-- @satisfies CTN-012, CTN-013, CTN-019, REQ-104, REQ-146, REQ-236, REQ-249, REQ-316, REQ-328, REQ-426
+### fn `function migrateLegacyLocalConfig(projectBase: string, globalConfig: UseReqConfig): UseReqConfig` (L730-740)
+- @brief Migrates one legacy project-local configuration file into the global configuration.
+- @details Returns the supplied global configuration unchanged when `<base-path>/.pi-usereq.json` is absent. Otherwise reads the project-local payload, propagating the deterministic `ReqError` for malformed content before any mutation so both files stay unchanged, overlays its directory, context-file, and per-language static-check enable values onto the global configuration, persists the merged payload to `~/.config/pi-usereq/config.json`, and deletes the project-local file in that order so a failed write leaves the source file intact. Runtime is O(n) in payload size. Side effects include one global-file write and one file deletion.
+- @param[in] projectBase {string} Absolute project root path.
+- @param[in] globalConfig {UseReqConfig} Loaded global configuration receiving the migrated values.
+- @return {UseReqConfig} Migrated effective configuration.
+- @throws {ReqError} Throws with exit code `11` when the project-local file holds invalid JSON or a non-object payload.
+- @satisfies REQ-889, REQ-890, DES-050
 
-### fn `function buildPersistedGlobalConfig(config: UseReqConfig): UseReqGlobalConfig` (L1102-1150)
+### fn `function applyLegacyLocalOverrides(` (L749-787)
+- @brief Overlays one legacy project-local payload onto the global configuration.
+- @details Overrides `docs-dir`, `tests-dir`, `src-dir`, and the three context-file flags only with well-formed persisted values, and overrides the per-language enable flag for every object-valued `static-check` language entry while keeping the global checker list; unknown languages migrate as checker-less entries so the former local-scope merge semantics are preserved. Runtime is O(l + s). No external state is mutated.
+- @param[in] globalConfig {UseReqConfig} Loaded global configuration receiving the migrated values.
+- @param[in] legacyPayload {Record<string, unknown>} Parsed legacy project-local configuration payload.
+- @return {UseReqConfig} Configuration carrying the migrated values.
+
+### fn `function buildPersistedGlobalConfig(config: UseReqConfig): UseReqConfig` (L796-859)
 - @brief Builds the persisted global configuration payload.
-- @details Copies only cross-project keys into a fresh object so local directory fields never reach `~/.config/pi-usereq/config.json`, persists every debug logging control beside the git automation fields, forces persisted worktree disablement when automatic git commit is disabled, and forces persisted Pushover disablement until both credentials are populated. Runtime is O(n) in config size. No external state is mutated.
+- @details Copies every schema key into a fresh object in persisted-key order, normalizes directory fields into trailing-slash-free relative form, persists each static-check language with both its normalized enable flag and its checker list, forces persisted worktree disablement when automatic git commit is disabled, and forces persisted Pushover disablement until both credentials are populated. Runtime is O(n) in config size. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective configuration object.
-- @return {UseReqGlobalConfig} Persistable global configuration payload.
-- @satisfies CTN-013, CTN-019, REQ-137, REQ-163, REQ-174, REQ-178, REQ-184, REQ-196, REQ-204, REQ-205, REQ-212, REQ-234, REQ-236, REQ-238, REQ-239, REQ-249, REQ-254, REQ-277, REQ-315, REQ-413, REQ-414, REQ-426
+- @return {UseReqConfig} Persistable global configuration payload.
+- @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-104, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-196, REQ-204, REQ-205, REQ-212, REQ-234, REQ-236, REQ-238, REQ-239, REQ-249, REQ-254, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-426
 
-### fn `function writeConfigFile(configPath: string, payload: object): void` (L1159-1162)
+### fn `function writeConfigFile(configPath: string, payload: object): void` (L868-871)
 - @brief Writes one normalized config payload to disk.
 - @details Creates the parent directory when required, formats JSON with two-space indentation, and terminates the file with a newline. Runtime is O(n) in serialized payload size. Side effects include directory creation and file overwrite.
 - @param[in] configPath {string} Absolute destination config path.
 - @param[in] payload {object} Persistable config payload.
 - @return {void} No return value.
 
-### fn `export function getPersistedLocalConfigPayload(config: UseReqConfig): Record<string, unknown>` (L1171-1173)
-- @brief Builds the persisted local configuration payload for external writers.
-- @details Exposes the same project-scoped projection used by `saveLocalConfig(...)` so additive CLI persistence layers can write an identical local JSON payload through their own atomic-write path without duplicating the schema mapping. Runtime is O(n) in config size. No external state is mutated.
-- @param[in] config {UseReqConfig} Effective configuration object.
-- @return {Record<string, unknown>} Persistable local configuration payload.
-- @satisfies REQ-533, REQ-561
-
-### fn `export function getPersistedGlobalConfigPayload(config: UseReqConfig): Record<string, unknown>` (L1182-1184)
+### fn `export function getPersistedGlobalConfigPayload(config: UseReqConfig): Record<string, unknown>` (L880-882)
 - @brief Builds the persisted global configuration payload for external writers.
-- @details Exposes the same cross-project projection used by `saveGlobalConfig(...)` so additive CLI persistence layers can write an identical global JSON payload through their own atomic-write path without duplicating the schema mapping. Runtime is O(n) in config size. No external state is mutated.
+- @details Exposes the same complete projection used by `saveGlobalConfig(...)` so additive CLI persistence layers can write an identical global JSON payload through their own atomic-write path without duplicating the schema mapping. Runtime is O(n) in config size. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective configuration object.
 - @return {Record<string, unknown>} Persistable global configuration payload.
-- @satisfies REQ-533, REQ-561
+- @satisfies CTN-001, REQ-533, REQ-561
 
-### fn `export function saveLocalConfig(projectBase: string, config: UseReqConfig): void` (L1194-1196)
-- @brief Persists the local configuration scope to disk.
-- @details Serializes only project-scoped fields into `<base-path>/.pi-usereq.json`, excluding runtime-derived metadata and every global-scope configuration key. Runtime is O(n) in serialized local config size. Side effects include directory creation and file overwrite.
-- @param[in] projectBase {string} Absolute project root path.
+### fn `export function saveGlobalConfig(config: UseReqConfig): void` (L891-893)
+- @brief Persists the configuration to the global config file.
+- @details Serializes every schema field into `~/.config/pi-usereq/config.json` with normalized JSON formatting; no project-local configuration file is ever written. Runtime is O(n) in serialized config size. Side effects include directory creation and file overwrite.
 - @param[in] config {UseReqConfig} Effective configuration object to persist.
 - @return {void} No return value.
-- @satisfies CTN-012, REQ-104, REQ-146
+- @satisfies CTN-001, CTN-012, CTN-018, REQ-104, REQ-137, REQ-146, REQ-315
 
-### fn `export function saveGlobalConfig(config: UseReqConfig): void` (L1205-1207)
-- @brief Persists the global configuration scope to disk.
-- @details Serializes only cross-project fields into `~/.config/pi-usereq/config.json`, excluding every project-local directory and debug setting. Runtime is O(n) in serialized global config size. Side effects include directory creation and file overwrite.
-- @param[in] config {UseReqConfig} Effective configuration object to persist.
-- @return {void} No return value.
-- @satisfies CTN-012, CTN-018, REQ-137, REQ-146, REQ-315
-
-### fn `export function saveConfig(projectBase: string, config: UseReqConfig): void` (L1217-1220)
-- @brief Persists the effective configuration to local and global config files.
-- @details Splits the effective runtime config into project-scoped and cross-project payloads, then writes both files with normalized JSON formatting. Runtime is O(n) in combined serialized config size. Side effects include directory creation and file overwrite in both persistence locations.
-- @param[in] projectBase {string} Absolute project root path.
-- @param[in] config {UseReqConfig} Effective configuration object to persist.
-- @return {void} No return value.
-- @satisfies CTN-012, CTN-018, REQ-137, REQ-146, REQ-315
-
-### fn `function isSamePersistedConfigValue(left: unknown, right: unknown): boolean` (L1229-1231)
+### fn `function isSamePersistedConfigValue(left: unknown, right: unknown): boolean` (L902-904)
 - @brief Tests whether two JSON-compatible configuration values render identical JSON text.
 - @details Compares `JSON.stringify(...)` renderings so arrays and objects compare structurally while `undefined` equals only `undefined`. Runtime is O(n) in serialized size. No external state is mutated.
 - @param[in] left {unknown} First persisted configuration value.
 - @param[in] right {unknown} Second persisted configuration value.
 - @return {boolean} `true` when both values render identical JSON text.
 
-### fn `function pruneStaticCheckDefaultsFromPayload(payload: Record<string, unknown>, defaultPayload: Record<string, unknown>): void` (L1241-1267)
-- @brief Deletes every `static-check` entry equal to its documented default from one persisted scope payload.
+### fn `function pruneStaticCheckDefaultsFromPayload(payload: Record<string, unknown>, defaultPayload: Record<string, unknown>): void` (L914-940)
+- @brief Deletes every `static-check` entry equal to its documented default from one persisted payload.
 - @details Removes per-language `static-check` entries whose projected value deep-equals the documented default, deletes the whole `static-check` container when it already equals the default subtree or becomes empty, and preserves every other payload key. Runtime is O(n) in static-check entry size. Side effects include in-place payload mutation.
 - @param[in] defaultPayload {Record<string, unknown>} Schema-projected default payload supplying the documented default subtree.
-- @param[in,out] payload {Record<string, unknown>} Persisted scope payload to prune.
+- @param[in,out] payload {Record<string, unknown>} Persisted payload to prune.
 - @return {void} No return value.
 - @satisfies REQ-835, REQ-836
 
-### fn `export function saveConfigWithDefaultPruning(projectBase: string, config: UseReqConfig): void` (L1277-1291)
-- @brief Persists both configuration scopes while pruning default-equal tool and static-check entries.
-- @details Projects the effective configuration into local and global payloads, deletes the global `enabled-tools` entry when the normalized effective enabled-tool set equals the default-enabled set, deletes every `static-check` entry equal to its documented default from both payloads, and writes both scope files with the pruning result so absence re-selects the documented defaults on later loads while every other persisted key is preserved. Runtime is O(n) in config size. Side effects include local and global configuration writes.
-- @param[in] projectBase {string} Absolute project root path.
+### fn `export function saveConfigWithDefaultPruning(config: UseReqConfig): void` (L949-960)
+- @brief Persists the global configuration while pruning default-equal tool and static-check entries.
+- @details Projects the effective configuration into the global payload, deletes the `enabled-tools` entry when the normalized effective enabled-tool set equals the default-enabled set, deletes every `static-check` entry equal to its documented default, and writes the global file with the pruning result so absence re-selects the documented defaults on later loads while every other persisted key is preserved. Runtime is O(n) in config size. Side effects include one global configuration write.
 - @param[in] config {UseReqConfig} Effective configuration object to persist.
 - @return {void} No return value.
-- @satisfies REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836
+- @satisfies CTN-001, REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836
 
-### fn `export function normalizeConfigPaths(projectBase: string, config: UseReqConfig): UseReqConfig` (L1300-1318)
+### fn `export function normalizeConfigPaths(projectBase: string, config: UseReqConfig): UseReqConfig` (L969-987)
 - @brief Normalizes persisted directory fields to project-relative forms.
 - @details Rewrites docs, tests, and source directories using project containment heuristics, strips trailing separators, and restores defaults for empty results. Runtime is O(n) in configured path count plus path-length processing. No filesystem writes occur.
 - @param[in] projectBase {string} Absolute project root path.
 - @param[in] config {UseReqConfig} Configuration object to normalize.
 - @return {UseReqConfig} Normalized configuration copy.
 
-### fn `export function buildPromptReplacementPaths(` (L1328-1370)
+### fn `export function buildPromptReplacementPaths(` (L997-1039)
 - @brief Builds placeholder replacements for bundled prompt rendering.
 - @details Computes runtime path context from the execution path, derives installation-owned template and guideline paths, enumerates visible guideline files from the installed resource tree, and returns the token map consumed by prompt templates. Runtime is O(g log g + s) where g is guideline count and s is source-directory count. Side effects are limited to filesystem reads.
 - @param[in] projectBase {string} Absolute project root path.
@@ -2172,52 +2084,39 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 |`StaticCheckEntry`|iface||64-71|export interface StaticCheckEntry|
 |`StaticCheckEnabled`|type||77||
 |`StaticCheckLanguageConfig`|iface||83-86|export interface StaticCheckLanguageConfig|
-|`UseReqConfig`|iface||92-135|export interface UseReqConfig|
-|`LocalStaticCheckLanguageConfig`|iface||141-143|interface LocalStaticCheckLanguageConfig|
-|`GlobalStaticCheckLanguageConfig`|iface||149-151|interface GlobalStaticCheckLanguageConfig|
-|`UseReqLocalConfig`|iface||158-166|interface UseReqLocalConfig|
-|`UseReqGlobalConfig`|iface||173-210|interface UseReqGlobalConfig|
-|`normalizeContextFilesFlag`|fn||242-244|export function normalizeContextFilesFlag(value: unknown)...|
-|`cloneStaticCheckEntry`|fn||399-411|function cloneStaticCheckEntry(entry: StaticCheckEntry): ...|
-|`createStaticCheckLanguageConfig`|fn||420-429|export function createStaticCheckLanguageConfig(|
-|`createLocalStaticCheckLanguageConfig`|fn||437-441|function createLocalStaticCheckLanguageConfig(|
-|`createGlobalStaticCheckLanguageConfig`|fn||449-455|function createGlobalStaticCheckLanguageConfig(|
-|`getDefaultGlobalStaticCheckConfig`|fn||462-467|function getDefaultGlobalStaticCheckConfig(): Record<stri...|
-|`getDefaultLocalStaticCheckConfig`|fn||475-484|function getDefaultLocalStaticCheckConfig(|
-|`mergeStaticCheckConfig`|fn||493-512|function mergeStaticCheckConfig(|
-|`getDefaultStaticCheckConfig`|fn||520-526|export function getDefaultStaticCheckConfig(): Record<str...|
-|`normalizeStaticCheckEnabled`|fn||536-541|export function normalizeStaticCheckEnabled(|
-|`getActiveStaticCheckEntries`|fn||551-560|export function getActiveStaticCheckEntries(|
-|`normalizeAutoGitCommit`|fn||575-577|export function normalizeAutoGitCommit(value: unknown): "...|
-|`normalizeGitWorktreeEnabled`|fn||591-593|export function normalizeGitWorktreeEnabled(value: unknow...|
-|`resolveEffectiveGitWorktreeEnabled`|fn||602-607|export function resolveEffectiveGitWorktreeEnabled(|
-|`normalizeGitWorktreePrefix`|fn||621-627|export function normalizeGitWorktreePrefix(value: unknown...|
-|`getProjectConfigPath`|fn||634-636|export function getProjectConfigPath(projectBase: string)...|
-|`getGlobalConfigPath`|fn||643-645|export function getGlobalConfigPath(): string|
-|`getDefaultLocalConfig`|fn||654-666|function getDefaultLocalConfig(|
-|`getDefaultGlobalConfig`|fn||674-713|function getDefaultGlobalConfig(): UseReqGlobalConfig|
-|`mergeConfigScopes`|fn||723-794|function mergeConfigScopes(|
-|`getDefaultConfig`|fn||803-809|export function getDefaultConfig(_projectBase: string): U...|
-|`normalizeStaticCheckEntries`|fn||818-853|function normalizeStaticCheckEntries(value: unknown): Sta...|
-|`readConfigPayload`|fn||862-878|export function readConfigPayload(configPath: string): Re...|
-|`normalizeLocalStaticCheckConfig`|fn||888-912|function normalizeLocalStaticCheckConfig(|
-|`normalizeGlobalStaticCheckConfig`|fn||921-938|function normalizeGlobalStaticCheckConfig(|
-|`loadLocalConfig`|fn||948-986|function loadLocalConfig(|
-|`loadGlobalConfig`|fn||994-1044|function loadGlobalConfig(): UseReqGlobalConfig|
-|`loadConfig`|fn||1054-1061|export function loadConfig(projectBase: string): UseReqCo...|
-|`buildPersistedLocalConfig`|fn||1070-1093|function buildPersistedLocalConfig(config: UseReqConfig):...|
-|`buildPersistedGlobalConfig`|fn||1102-1150|function buildPersistedGlobalConfig(config: UseReqConfig)...|
-|`writeConfigFile`|fn||1159-1162|function writeConfigFile(configPath: string, payload: obj...|
-|`getPersistedLocalConfigPayload`|fn||1171-1173|export function getPersistedLocalConfigPayload(config: Us...|
-|`getPersistedGlobalConfigPayload`|fn||1182-1184|export function getPersistedGlobalConfigPayload(config: U...|
-|`saveLocalConfig`|fn||1194-1196|export function saveLocalConfig(projectBase: string, conf...|
-|`saveGlobalConfig`|fn||1205-1207|export function saveGlobalConfig(config: UseReqConfig): void|
-|`saveConfig`|fn||1217-1220|export function saveConfig(projectBase: string, config: U...|
-|`isSamePersistedConfigValue`|fn||1229-1231|function isSamePersistedConfigValue(left: unknown, right:...|
-|`pruneStaticCheckDefaultsFromPayload`|fn||1241-1267|function pruneStaticCheckDefaultsFromPayload(payload: Rec...|
-|`saveConfigWithDefaultPruning`|fn||1277-1291|export function saveConfigWithDefaultPruning(projectBase:...|
-|`normalizeConfigPaths`|fn||1300-1318|export function normalizeConfigPaths(projectBase: string,...|
-|`buildPromptReplacementPaths`|fn||1328-1370|export function buildPromptReplacementPaths(|
+|`UseReqConfig`|iface||93-136|export interface UseReqConfig|
+|`normalizeContextFilesFlag`|fn||168-170|export function normalizeContextFilesFlag(value: unknown)...|
+|`cloneStaticCheckEntry`|fn||325-337|function cloneStaticCheckEntry(entry: StaticCheckEntry): ...|
+|`createStaticCheckLanguageConfig`|fn||346-355|export function createStaticCheckLanguageConfig(|
+|`getDefaultStaticCheckConfig`|fn||363-368|export function getDefaultStaticCheckConfig(): Record<str...|
+|`normalizeStaticCheckEnabled`|fn||378-383|export function normalizeStaticCheckEnabled(|
+|`getActiveStaticCheckEntries`|fn||393-402|export function getActiveStaticCheckEntries(|
+|`normalizeAutoGitCommit`|fn||417-419|export function normalizeAutoGitCommit(value: unknown): "...|
+|`normalizeGitWorktreeEnabled`|fn||433-435|export function normalizeGitWorktreeEnabled(value: unknow...|
+|`resolveEffectiveGitWorktreeEnabled`|fn||444-449|export function resolveEffectiveGitWorktreeEnabled(|
+|`normalizeGitWorktreePrefix`|fn||463-469|export function normalizeGitWorktreePrefix(value: unknown...|
+|`getProjectConfigPath`|fn||477-479|export function getProjectConfigPath(projectBase: string)...|
+|`getGlobalConfigPath`|fn||486-488|export function getGlobalConfigPath(): string|
+|`normalizePersistedDir`|fn||497-499|function normalizePersistedDir(value: unknown): string|
+|`normalizePersistedDirArray`|fn||508-516|function normalizePersistedDirArray(value: unknown): stri...|
+|`normalizeGlobalConfigPayload`|fn||525-588|function normalizeGlobalConfigPayload(data: Record<string...|
+|`getDefaultConfig`|fn||597-599|export function getDefaultConfig(_projectBase: string): U...|
+|`normalizeStaticCheckEntries`|fn||608-643|function normalizeStaticCheckEntries(value: unknown): Sta...|
+|`readConfigPayload`|fn||652-668|export function readConfigPayload(configPath: string): Re...|
+|`normalizeStaticCheckConfig`|fn||677-696|function normalizeStaticCheckConfig(value: unknown): Reco...|
+|`loadGlobalConfig`|fn||705-707|function loadGlobalConfig(): UseReqConfig|
+|`loadConfig`|fn||717-719|export function loadConfig(projectBase: string): UseReqCo...|
+|`migrateLegacyLocalConfig`|fn||730-740|function migrateLegacyLocalConfig(projectBase: string, gl...|
+|`applyLegacyLocalOverrides`|fn||749-787|function applyLegacyLocalOverrides(|
+|`buildPersistedGlobalConfig`|fn||796-859|function buildPersistedGlobalConfig(config: UseReqConfig)...|
+|`writeConfigFile`|fn||868-871|function writeConfigFile(configPath: string, payload: obj...|
+|`getPersistedGlobalConfigPayload`|fn||880-882|export function getPersistedGlobalConfigPayload(config: U...|
+|`saveGlobalConfig`|fn||891-893|export function saveGlobalConfig(config: UseReqConfig): void|
+|`isSamePersistedConfigValue`|fn||902-904|function isSamePersistedConfigValue(left: unknown, right:...|
+|`pruneStaticCheckDefaultsFromPayload`|fn||914-940|function pruneStaticCheckDefaultsFromPayload(payload: Rec...|
+|`saveConfigWithDefaultPruning`|fn||949-960|export function saveConfigWithDefaultPruning(config: UseR...|
+|`normalizeConfigPaths`|fn||969-987|export function normalizeConfigPaths(projectBase: string,...|
+|`buildPromptReplacementPaths`|fn||997-1039|export function buildPromptReplacementPaths(|
 
 
 ---
@@ -4785,7 +4684,7 @@ import {
 
 ---
 
-# path-context.ts | TypeScript | 554L | 27 symbols | 5 imports | 35 comments
+# path-context.ts | TypeScript | 558L | 27 symbols | 5 imports | 35 comments
 > Path: `src/core/path-context.ts`
 - @brief Derives shared runtime path contracts for prompts, tools, and configuration flows.
 - @details Centralizes the static bootstrap paths and dynamic cwd-aligned paths used across the extension runtime. The module also exposes home-relative display formatting, trailing-slash-free normalization, and prompt-facing path facts. Runtime is O(s + p) where s is the configured source-directory count and p is aggregate path length. Side effects are limited to module-local runtime-path state mutation.
@@ -4801,157 +4700,159 @@ import type { UseReqConfig } from "./config.js";
 
 ## Definitions
 
-### iface `export interface InstallationPackageMetadata` (L35-38)
+### iface `export interface InstallationPackageMetadata` (L37-40)
 - @brief Describes the installation package metadata used by runtime status rendering.
 - @details Stores the resolved extension package name and semantic version read from the installation-owned `package.json`. The interface is compile-time only and introduces no runtime side effects.
 
-### iface `export interface RuntimePathState` (L59-67)
+### iface `export interface RuntimePathState` (L61-69)
 - @brief Stores the mutable runtime path state shared across extension callbacks.
 - @details Persists the static bootstrap `base-path`, the dynamic `context-path`, the optional repository-derived `git-path`, the derived `parent-path` and `base-dir`, and the optional active worktree facts. The interface is compile-time only and introduces no runtime cost.
 
-### iface `export interface RuntimePathContext extends RuntimePathState` : RuntimePathState (L73-86)
+### iface `export interface RuntimePathContext extends RuntimePathState` : RuntimePathState (L75-88)
 - @brief Describes the absolute runtime path context shared across extension components.
 - @details Aggregates the static installation, base, git, parent, and config paths with the dynamic context and optional worktree paths plus execution-resolved docs/tests/source absolute paths. The interface is compile-time only and introduces no runtime cost.
 
-### iface `export interface RuntimePathFacts` (L92-113)
+### iface `export interface RuntimePathFacts` (L94-115)
 - @brief Describes the prompt/tool-facing runtime paths rendered for display.
 - @details Mirrors `RuntimePathContext` in a serialization-oriented shape so downstream agents can consume stable `~`-relative absolute paths and trailing-slash-free relative directories without reparsing platform-specific separators. The interface is compile-time only and introduces no runtime cost.
 
-### fn `export function getInstallationPath(): string` (L128-130)
+### fn `export function getInstallationPath(): string` (L130-132)
 - @brief Resolves the installed extension root that owns `index.ts` and bundled resources.
 - @details Uses the current module location under `src/core` or its installed equivalent, then moves one directory upward so the returned path is the runtime installation root containing `resources/`. Runtime is O(1). No external state is mutated.
 - @return {string} Absolute installation path.
 
-### fn `export function getInstallationPackageMetadata(): InstallationPackageMetadata` (L137-142)
+### fn `export function getInstallationPackageMetadata(): InstallationPackageMetadata` (L139-144)
 - @brief Resolves the installation-owned extension package metadata.
 - @details Reads `<installation-path>/../package.json` once per process, caches the parsed `name` and `version`, trims surrounding whitespace, and falls back to deterministic defaults when the manifest is missing, malformed, or incomplete. Runtime is O(n) on the first call in manifest size and O(1) on later calls. Side effects are limited to one filesystem read and module-local cache mutation.
 - @return {InstallationPackageMetadata} Cached package name and version used by runtime status rendering.
 
-### fn `function readInstallationPackageMetadataFromDisk(): InstallationPackageMetadata` (L149-172)
+### fn `function readInstallationPackageMetadataFromDisk(): InstallationPackageMetadata` (L151-174)
 - @brief Reads the installation-owned package manifest from disk.
 - @details Resolves `<installation-path>/../package.json`, parses the `name` plus `version` fields with surrounding-whitespace trimming, and falls back to `DEFAULT_INSTALLATION_PACKAGE_METADATA` when the manifest is missing, malformed, or incomplete. Runtime is O(n) in manifest size. Side effects are limited to one filesystem read.
 - @return {InstallationPackageMetadata} Freshly read package name and version.
 
-### fn `export function refreshInstallationPackageMetadata(): InstallationPackageMetadata` (L180-183)
+### fn `export function refreshInstallationPackageMetadata(): InstallationPackageMetadata` (L182-185)
 - @brief Re-reads the installation-owned extension package metadata bypassing the process cache.
 - @details Reads `<installation-path>/../package.json` from disk again, replaces the shared module-local cache with the fresh facts, and returns them so callers executing a pre-upgrade module image can observe the version written on disk by an external package-manager child. Runtime is O(n) in manifest size per call. Side effects are limited to one filesystem read and module-local cache mutation.
 - @return {InstallationPackageMetadata} Freshly read package name and version.
 - @satisfies REQ-484
 
-### fn `export function normalizePathSlashes(value: string): string` (L191-193)
+### fn `export function normalizePathSlashes(value: string): string` (L193-195)
 - @brief Formats one path with slash separators.
 - @details Rewrites backslashes to `/` without changing semantic path identity so serialized payloads remain stable across operating systems. Runtime is O(p) in path length. No external state is mutated.
 - @param[in] value {string} Absolute or relative filesystem path.
 - @return {string} Slash-normalized path string.
 
-### fn `function trimTrailingSeparatorsPreserveRoot(value: string): string` (L201-215)
+### fn `function trimTrailingSeparatorsPreserveRoot(value: string): string` (L203-217)
 - @brief Removes trailing separators while preserving a filesystem root.
 - @details Keeps `/`, drive roots, and UNC roots intact while trimming redundant trailing separators from every other absolute or relative path string. Runtime is O(p) in path length. No external state is mutated.
 - @param[in] value {string} Raw path string.
 - @return {string} Trailing-slash-free path string.
 
-### fn `export function normalizeAbsolutePathContract(value: string): string` (L223-225)
+### fn `export function normalizeAbsolutePathContract(value: string): string` (L225-227)
 - @brief Normalizes one absolute path contract value.
 - @details Resolves the supplied value to an absolute path, removes trailing separators except for the filesystem root, and rewrites separators to `/`. Runtime is O(p) in path length. No external state is mutated.
 - @param[in] value {string} Absolute or relative path candidate.
 - @return {string} Canonical trailing-slash-free absolute path.
 
-### fn `export function normalizeRelativeDirContract(value: string): string` (L233-238)
+### fn `export function normalizeRelativeDirContract(value: string): string` (L235-240)
 - @brief Normalizes one relative-directory contract value.
 - @details Trims whitespace, rewrites separators to `/`, removes a leading `./`, and removes trailing separators so persisted `*-dir` values stay relative and trailing-slash-free. Runtime is O(p) in path length. No external state is mutated.
 - @param[in] value {string} Relative-directory candidate.
 - @return {string} Canonical trailing-slash-free relative-directory string.
 
-### fn `export function getConfigPath(basePath: string): string` (L246-248)
-- @brief Computes the absolute local project config path for one base path.
-- @details Appends `.pi-usereq.json` to the supplied base path using the canonical repository-local configuration layout. Runtime is O(1). No external state is mutated.
+### fn `export function getLegacyProjectConfigPath(basePath: string): string` (L249-251)
+- @brief Computes the retired project-local configuration file path for one base path.
+- @details Appends `.pi-usereq.json` to the supplied base path, producing the legacy location consumed only by the one-time migration into the global configuration. Runtime is O(1). No external state is mutated.
 - @param[in] basePath {string} Absolute or relative base path.
-- @return {string} Absolute local config-file path.
+- @return {string} Absolute legacy project-local config-file path.
+- @satisfies REQ-889
 
-### fn `export function getGlobalConfigPath(): string` (L255-257)
+### fn `export function getGlobalConfigPath(): string` (L259-261)
 - @brief Computes the absolute global config path for the current user.
 - @details Resolves `~/.config/pi-usereq/config.json` from the current user home directory without consulting project state. Runtime is O(1). No external state is mutated.
 - @return {string} Absolute global config-file path.
+- @satisfies CTN-018, REQ-317
 
-### fn `export function isSameOrAncestorPath(` (L266-280)
+### fn `export function isSameOrAncestorPath(` (L270-284)
 - @brief Tests whether one path is identical to or an ancestor of another path.
 - @details Resolves both inputs, computes a relative traversal from the candidate ancestor to the candidate child, and accepts only exact matches or descendant traversals that stay within the ancestor subtree. Runtime is O(p) in path length. No external state is mutated.
 - @param[in] ancestorPath {string} Candidate ancestor or identical path.
 - @param[in] childPath {string} Candidate child or identical path.
 - @return {boolean} `true` when `ancestorPath` equals `childPath` or strictly contains it.
 
-### fn `function deriveStaticRuntimePathState(` (L289-314)
+### fn `function deriveStaticRuntimePathState(` (L293-318)
 - @brief Derives repository-relative runtime state from one base path and optional git path.
 - @details Normalizes `base-path`, keeps `git-path` only when it is identical to or an ancestor of `base-path`, derives `parent-path` from `git-path`, and derives `base-dir` as `base-path` relative to `git-path`. Runtime is O(p) in path length. No external state is mutated.
 - @param[in] basePath {string} Static base path candidate.
 - @param[in] gitPath {string | undefined} Optional repository-root candidate.
 - @return {{ basePath: string; gitPath?: string; parentPath?: string; baseDir: string }} Derived static path facts.
 
-### fn `export function bootstrapRuntimePathState(` (L323-325)
+### fn `export function bootstrapRuntimePathState(` (L327-329)
 - @brief Bootstraps the shared runtime path state for one extension session or command preflight.
 - @details Sets static `base-path`, initializes dynamic `context-path` to the same value, stores derived `git-path`, `parent-path`, and `base-dir`, and clears any prior worktree facts. Runtime is O(p) in path length. Side effect: mutates module-local runtime-path state.
 - @param[in] basePath {string} Bootstrap cwd that becomes the static base path.
 - @param[in] options {{ gitPath?: string | undefined } | undefined} Optional repository-root override.
 - @return {void} No return value.
 
-### fn `export function ensureRuntimePathState(cwd: string): void` (L343-349)
+### fn `export function ensureRuntimePathState(cwd: string): void` (L347-353)
 - @brief Ensures the shared runtime path state has at least fallback base and context values.
 - @details Lazily bootstraps the module-local state from the supplied cwd only when no prior bootstrap has occurred, preserving any already-established static or dynamic path state. Runtime is O(1). Side effect: may initialize module-local runtime-path state.
 - @param[in] cwd {string} Fallback cwd.
 - @return {void} No return value.
 
-### fn `export function getRuntimeBasePath(fallbackPath: string): string` (L357-362)
+### fn `export function getRuntimeBasePath(fallbackPath: string): string` (L361-366)
 - @brief Returns the current static base path.
 - @details Falls back to the supplied path only when the runtime path state has not been bootstrapped yet. Runtime is O(1). No external state is mutated.
 - @param[in] fallbackPath {string} Fallback cwd.
 - @return {string} Static base path.
 
-### fn `export function getRuntimeContextPath(fallbackPath: string): string` (L370-375)
+### fn `export function getRuntimeContextPath(fallbackPath: string): string` (L374-379)
 - @brief Returns the current dynamic context path.
 - @details Falls back to the supplied path only when the runtime path state has not been bootstrapped yet. Runtime is O(1). No external state is mutated.
 - @param[in] fallbackPath {string} Fallback cwd.
 - @return {string} Dynamic context path.
 
-### fn `export function setRuntimeGitPath(gitPath?: string): void` (L383-390)
+### fn `export function setRuntimeGitPath(gitPath?: string): void` (L387-394)
 - @brief Stores the derived git-root facts in the shared runtime path state.
 - @details Re-derives `parent-path` and `base-dir` from the stored static `base-path` plus the supplied `git-path`, preserving the existing dynamic context path. Runtime is O(p) in path length. Side effect: mutates module-local runtime-path state.
 - @param[in] gitPath {string | undefined} Optional repository-root path.
 - @return {void} No return value.
 
-### fn `export function setRuntimeContextPath(contextPath: string): void` (L398-400)
+### fn `export function setRuntimeContextPath(contextPath: string): void` (L402-404)
 - @brief Stores the current dynamic context path.
 - @details Replaces the module-local `context-path` with the supplied trailing-slash-free absolute path. Runtime is O(1). Side effect: mutates module-local runtime-path state.
 - @param[in] contextPath {string} Next context path.
 - @return {void} No return value.
 
-### fn `export function setRuntimeWorktreePathState(options:` (L408-418)
+### fn `export function setRuntimeWorktreePathState(options:` (L412-422)
 - @brief Stores the current worktree directory and path facts.
 - @details Normalizes the supplied relative `worktree-dir` and absolute `worktree-path` so later prompt rendering and tool execution can reuse the derived values across modules. Runtime is O(p) in path length. Side effect: mutates module-local runtime-path state.
 - @param[in] options {{ worktreeDir?: string | undefined; worktreePath?: string | undefined }} Optional active worktree facts.
 - @return {void} No return value.
 
-### fn `export function getRuntimePathState(): RuntimePathState` (L425-436)
+### fn `export function getRuntimePathState(): RuntimePathState` (L429-440)
 - @brief Returns a snapshot of the shared runtime path state.
 - @details Materializes the current static and dynamic path facts into a read-only copy suitable for prompt rendering, tool execution, and tests. Runtime is O(1). No external state is mutated.
 - @return {RuntimePathState} Snapshot of the current runtime path state.
 
-### fn `export function formatRuntimePathForDisplay(absolutePath: string): string` (L444-457)
+### fn `export function formatRuntimePathForDisplay(absolutePath: string): string` (L448-461)
 - @brief Formats one absolute path relative to the user home using `~` when possible.
 - @details Returns `~` when the path equals the current home directory and returns `~/...` when the path descends from it; otherwise returns the normalized absolute path unchanged. Runtime is O(p) in path length. No external state is mutated.
 - @param[in] absolutePath {string} Absolute or relative path candidate.
 - @return {string} Home-relative or trailing-slash-free absolute path.
 
-### fn `export function buildRuntimePathContext(` (L469-478)
+### fn `export function buildRuntimePathContext(` (L473-482)
 - @brief Builds the absolute runtime path context for one base path, context path, and configuration.
-- @details Derives static `install-path`, `git-path`, `parent-path`, and `base-dir`, resolves the static `config-path`, preserves the dynamic `context-path`, and resolves docs/tests/source absolute paths against `context-path` so worktree-backed execution uses the active checkout. Runtime is O(s + p) where s is configured source-directory count and p is aggregate path length. No external state is mutated.
+- @details Derives static `install-path`, `git-path`, `parent-path`, and `base-dir`, resolves the static `config-path` to the global configuration file, preserves the dynamic `context-path`, and resolves docs/tests/source absolute paths against `context-path` so worktree-backed execution uses the active checkout. Runtime is O(s + p) where s is configured source-directory count and p is aggregate path length. No external state is mutated.
 - @param[in] basePath {string} Static base path.
 - @param[in] contextPath {string} Dynamic context path.
 - @param[in] config {Pick<UseReqConfig, "docs-dir" | "tests-dir" | "src-dir">} Effective relative directory configuration.
 - @param[in] options {{ installationPath?: string; gitPath?: string | undefined; worktreeDir?: string | undefined; worktreePath?: string | undefined } | undefined} Optional installation, repository, and worktree overrides.
 - @return {RuntimePathContext} Absolute runtime path context.
-- @satisfies CTN-001
+- @satisfies REQ-030, CTN-018
 
-### fn `export function buildRuntimePathFacts(` (L529-554)
+### fn `export function buildRuntimePathFacts(` (L533-558)
 - @brief Converts the absolute runtime path context into prompt/tool-facing path facts.
 - @details Re-encodes every absolute path with the home-relative formatter while preserving trailing-slash-free relative directories for `base-dir` and `worktree-dir`. Runtime is O(s + p) where s is source-directory count and p is aggregate path length. No external state is mutated.
 - @param[in] context {RuntimePathContext} Absolute runtime path context.
@@ -4960,33 +4861,33 @@ import type { UseReqConfig } from "./config.js";
 ## Symbol Index
 |Symbol|Kind|Vis|Lines|Sig|
 |---|---|---|---|---|
-|`InstallationPackageMetadata`|iface||35-38|export interface InstallationPackageMetadata|
-|`RuntimePathState`|iface||59-67|export interface RuntimePathState|
-|`RuntimePathContext`|iface||73-86|export interface RuntimePathContext extends RuntimePathState|
-|`RuntimePathFacts`|iface||92-113|export interface RuntimePathFacts|
-|`getInstallationPath`|fn||128-130|export function getInstallationPath(): string|
-|`getInstallationPackageMetadata`|fn||137-142|export function getInstallationPackageMetadata(): Install...|
-|`readInstallationPackageMetadataFromDisk`|fn||149-172|function readInstallationPackageMetadataFromDisk(): Insta...|
-|`refreshInstallationPackageMetadata`|fn||180-183|export function refreshInstallationPackageMetadata(): Ins...|
-|`normalizePathSlashes`|fn||191-193|export function normalizePathSlashes(value: string): string|
-|`trimTrailingSeparatorsPreserveRoot`|fn||201-215|function trimTrailingSeparatorsPreserveRoot(value: string...|
-|`normalizeAbsolutePathContract`|fn||223-225|export function normalizeAbsolutePathContract(value: stri...|
-|`normalizeRelativeDirContract`|fn||233-238|export function normalizeRelativeDirContract(value: strin...|
-|`getConfigPath`|fn||246-248|export function getConfigPath(basePath: string): string|
-|`getGlobalConfigPath`|fn||255-257|export function getGlobalConfigPath(): string|
-|`isSameOrAncestorPath`|fn||266-280|export function isSameOrAncestorPath(|
-|`deriveStaticRuntimePathState`|fn||289-314|function deriveStaticRuntimePathState(|
-|`bootstrapRuntimePathState`|fn||323-325|export function bootstrapRuntimePathState(|
-|`ensureRuntimePathState`|fn||343-349|export function ensureRuntimePathState(cwd: string): void|
-|`getRuntimeBasePath`|fn||357-362|export function getRuntimeBasePath(fallbackPath: string):...|
-|`getRuntimeContextPath`|fn||370-375|export function getRuntimeContextPath(fallbackPath: strin...|
-|`setRuntimeGitPath`|fn||383-390|export function setRuntimeGitPath(gitPath?: string): void|
-|`setRuntimeContextPath`|fn||398-400|export function setRuntimeContextPath(contextPath: string...|
-|`setRuntimeWorktreePathState`|fn||408-418|export function setRuntimeWorktreePathState(options:|
-|`getRuntimePathState`|fn||425-436|export function getRuntimePathState(): RuntimePathState|
-|`formatRuntimePathForDisplay`|fn||444-457|export function formatRuntimePathForDisplay(absolutePath:...|
-|`buildRuntimePathContext`|fn||469-478|export function buildRuntimePathContext(|
-|`buildRuntimePathFacts`|fn||529-554|export function buildRuntimePathFacts(|
+|`InstallationPackageMetadata`|iface||37-40|export interface InstallationPackageMetadata|
+|`RuntimePathState`|iface||61-69|export interface RuntimePathState|
+|`RuntimePathContext`|iface||75-88|export interface RuntimePathContext extends RuntimePathState|
+|`RuntimePathFacts`|iface||94-115|export interface RuntimePathFacts|
+|`getInstallationPath`|fn||130-132|export function getInstallationPath(): string|
+|`getInstallationPackageMetadata`|fn||139-144|export function getInstallationPackageMetadata(): Install...|
+|`readInstallationPackageMetadataFromDisk`|fn||151-174|function readInstallationPackageMetadataFromDisk(): Insta...|
+|`refreshInstallationPackageMetadata`|fn||182-185|export function refreshInstallationPackageMetadata(): Ins...|
+|`normalizePathSlashes`|fn||193-195|export function normalizePathSlashes(value: string): string|
+|`trimTrailingSeparatorsPreserveRoot`|fn||203-217|function trimTrailingSeparatorsPreserveRoot(value: string...|
+|`normalizeAbsolutePathContract`|fn||225-227|export function normalizeAbsolutePathContract(value: stri...|
+|`normalizeRelativeDirContract`|fn||235-240|export function normalizeRelativeDirContract(value: strin...|
+|`getLegacyProjectConfigPath`|fn||249-251|export function getLegacyProjectConfigPath(basePath: stri...|
+|`getGlobalConfigPath`|fn||259-261|export function getGlobalConfigPath(): string|
+|`isSameOrAncestorPath`|fn||270-284|export function isSameOrAncestorPath(|
+|`deriveStaticRuntimePathState`|fn||293-318|function deriveStaticRuntimePathState(|
+|`bootstrapRuntimePathState`|fn||327-329|export function bootstrapRuntimePathState(|
+|`ensureRuntimePathState`|fn||347-353|export function ensureRuntimePathState(cwd: string): void|
+|`getRuntimeBasePath`|fn||361-366|export function getRuntimeBasePath(fallbackPath: string):...|
+|`getRuntimeContextPath`|fn||374-379|export function getRuntimeContextPath(fallbackPath: strin...|
+|`setRuntimeGitPath`|fn||387-394|export function setRuntimeGitPath(gitPath?: string): void|
+|`setRuntimeContextPath`|fn||402-404|export function setRuntimeContextPath(contextPath: string...|
+|`setRuntimeWorktreePathState`|fn||412-422|export function setRuntimeWorktreePathState(options:|
+|`getRuntimePathState`|fn||429-440|export function getRuntimePathState(): RuntimePathState|
+|`formatRuntimePathForDisplay`|fn||448-461|export function formatRuntimePathForDisplay(absolutePath:...|
+|`buildRuntimePathContext`|fn||473-482|export function buildRuntimePathContext(|
+|`buildRuntimePathFacts`|fn||533-558|export function buildRuntimePathFacts(|
 
 
 ---
@@ -8620,11 +8521,11 @@ import { hasAnalyzableSourceFiles, NO_SOURCE_STATIC_CHECK_RESULT, writeNoSourceP
 - @throws {ReqError} Throws when no source directories are configured.
 
 ### fn `export function loadAndRepairConfig(projectBase: string): UseReqConfig` (L229-234)
-- @brief Loads project configuration and persists normalized path fields.
-- @details Resolves the base path, normalizes persisted docs/tests/source directories into project-relative form, writes the normalized config back to disk, and returns the in-memory result without persisting runtime-derived path metadata. Runtime is dominated by config I/O. Side effects include config writes.
+- @brief Loads the global configuration and persists normalized path fields.
+- @details Resolves the base path, normalizes persisted docs/tests/source directories into project-relative form, writes the normalized config back to the global configuration file, and returns the in-memory result without persisting runtime-derived path metadata. Runtime is dominated by config I/O. Side effects include one global config write.
 - @param[in] projectBase {string} Candidate project root.
 - @return {UseReqConfig} Normalized effective configuration.
-- @satisfies CTN-012, REQ-146
+- @satisfies CTN-001, CTN-012, REQ-146
 
 ### fn `export function runFilesTokens(files: string[]): ToolResult` (L243-255)
 - @brief Counts tokens and characters for explicit files.
@@ -8875,7 +8776,7 @@ import path from "node:path";
 
 ---
 
-# index.ts | TypeScript | 6236L | 147 symbols | 41 imports | 295 comments
+# index.ts | TypeScript | 6193L | 145 symbols | 41 imports | 291 comments
 > Path: `src/index.ts`
 - @brief Registers the pi-usereq extension commands, tools, and configuration UI.
 - @details Bridges the standalone tool-runner layer into the pi extension API by registering prompt commands, agent tools, and interactive configuration menus. Runtime at module load is O(1); later behavior depends on the selected command or tool. Side effects include extension registration, UI updates, filesystem reads/writes, and delegated tool execution.
@@ -8930,45 +8831,45 @@ import { makeRelativeIfContainsProject, shellSplit } from "./core/utils.js";
 - type `type FindToolScope = "explicit-files" | "configured-source-directories";` (L32)
 - @brief Enumerates the search-tool scopes accepted by the search agent-tool registrations.
 - @details Restricts parameter-schema and prompt-guideline builders to the explicit-file and configured-source-directory selection modes. The alias is compile-time only and introduces no runtime cost.
-### iface `interface PiShortcutRegistrar` (L296-304)
+### iface `interface PiShortcutRegistrar` (L295-303)
 - @brief Describes the optional shortcut-registration surface used by pi-usereq.
 - @details Narrows the runtime API to the documented `registerShortcut(...)`
 method so the extension can remain compatible with offline harnesses that do
 not implement shortcut capture. Compile-time only and introduces no runtime
 cost.
 
-### fn `function getProjectBase(cwd: string): string` (L312-321)
+### fn `function getProjectBase(cwd: string): string` (L311-320)
 - @brief Resolves the effective project base from a working directory.
 - @details Normalizes the provided cwd into an absolute path without consulting configuration. Time complexity is O(1). No I/O side effects occur.
 - @param[in] cwd {string} Current working directory.
 - @return {string} Absolute project base path.
 
-### fn `function getProcessCwdSafe(): string` (L328-337)
+### fn `function getProcessCwdSafe(): string` (L327-336)
 - @brief Resolves a safe process working directory for extension-load paths.
 - @details Returns `process.cwd()` when available and falls back to absolute `PWD`, `HOME`, or `/` when the current shell directory has been deleted. Runtime is O(1). No external state is mutated.
 - @return {string} Absolute fallback-safe process working directory.
 
-### fn `function resolveLiveBootstrapCwd(cwd: string): string` (L345-357)
+### fn `function resolveLiveBootstrapCwd(cwd: string): string` (L344-356)
 - @brief Resolves the live working directory used for bootstrap-sensitive flows.
 - @details Prefers the supplied cwd when it still exists. Otherwise reuses the tracked runtime context path when it remains live, then the tracked runtime base path, and finally a process-safe cwd so deleted worktree paths retained by stale contexts cannot poison later prompt preflight or lifecycle bootstrap. Runtime is O(1) plus bounded filesystem probes. No external state is mutated.
 - @param[in] cwd {string} Candidate context cwd.
 - @return {string} Existing absolute cwd used for bootstrap work.
 
-### fn `function syncContextCwdMirror(ctx: { cwd?: string }, cwd: string): void` (L366-375)
+### fn `function syncContextCwdMirror(ctx: { cwd?: string }, cwd: string): void` (L365-374)
 - @brief Best-effort synchronizes one context `cwd` mirror with bootstrap reality.
 - @details Applies the resolved live cwd to the supplied context when writable and ignores stale or read-only mirrors so command bootstrap can continue using authoritative filesystem probes. Runtime is O(1). Side effects are limited to optional `ctx.cwd` mutation.
 - @param[in] cwd {string} Resolved live cwd.
 - @param[in,out] ctx {{ cwd?: string }} Mutable context-like object.
 - @return {void} No return value.
 
-### fn `function loadPromptRunBaseConfig(projectBase: string): UseReqConfig` (L384-386)
+### fn `function loadPromptRunBaseConfig(projectBase: string): UseReqConfig` (L383-385)
 - @brief Loads the effective configuration anchored at one exact prompt-run project base.
-- @details Reads the split local and global configuration scoped to the supplied absolute `projectBase` without consulting the shared runtime path state, because during worktree-backed prompt runs the runtime `base-path` resolves to the execution checkout whose untracked `.pi-usereq.json` is absent while the prompt debug gating configuration lives at the original project base that also produced the `-request` and `-prompt` debug files. Runtime is dominated by config I/O. Side effects are limited to filesystem reads.
+- @details Reads the single global configuration through `loadConfig(...)` anchored at the supplied absolute `projectBase`, so a legacy project-local file at that base is migrated before the prompt debug gating is evaluated, without consulting the shared runtime path state. Runtime is dominated by config I/O. Side effects are limited to filesystem reads plus the conditional legacy migration write.
 - @param[in] projectBase {string} Absolute original project base path recorded in the prompt execution plan.
 - @return {UseReqConfig} Effective configuration anchored at the exact supplied project base.
 - @satisfies REQ-416, REQ-421
 
-### fn `function buildPromptProviderReplayFacts(` (L396-411)
+### fn `function buildPromptProviderReplayFacts(` (L395-410)
 - @brief Builds the replay facts captured beside one provider request payload.
 - @details Reads the provider, API, base URL, model identifier, thinking level, context-window, and max-output-token facts from the live extension-context model plus the execution-session file from the live prompt execution plan so the error-stage replay sidecar can emit ready-to-use `curl` and `pi` replay command lines without live runtime state at flush time. Degrades every fact to `undefined` when the runtime model is unavailable so the capture never aborts. Runtime is O(1). No external state is mutated.
 - @param[in] ctx {ExtensionContext} Active extension context supplying the live model and thinking level.
@@ -8976,24 +8877,24 @@ cost.
 - @return {PromptErrorReplayFacts} Replay facts consumed by the error-stage sidecar writer.
 - @satisfies REQ-430
 
-### fn `function loadProjectConfig(cwd: string): UseReqConfig` (L420-423)
+### fn `function loadProjectConfig(cwd: string): UseReqConfig` (L419-422)
 - @brief Loads project configuration for the extension runtime.
 - @details Resolves the project base, loads persisted config, and normalizes configured directory paths without reading or persisting runtime-derived `base-path` or `git-path` metadata. Runtime is dominated by config I/O. Side effects are limited to filesystem reads.
 - @param[in] cwd {string} Current working directory.
 - @return {UseReqConfig} Effective project configuration.
 - @satisfies REQ-030, REQ-145, REQ-146
 
-- type `type DebugToolCommandExecuteResult = ReturnType<typeof buildMonolithicToolExecuteResult>;` (L429)
+- type `type DebugToolCommandExecuteResult = ReturnType<typeof buildMonolithicToolExecuteResult>;` (L428)
 - @brief Describes the execute-result surface reused by debug tool wrapper commands.
 - @details Narrows debug slash-command handlers to the same monolithic content-plus-execution wrapper returned by agent tools so editor output and notifications can reuse shared extraction helpers. The alias is compile-time only and introduces no runtime cost.
-### fn `function shouldRegisterDebugToolCommands(cwd: string): boolean` (L438-444)
+### fn `function shouldRegisterDebugToolCommands(cwd: string): boolean` (L437-443)
 - @brief Tests whether debug tool wrapper commands should be registered for one runtime cwd.
 - @details Loads the effective project configuration for the supplied cwd and returns `true` only when `DEBUG_TOOL_COMMANDS_ENABLED` resolves to `enable`. Malformed or unreadable config payloads degrade to `false` so extension activation never aborts while deciding whether to register optional debug commands. Runtime is dominated by config I/O. Side effects are limited to filesystem reads.
 - @param[in] cwd {string} Candidate runtime working directory.
 - @return {boolean} `true` when debug tool wrapper commands should be registered.
 - @satisfies REQ-323
 
-### fn `function writeDebugToolCommandResultToEditor(` (L455-469)
+### fn `function writeDebugToolCommandResultToEditor(` (L454-468)
 - @brief Writes one debug tool-wrapper result into the editor and emits a status notification.
 - @details Extracts the primary monolithic content text from the wrapped tool result, forwards that exact text to the editor, and emits an informational or error notification keyed by the tool exit code. Runtime is O(n) in output length. Side effects include editor-text mutation and UI notifications.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
@@ -9002,7 +8903,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-324
 
-### fn `function executeDebugToolCommand(` (L481-499)
+### fn `function executeDebugToolCommand(` (L480-498)
 - @brief Executes one config-gated debug tool wrapper slash command.
 - @details Resolves a live cwd for the invoking command context, refreshes runtime path state, loads the effective project configuration, rejects execution when debug tool wrapper commands are disabled, and otherwise writes the selected wrapped tool output into the editor. Runtime is dominated by the delegated tool runner. Side effects include runtime-path bootstrap, filesystem reads, optional tool side effects, editor-text mutation, and UI notifications.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
@@ -9012,53 +8913,46 @@ cost.
 - @throws {ReqError} Throws when debug tool wrapper commands are disabled for the active project.
 - @satisfies REQ-324, REQ-325
 
-### fn `function registerDebugToolCommands(pi: ExtensionAPI): void` (L508-547)
+### fn `function registerDebugToolCommands(pi: ExtensionAPI): void` (L507-546)
 - @brief Registers config-gated debug slash-command wrappers for selected project analysis tools.
 - @details Registers `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` as extension commands that reuse the same runner paths as the corresponding agent tools and write the resulting monolithic text into the editor instead of the LLM content channel. Re-registering the same commands is idempotent because pi keeps the latest same-extension command definition per name. Runtime is O(1) for registration; handler cost depends on the selected runner. Side effects include command registration.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
 - @return {void} No return value.
 - @satisfies DES-015, REQ-323, REQ-324, REQ-325
 
-### fn `function saveProjectConfig(cwd: string, config: UseReqConfig): void` (L557-560)
-- @brief Persists effective project configuration from the extension runtime with default-equal pruning.
-- @details Resolves the project base, normalizes configured local directory paths into project-relative form, and delegates split local/global persistence to `saveConfigWithDefaultPruning` so the global `enabled-tools` entry is removed when the effective selection equals the default-enabled selection and `static-check` entries restored to their documented defaults are removed from both persisted payloads without serializing runtime-derived path metadata. Runtime is O(n) in config size. Side effects include config-file writes.
+### fn `function saveProjectConfig(cwd: string, config: UseReqConfig): void` (L556-559)
+- @brief Persists effective configuration from the extension runtime with default-equal pruning.
+- @details Resolves the project base, normalizes configured directory paths into project-relative form, and delegates persistence to `saveConfigWithDefaultPruning` so the `enabled-tools` entry is removed when the effective selection equals the default-enabled selection and `static-check` entries restored to their documented defaults are removed from the persisted global payload without serializing runtime-derived path metadata. Runtime is O(n) in config size. Side effects include one global config-file write.
 - @param[in] cwd {string} Current working directory.
 - @param[in] config {UseReqConfig} Effective configuration to persist.
 - @return {void} No return value.
-- @satisfies REQ-146, REQ-315, REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836
+- @satisfies CTN-001, REQ-146, REQ-315, REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836
 
-### fn `function formatLocalConfigPathForMenu(cwd: string): string` (L569-573)
-- @brief Formats the current local config path for top-level menu display.
-- @details Resolves `<base-path>/.pi-usereq.json` from the cwd-derived project base and reuses the shared runtime-path formatter so the `Show local configuration` row uses the documented `~`-relative display contract. Runtime is O(p) in path length. No external state is mutated.
-- @param[in] cwd {string} Current working directory.
-- @return {string} `~`-relative or absolute local config-path display value.
-- @satisfies REQ-162
-
-### fn `function formatGlobalConfigPathForMenu(): string` (L581-583)
-- @brief Formats the current global config path for top-level menu display.
-- @details Resolves `~/.config/pi-usereq/config.json` through the shared runtime-path formatter so the `Show global configuration` row uses the documented `~`-relative display contract. Runtime is O(p) in path length. No external state is mutated.
+### fn `function formatGlobalConfigPathForMenu(): string` (L567-569)
+- @brief Formats the global config path for top-level menu display.
+- @details Resolves `~/.config/pi-usereq/config.json` through the shared runtime-path formatter so the `Show configuration` row uses the documented `~`-relative display contract. Runtime is O(p) in path length. No external state is mutated.
 - @return {string} `~`-relative or absolute global config-path display value.
 - @satisfies REQ-319
 
-### fn `function buildTerminalSettingsMenuChoices(options:` (L592-603)
+### fn `function buildTerminalSettingsMenuChoices(options:` (L578-589)
 - @brief Builds the standardized terminal rows appended to every configuration menu.
 - @details Returns the canonical value-less `Reset defaults` row so all configuration menus and descendant selector menus share the same terminal ordering contract without rendering `Save and close`. Runtime is O(1). No external state is mutated.
 - @param[in] options {{ resetDefaultsDescription: string }} Menu-specific terminal-row metadata.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered terminal menu rows.
 - @satisfies REQ-193
 
-### iface `interface ResetConfirmationChange` (L609-613)
+### iface `interface ResetConfirmationChange` (L595-599)
 - @brief Describes one pending reset value change shown in confirmation menus.
 - @details Stores the row label plus its previous and next values so reset-confirmation submenus can expose machine-readable and human-verifiable change previews. The interface is compile-time only and introduces no runtime cost.
 
-### fn `function formatResetConfirmationValue(previousValue: string, nextValue: string): string` (L622-624)
+### fn `function formatResetConfirmationValue(previousValue: string, nextValue: string): string` (L608-610)
 - @brief Formats one reset-confirmation value pair for menu display.
 - @details Serializes the previous and next values into a deterministic `previous -> next` preview string used by confirmation submenus. Runtime is O(n) in combined value length. No external state is mutated.
 - @param[in] previousValue {string} Current persisted value.
 - @param[in] nextValue {string} Candidate default value.
 - @return {string} Rendered preview string.
 
-### fn `function buildResetConfirmationChoices(` (L634-673)
+### fn `function buildResetConfirmationChoices(` (L620-659)
 - @brief Builds the shared settings-menu choices for one reset-confirmation submenu.
 - @details Renders each pending changed value as a disabled preview row, appends explicit approve and abort actions, and falls back to one disabled no-op row when no values would change. Runtime is O(n) in changed-value count. No external state is mutated.
 - @param[in] changes {ResetConfirmationChange[]} Changed-value preview rows.
@@ -9066,7 +8960,7 @@ cost.
 - @param[in] abortDescription {string} Description for the abort action.
 - @return {PiUsereqSettingsMenuChoice[]} Reset-confirmation submenu choices.
 
-### fn `async function confirmResetChanges(` (L685-698)
+### fn `async function confirmResetChanges(` (L671-684)
 - @brief Opens one explicit reset-confirmation submenu.
 - @details Uses the shared settings-menu renderer to show every changed value before reset application and returns `true` only when the user selects the explicit approval action. Runtime depends on user interaction count. Side effects are limited to transient custom-UI rendering.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
@@ -9076,73 +8970,65 @@ cost.
 - @param[in] abortDescription {string} Description for the abort action.
 - @return {Promise<boolean>} `true` when the reset is explicitly approved.
 
-### fn `function writePersistedConfigToEditor(` (L707-712)
+### fn `function writePersistedConfigToEditor(` (L693-698)
 - @brief Writes one already-persisted config file text into the editor.
 - @details Reads the target config file from disk after the caller has saved any pending changes and forwards the exact persisted text into the editor. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
 - @param[in] configPath {string} Absolute persisted config path.
 - @return {void} No return value.
 
-### fn `function writePersistedLocalConfigToEditor(` (L722-728)
-- @brief Writes the already-persisted local configuration file text into the editor.
-- @details Reads `<base-path>/.pi-usereq.json` from disk after the caller has saved any pending local and global configuration changes, then forwards that exact persisted text into the editor. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
-- @param[in] ctx {ExtensionCommandContext} Active command context.
-- @param[in] cwd {string} Current working directory.
-- @return {void} No return value.
-- @satisfies REQ-031
-
-### fn `function writePersistedGlobalConfigToEditor(` (L737-741)
+### fn `function writePersistedGlobalConfigToEditor(` (L707-711)
 - @brief Writes the already-persisted global configuration file text into the editor.
-- @details Reads `~/.config/pi-usereq/config.json` from disk after the caller has saved any pending local and global configuration changes, then forwards that exact persisted text into the editor. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
+- @details Reads `~/.config/pi-usereq/config.json` from disk after the caller has saved any pending configuration changes, then forwards that exact persisted text into the editor. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
 - @return {void} No return value.
 - @satisfies REQ-318
 
-### fn `function buildSearchToolSupportedTagGuidelines(): string[]` (L802-806)
+### fn `function buildSearchToolSupportedTagGuidelines(): string[]` (L772-776)
 - @brief Builds the supported-tag guidance lines embedded in search-tool registrations.
 - @details Emits one deterministic line per supported language containing its canonical registration label and sorted tag list so downstream agents can specialize requests without invoking the tool first. Runtime is O(l * t log t). No side effects occur.
 - @return {string[]} Supported-tag guidance lines.
 
-### fn `function buildSearchToolSchemaDescription(scope: FindToolScope): string` (L814-819)
+### fn `function buildSearchToolSchemaDescription(scope: FindToolScope): string` (L784-789)
 - @brief Builds the schema description for one search-tool registration.
 - @details Specializes the explicit-file and configured-directory input contracts while documenting the monolithic markdown output channel and minimal execution details shape. Runtime is O(1). No side effects occur.
 - @param[in] scope {FindToolScope} Search-tool scope.
 - @return {string} Parameter-schema description.
 
-### fn `function buildSearchToolPromptGuidelines(scope: FindToolScope): string[]` (L827-840)
+### fn `function buildSearchToolPromptGuidelines(scope: FindToolScope): string[]` (L797-810)
 - @brief Builds the prompt-guideline set for one search-tool registration.
 - @details Encodes scope selection, monolithic markdown output semantics, regex semantics, always-on line-number behavior, tag-filter rules, and the full language-to-tag matrix as stable agent-oriented strings. Runtime is O(l * t log t). No side effects occur.
 - @param[in] scope {FindToolScope} Search-tool scope.
 - @return {string[]} Prompt-guideline strings.
 
-- type `type MonolithicToolRenderResult = {` (L846)
+- type `type MonolithicToolRenderResult = {` (L816)
 - @brief Describes the monolithic tool-result surface consumed by tool-row renderers.
 - @details Narrows execute-result data to the primary text content block plus the minimal `details.execution` metadata returned by monolithic tool wrappers. The alias is compile-time only and introduces no runtime cost.
-### fn `function getMonolithicToolText(result: MonolithicToolRenderResult): string` (L863-866)
+### fn `function getMonolithicToolText(result: MonolithicToolRenderResult): string` (L833-836)
 - @brief Extracts the primary monolithic text block from one tool result.
 - @details Returns the first text content block when present and falls back to an empty string when the tool emitted no LLM-facing content. Runtime is O(1). No external state is mutated.
 - @param[in] result {MonolithicToolRenderResult} Tool result wrapper.
 - @return {string} Primary monolithic content text.
 
-### fn `function getMonolithicToolErrorText(result: MonolithicToolRenderResult): string | undefined` (L874-884)
+### fn `function getMonolithicToolErrorText(result: MonolithicToolRenderResult): string | undefined` (L844-854)
 - @brief Reads the first residual execution error string from one monolithic tool result.
 - @details Prefers the first `stderr_lines` entry when present and otherwise falls back to the first line of `stderr`. Runtime is O(1) plus first-line split cost. No external state is mutated.
 - @param[in] result {MonolithicToolRenderResult} Tool result wrapper.
 - @return {string | undefined} First residual execution error string.
 
-### fn `function formatCompactToolArgumentValue(value: unknown): string | undefined` (L892-931)
+### fn `function formatCompactToolArgumentValue(value: unknown): string | undefined` (L862-901)
 - @brief Formats one scalar or structural tool argument for compact render summaries.
 - @details Truncates long strings, compresses arrays into short previews, and renders plain object arguments as key indexes so collapsed tool rows stay compact while still exposing the essential invocation shape. Runtime is O(n) in preview size. No external state is mutated.
 - @param[in] value {unknown} Candidate tool argument value.
 - @return {string | undefined} Compact preview string or `undefined` when the value carries no useful summary.
 
-### fn `function buildCompactToolInvocationText(args: Record<string, unknown> | undefined): string` (L939-950)
+### fn `function buildCompactToolInvocationText(args: Record<string, unknown> | undefined): string` (L909-920)
 - @brief Builds the compact invocation summary appended to collapsed tool rows.
 - @details Renders only caller-supplied parameters that have stable, non-empty compact previews and joins them in insertion order so agents can infer how the tool was used without expanding the full result. Runtime is O(n) in argument count and preview size. No external state is mutated.
 - @param[in] args {Record<string, unknown> | undefined} Current tool call arguments.
 - @return {string} Compact invocation summary prefixed with one separating space, or the empty string when no useful preview exists.
 
-### fn `function summarizeStructuredToolResult(` (L960-975)
+### fn `function summarizeStructuredToolResult(` (L930-945)
 - @brief Builds the compact default text for one monolithic tool result row.
 - @details Prefers the tool name, compact invocation preview, and success marker for collapsed rows, and falls back to residual execution diagnostics when the tool failed before completing successfully. Runtime is O(n) in compact argument-preview size. No external state is mutated.
 - @param[in] toolName {string} Registered tool name.
@@ -9150,27 +9036,27 @@ cost.
 - @param[in] args {Record<string, unknown> | undefined} Current tool call arguments.
 - @return {string} Compact single-line summary.
 
-### fn `function buildStructuredToolRenderResult(toolName: string)` (L984-1007)
+### fn `function buildStructuredToolRenderResult(toolName: string)` (L954-977)
 - @brief Builds a custom `renderResult` implementation for one monolithic tool.
 - @details Reuses a mutable `Text` component when possible, keeps the default collapsed row compact with essential invocation parameters plus result status, and reveals the full monolithic content only when the tool row is expanded. Runtime is O(n) in expanded content length and compact argument-preview size. No external state is mutated.
 - @param[in] toolName {string} Registered tool name.
 - @return {(result: MonolithicToolRenderResult, options: { expanded?: boolean; isPartial?: boolean }, _theme: unknown, context: { args?: unknown; lastComponent?: unknown }) => Text} Custom result renderer.
 - @satisfies REQ-210
 
-### fn `function executeMonolithicTool(operation: () => ToolResult): ReturnType<typeof buildMonolithicToolExecuteResult>` (L1015-1021)
+### fn `function executeMonolithicTool(operation: () => ToolResult): ReturnType<typeof buildMonolithicToolExecuteResult>` (L985-991)
 - @brief Executes one CLI-style runner for a monolithic agent tool.
 - @details Reuses the standalone tool-runner contract, normalizes thrown failures into `ToolResult`, and wraps the selected stdout or stderr text into the monolithic content channel. Runtime is dominated by the delegated runner. Side effects depend on the selected tool.
 - @param[in] operation {() => ToolResult} Runner callback.
 - @return {ReturnType<typeof buildMonolithicToolExecuteResult>} Monolithic tool execute result.
 
-### fn `function executeStatusTool(operation: () => ToolResult): ReturnType<typeof buildMonolithicToolExecuteResult>` (L1030-1059)
+### fn `function executeStatusTool(operation: () => ToolResult): ReturnType<typeof buildMonolithicToolExecuteResult>` (L1000-1029)
 - @brief Executes one CLI-style runner for a status-only agent tool.
 - @details Reuses the standalone tool-runner contract, preserves `content[0].text` as the status-only `success` or `error: <diagnostic>` payload, and strips success-path `stdout_lines` so `details.execution` stays limited to the numeric code plus optional residual stderr diagnostics. Runtime is dominated by the delegated runner. Side effects depend on the selected tool.
 - @param[in] operation {() => ToolResult} Runner callback.
 - @return {ReturnType<typeof buildMonolithicToolExecuteResult>} Status-only tool execute result.
 - @satisfies REQ-294, REQ-295, REQ-296
 
-### fn `function deliverPromptCommand(` (L1071-1143)
+### fn `function deliverPromptCommand(` (L1041-1113)
 - @brief Starts delivery of one rendered prompt into the current active session.
 - @details Prefers the replacement-session `sendMessage(...)` helper exposed by `withSession(...)` callbacks after session replacement so post-switch prompt delivery never reuses stale pre-switch session-bound extension objects. Delivers the rendered prompt as a `display:false` custom message with `triggerTurn:true` so the full content reaches the LLM agent without appearing on screen, and emits a `display:true` command invocation summary so the TUI shows only the compact summary. Awaits the non-critical summary delivery and suppresses its failures before dispatching the authoritative hidden prompt turn so a rejecting summary never surfaces as an unhandled rejection that could terminate the process before prompt-end closure runs the worktree merge. Returns the underlying hidden-delivery promise without awaiting the full agent turn so callers can record the `running` workflow transition as soon as prompt handoff is accepted; the returned promise resolves after the hidden prompt message is accepted, which on runtimes whose async replacement-session helpers resolve only after `agent_end` lets prompt-end closure finalize the worktree merge during the awaited delivery. When pi later invalidates that replacement-session context during successful prompt-end restoration, the helper suppresses the documented stale-extension-context rejection because the prompt was already accepted and late rethrow would surface a false orchestration failure. Falls back to `sendUserMessage(...)` only for non-replacement flows or runtimes that do not expose `sendMessage`, always passing `deliverAs: "followUp"` so pi sessions busy during run start queue the dispatched prompt for the next turn instead of failing the delivery. Runtime is O(n) in prompt length. Side effects are limited to hidden prompt delivery plus on-screen summary display.
 - @param[in] pi {ExtensionAPI} Handler-scoped extension API instance retained as the fallback dispatcher.
@@ -9180,7 +9066,7 @@ cost.
 - @return {Promise<void>} Promise representing eventual prompt-delivery completion.
 - @satisfies REQ-004, REQ-067, REQ-068, REQ-227, REQ-281, REQ-334, REQ-335, REQ-459, DES-016
 
-### fn `function shouldIgnoreLatePromptDeliveryFailure(` (L1154-1170)
+### fn `function shouldIgnoreLatePromptDeliveryFailure(` (L1124-1140)
 - @brief Detects prompt-delivery failures that can be ignored after prompt ownership has moved past the command handler.
 - @details Matches the documented stale-extension-context runtime error once prompt ownership has already moved beyond command-side preflight. The helper treats the failure as ignorable when the persisted prompt runtime state shows the same execution session as the active prompt run or when the persisted workflow state has already advanced beyond `checking|running`, because rethrowing at that point would incorrectly re-enter command-side abort logic after the prompt was already accepted. Runtime is O(n) in error-message length plus path length. No external state is mutated.
 - @param[in] error {unknown} Candidate prompt-delivery failure.
@@ -9189,7 +9075,7 @@ cost.
 - @return {boolean} `true` when the failure is a late stale-context delivery rejection that MUST be ignored.
 - @satisfies REQ-208, REQ-280, REQ-281, REQ-282
 
-### fn `function logPromptWorkflowStateChange(` (L1183-1202)
+### fn `function logPromptWorkflowStateChange(` (L1153-1172)
 - @brief Appends one workflow-state debug entry for a bundled prompt when selected.
 - @details Reuses the shared debug logger so `req-*` command handlers and prompt-end orchestration can record deterministic workflow transitions without duplicating JSON payload shaping. Runtime is O(n) in serialized payload size only when logging is enabled and O(1) otherwise. Side effects include debug-log file writes for matching enabled prompts.
 - @param[in] projectBase {string} Absolute original project base path.
@@ -9200,7 +9086,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-245, REQ-246, REQ-247
 
-### fn `function logPromptWorkflowEvent(` (L1218-1238)
+### fn `function logPromptWorkflowEvent(` (L1188-1208)
 - @brief Appends one dedicated prompt workflow debug entry when selected.
 - @details Reuses the shared workflow-event logger so prompt activation, restoration, closure, and session-shutdown paths can emit higher-granularity orchestration diagnostics without duplicating JSON payload shaping. Runtime is O(n) in serialized payload size only when logging is enabled and O(1) otherwise. Side effects include debug-log file writes for matching enabled prompts.
 - @param[in] projectBase {string} Absolute original project base path.
@@ -9214,7 +9100,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-245, REQ-246, REQ-247, REQ-277
 
-### fn `function transitionPromptWorkflowState(` (L1251-1264)
+### fn `function transitionPromptWorkflowState(` (L1221-1234)
 - @brief Transitions one prompt workflow state and logs the transition immediately after the state update.
 - @details Captures the previous workflow state, applies the new state through the shared status helper, and appends the gated `workflow_state` debug entry only after the transition has completed. Runtime is O(1). Side effects include status mutation, status-bar rendering, and optional debug-log writes.
 - @param[in] ctx {ExtensionContext | ExtensionCommandContext} Active extension context.
@@ -9225,27 +9111,27 @@ cost.
 - @param[in,out] statusController {PiUsereqStatusController} Mutable status controller.
 - @return {void} No return value.
 
-### fn `function resolvePromptCommandDescription(` (L1272-1276)
+### fn `function resolvePromptCommandDescription(` (L1242-1246)
 - @brief Resolves the runtime slash-command description for one bundled prompt.
 - @details Reads the bundled prompt markdown, extracts the first `# ` heading payload, and falls back to the historical generated label when the prompt omits a level-one heading. Runtime is O(n) in prompt length. Side effects are limited to filesystem reads.
 - @param[in] promptName {import("./core/prompt-command-catalog.js").PromptCommandName} Bundled prompt name.
 - @return {string} Runtime command description.
 
-### fn `function resolveDebugProjectBase(cwd: string, statusController: PiUsereqStatusController): string` (L1285-1289)
+### fn `function resolveDebugProjectBase(cwd: string, statusController: PiUsereqStatusController): string` (L1255-1259)
 - @brief Resolves the original project base used for debug-log file writes.
 - @details Prefers the active or pending prompt execution plan so tool-result logging during worktree-backed prompt runs persists into the original repository path instead of transient worktree directories. Runtime is O(1). No external state is mutated.
 - @param[in] cwd {string} Current extension working directory.
 - @param[in] statusController {PiUsereqStatusController} Mutable status controller.
 - @return {string} Absolute original project base path for debug logging.
 
-### fn `function hasLeadingSeverityMarker(message: string): boolean` (L1298-1300)
+### fn `function hasLeadingSeverityMarker(message: string): boolean` (L1268-1270)
 - @brief Detects whether one notification message already opens with a severity marker.
 - @details Skips every leading ANSI SGR escape sequence (`ESC[...m`) so messages styled by `openAnsiStyle(...)` keep matching, then tests the remaining text against the `ERROR: ` and `Error: ` severity-marker prefixes that would duplicate the pi CLI `Error: ` error-notification prefix. Runtime is O(n) in the message prefix length. No external state is mutated.
 - @param[in] message {string} Notification message to inspect.
 - @return {boolean} `true` when the message begins with an `ERROR: ` or `Error: ` marker after leading ANSI escape sequences; `false` otherwise.
 - @satisfies REQ-797
 
-### fn `function notifyContextSafely(` (L1311-1331)
+### fn `function notifyContextSafely(` (L1281-1301)
 - @brief Delivers one best-effort UI notification, deferring the payload when the context is stale.
 - @details Attempts to use the supplied extension context for UI notification delivery; when no context is available or pi raises the documented stale-extension-context error because the context was invalidated by session replacement or reload, the exact message plus severity is enqueued into the process-scoped deferred-notification replay store so one later eligible `session_start` can redeliver it on the restored context instead of losing the evidence. The payload is enqueued only on failed delivery, so already-delivered notifications are never replayed. `error`-severity messages that already open with an `ERROR: ` or `Error: ` severity marker after leading ANSI escape sequences resolve to `info` severity before delivery and enqueue so the pi CLI renders the message verbatim without the duplicated host `Error: ` prefix while the message's embedded ANSI styling preserves the visual severity (REQ-797). Runtime is O(1) plus O(n) in the message prefix length. Side effects are limited to user notification delivery when the context is still active and process-scoped queue mutation when delivery fails.
 - @param[in] ctx {ExtensionContext | ExtensionCommandContext | undefined} Candidate UI context.
@@ -9254,7 +9140,7 @@ cost.
 - @return {boolean} `true` when the notification was delivered and `false` when delivery failed and the payload was deferred for replay.
 - @satisfies REQ-280, REQ-439, REQ-442, REQ-797
 
-### fn `function notifyAgentFinalOutputBlockedGate(` (L1342-1354)
+### fn `function notifyAgentFinalOutputBlockedGate(` (L1312-1324)
 - @brief Emits one merged blocked-gate notification composing the ANSI report printout and the intense-red terminal diagnostic.
 - @details Composes the report printout through `buildAgentFinalOutputAnsiPrintout(...)` — the rounded-box ANSI report from `renderAgentFinalOutputAnsiReport(...)` plus the dynamically sized rounded Next-Workflow table from `formatNextWorkflowCommandTable(...)` — and joins it with one blank line and the diagnostic prefixed by the intense-red ANSI escape without a trailing reset so contracts pinning the exact diagnostic tail (REQ-667) stay byte-identical. The merged payload is delivered as exactly one `info`-severity notification through `notifyContextSafely(...)` so the pi CLI prints the boxed report without the host `Error: ` prefix and the pi TUI back-to-back info-notification collapse can never drop the report printout behind the diagnostic; the diagnostic positions after the report printout content per REQ-719. When the printout is empty only the diagnostic is delivered, and the emission is skipped entirely when both payloads are empty so contract-violating terminal outputs print no stale sections. Stale replacement-session contexts defer the payload into the process-scoped replay store. Runtime is O(n) in report and diagnostic length. Side effect is user notification delivery when the supplied context is still active.
 - @param[in] ctx {(ExtensionContext | ExtensionCommandContext) | undefined} Candidate UI context for notification delivery.
@@ -9263,7 +9149,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-587, REQ-588, REQ-680, REQ-712, REQ-713, REQ-718, REQ-719, REQ-796, REQ-439, REQ-442
 
-### fn `function notifyTerminalOrchestrationDiagnostic(` (L1365-1371)
+### fn `function notifyTerminalOrchestrationDiagnostic(` (L1335-1341)
 - @brief Notifies one terminal orchestration error or warning diagnostic in intense red.
 - @details Prefixes the diagnostic with the intense-red ANSI escape without a trailing reset so contracts pinning the exact diagnostic tail (REQ-667) stay byte-identical, and delivers through `notifyContextSafely(...)` so stale replacement-session contexts defer the payload into the process-scoped replay store. Runtime is O(n) in message length. Side effect is user notification delivery when the supplied context is still active.
 - @param[in] ctx {(ExtensionContext | ExtensionCommandContext) | undefined} Candidate UI context for notification delivery.
@@ -9272,7 +9158,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-718, REQ-719, REQ-439, REQ-442
 
-### fn `function notifyContextRetentionReminder(` (L1382-1399)
+### fn `function notifyContextRetentionReminder(` (L1352-1369)
 - @brief Emits the single merged final context-retention notification for a completed `/req-*` orchestration and captures it for identical reprinting.
 - @details Builds exactly one info-level message through `buildContextRetentionNotificationMessage(...)` — the ANSI-colored report printout with rounded section-title boxes, the ANSI-styled full-text Next-Workflow command table, the intense-white `Context retained.` retention sentence carrying the intense-yellow percentage segment when a normalized snapshot exists, and the `/req-continue` command table carrying only the condensed citations, rendered from the process-scoped capture of the last completed agentic flow — captures the exact composed message text into the process-scoped result-retention store when the emission terminates an agentic flow so `/req-print-result` can redeliver the byte-identical notification after the pi TUI clears it, and delivers it through one `notifyContextSafely(...)` call so the pi TUI back-to-back info-notification collapse can never overwrite the ANSI report printout with a subsequent status line; the report appears exactly once because no plain-markdown duplicate is emitted. Auxiliary non-agentic emissions from `/req-wtd` and `/req-references` pass the capture gate as `false` so the retained message keeps reflecting the last agentic-flow termination instead of a recomposition with a newer context-usage snapshot. Performs no session message send and no session switch. Runtime is O(n) in captured report and entry length. Side effects are the optional process-scoped retention capture and one user notification delivery when the supplied context is still active.
 - @param[in] statusController {PiUsereqStatusController} Mutable status controller supplying the latest normalized context-usage snapshot.
@@ -9281,7 +9167,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-360, REQ-361, REQ-362, REQ-363, REQ-364, REQ-365, REQ-439, REQ-441, REQ-657, REQ-658, REQ-681, REQ-682, REQ-683, REQ-684, REQ-712, REQ-713, REQ-714, REQ-715, REQ-716, REQ-717, REQ-720, REQ-721, REQ-722, REQ-723, REQ-724, REQ-725, REQ-729, REQ-730, REQ-731, REQ-732, REQ-733, REQ-734, REQ-771, REQ-772
 
-### fn `function rejectNonIdleReqCommand(` (L1411-1431)
+### fn `function rejectNonIdleReqCommand(` (L1381-1401)
 - @brief Rejects one non-startable req-command invocation and records the workflow error state.
 - @details Builds a deterministic busy-state diagnostic from the current workflow state, transitions the shared workflow state to `error`, preserves any pending or active prompt execution metadata for later closure handling, emits an error notification, and throws `ReqError`. REQ-224 auto-recovery runs before this gate, so only in-flight `checking`, `running`, and `merging` states reach the rejection here. Bundled prompt commands reuse `transitionPromptWorkflowState(...)` when cached configuration is available so prompt debug logging captures the actual state transition; specialized non-prompt commands fall back to direct status mutation. Runtime is O(1). Side effects include workflow-state mutation, status-bar rendering, optional debug-log writes, and user notification delivery.
 - @param[in] ctx {ExtensionContext | ExtensionCommandContext} Active extension context.
@@ -9291,7 +9177,7 @@ cost.
 - @throws {ReqError} Always throws because non-startable req commands are rejected.
 - @satisfies REQ-224, REQ-635, REQ-823
 
-### fn `function autoRecoverTerminalReqCommandState(` (L1441-1461)
+### fn `function autoRecoverTerminalReqCommandState(` (L1411-1431)
 - @brief Auto-recovers terminal non-startable workflow state before a req command bootstrap.
 - @details Clears the persisted prompt-orchestration state, drops the in-memory pending and active prompt requests plus every deferred terminal candidate field, clears the execution-session-keyed finalization snapshot, transitions the shared workflow state to `idle`, and emits one info notification stating the recovered state so every gated `req-*` slash command continues from the bootstrap `idle` state when the previous orchestration terminated in `error` or `warning` (REQ-224), exactly matching the removed `/req-reset` recovery semantics. In-flight `checking|running|merging` states are never recovered so concurrent orchestrations keep rejecting through REQ-823. The snapshot disposal guarantees a successor orchestration reusing the same execution session can never adopt the stale terminal outcome through the settlement rebind recovery. The captured Next-Workflow array and the retained final-output notification message stay untouched so queued commands remain consumable (REQ-670, REQ-775). Runtime is O(1). Side effects include workflow-state mutation, status-bar rendering, process-scoped prompt-state clearing, and user notification delivery.
 - @param[in] ctx {ExtensionContext | ExtensionCommandContext} Active extension context.
@@ -9299,20 +9185,20 @@ cost.
 - @return {boolean} `true` when a terminal state was auto-recovered to `idle`; `false` when no recovery was needed.
 - @satisfies REQ-224, REQ-633, REQ-636, REQ-656, REQ-670, REQ-775, REQ-824
 
-### fn `function getPiUsereqStartupTools(pi: ExtensionAPI): ToolInfo[]` (L1470-1478)
+### fn `function getPiUsereqStartupTools(pi: ExtensionAPI): ToolInfo[]` (L1440-1448)
 - @brief Returns the configurable active-tool inventory visible to the extension.
 - @details Filters runtime tools against the canonical configurable-tool set, keeps only builtin-backed embedded tools, and orders the result by the documented custom/files/embedded/default-disabled grouping. Runtime is O(t log t). No external state is mutated.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
 - @return {ToolInfo[]} Sorted configurable tool descriptors.
 - @satisfies REQ-007, REQ-063, REQ-231, REQ-232
 
-### fn `function getConfiguredEnabledPiUsereqTools(config: UseReqConfig): string[]` (L1486-1490)
+### fn `function getConfiguredEnabledPiUsereqTools(config: UseReqConfig): string[]` (L1456-1460)
 - @brief Normalizes and returns the configured enabled active tools.
 - @details Reuses repository normalization rules, updates the config object in place, and returns the normalized array. Runtime is O(n) in configured tool count. Side effect: mutates `config["enabled-tools"]`.
 - @param[in,out] config {UseReqConfig} Mutable configuration object.
 - @return {string[]} Normalized enabled tool names.
 
-### fn `function applyConfiguredPiUsereqTools(pi: ExtensionAPI, config: UseReqConfig): void` (L1500-1517)
+### fn `function applyConfiguredPiUsereqTools(pi: ExtensionAPI, config: UseReqConfig): void` (L1470-1487)
 - @brief Applies the configured active-tool enablement to the current session.
 - @details Preserves non-configurable active tools, removes every configurable tool from the active set, then re-adds only configured tools that exist in the current runtime inventory. Runtime is O(t). Side effects include `pi.setActiveTools(...)`.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -9320,7 +9206,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-009, REQ-064
 
-### fn `function isPiAgentSettledEventSupported(` (L1527-1544)
+### fn `function isPiAgentSettledEventSupported(` (L1497-1514)
 - @brief Probes whether the running pi host emits the `agent_settled` event and caches the result on the status controller state.
 - @details The 0.80.4+ `ExtensionAPI.on(...)` contract returns an unsubscribe function, and `agent_settled` is introduced in that same release; therefore a registration that returns a callable proves the host supports the event, while a `void` registration means a legacy host that never emits it. The probe registers a no-op handler once per status controller, unsubscribes it when the new contract returns a function, and caches the boolean so all later lookups are O(1). No external state is retained beyond the controller-scoped cached boolean.
 - @param[in] pi {ExtensionAPI} Active extension API instance used to probe event registration.
@@ -9328,7 +9214,7 @@ cost.
 - @return {boolean} `true` when the host emits `agent_settled`, `false` on legacy hosts.
 - @satisfies REQ-354, REQ-355
 
-### fn `function adoptPersistedPromptFinalizationSnapshot(` (L1554-1571)
+### fn `function adoptPersistedPromptFinalizationSnapshot(` (L1524-1541)
 - @brief Adopts the persisted terminal candidate snapshot into one controller that lost the in-memory pending facts.
 - @details Heals the `agent_settled` rebind recovery: one extension rebind between the latest `agent_end` and settlement leaves the restored controller without the in-memory `pendingFinalization*` fields while `agent_settled` carries no messages payload. Fills the five fields only when the restored active prompt request has no recorded outcome yet and the process-scoped snapshot matches the request's execution-session file. Runtime is O(1). Side effects include in-memory state mutation and process-scoped snapshot reads.
 - @param[in] promptRequest {PiUsereqPromptRequest} Active prompt execution plan owning the recorded snapshot.
@@ -9336,7 +9222,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-279, REQ-463, REQ-882
 
-### fn `function recordPromptTerminalCandidate(` (L1582-1596)
+### fn `function recordPromptTerminalCandidate(` (L1552-1566)
 - @brief Records one `agent_end` run as the terminal candidate of the active prompt orchestration.
 - @details Stores the ended-run outcome, inspected merge-gate marker, blocked-gate diagnostic, parsed final-output report, and strict last-assistant-message output text in the controller state and mirrors them into the execution-session-keyed process-scoped snapshot so a rebound runtime can still consume the candidate at `agent_settled`. Every later `agent_end` of the same orchestration overwrites the record, so only the final run's facts survive; no workflow-state transition, notification, or ownership reset happens here (REQ-464). Runtime is O(p) in execution-session path length. Side effects include controller state mutation and process-scoped snapshot mutation.
 - @param[in] promptRequest {PiUsereqPromptRequest} Active prompt execution plan owning the candidate.
@@ -9345,7 +9231,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-463, REQ-464, REQ-882
 
-### fn `function buildPromptTerminalCandidate(` (L1609-1633)
+### fn `function buildPromptTerminalCandidate(` (L1579-1603)
 - @brief Builds the terminal candidate of one ended prompt run from its classified outcome and inspected final output.
 - @details Keeps the `ok` merge gate for `result` `ok` parses, maps `result` `error` parses and invalid parses to blocked gates carrying the worktree-retaining or plain diagnostic, and stores the strict last-assistant-message output text for `%%OUTPUT%%` substitution at the terminal agent event. The blocked message is defined only for completed runs whose gate is not `ok`. Runtime is O(n) in diagnostic length. No external state is mutated.
 - @param[in] promptRequest {PiUsereqPromptRequest} Active prompt execution plan supplying the retained worktree name.
@@ -9356,7 +9242,7 @@ cost.
 - @return {PromptTerminalCandidate} Terminal candidate record of the ended run.
 - @satisfies REQ-584, REQ-586, REQ-587, REQ-588, REQ-882
 
-### fn `function resolveSettledPromptOutcome(` (L1643-1650)
+### fn `function resolveSettledPromptOutcome(` (L1613-1620)
 - @brief Resolves the terminal outcome of a settled orchestration from the recorded candidate and the `agent_settled` payload.
 - @details Applies the pi CLI state communication first: `agent_settled` with `aborted` `true` classifies the orchestration as `interrupted` even when the recorded run ended with another stop reason, because an abort during retry backoff emits no further assistant message. Every other settlement keeps the recorded `stopReason`-derived outcome. Runtime is O(1). No external state is mutated.
 - @param[in] recordedOutcome {PiNotifyOutcome} Outcome recorded at the latest `agent_end`.
@@ -9364,7 +9250,7 @@ cost.
 - @return {PiNotifyOutcome} Terminal outcome of the settled orchestration.
 - @satisfies REQ-884
 
-### fn `function dispatchPromptEndEffectsForCandidate(` (L1662-1686)
+### fn `function dispatchPromptEndEffectsForCandidate(` (L1632-1656)
 - @brief Dispatches the command-notify, sound, and Pushover prompt-end effects for one terminal candidate.
 - @details Runs exactly once per orchestration at the terminal agent event (REQ-883). Command-notify and Pushover substitution consume the live post-update orchestration elapsed captured by `updateExtensionStatus(...)` and the recorded output text, whose completed-outcome `summary` extraction stays identical to the previous `agent_end` dispatch; an unknown elapsed disables the request-gated channels while the outcome-gated sound still runs, matching the former unassociated-run gate. Runtime is O(c + b) in command length plus Pushover payload size. Side effects include child-process spawning and outbound HTTPS requests.
 - @param[in] statusController {PiUsereqStatusController} Status controller supplying configuration, runtime sound level, and orchestration elapsed.
@@ -9374,7 +9260,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-131, REQ-132, REQ-133, REQ-166, REQ-167, REQ-168, REQ-169, REQ-172, REQ-176, REQ-178, REQ-184, REQ-185, REQ-186, REQ-187, REQ-199, REQ-443, REQ-444, REQ-469, REQ-470, REQ-471, REQ-472, REQ-883
 
-### fn `function parkPromptOrchestrationError(` (L1697-1715)
+### fn `function parkPromptOrchestrationError(` (L1667-1685)
 - @brief Parks one prompt orchestration in `error` through the debug-aware transition.
 - @details Captures the previous workflow state, applies `error` through `setPiUsereqWorkflowState(...)`, and appends the gated `workflow_state` debug entry through `transitionPromptWorkflowState(...)` only when the project configuration is loaded, so every terminal park stays visible in the status bar and in debug logs identically to command-side transitions. Runtime is O(1). Side effects include status mutation, status-bar rendering, and optional debug-log writes.
 - @param[in] promptRequest {PiUsereqPromptRequest} Active prompt execution plan supplying the debug project base and prompt name.
@@ -9383,7 +9269,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-209, REQ-223, REQ-255, REQ-587, REQ-588
 
-### fn `async function finalizePromptOrchestration(` (L1729-1847)
+### fn `async function finalizePromptOrchestration(` (L1699-1817)
 - @brief Finalizes one prompt orchestration at its terminal agent event from the recorded terminal candidate.
 - @details Publishes the parsed report plus Next-Workflow commands of a completed candidate, then clears the candidate plus the persisted snapshot and branches on the candidate. Worktree-backed `completed` runs with an `ok` gate optionally transition through `merging` (settle-time callers) before `finalizeMatchedPromptSuccess(...)`; worktree-backed `completed` runs with a blocked gate and every worktree-backed interrupted or failed run park `error` first, clear prompt-run ownership, emit the merged blocked-gate or closure-failure notification best-effort, and retain the active request for `/req-wtd` recovery (REQ-209); non-worktree blocked runs park `error` identically with the plain diagnostic; remaining non-worktree runs restore `base-path`, park `error` on restoration failure before the outcome-determined terminal transition, clear prompt-run ownership, and transition to `done` for `completed` or `error` otherwise with the completed-run retention reminder and the deferred restoration diagnostic printed last (REQ-719). Runtime is dominated by git finalization. Side effects include branch merges, worktree deletion, notifications, and workflow-state transitions.
 - @param[in] pi {ExtensionAPI} Active extension API instance supplying the model re-apply appliers.
@@ -9395,7 +9281,7 @@ cost.
 - @return {Promise<void>} Promise resolved when the terminal transition completes.
 - @satisfies REQ-208, REQ-209, REQ-227, REQ-228, REQ-229, REQ-230, REQ-354, REQ-585, REQ-586, REQ-587, REQ-588, REQ-653, REQ-654, REQ-656, REQ-681, REQ-712, REQ-796
 
-### fn `async function finalizeMatchedPromptSuccess(` (L1859-1973)
+### fn `async function finalizeMatchedPromptSuccess(` (L1829-1943)
 - @brief Finalizes a matched successful worktree-backed prompt at the current lifecycle point.
 - @details Executes the deferred stash-assisted merge, transcript preservation, base-path restore, and worktree plus branch deletion through `finalizePromptCommandExecution(...)`, surfaces `error` or warning-only notifications in intense red, emits the final context-retention notification with the `/req-continue` command table before every terminal error output (REQ-712, REQ-719) — including fast-forward merge failures per REQ-666 and closure cleanup failures — emits the warning-only closure notification after the retention reminder so terminal error and warning diagnostics print last, clears the terminal candidate plus prompt state, and transitions workflow state to `done` or `error`; the caller owns the optional preceding `merging` transition. Invoked only through `finalizePromptOrchestration(...)` for matched-success worktree-backed candidates: after the settle-time `merging` transition on hosts emitting `agent_settled`, or directly at the terminal `agent_end` on legacy hosts that never emit `agent_settled`. Runtime is dominated by git finalization. Side effects include branch merges, worktree deletion, notifications, and workflow-state transitions.
 - @param[in] pi {ExtensionAPI} Active extension API instance supplying the model re-apply appliers.
@@ -9405,29 +9291,29 @@ cost.
 - @return {Promise<void>} Promise resolved when finalization and state transitions complete.
 - @satisfies REQ-208, REQ-228, REQ-229, REQ-230, REQ-282, REQ-291, REQ-292, REQ-354, REQ-355, REQ-368, REQ-370, REQ-371, REQ-372, REQ-665, REQ-666, REQ-667, REQ-668, REQ-718, REQ-719
 
-### fn `function concatenateAssistantTextBlocks(message: unknown): string | undefined` (L1981-2002)
+### fn `function concatenateAssistantTextBlocks(message: unknown): string | undefined` (L1951-1972)
 - @brief Concatenates the text content blocks of one assistant message.
 - @details Iterates the loosely-typed message content array, appends every `type === "text"` block carrying one string `text` field, and returns `undefined` when the message exposes no text block so callers can distinguish one text-less assistant message from one text-bearing message whose blocks concatenate to the empty string. Runtime is O(n) in block count. No external state is mutated.
 - @param[in] message {unknown} Candidate assistant message with a loosely-typed `content` array.
 - @return {string | undefined} Concatenated text blocks, or `undefined` when no text block exists.
 
-### fn `function buildAgentEndOutputText(event: unknown): string` (L2011-2028)
+### fn `function buildAgentEndOutputText(event: unknown): string` (L1981-1998)
 - @brief Extracts the final agent output text for prompt-end `%%OUTPUT%%` substitution.
 - @details Scans the `agent_end` payload messages backwards for the last assistant message and returns the concatenation of its `type === "text"` content blocks through the shared concatenation helper, returning the empty string for non-agent payloads, missing or non-array `messages`, and last assistant messages without text blocks so non-agentic command notifications never substitute stale output. The helper returns `undefined` for one text-less last assistant message and this function degrades it to the empty string, preserving the strict last-assistant-message contract. Runtime is O(m + n) in message and text-block count. No external state is mutated.
 - @param[in] event {unknown} Raw `agent_end` lifecycle event payload.
 - @return {string} Concatenated final assistant text blocks, or the empty string when unavailable.
 - @satisfies REQ-443, REQ-444
 
-### fn `function buildAgentFinalOutputInspectionText(event: unknown): string` (L2037-2057)
+### fn `function buildAgentFinalOutputInspectionText(event: unknown): string` (L2007-2027)
 - @brief Extracts the final-output inspection text of the terminal `agent_end` payload.
 - @details Scans the `agent_end` payload messages backwards for the latest assistant message that exposes at least one `type === "text"` content block and returns the concatenation of its text blocks, so one final-output JSON delivered in an earlier assistant message of the same run is still parsed, captured, and reported when the terminal assistant message carries only non-text blocks such as `thinking`. Degrades to the empty string for non-agent payloads, missing or non-array `messages`, and runs whose assistant messages expose no text block at all, so the merge gate keeps treating those terminals as text-less. Unlike `buildAgentEndOutputText(...)`, this helper skips text-less trailing assistant messages and never changes the `%%OUTPUT%%` last-assistant-message contract. Runtime is O(m + n) in message and text-block count. No external state is mutated.
 - @param[in] event {unknown} Raw `agent_end` lifecycle event payload.
 - @return {string} Concatenated text blocks of the latest text-bearing assistant message, or the empty string when none exists.
 - @satisfies REQ-653, REQ-654
 
-### fn `async function handleExtensionStatusEvent(` (L2071-2370)
+### fn `async function handleExtensionStatusEvent(` (L2041-2340)
 - @brief Handles one intercepted pi lifecycle hook for pi-usereq status updates.
-- @details Applies session-start-specific resource validation, project-config refresh, idle-time shared-tokenizer and context-file measurement pre-warm, startup-tool enablement, and selected debug-tool logging before forwarding the originating hook name and payload into the shared `updateExtensionStatus(...)` pipeline. After the status update, captures the exact `before_provider_request` provider payload for the live active or pending prompt run by reloading the prompt debug gating configuration from the prompt run's original `base-path` (worktree-backed checkouts do not contain the untracked `.pi-usereq.json`, so the cwd-derived cached config would silently disable capture), flushes the process-scoped captured payload as one `<timestamp>-<req-command>-error-<status>` file whenever `after_provider_response` reports a status >= 400 or whenever one finalized `message_end` assistant error message carries a leading HTTP status >= 400 (the provider-independent fallback for provider APIs whose SDK clients throw before emitting `after_provider_response` for non-2xx statuses) without requiring live workflow state, and discards the capture at prompt-run end so stale payloads never reach later runs; none of these provider-error diagnostics mutates workflow state. Before `agent_start`, re-verifies any prepared prompt execution session switch. On `agent_end`, the terminal agent event is `agent_settled` on hosts emitting it (REQ-881): for the live active prompt request, worktree-backed or not, the handler only records the run outcome, inspected merge gate, blocked message, parsed report, and strict last-assistant output text as the terminal candidate through `recordPromptTerminalCandidate(...)` (mirrored into the execution-session-keyed process-scoped snapshot for rebind recovery), so in-flight pi CLI errors the host retries or recovers (provider connection failures, agent-recovered errors) keep the workflow `running` without prompt-end effects, error parks, retention notifications, or ownership resets (REQ-461, REQ-462, REQ-464, REQ-882, REQ-883); unassociated runs keep their outcome-gated sound dispatch. On hosts without `agent_settled`, the final `agent_end` is the terminal agent event (REQ-465): associated runs dispatch prompt-end effects gated on post-update run association with the ended run's own resolved duration and then finalize directly through `finalizePromptOrchestration(...)`. On `agent_settled`, adopts the persisted candidate when a rebind lost the in-memory facts, reclassifies `aborted` settlements as interrupted (REQ-884), dispatches prompt-end effects exactly once from the recorded candidate with `%%OUTPUT%%` resolved from the final-output JSON `summary` for completed outcomes, and finalizes through `finalizePromptOrchestration(...)`: matched-success worktree-backed runs transition through `merging` into the deferred stash-assisted merge-and-delete finalization; blocked, interrupted, or failed worktree-backed runs park `error` with the worktree retained and the active request kept for `/req-wtd`; non-worktree runs restore `base-path` and transition to `done` or `error`. No timer or absent event transitions the workflow out of `running`. On `session_shutdown`, captures pre-update prompt snapshots so workflow-shutdown diagnostics and same-runtime command continuation preserve the active prompt workflow state across switch-triggered rebinding, then disposes the shared controller. Runtime is dominated by configuration loading during `session_start` and git finalization during matched successful closure handling; all other hooks are O(1). Side effects include resource checks, active-tool mutation, active-session replacement, status updates, live-ticker disposal on shutdown, optional child-process spawning, outbound HTTPS requests, branch merges, worktree deletion, and optional debug-log writes.
+- @details Applies session-start-specific resource validation, project-config refresh, idle-time shared-tokenizer and context-file measurement pre-warm, startup-tool enablement, and selected debug-tool logging before forwarding the originating hook name and payload into the shared `updateExtensionStatus(...)` pipeline. After the status update, captures the exact `before_provider_request` provider payload for the live active or pending prompt run by reloading the prompt debug gating configuration through `loadConfig(...)` anchored at the prompt run's original `base-path` so a legacy project-local file at that base is migrated before the gating is evaluated, flushes the process-scoped captured payload as one `<timestamp>-<req-command>-error-<status>` file whenever `after_provider_response` reports a status >= 400 or whenever one finalized `message_end` assistant error message carries a leading HTTP status >= 400 (the provider-independent fallback for provider APIs whose SDK clients throw before emitting `after_provider_response` for non-2xx statuses) without requiring live workflow state, and discards the capture at prompt-run end so stale payloads never reach later runs; none of these provider-error diagnostics mutates workflow state. Before `agent_start`, re-verifies any prepared prompt execution session switch. On `agent_end`, the terminal agent event is `agent_settled` on hosts emitting it (REQ-881): for the live active prompt request, worktree-backed or not, the handler only records the run outcome, inspected merge gate, blocked message, parsed report, and strict last-assistant output text as the terminal candidate through `recordPromptTerminalCandidate(...)` (mirrored into the execution-session-keyed process-scoped snapshot for rebind recovery), so in-flight pi CLI errors the host retries or recovers (provider connection failures, agent-recovered errors) keep the workflow `running` without prompt-end effects, error parks, retention notifications, or ownership resets (REQ-461, REQ-462, REQ-464, REQ-882, REQ-883); unassociated runs keep their outcome-gated sound dispatch. On hosts without `agent_settled`, the final `agent_end` is the terminal agent event (REQ-465): associated runs dispatch prompt-end effects gated on post-update run association with the ended run's own resolved duration and then finalize directly through `finalizePromptOrchestration(...)`. On `agent_settled`, adopts the persisted candidate when a rebind lost the in-memory facts, reclassifies `aborted` settlements as interrupted (REQ-884), dispatches prompt-end effects exactly once from the recorded candidate with `%%OUTPUT%%` resolved from the final-output JSON `summary` for completed outcomes, and finalizes through `finalizePromptOrchestration(...)`: matched-success worktree-backed runs transition through `merging` into the deferred stash-assisted merge-and-delete finalization; blocked, interrupted, or failed worktree-backed runs park `error` with the worktree retained and the active request kept for `/req-wtd`; non-worktree runs restore `base-path` and transition to `done` or `error`. No timer or absent event transitions the workflow out of `running`. On `session_shutdown`, captures pre-update prompt snapshots so workflow-shutdown diagnostics and same-runtime command continuation preserve the active prompt workflow state across switch-triggered rebinding, then disposes the shared controller. Runtime is dominated by configuration loading during `session_start` and git finalization during matched successful closure handling; all other hooks are O(1). Side effects include resource checks, active-tool mutation, active-session replacement, status updates, live-ticker disposal on shutdown, optional child-process spawning, outbound HTTPS requests, branch merges, worktree deletion, and optional debug-log writes.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
 - @param[in] hookName {PiUsereqStatusHookName} Intercepted hook name.
 - @param[in] event {unknown} Hook payload forwarded by pi.
@@ -9437,7 +9323,7 @@ cost.
 - @note Completed-run reports stay private candidates until the terminal agent event; invalid or failed terminal runs preserve existing captures. No timer or absent event transitions the workflow out of `running`.
 - @satisfies REQ-117, REQ-118, REQ-119, REQ-131, REQ-132, REQ-133, REQ-166, REQ-167, REQ-168, REQ-169, REQ-172, REQ-176, REQ-178, REQ-184, REQ-185, REQ-186, REQ-187, REQ-208, REQ-209, REQ-221, REQ-228, REQ-229, REQ-230, REQ-244, REQ-245, REQ-246, REQ-247, REQ-276, REQ-277, REQ-278, REQ-279, REQ-280, REQ-291, REQ-292, REQ-421, REQ-422, REQ-425, REQ-440, REQ-443, REQ-444, REQ-461, REQ-462, REQ-463, REQ-464, REQ-465, REQ-584, REQ-585, REQ-586, REQ-587, REQ-588, REQ-653, REQ-654, REQ-655, REQ-677, REQ-680, REQ-681, REQ-712, REQ-713, REQ-714, REQ-715, REQ-718, REQ-719, REQ-773, REQ-881, REQ-882, REQ-883, REQ-884
 
-### fn `function registerExtensionStatusHooks(` (L2421-2440)
+### fn `function registerExtensionStatusHooks(` (L2389-2408)
 - @brief Registers shared wrappers for every supported pi lifecycle hook.
 - @details Installs one generic wrapper per intercepted hook so every resource,
 session, agent, model, tool, bash, and input event is routed through the
@@ -9451,7 +9337,7 @@ registered hook count. Side effects include hook registration.
 - @return {void} No return value.
 - @satisfies DES-002, REQ-113, REQ-114, REQ-115, REQ-116, REQ-117
 
-### fn `function setConfiguredPiUsereqTools(pi: ExtensionAPI, config: UseReqConfig, enabledTools: string[]): void` (L2450-2453)
+### fn `function setConfiguredPiUsereqTools(pi: ExtensionAPI, config: UseReqConfig, enabledTools: string[]): void` (L2418-2421)
 - @brief Replaces the configured active-tool selection and applies it immediately.
 - @details Normalizes the requested tool names, stores them in config, and synchronizes the active tool set with runtime registration state. Runtime is O(n + t). Side effect: mutates config and active tools.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -9459,26 +9345,26 @@ registered hook count. Side effects include hook registration.
 - @param[in,out] config {UseReqConfig} Mutable configuration object.
 - @return {void} No return value.
 
-### fn `function getDebugToolToggleNames(): PiUsereqStartupToolName[]` (L2461-2463)
+### fn `function getDebugToolToggleNames(): PiUsereqStartupToolName[]` (L2429-2431)
 - @brief Returns the canonical debug-tool toggle order.
 - @details Reuses the documented configurable-tool ordering so debug toggles list extension-owned tools before embedded tools and remain deterministic across sessions. Runtime is O(t log t). No external state is mutated.
 - @return {PiUsereqStartupToolName[]} Ordered debug-tool toggle names.
 - @satisfies REQ-242
 
-### fn `function resetDebugConfigToDefaults(config: UseReqConfig): void` (L2472-2482)
+### fn `function resetDebugConfigToDefaults(config: UseReqConfig): void` (L2440-2450)
 - @brief Restores the debug configuration subtree to its documented defaults.
-- @details Resets the persisted local debug enablement plus log path, prompt-content debug enablement plus prompt log path, tool-wrapper command registration, workflow-state filter, dedicated workflow-event logging, and selected tool plus prompt debug toggles without mutating unrelated settings. Runtime is O(1). Side effect: mutates `config`.
+- @details Resets the persisted debug enablement plus log path, prompt-content debug enablement plus prompt log path, tool-wrapper command registration, workflow-state filter, dedicated workflow-event logging, and selected tool plus prompt debug toggles without mutating unrelated settings. Runtime is O(1). Side effect: mutates `config`.
 - @param[in,out] config {UseReqConfig} Mutable configuration object.
 - @return {void} No return value.
 - @satisfies REQ-236, REQ-238, REQ-239, REQ-195, REQ-277, REQ-322, REQ-413, REQ-414, REQ-420
 
-### fn `function formatDebugMenuSummary(config: UseReqConfig): string` (L2490-2496)
+### fn `function formatDebugMenuSummary(config: UseReqConfig): string` (L2458-2464)
 - @brief Formats the top-level Debug summary value.
 - @details Emits the current global debug mode plus compact selected-tool and selected-prompt counts for right-aligned menu display. Runtime is O(n) in configured selector count. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {string} Compact debug summary string.
 
-### fn `function buildDebugMenuChoice(` (L2506-2519)
+### fn `function buildDebugMenuChoice(` (L2474-2487)
 - @brief Builds one debug-menu row with optional disabled styling.
 - @details Applies dim styling and disables selection whenever global debug is off for all rows except the global `Debug` toggle row. Runtime is O(1). No external state is mutated.
 - @param[in] choice {PiUsereqSettingsMenuChoice} Base debug-menu row.
@@ -9486,21 +9372,21 @@ registered hook count. Side effects include hook registration.
 - @return {PiUsereqSettingsMenuChoice} Styled debug-menu row.
 - @satisfies REQ-241
 
-### fn `async function selectDebugLogOnStatus(` (L2528-2556)
+### fn `async function selectDebugLogOnStatus(` (L2496-2524)
 - @brief Opens the workflow-state filter selector used by the Debug submenu.
 - @details Exposes `any` plus each canonical workflow state through the shared settings-menu renderer and returns the selected normalized filter or `undefined` when the user cancels the submenu. Runtime depends on user interaction count. Side effects are limited to transient custom-UI rendering.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
 - @param[in] currentValue {DebugLogOnStatus} Current persisted workflow-state filter.
 - @return {Promise<DebugLogOnStatus | undefined>} Selected workflow-state filter or `undefined` when cancelled.
 
-### fn `function buildDebugMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L2565-2679)
+### fn `function buildDebugMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L2533-2647)
 - @brief Builds the shared settings-menu choices for debug logging configuration.
 - @details Serializes global debug controls plus prompt-content debug controls, tool-wrapper command registration, workflow-state, dedicated workflow-event, per-tool, and per-prompt toggles into one submenu, deriving inventories from the canonical tool and prompt lists, dimming locked rows while debug is disabled, and appending the permanently disabled read-only `Generated log files` description row. Runtime is O(t + p). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered debug-menu choices.
 - @satisfies REQ-240, REQ-241, REQ-242, REQ-243, REQ-193, REQ-277, REQ-321, REQ-322, REQ-415, REQ-801
 
-### fn `async function configureDebugMenu(` (L2690-2895)
+### fn `async function configureDebugMenu(` (L2658-2863)
 - @brief Runs the interactive Debug submenu.
 - @details Lets the user toggle persisted local global debug enablement, prompt-content debug enablement plus prompt log path, tool-wrapper command registration, debug workflow filters, dedicated workflow-event logging, per-tool selectors, and per-prompt selectors while preserving row focus across re-renders, and keeps the read-only `Generated log files` description row permanently disabled. Runtime depends on user interaction count. Side effects include UI updates, config mutation and persistence, and optional debug command registration.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -9509,47 +9395,47 @@ registered hook count. Side effects include hook registration.
 - @return {Promise<void>} Promise resolved when the submenu closes.
 - @satisfies REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-241, REQ-242, REQ-243, REQ-192, REQ-193, REQ-195, REQ-277, REQ-321, REQ-322, REQ-323, REQ-413, REQ-414, REQ-415, REQ-420, REQ-426, REQ-801
 
-### fn `const updateDebugToolCommandsEnabled = (nextValue: unknown): void =>` (L2696-2703)
+### fn `const updateDebugToolCommandsEnabled = (nextValue: unknown): void =>` (L2664-2671)
 
-- type `type PiNotifyBooleanConfigKey =` (L2901)
+- type `type PiNotifyBooleanConfigKey =` (L2869)
 - @brief Represents one persisted boolean notification-setting key.
 - @details Restricts menu toggles to the global enable flags and completed/interrupted/failed event toggles used by command-notify, sound, and Pushover configuration. Compile-time only and introduces no runtime cost.
-- type `type PiNotifyEventBooleanConfigKey = Exclude<` (L2918)
+- type `type PiNotifyEventBooleanConfigKey = Exclude<` (L2886)
 - @brief Represents one persisted boolean notification event-toggle key.
 - @details Restricts shared event-submenu mutation helpers to completed/interrupted/failed toggles and excludes global enable flags. Compile-time only and introduces no runtime cost.
-- type `type PiNotifyEventId = "completed" | "interrupted" | "failed";` (L2927)
+- type `type PiNotifyEventId = "completed" | "interrupted" | "failed";` (L2895)
 - @brief Represents one shared prompt-end event identifier used by notification menus.
 - @details Restricts event-submenu rendering to the canonical completed/interrupted/failed domain shared by command-notify, sound, and Pushover routing. Compile-time only and introduces no runtime cost.
-### iface `interface PiNotifyEventRowDefinition` (L2933-2937)
+### iface `interface PiNotifyEventRowDefinition` (L2901-2905)
 - @brief Describes one shared prompt-end event row rendered inside notification event submenus.
 - @details Binds one canonical event identifier to the human-readable label and terminal-outcome description reused across command-notify, sound, and Pushover event menus. The interface is compile-time only and introduces no runtime cost.
 
-### iface `interface PiNotifyEventMenuDefinition` (L2943-2949)
+### iface `interface PiNotifyEventMenuDefinition` (L2911-2917)
 - @brief Describes one notification-system event submenu contract.
 - @details Binds the top-level launcher row, submenu title, toast prefix, and completed/interrupted/failed config keys for one notification transport. The interface is compile-time only and introduces no runtime cost.
 
-### fn `function togglePiNotifyFlag(config: UseReqConfig, key: PiNotifyBooleanConfigKey): boolean` (L2958-2961)
+### fn `function togglePiNotifyFlag(config: UseReqConfig, key: PiNotifyBooleanConfigKey): boolean` (L2926-2929)
 - @brief Flips one persisted boolean notification setting.
 - @details Negates the selected configuration flag in place and returns the resulting boolean value so callers can emit deterministic UI feedback. Runtime is O(1). Side effect: mutates `config`.
 - @param[in] key {PiNotifyBooleanConfigKey} Boolean configuration key to toggle.
 - @param[in,out] config {UseReqConfig} Mutable configuration object.
 - @return {boolean} Next enabled state.
 
-### fn `function resetPiNotifyConfigToDefaults(config: UseReqConfig): void` (L2970-2994)
+### fn `function resetPiNotifyConfigToDefaults(config: UseReqConfig): void` (L2938-2962)
 - @brief Restores notification-related settings to their documented defaults.
 - @details Copies the command-notify, sound, and Pushover configuration subtree from a fresh default config into the supplied mutable project config. Runtime is O(1). Side effect: mutates `config`.
 - @param[in,out] config {UseReqConfig} Mutable configuration object.
 - @return {void} No return value.
 - @satisfies REQ-174, REQ-178, REQ-184, REQ-195, REQ-196
 
-### fn `function formatPiNotifyPushoverPriority(priority: PiNotifyPushoverPriority): string` (L3003-3005)
+### fn `function formatPiNotifyPushoverPriority(priority: PiNotifyPushoverPriority): string` (L2971-2973)
 - @brief Formats one persisted Pushover priority for menu display.
 - @details Maps the canonical `0|1` priority domain to deterministic `Normal|High` labels reused by the Pushover configuration UI. Runtime is O(1). No external state is mutated.
 - @param[in] priority {PiNotifyPushoverPriority} Persisted Pushover priority.
 - @return {string} Menu-display label.
 - @satisfies REQ-172
 
-### fn `function formatPiNotifyEventMenuSummary(` (L3089-3097)
+### fn `function formatPiNotifyEventMenuSummary(` (L3057-3065)
 - @brief Formats the top-level summary value for one notification event submenu.
 - @details Counts enabled completed/interrupted/failed toggles for the selected transport and renders the result as `n/3 on` for right-aligned menu display. Runtime is O(1). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
@@ -9557,7 +9443,7 @@ registered hook count. Side effects include hook registration.
 - @return {string} Compact enabled-toggle summary.
 - @satisfies REQ-198
 
-### fn `function buildPiNotifyEventLauncherChoice(` (L3107-3117)
+### fn `function buildPiNotifyEventLauncherChoice(` (L3075-3085)
 - @brief Builds the top-level launcher row for one notification event submenu.
 - @details Reuses the shared completed/interrupted/failed summary renderer so the `Notifications` menu can expose dedicated event editors for command-notify, sound, and Pushover in a uniform shape. Runtime is O(1). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
@@ -9565,7 +9451,7 @@ registered hook count. Side effects include hook registration.
 - @return {PiUsereqSettingsMenuChoice} Launcher row for the selected event submenu.
 - @satisfies REQ-181, REQ-183, REQ-165, REQ-198
 
-### fn `function buildPiNotifyEventMenuChoices(` (L3127-3143)
+### fn `function buildPiNotifyEventMenuChoices(` (L3095-3111)
 - @brief Builds the shared settings-menu choices for one notification event submenu.
 - @details Serializes completed/interrupted/failed rows with right-aligned `on|off` values, then appends a value-less `Reset defaults` row for submenu-scoped mutation control. Runtime is O(1). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
@@ -9573,7 +9459,7 @@ registered hook count. Side effects include hook registration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered event-submenu choice vector.
 - @satisfies REQ-188, REQ-193, REQ-198
 
-### fn `function resetPiNotifyEventMenuToDefaults(` (L3153-3161)
+### fn `function resetPiNotifyEventMenuToDefaults(` (L3121-3129)
 - @brief Restores one notification event submenu to its documented defaults.
 - @details Copies only the completed/interrupted/failed toggles referenced by the supplied submenu contract from a fresh default config into the mutable project config. Runtime is O(1). Side effect: mutates `config`.
 - @param[in] eventMenu {PiNotifyEventMenuDefinition} Notification-system event submenu contract.
@@ -9581,7 +9467,7 @@ registered hook count. Side effects include hook registration.
 - @return {void} No return value.
 - @satisfies REQ-174, REQ-178, REQ-184, REQ-195
 
-### fn `function resolvePiNotifyEventLabel(` (L3171-3178)
+### fn `function resolvePiNotifyEventLabel(` (L3139-3146)
 - @brief Resolves the human-readable event label for one event-toggle config key.
 - @details Matches the supplied config key against the submenu contract and returns the corresponding completed/interrupted/failed menu label for deterministic notification toasts. Runtime is O(1). No external state is mutated.
 - @param[in] key {PiNotifyEventBooleanConfigKey} Event-toggle configuration key.
@@ -9589,7 +9475,7 @@ registered hook count. Side effects include hook registration.
 - @return {string} Human-readable event label.
 - @satisfies REQ-188, REQ-198
 
-### fn `async function configurePiNotifyEventMenu(` (L3189-3265)
+### fn `async function configurePiNotifyEventMenu(` (L3157-3233)
 - @brief Runs one dedicated notification event submenu.
 - @details Reuses the shared settings-menu renderer to toggle completed/interrupted/failed delivery flags, preserve row focus, and apply submenu-scoped reset semantics for command-notify, sound, or Pushover events. Runtime depends on user interaction count. Side effects include UI updates and config mutation.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
@@ -9598,14 +9484,14 @@ registered hook count. Side effects include hook registration.
 - @return {Promise<void>} Promise resolved when the submenu closes.
 - @satisfies REQ-188, REQ-192, REQ-193, REQ-195, REQ-198
 
-### fn `function buildPiNotifyPushoverRows(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L3274-3324)
+### fn `function buildPiNotifyPushoverRows(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L3242-3292)
 - @brief Builds the direct Pushover rows rendered inside `Notifications`.
 - @details Serializes the global enable flag, shared-event submenu launcher, priority, title, text, and credential rows into right-valued menu items appended after the sound-command rows, dims and disables the enable row until both credentials are populated, renders the locked value as `configure user/token keys first`, and escapes control characters for the single-line `Pushover text` value. Runtime is O(n) in the rendered text-template length. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered direct Pushover rows.
 - @satisfies REQ-163, REQ-165, REQ-172, REQ-184, REQ-185, REQ-198, REQ-234, REQ-235, REQ-443, REQ-444, REQ-446
 
-### fn `async function selectPiNotifyPushoverPriority(` (L3334-3362)
+### fn `async function selectPiNotifyPushoverPriority(` (L3302-3330)
 - @brief Opens the shared settings-menu selector for Pushover priority.
 - @details Reuses the pi-usereq settings-menu renderer so Pushover priority selection remains stylistically aligned with the notification menus and appends a value-less subtree-local `Reset defaults` row. Runtime depends on user interaction count. Side effects are limited to transient custom-UI rendering.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
@@ -9613,14 +9499,14 @@ registered hook count. Side effects include hook registration.
 - @return {Promise<PiNotifyPushoverPriority | "reset-defaults" | undefined>} Selected priority, reset action, or `undefined` when cancelled.
 - @satisfies REQ-172, REQ-192
 
-### fn `function buildPiNotifyMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L3371-3429)
+### fn `function buildPiNotifyMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L3339-3397)
 - @brief Builds the shared settings-menu choices for notification configuration.
 - @details Serializes command-notify, sound, and Pushover blocks with dedicated shared-event submenu launchers so the settings-menu renderer can expose one unified but modular configuration surface, including locked Pushover enablement, persisted boot-sound rows that stay decoupled from the active runtime sound level, and escaped single-line rendering for `Pushover text`. Runtime is O(n) in the longest rendered command or text field. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered notification-menu choice vector.
 - @satisfies REQ-137, REQ-149, REQ-150, REQ-151, REQ-152, REQ-163, REQ-164, REQ-165, REQ-172, REQ-179, REQ-181, REQ-183, REQ-188, REQ-193, REQ-198, REQ-234, REQ-235, REQ-289
 
-### fn `async function selectPiNotifySoundLevel(` (L3439-3479)
+### fn `async function selectPiNotifySoundLevel(` (L3407-3447)
 - @brief Opens the shared settings-menu selector for the persisted boot sound level.
 - @details Reuses the pi-usereq settings-menu renderer so boot-sound selection remains stylistically aligned with the notification menu, keeps the active runtime sound level unchanged, and appends a value-less subtree-local `Reset defaults` row. Runtime depends on user interaction count. Side effects are limited to transient custom-UI rendering.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
@@ -9628,7 +9514,7 @@ registered hook count. Side effects include hook registration.
 - @return {Promise<PiNotifySoundLevel | "reset-defaults" | undefined>} Selected boot sound level, reset action, or `undefined` when cancelled.
 - @satisfies REQ-131, REQ-179, REQ-192, REQ-289
 
-### fn `async function configurePiNotifyMenu(` (L3489-3775)
+### fn `async function configurePiNotifyMenu(` (L3457-3743)
 - @brief Runs the interactive notification-configuration menu.
 - @details Exposes command-notify, sound, and Pushover controls through the shared settings-menu renderer, persists every notification subtree mutation into global configuration, delegates completed/interrupted/failed toggles to dedicated event submenus, preserves boot-sound edits without altering the active runtime sound level, keeps `Enable pushover` locked until both credentials are populated, decodes escaped control-sequence input for `Pushover text`, and preserves row focus across menu re-renders. Runtime depends on user interaction count. Side effects include UI updates and config mutation.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
@@ -9636,7 +9522,7 @@ registered hook count. Side effects include hook registration.
 - @return {Promise<boolean>} `true` when the sound-toggle shortcut changed.
 - @satisfies REQ-131, REQ-133, REQ-134, REQ-137, REQ-163, REQ-164, REQ-165, REQ-172, REQ-179, REQ-181, REQ-183, REQ-184, REQ-188, REQ-192, REQ-193, REQ-195, REQ-196, REQ-198, REQ-234, REQ-235, REQ-288, REQ-289
 
-### fn `function registerPiNotifyShortcut(` (L3790-3813)
+### fn `function registerPiNotifyShortcut(` (L3758-3781)
 - @brief Registers the configurable notification-sound shortcut when supported.
 - @details Loads the current effective config, registers one raw pi shortcut when
 the runtime exposes `registerShortcut(...)`, cycles only the active runtime
@@ -9649,20 +9535,20 @@ registration and status updates.
 - @return {void} No return value.
 - @satisfies REQ-134, REQ-180, REQ-286, REQ-287
 
-- type `type PromptModelSelectionApiSurface = {` (L3819)
+- type `type PromptModelSelectionApiSurface = {` (L3787)
 - @brief Describes the loosely-typed pi extension API surface required by model re-application.
 - @details Narrows the runtime API to the model appliers and thinking-level probe accessed defensively so legacy hosts and offline harnesses without `setModel`, `setThinkingLevel`, or `getThinkingLevel` degrade to a documented warning instead of a runtime exception. The alias is compile-time only and introduces no runtime cost.
-- type `type PromptModelSelectionContextSurface = {` (L3829)
+- type `type PromptModelSelectionContextSurface = {` (L3797)
 - @brief Describes the loosely-typed context surface required by model re-application.
 - @details Narrows extension contexts to the active model, thinking level, and model registry probe used to capture the pre-switch selection and to evaluate the duplicate-skip guard after session replacement. The alias is compile-time only and introduces no runtime cost.
-### fn `function resolveCurrentModelSelection(` (L3842-3858)
+### fn `function resolveCurrentModelSelection(` (L3810-3826)
 - @brief Captures the active model provider and identifier from one loosely-typed context model.
 - @details Validates that the runtime model object exposes non-empty string provider and identifier fields and emits the serializable selection fact stored inside the prompt execution plan, returning undefined when the runtime exposes no usable model so preflight capture never throws. Runtime is O(1). No external state is mutated.
 - @param[in] model {unknown} Active runtime model object from `ctx.model`.
 - @return {PromptCommandModelSelection | undefined} Serializable provider plus identifier fact, or undefined when unavailable.
 - @satisfies REQ-366
 
-### fn `function resolveCurrentThinkingLevel(pi: ExtensionAPI, ctx: unknown): string | undefined` (L3868-3886)
+### fn `function resolveCurrentThinkingLevel(pi: ExtensionAPI, ctx: unknown): string | undefined` (L3836-3854)
 - @brief Captures the active thinking level from the runtime API or fallback context.
 - @details Prefers `pi.getThinkingLevel()` when the host exposes it and falls back to the context `thinkingLevel` probe, returning undefined for legacy hosts or offline harnesses that provide neither so capture stays advisory. Runtime is O(1). No external state is mutated.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -9670,7 +9556,7 @@ registration and status updates.
 - @return {string | undefined} Active thinking level, or undefined when unavailable.
 - @satisfies REQ-366, REQ-371
 
-### fn `function resolvePromptCommandModelSurface(` (L3896-3920)
+### fn `function resolvePromptCommandModelSurface(` (L3864-3888)
 - @brief Builds the loosely-typed model-selection surface from the runtime API plus context.
 - @details Wraps `setModel` and `setThinkingLevel` with defensive function probes so the surface only exposes appliers the running host actually implements, and copies the context model, thinking level, and model registry used by the guarded re-apply comparison. The supplied api MUST be the latest live extension api bound to the active session runner because pi invalidates captured extension apis after session replacement. Returns undefined when no context is available so re-application degrades to a not-attempted skip. Runtime is O(1). No external state is mutated.
 - @param[in] pi {ExtensionAPI} Latest live extension api instance supplying the session-scoped model appliers; after session replacement callers pass the rebound api rather than a captured pre-switch api.
@@ -9678,7 +9564,7 @@ registration and status updates.
 - @return {PromptCommandModelSelectionSurface | undefined} Re-apply surface, or undefined when no context exists.
 - @satisfies REQ-367, REQ-370, REQ-371
 
-### fn `async function reapplyCapturedPromptModelSelection(` (L3932-3948)
+### fn `async function reapplyCapturedPromptModelSelection(` (L3900-3916)
 - @brief Re-applies one captured model selection onto the active post-switch session.
 - @details Builds the guarded re-apply surface from the latest process-scoped extension api plus context, preferring the api written by the most recent extension bind because pi invalidates the api captured before session replacement, and falls back to the caller-supplied api for hosts that do not rebind. Forwards the captured selection plus thinking level into `reapplyPromptCommandSessionSelection(...)` and routes every warning through `notifyContextSafely(...)` so stale replacement contexts after session replacement never abort orchestration. Runtime is O(1) plus one awaited model mutation. Side effects include session-scoped model and thinking-level mutation plus stale-safe warning notifications.
 - @param[in] selection {PromptCommandModelSelection | undefined} Captured model provider plus identifier.
@@ -9688,15 +9574,15 @@ registration and status updates.
 - @return {Promise<void>} Promise resolved once the guarded re-application completed.
 - @satisfies REQ-367, REQ-368, REQ-369, REQ-370, REQ-371, REQ-372
 
-### fn `function resolveReqWtdPromptRequest(` (L3956-3982)
+### fn `function resolveReqWtdPromptRequest(` (L3924-3950)
 - @brief Resolves the prompt execution plan targeted by `req-wtd` worktree disposal.
 - @details Prefers the current in-memory active request, then the current in-memory pending request, then the process-scoped persisted prompt runtime state so the dedicated worktree-disposal command can recover from same-host unclean prompt termination after session replacement. Runtime is O(1). No external state is mutated.
 - @param[in] statusController {PiUsereqStatusController} Mutable status controller.
 - @return {PromptCommandExecutionPlan | undefined} Recoverable prompt execution plan when one remains available.
 
-### fn `const isWorktreeBacked = (request: PromptCommandExecutionPlan | undefined): request is PromptCommandExecutionPlan =>` (L3959-3966)
+### fn `const isWorktreeBacked = (request: PromptCommandExecutionPlan | undefined): request is PromptCommandExecutionPlan =>` (L3927-3934)
 
-### fn `function registerReqWtdCommand(` (L3992-4067)
+### fn `function registerReqWtdCommand(` (L3960-4035)
 - @brief Registers the specialized `req-wtd` slash command.
 - @details Registers the non-agentic worktree-disposal command that accepts any current workflow state, reuses persisted prompt runtime state when available, restores the original session-backed `base-path`, returns the client to the main branch, force-removes only the resolved target worktree plus its branch with or without active changes, clears recoverable prompt state when restoration succeeds while preserving the captured Next-Workflow array so queued commands stay executable from the restored `idle` state (REQ-670), re-applies the captured model selection after returning the active session to the main `base-path`, notifies pi without starting an LLM session or creating a worktree, and dispatches no command-notify, sound, or Pushover prompt-end effect. Runtime is dominated by session restoration plus git cleanup. Side effects include command registration, status-controller mutation, active-session replacement, worktree deletion, branch deletion, and UI notifications.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -9704,9 +9590,9 @@ registration and status updates.
 - @return {void} No return value.
 - @satisfies REQ-308, REQ-309, REQ-310, REQ-311, REQ-369, REQ-447, REQ-441, REQ-656, REQ-663, REQ-670, REQ-775, REQ-815, REQ-816, REQ-817, REQ-818, REQ-819, REQ-820, REQ-821
 
-### fn `const wtdCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L3996-4061)
+### fn `const wtdCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L3964-4029)
 
-### fn `function registerReqReferencesCommand(` (L4077-4144)
+### fn `function registerReqReferencesCommand(` (L4045-4112)
 - @brief Registers the specialized `req-references` slash command.
 - @details Registers the non-agentic references-maintenance command that rejects non-startable invocations by transitioning workflow state to `error` before direct execution, otherwise reuses slash-command-owned git validation, records request `references`, transitions workflow state through `checking|running|done`, regenerates `REFERENCES.md` directly from configured source directories, stages only the generated file, creates the fixed-message git commit, verifies repository cleanliness, appends one durable `pi-usereq.command-report` session entry recording the executed operations with their outcomes so the report renders in the transcript and survives session restore, emits execution notifications that conform to the operations actually performed — one stating whether the references file was updated or already matched the generated content and one stating whether the fixed-message commit was created or skipped — regardless of the update and commit outcomes, and dispatches no command-notify, sound, or Pushover prompt-end effect for completed or failed runs, all without starting an LLM session or creating a worktree. Runtime is dominated by git subprocess execution plus source-summary generation. Side effects include command registration, status-controller mutation, filesystem writes, git index/history mutation, session-entry persistence, and UI notifications.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -9714,9 +9600,9 @@ registration and status updates.
 - @return {void} No return value.
 - @satisfies REQ-200, REQ-221, REQ-224, REQ-298, REQ-299, REQ-300, REQ-301, REQ-302, REQ-303, REQ-436, REQ-437, REQ-438, REQ-441, REQ-447, REQ-663
 
-### fn `const referencesCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4081-4138)
+### fn `const referencesCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4049-4106)
 
-### fn `function registerReqAuditCommand(` (L4154-4208)
+### fn `function registerReqAuditCommand(` (L4122-4176)
 - @brief Registers the specialized non-agentic `req-audit` slash command.
 - @details Registers the dedicated static-checker installation-audit command that auto-recovers terminal `error` or `warning` workflow state to `idle` before the startability gate, rejects in-flight invocation by transitioning workflow state to `error`, otherwise resolves the audited project base from an optional `--prj-base <path>` command argument falling back to the live bootstrap cwd, loads the effective static-check configuration of that project base from the existing local and global configuration scopes without mutating persisted configuration, records `audit` as the active request, transitions workflow state through `checking|running|done`, verifies every configured `Command` checker executable through the shared static-check executable resolution, renders the audit table grouped by language with `language`, `static-check`, and `installed` columns into the editor without starting an LLM session, dispatching a prompt message, or creating a worktree, emits one info outcome notification counting the audited configured checkers and missing executables through the stale-context-safe deferred-delivery helper, dispatches no command-notify, sound, or Pushover prompt-end effect, and returns to `audit ➔ done`. Runtime is dominated by executable resolution probing. Side effects include command registration, status-controller mutation, filesystem reads, editor-text mutation, and UI notifications.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -9724,9 +9610,9 @@ registration and status updates.
 - @return {void} No return value.
 - @satisfies DES-049, REQ-221, REQ-224, REQ-439, REQ-441, REQ-447, REQ-635, REQ-663, REQ-842, REQ-843, REQ-844, REQ-845, REQ-846, REQ-847, REQ-848
 
-### fn `const auditCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4158-4202)
+### fn `const auditCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4126-4170)
 
-### fn `function registerReqContinueCommand(` (L4218-4276)
+### fn `function registerReqContinueCommand(` (L4186-4244)
 - @brief Registers the specialized `req-continue` slash command.
 - @details Registers the dedicated chain-continuation command with two argument modes (REQ-659). A parameter-less invocation performs only the printing operation (REQ-738, REQ-739): it snapshots the captured Next-Workflow array, writes the Next-Workflow section table rendered by `formatNextWorkflowCommandTable(...)` into the editor, or the documented empty-list placeholder for an empty array (REQ-741), runs from every workflow state without applying the startability gate or transitioning workflow state, emits no notification, and never mutates the captured array (REQ-740); stale replacement-session editor rejections are suppressed. A parameterized invocation is orchestration-transparent (REQ-660): it requires one integer ordinal (REQ-662), resynchronizes a stale idle replacement runtime from the persisted terminal workflow state before delegation so the delegated command observes exactly the workflow state it would observe on direct invocation (REQ-663, REQ-656), applies no startability gate and performs no workflow-state transition or busy-state rejection of its own, terminates with a deterministic error without any operation and without transitioning the workflow state on an empty Next-Workflow array (REQ-661), selects the one-based ordinal entry, and delegates the selected pi-usereq command through its registered handler with the captured input text exactly like a manual user invocation while the delegated command owns every gate, every workflow-state transition, and every terminal outcome, so `/req-continue` itself never terminates with the `continue` to `done` transition (REQ-664). Runtime is O(n) in aggregate captured entry length for the print branch and O(1) for registration; dispatch cost is delegated to the selected command. Side effects include command registration, process-scoped handler registration, editor-text mutation for the print branch, delegated preflight, prompt dispatch, worktree orchestration, and UI notifications.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -9734,18 +9620,18 @@ registration and status updates.
 - @return {void} No return value.
 - @satisfies DES-040, REQ-656, REQ-659, REQ-660, REQ-661, REQ-662, REQ-663, REQ-664, REQ-670, REQ-738, REQ-739, REQ-740, REQ-741
 
-### fn `const continueCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4222-4270)
+### fn `const continueCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4190-4238)
 
-### fn `function registerReqPrintResultCommand(pi: ExtensionAPI): void` (L4285-4306)
+### fn `function registerReqPrintResultCommand(pi: ExtensionAPI): void` (L4253-4274)
 - @brief Registers the specialized non-agentic `req-print-result` slash command.
 - @details Registers the dedicated reprint command with two behaviors (REQ-776, REQ-777, REQ-778, REQ-779): a retained-message invocation redelivers the exact final context-retention notification message captured at the last retention emission through the same UI-notification channel with the identical info severity, so the ANSI report printout, Next-Workflow command table, retention sentence, and `/req-continue` command table reprint byte-identically after the pi TUI cleared the original notification — for example through a model-selection redraw; a missing-retention invocation terminates with one deterministic error notification plus a `ReqError` without mutating any captured state. The command performs no orchestration: it applies no startability gate, performs no workflow dispatch or workflow-state transition, sends no session message, performs no session switch, and mutates neither the captured Next-Workflow array nor the retained message, staying runnable from every workflow state. Runtime is O(n) in retained message length per invocation and O(1) for registration. Side effects include command registration, process-scoped handler registration for `/req-continue` delegation, and UI notification delivery.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
 - @return {void} No return value.
 - @satisfies REQ-655, REQ-663, REQ-776, REQ-777, REQ-778, REQ-779, REQ-780
 
-### fn `const printResultCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4286-4300)
+### fn `const printResultCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4254-4268)
 
-### fn `function registerPromptCommands(` (L4316-4517)
+### fn `function registerPromptCommands(` (L4284-4485)
 - @brief Registers bundled prompt-backed commands with the extension.
 - @details Creates one prompt-template-backed `req-<prompt>` command per bundled prompt name. Each handler resynchronizes a stale idle replacement runtime from the persisted terminal workflow state before gating, rejects non-startable workflow state by transitioning the shared workflow state to `error` before command-side preflight, resolves the agentic-flow kind (`new` for the `idle` bootstrap state, `continue` for any other startable state) before the `checking` transition, resolves the covered user-request text from raw command input before prompt preparation, renders the on-screen command invocation summary with that resolved user-request text whose `User's Request:` label renders alone on one line with the request text starting on the following line, otherwise records the prompt name as the active request and transitions the shared workflow state through `checking`, `error`, `running`, and `done`, inspects the configured `src-dir` git file inventory for `req-workflow` and writes the no-source `WORKFLOW.md` placeholder plus `done` terminal state when no supported source file exists, runs dedicated prompt-command git and required-doc preflight checks, optionally prepares a dedicated worktree execution plan using the active session directory, persists the prompt metadata needed for switch-triggered rebinding, switches the active session to the verified execution cwd before prompt handoff, logs dedicated workflow-activation diagnostics, renders the prompt with flow-gated context-file injection, wipes the captured Next-Workflow array immediately before prompt dispatch of a `new` agentic flow so failed pre-checks preserve queued commands, starts prompt delivery into the forked active session, records `running` immediately after delivery handoff begins, saves the exact command invocation summary plus the delivered prompt content into the debug prompt log path as separate `-request` and `-prompt` files when prompt debug logging is enabled, and then awaits the wrapped prompt-delivery promise whose stale post-restore rejections are suppressed. Runtime is O(p) for registration; handler cost depends on prompt preflight, worktree preparation, session switching, prompt rendering, prompt dispatch, and optional debug logging. Side effects include command registration, status-controller mutation, worktree creation, active-session replacement, optional worktree rollback, optional prompt-debug file creation, user-message delivery during execution, and optional debug-log writes.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -9753,16 +9639,16 @@ registration and status updates.
 - @return {void} No return value.
 - @satisfies REQ-004, REQ-067, REQ-068, REQ-169, REQ-200, REQ-201, REQ-202, REQ-203, REQ-206, REQ-207, REQ-219, REQ-220, REQ-221, REQ-224, REQ-225, REQ-226, REQ-227, REQ-245, REQ-246, REQ-247, REQ-277, REQ-281, REQ-377, REQ-416, REQ-417, REQ-418, REQ-427, REQ-428, REQ-621, REQ-622, REQ-623, REQ-649, REQ-663, REQ-669, REQ-774, REQ-781, REQ-792, REQ-794, REQ-795, REQ-823, REQ-824, REQ-825, REQ-826, REQ-827, REQ-828, REQ-829
 
-### fn `const promptCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4321-4510)
+### fn `const promptCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4289-4478)
 
-### fn `function registerAgentTools(pi: ExtensionAPI): void` (L4527-4826)
+### fn `function registerAgentTools(pi: ExtensionAPI): void` (L4495-4794)
 - @brief Registers pi-usereq agent tools exposed to the model.
 - @details Defines the tool schemas, prompt metadata, and execution handlers that bridge extension tool calls into tool-runner operations without registering duplicate custom slash commands for the same capabilities. Runtime is O(t) for registration; execution cost depends on the selected tool. Side effects include tool registration.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
 - @return {void} No return value.
 - @satisfies REQ-005, REQ-010, REQ-011, REQ-014, REQ-017, REQ-044, REQ-069, REQ-070, REQ-071, REQ-072, REQ-073, REQ-074, REQ-075, REQ-076, REQ-077, REQ-078, REQ-079, REQ-080, REQ-089, REQ-090, REQ-091, REQ-092, REQ-093, REQ-094, REQ-095, REQ-096, REQ-097, REQ-098, REQ-099, REQ-100, REQ-101, REQ-102, REQ-293, REQ-294, REQ-295, REQ-296, REQ-297
 
-### fn `function buildPiUsereqToolsMenuChoices(pi: ExtensionAPI, config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L4896-4921)
+### fn `function buildPiUsereqToolsMenuChoices(pi: ExtensionAPI, config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L4864-4889)
 - @brief Builds the shared settings-menu choices for startup-tool management.
 - @details Serializes startup-tool actions into right-valued menu rows consumed by the shared settings-menu renderer while omitting the removed status-reference action. Runtime is O(t) in configurable-tool count. No external state is mutated.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -9770,7 +9656,7 @@ registration and status updates.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered startup-tool menu choices.
 - @satisfies REQ-007, REQ-150, REQ-151, REQ-152, REQ-153, REQ-154, REQ-193
 
-### fn `function buildPiUsereqToolToggleChoices(pi: ExtensionAPI, config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L4931-4945)
+### fn `function buildPiUsereqToolToggleChoices(pi: ExtensionAPI, config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L4899-4913)
 - @brief Builds the shared settings-menu choices for per-tool startup toggles.
 - @details Exposes every configurable startup tool as one row whose right-side value reports the current enabled state, preserves the documented custom/files/embedded/default-disabled ordering, and appends a value-less subtree-local `Reset defaults` row. Runtime is O(t) in configurable-tool count. No external state is mutated.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -9778,7 +9664,7 @@ registration and status updates.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered per-tool toggle choices.
 - @satisfies REQ-007, REQ-151, REQ-152, REQ-153, REQ-154, REQ-231, REQ-232
 
-### fn `async function configurePiUsereqToolsMenu(` (L4956-5073)
+### fn `async function configurePiUsereqToolsMenu(` (L4924-5041)
 - @brief Runs the interactive active-tool configuration menu.
 - @details Synchronizes runtime active tools with the effective config, renders startup-tool actions through the shared settings-menu UI, persists enablement changes into global configuration, preserves the documented per-tool ordering, and updates configuration state in response to selections until the user exits. Runtime depends on user interaction count. Side effects include UI updates, active-tool changes, and config mutation.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -9787,78 +9673,78 @@ registration and status updates.
 - @return {Promise<void>} Promise resolved when the menu closes.
 - @satisfies REQ-007, REQ-063, REQ-064, REQ-150, REQ-151, REQ-152, REQ-153, REQ-154, REQ-193, REQ-231, REQ-232
 
-### fn `function getStaticCheckLanguageConfigForMenu(` (L5082-5087)
+### fn `function getStaticCheckLanguageConfigForMenu(` (L5050-5055)
 - @brief Resolves one static-check language config for menu rendering.
 - @details Returns the configured per-language static-check object when present and otherwise synthesizes a disabled empty-language object so menu code can render all supported languages deterministically. Runtime is O(1). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @param[in] language {string} Canonical language name.
 - @return {StaticCheckLanguageConfig} Resolved per-language config object.
 
-### fn `function countConfiguredStaticCheckLanguages(config: UseReqConfig): number` (L5095-5097)
+### fn `function countConfiguredStaticCheckLanguages(config: UseReqConfig): number` (L5063-5065)
 - @brief Counts languages that currently expose at least one configured checker.
 - @details Treats configured-but-disabled languages as configured when their checker list is non-empty so removal actions remain deterministic. Runtime is O(l). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {number} Number of languages with at least one configured checker.
 
-### fn `function countEnabledStaticCheckLanguages(config: UseReqConfig): number` (L5105-5107)
+### fn `function countEnabledStaticCheckLanguages(config: UseReqConfig): number` (L5073-5075)
 - @brief Counts languages whose static-check enable flag is on.
 - @details Counts only languages whose persisted per-language config explicitly sets `enabled=enable`, regardless of checker count. Runtime is O(l). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {number} Number of enabled languages.
 
-### fn `function resetStaticCheckConfig(config: UseReqConfig): void` (L5116-5118)
+### fn `function resetStaticCheckConfig(config: UseReqConfig): void` (L5084-5086)
 - @brief Restores the documented static-check default configuration.
 - @details Replaces the mutable config subtree with a fresh clone of the documented per-language defaults so menu reset actions restore both enable flags and checker lists in one step. Runtime is O(l + c). Side effect: mutates `config`.
 - @param[in,out] config {UseReqConfig} Mutable configuration object.
 - @return {void} No return value.
 - @satisfies REQ-250, REQ-251, REQ-252
 
-### fn `function formatStaticCheckLanguagesSummary(config: UseReqConfig): string` (L5126-5128)
+### fn `function formatStaticCheckLanguagesSummary(config: UseReqConfig): string` (L5094-5096)
 - @brief Summarizes enabled and configured static-check languages.
 - @details Counts enabled languages and languages with at least one checker, then emits one compact summary string suitable for the top-level configuration menu. Runtime is O(l). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {string} Compact summary string.
 
-### fn `function buildStaticCheckMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L5137-5181)
+### fn `function buildStaticCheckMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L5105-5149)
 - @brief Builds the shared settings-menu choices for static-check management.
 - @details Serializes guided Command-oriented add and remove actions, renders one direct on/off toggle row for every supported language, and appends canonical terminal rows while omitting raw-spec and reference-only actions. Runtime is O(l). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered static-check menu choices.
 - @satisfies REQ-008, REQ-150, REQ-151, REQ-152, REQ-153, REQ-154, REQ-160, REQ-161, REQ-193, REQ-248, REQ-345, REQ-347
 
-### fn `function buildSupportedStaticCheckLanguageChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L5189-5206)
+### fn `function buildSupportedStaticCheckLanguageChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L5157-5174)
 - @brief Builds the shared settings-menu choices for supported static-check languages.
 - @details Exposes every supported language as one row whose right-side value reports extensions, enablement, and configured checker count for guided Command configuration flows, then appends subtree-local terminal rows. Runtime is O(l). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered language-choice vector.
 
-### fn `function buildConfiguredStaticCheckLanguageChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L5214-5231)
+### fn `function buildConfiguredStaticCheckLanguageChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L5182-5199)
 - @brief Builds the shared settings-menu choices for configured static-check languages.
 - @details Exposes only languages whose checker lists are non-empty so removal remains deterministic, then appends subtree-local terminal rows. Runtime is O(l). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered configured-language vector.
 
-### fn `function formatStaticCheckCheckerEntry(entry: StaticCheckEntry): string` (L5239-5243)
+### fn `function formatStaticCheckCheckerEntry(entry: StaticCheckEntry): string` (L5207-5211)
 - @brief Formats one static-check checker entry as a compact command summary.
 - @details Joins the module command plus its parameter list into a single shell-like token sequence so inspection and confirmation menus can render checker identity deterministically. Runtime is O(p) in parameter count. No external state is mutated.
 - @param[in] entry {StaticCheckEntry} Static-check configuration entry.
 - @return {string} Compact command summary string.
 
-### fn `function formatStaticCheckLanguageCheckerSummary(config: UseReqConfig, language: string): string` (L5252-5258)
+### fn `function formatStaticCheckLanguageCheckerSummary(config: UseReqConfig, language: string): string` (L5220-5226)
 - @brief Summarizes every configured checker for one language as a delimited command list.
 - @details Joins each checker entry summary with `; ` so the value column exposes the full language configuration in one row. Runtime is O(c * p). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @param[in] language {string} Canonical language name.
 - @return {string} Delimited checker summary string, or `(none)` when no checkers are configured.
 
-### fn `function buildStaticCheckViewChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L5267-5312)
+### fn `function buildStaticCheckViewChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L5235-5280)
 - @brief Builds the shared settings-menu choices for the read-only static-check inspection submenu.
 - @details Exposes only configured languages as disabled rows whose value column renders the full checker command list, appends one selectable `Close` row, and emits a disabled placeholder when no language is configured so the submenu never mutates configuration. Runtime is O(l * c * p). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered read-only inspection choices.
 - @satisfies REQ-346
 
-### fn `function buildStaticCheckRemovalConfirmationChoices(` (L5322-5360)
+### fn `function buildStaticCheckRemovalConfirmationChoices(` (L5290-5328)
 - @brief Builds the confirmation submenu choices for removing one configured static-check language.
 - @details Renders each configured checker as a disabled preview row, appends explicit approve and abort actions, and falls back to one disabled no-op row when the language has no checkers. Runtime is O(c * p). No external state is mutated.
 - @param[in] language {string} Canonical language name targeted for removal.
@@ -9866,7 +9752,7 @@ registration and status updates.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered removal-confirmation choices.
 - @satisfies REQ-349
 
-### fn `async function confirmStaticCheckRemoval(` (L5371-5382)
+### fn `async function confirmStaticCheckRemoval(` (L5339-5350)
 - @brief Opens one explicit removal-confirmation submenu for a configured static-check language.
 - @details Renders the targeted checker entries before removal and returns `true` only when the user selects the explicit approval action. Runtime depends on user interaction count. Side effects are limited to transient custom-UI rendering.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
@@ -9875,15 +9761,15 @@ registration and status updates.
 - @return {Promise<boolean>} `true` when the removal is explicitly approved.
 - @satisfies REQ-349
 
-### fn `async function configureStaticCheckMenu(` (L5392-5571)
+### fn `async function configureStaticCheckMenu(` (L5360-5539)
 - @brief Runs the interactive static-check configuration menu.
-- @details Lets the user add, inspect, confirm-before-remove, and reset global Command entries, toggle direct local per-language enable flags, and reset the subtree to documented defaults through the shared settings-menu renderer until the user exits. Runtime depends on user interaction count. Side effects include UI updates and config mutation.
+- @details Lets the user add, inspect, confirm-before-remove, and reset Command entries, toggle per-language enable flags, and reset the subtree to documented defaults through the shared settings-menu renderer until the user exits. Runtime depends on user interaction count. Side effects include UI updates and config mutation.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
 - @param[in,out] config {UseReqConfig} Mutable configuration object.
 - @return {Promise<void>} Promise resolved when the menu closes.
 - @satisfies REQ-008, REQ-151, REQ-152, REQ-153, REQ-154, REQ-160, REQ-161, REQ-193, REQ-195, REQ-248, REQ-253, REQ-345, REQ-346, REQ-347, REQ-348, REQ-349
 
-### fn `function formatContextFilesSummary(` (L5582-5597)
+### fn `function formatContextFilesSummary(` (L5550-5565)
 - @brief Summarizes the `Context Files` flag state with measured sizes and context occupancy for the top-level menu value column.
 - @details Renders the three context-file flags as compact `name:on|off` segments in the documented order, appending `(<chars>c/<tokens>t)` measured size facts to every enabled segment, then appends the occupancy suffix computed from the enabled existing token total against the selected model max input context (`[<percent>% context]`, or `[<percent>%/1.0M* context]` with the documented fallback) whenever that total contributes tokens, wrapping the unchanged suffix in intense-red ANSI styling through the shared threshold helper when the displayed percentage exceeds the documented 80-percent menu alert threshold, while disabled segments stay plain `name:off`. Runtime is O(1) in segment count. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
@@ -9892,7 +9778,7 @@ registration and status updates.
 - @return {string} Compact `Context Files` summary string with the threshold-styled occupancy suffix.
 - @satisfies REQ-327, REQ-376, REQ-402, REQ-403, REQ-404, REQ-405, REQ-768
 
-### fn `function buildContextFilesMenuChoices(` (L5608-5651)
+### fn `function buildContextFilesMenuChoices(` (L5576-5619)
 - @brief Builds the shared settings-menu choices for the `Context Files` submenu.
 - @details Exposes one inline toggle row per context file in the documented `REQUIREMENTS.md`, `REFERENCES.md`, `WORKFLOW.md` order whose value renders `on|off • <chars>c/<tokens>t` measured size facts plus a per-file context-occupancy suffix computed from that row's measured token count against the selected model max input context (or the documented 1,000,000-token fallback), omitted for rows whose measured token count is zero, with the suffix wrapped in intense-red ANSI styling through the shared threshold helper when that row's displayed percentage exceeds the documented 80-percent menu alert threshold, followed by a value-less subtree-local `Reset defaults` row. Cycle values embed the same measured facts and per-file occupancy suffix so inline toggling keeps the size estimate visible while persisting the on|off state. Runtime is O(1) in row count. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
@@ -9901,7 +9787,7 @@ registration and status updates.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered `Context Files` submenu choices.
 - @satisfies REQ-327, REQ-328, REQ-333, REQ-375, REQ-403, REQ-404, REQ-406, REQ-412, REQ-769
 
-### fn `async function configureContextFilesMenu(` (L5663-5723)
+### fn `async function configureContextFilesMenu(` (L5631-5691)
 - @brief Runs the `Context Files` configuration submenu.
 - @details Measures the context files through the yielding async measurement helper, then loads the shared settings menu with the three context-file toggle rows, persists each inline toggle immediately through the shared change callback, restores all three flags to enabled on approved subtree reset, preserves focus on the toggled row, and returns to the top-level menu on cancel. Runtime depends on user interaction count. Side effects include config writes and UI notifications.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
@@ -9911,43 +9797,43 @@ registration and status updates.
 - @return {Promise<void>} Promise resolved when the submenu closes.
 - @satisfies REQ-327, REQ-328, REQ-333, REQ-406
 
-### fn `const setFlag = (flagKey: "context-files-requirements" | "context-files-references" | "context-files-workflow", enabled: boolean): void =>` (L5670-5674)
+### fn `const setFlag = (flagKey: "context-files-requirements" | "context-files-references" | "context-files-workflow", enabled: boolean): void =>` (L5638-5642)
 
-### fn `function buildPiUsereqMenuChoices(` (L5734-5840)
+### fn `function buildPiUsereqMenuChoices(` (L5702-5801)
 - @brief Builds the shared settings-menu choices for the top-level pi-usereq configuration UI.
 - @details Serializes primary configuration actions into right-valued menu rows consumed by the shared settings-menu renderer, including the `Context Files` injection toggles, automatic git-commit mode, effective prompt-command worktree state, notification summary, debug summary, locked worktree rows when automatic git commit is disabled, and display-only local plus global config paths. Runtime is O(s) in source-directory count. No external state is mutated.
 - @param[in] cwd {string} Current working directory.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @param[in] maxContextTokens {number | undefined} Selected model max input context tokens used by the `Context Files` occupancy suffix; undefined selects the documented 1,000,000-token fallback.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered top-level menu choices.
-- @satisfies REQ-006, REQ-031, REQ-137, REQ-150, REQ-151, REQ-152, REQ-162, REQ-190, REQ-191, REQ-197, REQ-204, REQ-205, REQ-212, REQ-215, REQ-216, REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-314, REQ-318, REQ-319, REQ-320, REQ-326, REQ-376, REQ-405
+- @satisfies REQ-006, REQ-137, REQ-150, REQ-151, REQ-152, REQ-190, REQ-191, REQ-197, REQ-204, REQ-205, REQ-212, REQ-215, REQ-216, REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-314, REQ-318, REQ-319, REQ-320, REQ-326, REQ-376, REQ-405, CTN-001
 
-### fn `function buildSrcDirMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L5849-5867)
+### fn `function buildSrcDirMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L5810-5828)
 - @brief Builds the shared settings-menu choices for source-directory management.
 - @details Exposes add and remove actions for `src-dir` entries through right-valued menu rows consumed by the shared settings-menu renderer. Runtime is O(s) in source-directory count. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered source-directory management choices.
 - @satisfies REQ-006, REQ-151, REQ-152, REQ-153, REQ-154, REQ-193
 
-### fn `function buildSrcDirRemovalChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L5876-5888)
+### fn `function buildSrcDirRemovalChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L5837-5849)
 - @brief Builds the shared settings-menu choices for removing one source-directory entry.
 - @details Exposes every configured `src-dir` entry as one removable row and appends a value-less subtree-local `Reset defaults` row. Runtime is O(s) in source-directory count. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered removable source-directory choices.
 - @satisfies REQ-006, REQ-151, REQ-152, REQ-153, REQ-154
 
-### fn `async function configurePiUsereq(` (L5899-6160)
+### fn `async function configurePiUsereq(` (L5860-6117)
 - @brief Runs the top-level pi-usereq configuration menu.
-- @details Loads the effective merged config, performs one yielding async context-file measurement warm pass so menu renders resolve through stat-signed cache hits instead of first-measurement encodes, exposes docs/test/source/automatic-commit/worktree/static-check/startup-tool/notification/debug actions through the shared settings-menu renderer, forces worktree disablement when automatic git commit is disabled, prevents locked row edits, persists changes on exit, closes immediately after `Show local configuration` or `Show global configuration`, and refreshes the single-line status bar. Runtime depends on user interaction count. Side effects include UI updates, config writes, active-tool changes, and editor text updates.
+- @details Loads the effective global config, performs one yielding async context-file measurement warm pass so menu renders resolve through stat-signed cache hits instead of first-measurement encodes, exposes docs/test/source/automatic-commit/worktree/static-check/startup-tool/notification/debug actions through the shared settings-menu renderer, forces worktree disablement when automatic git commit is disabled, prevents locked row edits, persists changes on exit, closes immediately after `Show configuration`, and refreshes the single-line status bar. Runtime depends on user interaction count. Side effects include UI updates, global config writes, active-tool changes, and editor text updates.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
 - @param[in,out] statusController {PiUsereqStatusController} Mutable status controller.
 - @return {Promise<void>} Promise resolved when configuration is saved and the menu closes.
-- @satisfies REQ-006, REQ-031, REQ-137, REQ-150, REQ-151, REQ-152, REQ-153, REQ-154, REQ-162, REQ-190, REQ-191, REQ-192, REQ-194, REQ-195, REQ-204, REQ-205, REQ-212, REQ-215, REQ-216, REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-241, REQ-242, REQ-243, REQ-314, REQ-318, REQ-319, REQ-320, REQ-326, REQ-327, REQ-328, REQ-333
+- @satisfies REQ-006, REQ-137, REQ-150, REQ-151, REQ-152, REQ-153, REQ-154, REQ-190, REQ-191, REQ-192, REQ-194, REQ-195, REQ-204, REQ-205, REQ-212, REQ-215, REQ-216, REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-241, REQ-242, REQ-243, REQ-314, REQ-318, REQ-319, REQ-320, REQ-326, REQ-327, REQ-328, REQ-333, CTN-001
 
-### fn `const persistConfigChange = () =>` (L5912-5917)
+### fn `const persistConfigChange = () =>` (L5873-5878)
 
-### fn `function registerConfigCommands(` (L6170-6180)
+### fn `function registerConfigCommands(` (L6127-6137)
 - @brief Registers configuration-management commands.
 - @details Adds the interactive `pi-usereq` configuration command only; the config-viewer action is now exposed exclusively inside that menu. Runtime is O(1) for registration. Side effects include command registration.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -9955,14 +9841,14 @@ registration and status updates.
 - @return {void} No return value.
 - @satisfies REQ-006, REQ-031
 
-### fn `function activatePiUsereqExtension(pi: ExtensionAPI): void` (L6189-6217)
+### fn `function activatePiUsereqExtension(pi: ExtensionAPI): void` (L6146-6174)
 - @brief Activates the complete pi-usereq extension surface.
 - @details Deploys the PATH-accessible `pi-usereq` launcher symlink best-effort for pi-package installations so pi-package installations expose the management CLI as a direct command without global npm bin linking, plus the best-effort conditional `~/bin/pi-usereq` symlink layer targeting the deployed agent-bin launcher whenever the user-home bin directory already exists and both never aborting activation, persists the live extension api into process-scoped storage on every bind so model re-application after session replacement binds to the api of the currently active session runner instead of an invalidated captured api, registers the durable `pi-usereq.command-report` transcript entry renderer, schedules the once-per-process pi CLI host version probe whose below-minimum result surfaces as one `session_start` warning notification, then validates installation-owned bundled resources, schedules a best-effort idle-time shared-tokenizer plus canonical-context-file measurement pre-warm so the first configuration-menu render never pays the one-time `js-tiktoken` module load or first content encodes synchronously, registers the specialized `req-wtd`, `req-references`, `req-continue`, and `req-print-result` commands plus bundled prompt-backed commands and agent tools, conditionally registers config-gated debug tool wrapper commands when the current project enables them, registers configuration commands, registers the configurable notification-sound shortcut when the runtime supports shortcuts, and installs shared wrappers for all supported pi lifecycle hooks so status telemetry, context usage, prompt timing, cumulative runtime, prompt-specific Pushover metadata, tool-result debug logging, and prompt-orchestration effects remain synchronized with runtime events. Runtime is O(h) in hook count during registration. Side effects include filesystem reads, best-effort launcher symlink deployment, command/tool/shortcut registration, UI updates, active-tool changes, process-scoped extension-api persistence, optional debug-log writes, and timer scheduling.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
 - @return {void} No return value.
 - @satisfies DES-002, DES-015, DES-030, DES-040, REQ-004, REQ-005, REQ-009, REQ-044, REQ-067, REQ-068, REQ-109, REQ-111, REQ-112, REQ-113, REQ-114, REQ-115, REQ-116, REQ-117, REQ-118, REQ-119, REQ-120, REQ-121, REQ-122, REQ-123, REQ-124, REQ-125, REQ-126, REQ-127, REQ-128, REQ-131, REQ-132, REQ-133, REQ-134, REQ-137, REQ-159, REQ-163, REQ-164, REQ-165, REQ-166, REQ-167, REQ-168, REQ-169, REQ-172, REQ-174, REQ-179, REQ-180, REQ-184, REQ-188, REQ-190, REQ-191, REQ-192, REQ-193, REQ-194, REQ-195, REQ-196, REQ-197, REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-241, REQ-242, REQ-243, REQ-244, REQ-245, REQ-246, REQ-247, REQ-298, REQ-299, REQ-300, REQ-301, REQ-302, REQ-303, REQ-308, REQ-309, REQ-310, REQ-311, REQ-369, REQ-815, REQ-816, REQ-817, REQ-818, REQ-819, REQ-820, REQ-821, REQ-323, REQ-324, REQ-325, REQ-326, REQ-327, REQ-456, REQ-504, REQ-505, REQ-506, REQ-507, REQ-516, REQ-517, REQ-518, REQ-519, REQ-520, REQ-653, REQ-656, REQ-659, REQ-663, REQ-776, REQ-777, REQ-778, REQ-779, REQ-780
 
-### fn `export default function piUsereqExtension(pi: ExtensionAPI): void` (L6226-6236)
+### fn `export default function piUsereqExtension(pi: ExtensionAPI): void` (L6183-6193)
 - @brief Registers the complete pi-usereq extension at most once per installation in one pi host process.
 - @details Claims activation ownership for the executing installation path before any launcher deployment, registration, persistence, or probe scheduling, so a duplicated installation of the same package from another pi-managed source cannot register the documented commands, agent tools, shortcuts, and lifecycle hooks a second time; pi keeps every loaded extension active and reports duplicated tool names as extension load errors, so skipping the duplicate keeps the effective registered inventory identical (pi already resolves precedence by load order) while removing the conflict diagnostics. Repeated activation of the same installation path stays allowed because pi rebinds extension modules for `/new`, `/resume`, `/fork`, and `/reload` and the extension must re-register on every rebind. Claim release on activation failure preserves the documented behavior where a partially initialized installation surfaces its failure while another installed copy can still activate. Runtime is O(1) plus the delegated activation cost. Side effects are limited to process-scoped activation state mutation plus the delegated activation side effects only for the owning installation.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -9973,150 +9859,148 @@ registration and status updates.
 |Symbol|Kind|Vis|Lines|Sig|
 |---|---|---|---|---|
 |`FindToolScope`|type||32||
-|`PiShortcutRegistrar`|iface||296-304|interface PiShortcutRegistrar|
-|`getProjectBase`|fn||312-321|function getProjectBase(cwd: string): string|
-|`getProcessCwdSafe`|fn||328-337|function getProcessCwdSafe(): string|
-|`resolveLiveBootstrapCwd`|fn||345-357|function resolveLiveBootstrapCwd(cwd: string): string|
-|`syncContextCwdMirror`|fn||366-375|function syncContextCwdMirror(ctx: { cwd?: string }, cwd:...|
-|`loadPromptRunBaseConfig`|fn||384-386|function loadPromptRunBaseConfig(projectBase: string): Us...|
-|`buildPromptProviderReplayFacts`|fn||396-411|function buildPromptProviderReplayFacts(|
-|`loadProjectConfig`|fn||420-423|function loadProjectConfig(cwd: string): UseReqConfig|
-|`DebugToolCommandExecuteResult`|type||429||
-|`shouldRegisterDebugToolCommands`|fn||438-444|function shouldRegisterDebugToolCommands(cwd: string): bo...|
-|`writeDebugToolCommandResultToEditor`|fn||455-469|function writeDebugToolCommandResultToEditor(|
-|`executeDebugToolCommand`|fn||481-499|function executeDebugToolCommand(|
-|`registerDebugToolCommands`|fn||508-547|function registerDebugToolCommands(pi: ExtensionAPI): void|
-|`saveProjectConfig`|fn||557-560|function saveProjectConfig(cwd: string, config: UseReqCon...|
-|`formatLocalConfigPathForMenu`|fn||569-573|function formatLocalConfigPathForMenu(cwd: string): string|
-|`formatGlobalConfigPathForMenu`|fn||581-583|function formatGlobalConfigPathForMenu(): string|
-|`buildTerminalSettingsMenuChoices`|fn||592-603|function buildTerminalSettingsMenuChoices(options:|
-|`ResetConfirmationChange`|iface||609-613|interface ResetConfirmationChange|
-|`formatResetConfirmationValue`|fn||622-624|function formatResetConfirmationValue(previousValue: stri...|
-|`buildResetConfirmationChoices`|fn||634-673|function buildResetConfirmationChoices(|
-|`confirmResetChanges`|fn||685-698|async function confirmResetChanges(|
-|`writePersistedConfigToEditor`|fn||707-712|function writePersistedConfigToEditor(|
-|`writePersistedLocalConfigToEditor`|fn||722-728|function writePersistedLocalConfigToEditor(|
-|`writePersistedGlobalConfigToEditor`|fn||737-741|function writePersistedGlobalConfigToEditor(|
-|`buildSearchToolSupportedTagGuidelines`|fn||802-806|function buildSearchToolSupportedTagGuidelines(): string[]|
-|`buildSearchToolSchemaDescription`|fn||814-819|function buildSearchToolSchemaDescription(scope: FindTool...|
-|`buildSearchToolPromptGuidelines`|fn||827-840|function buildSearchToolPromptGuidelines(scope: FindToolS...|
-|`MonolithicToolRenderResult`|type||846||
-|`getMonolithicToolText`|fn||863-866|function getMonolithicToolText(result: MonolithicToolRend...|
-|`getMonolithicToolErrorText`|fn||874-884|function getMonolithicToolErrorText(result: MonolithicToo...|
-|`formatCompactToolArgumentValue`|fn||892-931|function formatCompactToolArgumentValue(value: unknown): ...|
-|`buildCompactToolInvocationText`|fn||939-950|function buildCompactToolInvocationText(args: Record<stri...|
-|`summarizeStructuredToolResult`|fn||960-975|function summarizeStructuredToolResult(|
-|`buildStructuredToolRenderResult`|fn||984-1007|function buildStructuredToolRenderResult(toolName: string)|
-|`executeMonolithicTool`|fn||1015-1021|function executeMonolithicTool(operation: () => ToolResul...|
-|`executeStatusTool`|fn||1030-1059|function executeStatusTool(operation: () => ToolResult): ...|
-|`deliverPromptCommand`|fn||1071-1143|function deliverPromptCommand(|
-|`shouldIgnoreLatePromptDeliveryFailure`|fn||1154-1170|function shouldIgnoreLatePromptDeliveryFailure(|
-|`logPromptWorkflowStateChange`|fn||1183-1202|function logPromptWorkflowStateChange(|
-|`logPromptWorkflowEvent`|fn||1218-1238|function logPromptWorkflowEvent(|
-|`transitionPromptWorkflowState`|fn||1251-1264|function transitionPromptWorkflowState(|
-|`resolvePromptCommandDescription`|fn||1272-1276|function resolvePromptCommandDescription(|
-|`resolveDebugProjectBase`|fn||1285-1289|function resolveDebugProjectBase(cwd: string, statusContr...|
-|`hasLeadingSeverityMarker`|fn||1298-1300|function hasLeadingSeverityMarker(message: string): boolean|
-|`notifyContextSafely`|fn||1311-1331|function notifyContextSafely(|
-|`notifyAgentFinalOutputBlockedGate`|fn||1342-1354|function notifyAgentFinalOutputBlockedGate(|
-|`notifyTerminalOrchestrationDiagnostic`|fn||1365-1371|function notifyTerminalOrchestrationDiagnostic(|
-|`notifyContextRetentionReminder`|fn||1382-1399|function notifyContextRetentionReminder(|
-|`rejectNonIdleReqCommand`|fn||1411-1431|function rejectNonIdleReqCommand(|
-|`autoRecoverTerminalReqCommandState`|fn||1441-1461|function autoRecoverTerminalReqCommandState(|
-|`getPiUsereqStartupTools`|fn||1470-1478|function getPiUsereqStartupTools(pi: ExtensionAPI): ToolI...|
-|`getConfiguredEnabledPiUsereqTools`|fn||1486-1490|function getConfiguredEnabledPiUsereqTools(config: UseReq...|
-|`applyConfiguredPiUsereqTools`|fn||1500-1517|function applyConfiguredPiUsereqTools(pi: ExtensionAPI, c...|
-|`isPiAgentSettledEventSupported`|fn||1527-1544|function isPiAgentSettledEventSupported(|
-|`adoptPersistedPromptFinalizationSnapshot`|fn||1554-1571|function adoptPersistedPromptFinalizationSnapshot(|
-|`recordPromptTerminalCandidate`|fn||1582-1596|function recordPromptTerminalCandidate(|
-|`buildPromptTerminalCandidate`|fn||1609-1633|function buildPromptTerminalCandidate(|
-|`resolveSettledPromptOutcome`|fn||1643-1650|function resolveSettledPromptOutcome(|
-|`dispatchPromptEndEffectsForCandidate`|fn||1662-1686|function dispatchPromptEndEffectsForCandidate(|
-|`parkPromptOrchestrationError`|fn||1697-1715|function parkPromptOrchestrationError(|
-|`finalizePromptOrchestration`|fn||1729-1847|async function finalizePromptOrchestration(|
-|`finalizeMatchedPromptSuccess`|fn||1859-1973|async function finalizeMatchedPromptSuccess(|
-|`concatenateAssistantTextBlocks`|fn||1981-2002|function concatenateAssistantTextBlocks(message: unknown)...|
-|`buildAgentEndOutputText`|fn||2011-2028|function buildAgentEndOutputText(event: unknown): string|
-|`buildAgentFinalOutputInspectionText`|fn||2037-2057|function buildAgentFinalOutputInspectionText(event: unkno...|
-|`handleExtensionStatusEvent`|fn||2071-2370|async function handleExtensionStatusEvent(|
-|`registerExtensionStatusHooks`|fn||2421-2440|function registerExtensionStatusHooks(|
-|`setConfiguredPiUsereqTools`|fn||2450-2453|function setConfiguredPiUsereqTools(pi: ExtensionAPI, con...|
-|`getDebugToolToggleNames`|fn||2461-2463|function getDebugToolToggleNames(): PiUsereqStartupToolNa...|
-|`resetDebugConfigToDefaults`|fn||2472-2482|function resetDebugConfigToDefaults(config: UseReqConfig)...|
-|`formatDebugMenuSummary`|fn||2490-2496|function formatDebugMenuSummary(config: UseReqConfig): st...|
-|`buildDebugMenuChoice`|fn||2506-2519|function buildDebugMenuChoice(|
-|`selectDebugLogOnStatus`|fn||2528-2556|async function selectDebugLogOnStatus(|
-|`buildDebugMenuChoices`|fn||2565-2679|function buildDebugMenuChoices(config: UseReqConfig): PiU...|
-|`configureDebugMenu`|fn||2690-2895|async function configureDebugMenu(|
-|`updateDebugToolCommandsEnabled`|fn||2696-2703|const updateDebugToolCommandsEnabled = (nextValue: unknow...|
-|`PiNotifyBooleanConfigKey`|type||2901||
-|`PiNotifyEventBooleanConfigKey`|type||2918||
-|`PiNotifyEventId`|type||2927||
-|`PiNotifyEventRowDefinition`|iface||2933-2937|interface PiNotifyEventRowDefinition|
-|`PiNotifyEventMenuDefinition`|iface||2943-2949|interface PiNotifyEventMenuDefinition|
-|`togglePiNotifyFlag`|fn||2958-2961|function togglePiNotifyFlag(config: UseReqConfig, key: Pi...|
-|`resetPiNotifyConfigToDefaults`|fn||2970-2994|function resetPiNotifyConfigToDefaults(config: UseReqConf...|
-|`formatPiNotifyPushoverPriority`|fn||3003-3005|function formatPiNotifyPushoverPriority(priority: PiNotif...|
-|`formatPiNotifyEventMenuSummary`|fn||3089-3097|function formatPiNotifyEventMenuSummary(|
-|`buildPiNotifyEventLauncherChoice`|fn||3107-3117|function buildPiNotifyEventLauncherChoice(|
-|`buildPiNotifyEventMenuChoices`|fn||3127-3143|function buildPiNotifyEventMenuChoices(|
-|`resetPiNotifyEventMenuToDefaults`|fn||3153-3161|function resetPiNotifyEventMenuToDefaults(|
-|`resolvePiNotifyEventLabel`|fn||3171-3178|function resolvePiNotifyEventLabel(|
-|`configurePiNotifyEventMenu`|fn||3189-3265|async function configurePiNotifyEventMenu(|
-|`buildPiNotifyPushoverRows`|fn||3274-3324|function buildPiNotifyPushoverRows(config: UseReqConfig):...|
-|`selectPiNotifyPushoverPriority`|fn||3334-3362|async function selectPiNotifyPushoverPriority(|
-|`buildPiNotifyMenuChoices`|fn||3371-3429|function buildPiNotifyMenuChoices(config: UseReqConfig): ...|
-|`selectPiNotifySoundLevel`|fn||3439-3479|async function selectPiNotifySoundLevel(|
-|`configurePiNotifyMenu`|fn||3489-3775|async function configurePiNotifyMenu(|
-|`registerPiNotifyShortcut`|fn||3790-3813|function registerPiNotifyShortcut(|
-|`PromptModelSelectionApiSurface`|type||3819||
-|`PromptModelSelectionContextSurface`|type||3829||
-|`resolveCurrentModelSelection`|fn||3842-3858|function resolveCurrentModelSelection(|
-|`resolveCurrentThinkingLevel`|fn||3868-3886|function resolveCurrentThinkingLevel(pi: ExtensionAPI, ct...|
-|`resolvePromptCommandModelSurface`|fn||3896-3920|function resolvePromptCommandModelSurface(|
-|`reapplyCapturedPromptModelSelection`|fn||3932-3948|async function reapplyCapturedPromptModelSelection(|
-|`resolveReqWtdPromptRequest`|fn||3956-3982|function resolveReqWtdPromptRequest(|
-|`isWorktreeBacked`|fn||3959-3966|const isWorktreeBacked = (request: PromptCommandExecution...|
-|`registerReqWtdCommand`|fn||3992-4067|function registerReqWtdCommand(|
-|`wtdCommandHandler`|fn||3996-4061|const wtdCommandHandler = async (args: string, ctx: Exten...|
-|`registerReqReferencesCommand`|fn||4077-4144|function registerReqReferencesCommand(|
-|`referencesCommandHandler`|fn||4081-4138|const referencesCommandHandler = async (args: string, ctx...|
-|`registerReqAuditCommand`|fn||4154-4208|function registerReqAuditCommand(|
-|`auditCommandHandler`|fn||4158-4202|const auditCommandHandler = async (args: string, ctx: Ext...|
-|`registerReqContinueCommand`|fn||4218-4276|function registerReqContinueCommand(|
-|`continueCommandHandler`|fn||4222-4270|const continueCommandHandler = async (args: string, ctx: ...|
-|`registerReqPrintResultCommand`|fn||4285-4306|function registerReqPrintResultCommand(pi: ExtensionAPI):...|
-|`printResultCommandHandler`|fn||4286-4300|const printResultCommandHandler = async (args: string, ct...|
-|`registerPromptCommands`|fn||4316-4517|function registerPromptCommands(|
-|`promptCommandHandler`|fn||4321-4510|const promptCommandHandler = async (args: string, ctx: Ex...|
-|`registerAgentTools`|fn||4527-4826|function registerAgentTools(pi: ExtensionAPI): void|
-|`buildPiUsereqToolsMenuChoices`|fn||4896-4921|function buildPiUsereqToolsMenuChoices(pi: ExtensionAPI, ...|
-|`buildPiUsereqToolToggleChoices`|fn||4931-4945|function buildPiUsereqToolToggleChoices(pi: ExtensionAPI,...|
-|`configurePiUsereqToolsMenu`|fn||4956-5073|async function configurePiUsereqToolsMenu(|
-|`getStaticCheckLanguageConfigForMenu`|fn||5082-5087|function getStaticCheckLanguageConfigForMenu(|
-|`countConfiguredStaticCheckLanguages`|fn||5095-5097|function countConfiguredStaticCheckLanguages(config: UseR...|
-|`countEnabledStaticCheckLanguages`|fn||5105-5107|function countEnabledStaticCheckLanguages(config: UseReqC...|
-|`resetStaticCheckConfig`|fn||5116-5118|function resetStaticCheckConfig(config: UseReqConfig): void|
-|`formatStaticCheckLanguagesSummary`|fn||5126-5128|function formatStaticCheckLanguagesSummary(config: UseReq...|
-|`buildStaticCheckMenuChoices`|fn||5137-5181|function buildStaticCheckMenuChoices(config: UseReqConfig...|
-|`buildSupportedStaticCheckLanguageChoices`|fn||5189-5206|function buildSupportedStaticCheckLanguageChoices(config:...|
-|`buildConfiguredStaticCheckLanguageChoices`|fn||5214-5231|function buildConfiguredStaticCheckLanguageChoices(config...|
-|`formatStaticCheckCheckerEntry`|fn||5239-5243|function formatStaticCheckCheckerEntry(entry: StaticCheck...|
-|`formatStaticCheckLanguageCheckerSummary`|fn||5252-5258|function formatStaticCheckLanguageCheckerSummary(config: ...|
-|`buildStaticCheckViewChoices`|fn||5267-5312|function buildStaticCheckViewChoices(config: UseReqConfig...|
-|`buildStaticCheckRemovalConfirmationChoices`|fn||5322-5360|function buildStaticCheckRemovalConfirmationChoices(|
-|`confirmStaticCheckRemoval`|fn||5371-5382|async function confirmStaticCheckRemoval(|
-|`configureStaticCheckMenu`|fn||5392-5571|async function configureStaticCheckMenu(|
-|`formatContextFilesSummary`|fn||5582-5597|function formatContextFilesSummary(|
-|`buildContextFilesMenuChoices`|fn||5608-5651|function buildContextFilesMenuChoices(|
-|`configureContextFilesMenu`|fn||5663-5723|async function configureContextFilesMenu(|
-|`setFlag`|fn||5670-5674|const setFlag = (flagKey: "context-files-requirements" | ...|
-|`buildPiUsereqMenuChoices`|fn||5734-5840|function buildPiUsereqMenuChoices(|
-|`buildSrcDirMenuChoices`|fn||5849-5867|function buildSrcDirMenuChoices(config: UseReqConfig): Pi...|
-|`buildSrcDirRemovalChoices`|fn||5876-5888|function buildSrcDirRemovalChoices(config: UseReqConfig):...|
-|`configurePiUsereq`|fn||5899-6160|async function configurePiUsereq(|
-|`persistConfigChange`|fn||5912-5917|const persistConfigChange = () =>|
-|`registerConfigCommands`|fn||6170-6180|function registerConfigCommands(|
-|`activatePiUsereqExtension`|fn||6189-6217|function activatePiUsereqExtension(pi: ExtensionAPI): void|
-|`piUsereqExtension`|fn||6226-6236|export default function piUsereqExtension(pi: ExtensionAP...|
+|`PiShortcutRegistrar`|iface||295-303|interface PiShortcutRegistrar|
+|`getProjectBase`|fn||311-320|function getProjectBase(cwd: string): string|
+|`getProcessCwdSafe`|fn||327-336|function getProcessCwdSafe(): string|
+|`resolveLiveBootstrapCwd`|fn||344-356|function resolveLiveBootstrapCwd(cwd: string): string|
+|`syncContextCwdMirror`|fn||365-374|function syncContextCwdMirror(ctx: { cwd?: string }, cwd:...|
+|`loadPromptRunBaseConfig`|fn||383-385|function loadPromptRunBaseConfig(projectBase: string): Us...|
+|`buildPromptProviderReplayFacts`|fn||395-410|function buildPromptProviderReplayFacts(|
+|`loadProjectConfig`|fn||419-422|function loadProjectConfig(cwd: string): UseReqConfig|
+|`DebugToolCommandExecuteResult`|type||428||
+|`shouldRegisterDebugToolCommands`|fn||437-443|function shouldRegisterDebugToolCommands(cwd: string): bo...|
+|`writeDebugToolCommandResultToEditor`|fn||454-468|function writeDebugToolCommandResultToEditor(|
+|`executeDebugToolCommand`|fn||480-498|function executeDebugToolCommand(|
+|`registerDebugToolCommands`|fn||507-546|function registerDebugToolCommands(pi: ExtensionAPI): void|
+|`saveProjectConfig`|fn||556-559|function saveProjectConfig(cwd: string, config: UseReqCon...|
+|`formatGlobalConfigPathForMenu`|fn||567-569|function formatGlobalConfigPathForMenu(): string|
+|`buildTerminalSettingsMenuChoices`|fn||578-589|function buildTerminalSettingsMenuChoices(options:|
+|`ResetConfirmationChange`|iface||595-599|interface ResetConfirmationChange|
+|`formatResetConfirmationValue`|fn||608-610|function formatResetConfirmationValue(previousValue: stri...|
+|`buildResetConfirmationChoices`|fn||620-659|function buildResetConfirmationChoices(|
+|`confirmResetChanges`|fn||671-684|async function confirmResetChanges(|
+|`writePersistedConfigToEditor`|fn||693-698|function writePersistedConfigToEditor(|
+|`writePersistedGlobalConfigToEditor`|fn||707-711|function writePersistedGlobalConfigToEditor(|
+|`buildSearchToolSupportedTagGuidelines`|fn||772-776|function buildSearchToolSupportedTagGuidelines(): string[]|
+|`buildSearchToolSchemaDescription`|fn||784-789|function buildSearchToolSchemaDescription(scope: FindTool...|
+|`buildSearchToolPromptGuidelines`|fn||797-810|function buildSearchToolPromptGuidelines(scope: FindToolS...|
+|`MonolithicToolRenderResult`|type||816||
+|`getMonolithicToolText`|fn||833-836|function getMonolithicToolText(result: MonolithicToolRend...|
+|`getMonolithicToolErrorText`|fn||844-854|function getMonolithicToolErrorText(result: MonolithicToo...|
+|`formatCompactToolArgumentValue`|fn||862-901|function formatCompactToolArgumentValue(value: unknown): ...|
+|`buildCompactToolInvocationText`|fn||909-920|function buildCompactToolInvocationText(args: Record<stri...|
+|`summarizeStructuredToolResult`|fn||930-945|function summarizeStructuredToolResult(|
+|`buildStructuredToolRenderResult`|fn||954-977|function buildStructuredToolRenderResult(toolName: string)|
+|`executeMonolithicTool`|fn||985-991|function executeMonolithicTool(operation: () => ToolResul...|
+|`executeStatusTool`|fn||1000-1029|function executeStatusTool(operation: () => ToolResult): ...|
+|`deliverPromptCommand`|fn||1041-1113|function deliverPromptCommand(|
+|`shouldIgnoreLatePromptDeliveryFailure`|fn||1124-1140|function shouldIgnoreLatePromptDeliveryFailure(|
+|`logPromptWorkflowStateChange`|fn||1153-1172|function logPromptWorkflowStateChange(|
+|`logPromptWorkflowEvent`|fn||1188-1208|function logPromptWorkflowEvent(|
+|`transitionPromptWorkflowState`|fn||1221-1234|function transitionPromptWorkflowState(|
+|`resolvePromptCommandDescription`|fn||1242-1246|function resolvePromptCommandDescription(|
+|`resolveDebugProjectBase`|fn||1255-1259|function resolveDebugProjectBase(cwd: string, statusContr...|
+|`hasLeadingSeverityMarker`|fn||1268-1270|function hasLeadingSeverityMarker(message: string): boolean|
+|`notifyContextSafely`|fn||1281-1301|function notifyContextSafely(|
+|`notifyAgentFinalOutputBlockedGate`|fn||1312-1324|function notifyAgentFinalOutputBlockedGate(|
+|`notifyTerminalOrchestrationDiagnostic`|fn||1335-1341|function notifyTerminalOrchestrationDiagnostic(|
+|`notifyContextRetentionReminder`|fn||1352-1369|function notifyContextRetentionReminder(|
+|`rejectNonIdleReqCommand`|fn||1381-1401|function rejectNonIdleReqCommand(|
+|`autoRecoverTerminalReqCommandState`|fn||1411-1431|function autoRecoverTerminalReqCommandState(|
+|`getPiUsereqStartupTools`|fn||1440-1448|function getPiUsereqStartupTools(pi: ExtensionAPI): ToolI...|
+|`getConfiguredEnabledPiUsereqTools`|fn||1456-1460|function getConfiguredEnabledPiUsereqTools(config: UseReq...|
+|`applyConfiguredPiUsereqTools`|fn||1470-1487|function applyConfiguredPiUsereqTools(pi: ExtensionAPI, c...|
+|`isPiAgentSettledEventSupported`|fn||1497-1514|function isPiAgentSettledEventSupported(|
+|`adoptPersistedPromptFinalizationSnapshot`|fn||1524-1541|function adoptPersistedPromptFinalizationSnapshot(|
+|`recordPromptTerminalCandidate`|fn||1552-1566|function recordPromptTerminalCandidate(|
+|`buildPromptTerminalCandidate`|fn||1579-1603|function buildPromptTerminalCandidate(|
+|`resolveSettledPromptOutcome`|fn||1613-1620|function resolveSettledPromptOutcome(|
+|`dispatchPromptEndEffectsForCandidate`|fn||1632-1656|function dispatchPromptEndEffectsForCandidate(|
+|`parkPromptOrchestrationError`|fn||1667-1685|function parkPromptOrchestrationError(|
+|`finalizePromptOrchestration`|fn||1699-1817|async function finalizePromptOrchestration(|
+|`finalizeMatchedPromptSuccess`|fn||1829-1943|async function finalizeMatchedPromptSuccess(|
+|`concatenateAssistantTextBlocks`|fn||1951-1972|function concatenateAssistantTextBlocks(message: unknown)...|
+|`buildAgentEndOutputText`|fn||1981-1998|function buildAgentEndOutputText(event: unknown): string|
+|`buildAgentFinalOutputInspectionText`|fn||2007-2027|function buildAgentFinalOutputInspectionText(event: unkno...|
+|`handleExtensionStatusEvent`|fn||2041-2340|async function handleExtensionStatusEvent(|
+|`registerExtensionStatusHooks`|fn||2389-2408|function registerExtensionStatusHooks(|
+|`setConfiguredPiUsereqTools`|fn||2418-2421|function setConfiguredPiUsereqTools(pi: ExtensionAPI, con...|
+|`getDebugToolToggleNames`|fn||2429-2431|function getDebugToolToggleNames(): PiUsereqStartupToolNa...|
+|`resetDebugConfigToDefaults`|fn||2440-2450|function resetDebugConfigToDefaults(config: UseReqConfig)...|
+|`formatDebugMenuSummary`|fn||2458-2464|function formatDebugMenuSummary(config: UseReqConfig): st...|
+|`buildDebugMenuChoice`|fn||2474-2487|function buildDebugMenuChoice(|
+|`selectDebugLogOnStatus`|fn||2496-2524|async function selectDebugLogOnStatus(|
+|`buildDebugMenuChoices`|fn||2533-2647|function buildDebugMenuChoices(config: UseReqConfig): PiU...|
+|`configureDebugMenu`|fn||2658-2863|async function configureDebugMenu(|
+|`updateDebugToolCommandsEnabled`|fn||2664-2671|const updateDebugToolCommandsEnabled = (nextValue: unknow...|
+|`PiNotifyBooleanConfigKey`|type||2869||
+|`PiNotifyEventBooleanConfigKey`|type||2886||
+|`PiNotifyEventId`|type||2895||
+|`PiNotifyEventRowDefinition`|iface||2901-2905|interface PiNotifyEventRowDefinition|
+|`PiNotifyEventMenuDefinition`|iface||2911-2917|interface PiNotifyEventMenuDefinition|
+|`togglePiNotifyFlag`|fn||2926-2929|function togglePiNotifyFlag(config: UseReqConfig, key: Pi...|
+|`resetPiNotifyConfigToDefaults`|fn||2938-2962|function resetPiNotifyConfigToDefaults(config: UseReqConf...|
+|`formatPiNotifyPushoverPriority`|fn||2971-2973|function formatPiNotifyPushoverPriority(priority: PiNotif...|
+|`formatPiNotifyEventMenuSummary`|fn||3057-3065|function formatPiNotifyEventMenuSummary(|
+|`buildPiNotifyEventLauncherChoice`|fn||3075-3085|function buildPiNotifyEventLauncherChoice(|
+|`buildPiNotifyEventMenuChoices`|fn||3095-3111|function buildPiNotifyEventMenuChoices(|
+|`resetPiNotifyEventMenuToDefaults`|fn||3121-3129|function resetPiNotifyEventMenuToDefaults(|
+|`resolvePiNotifyEventLabel`|fn||3139-3146|function resolvePiNotifyEventLabel(|
+|`configurePiNotifyEventMenu`|fn||3157-3233|async function configurePiNotifyEventMenu(|
+|`buildPiNotifyPushoverRows`|fn||3242-3292|function buildPiNotifyPushoverRows(config: UseReqConfig):...|
+|`selectPiNotifyPushoverPriority`|fn||3302-3330|async function selectPiNotifyPushoverPriority(|
+|`buildPiNotifyMenuChoices`|fn||3339-3397|function buildPiNotifyMenuChoices(config: UseReqConfig): ...|
+|`selectPiNotifySoundLevel`|fn||3407-3447|async function selectPiNotifySoundLevel(|
+|`configurePiNotifyMenu`|fn||3457-3743|async function configurePiNotifyMenu(|
+|`registerPiNotifyShortcut`|fn||3758-3781|function registerPiNotifyShortcut(|
+|`PromptModelSelectionApiSurface`|type||3787||
+|`PromptModelSelectionContextSurface`|type||3797||
+|`resolveCurrentModelSelection`|fn||3810-3826|function resolveCurrentModelSelection(|
+|`resolveCurrentThinkingLevel`|fn||3836-3854|function resolveCurrentThinkingLevel(pi: ExtensionAPI, ct...|
+|`resolvePromptCommandModelSurface`|fn||3864-3888|function resolvePromptCommandModelSurface(|
+|`reapplyCapturedPromptModelSelection`|fn||3900-3916|async function reapplyCapturedPromptModelSelection(|
+|`resolveReqWtdPromptRequest`|fn||3924-3950|function resolveReqWtdPromptRequest(|
+|`isWorktreeBacked`|fn||3927-3934|const isWorktreeBacked = (request: PromptCommandExecution...|
+|`registerReqWtdCommand`|fn||3960-4035|function registerReqWtdCommand(|
+|`wtdCommandHandler`|fn||3964-4029|const wtdCommandHandler = async (args: string, ctx: Exten...|
+|`registerReqReferencesCommand`|fn||4045-4112|function registerReqReferencesCommand(|
+|`referencesCommandHandler`|fn||4049-4106|const referencesCommandHandler = async (args: string, ctx...|
+|`registerReqAuditCommand`|fn||4122-4176|function registerReqAuditCommand(|
+|`auditCommandHandler`|fn||4126-4170|const auditCommandHandler = async (args: string, ctx: Ext...|
+|`registerReqContinueCommand`|fn||4186-4244|function registerReqContinueCommand(|
+|`continueCommandHandler`|fn||4190-4238|const continueCommandHandler = async (args: string, ctx: ...|
+|`registerReqPrintResultCommand`|fn||4253-4274|function registerReqPrintResultCommand(pi: ExtensionAPI):...|
+|`printResultCommandHandler`|fn||4254-4268|const printResultCommandHandler = async (args: string, ct...|
+|`registerPromptCommands`|fn||4284-4485|function registerPromptCommands(|
+|`promptCommandHandler`|fn||4289-4478|const promptCommandHandler = async (args: string, ctx: Ex...|
+|`registerAgentTools`|fn||4495-4794|function registerAgentTools(pi: ExtensionAPI): void|
+|`buildPiUsereqToolsMenuChoices`|fn||4864-4889|function buildPiUsereqToolsMenuChoices(pi: ExtensionAPI, ...|
+|`buildPiUsereqToolToggleChoices`|fn||4899-4913|function buildPiUsereqToolToggleChoices(pi: ExtensionAPI,...|
+|`configurePiUsereqToolsMenu`|fn||4924-5041|async function configurePiUsereqToolsMenu(|
+|`getStaticCheckLanguageConfigForMenu`|fn||5050-5055|function getStaticCheckLanguageConfigForMenu(|
+|`countConfiguredStaticCheckLanguages`|fn||5063-5065|function countConfiguredStaticCheckLanguages(config: UseR...|
+|`countEnabledStaticCheckLanguages`|fn||5073-5075|function countEnabledStaticCheckLanguages(config: UseReqC...|
+|`resetStaticCheckConfig`|fn||5084-5086|function resetStaticCheckConfig(config: UseReqConfig): void|
+|`formatStaticCheckLanguagesSummary`|fn||5094-5096|function formatStaticCheckLanguagesSummary(config: UseReq...|
+|`buildStaticCheckMenuChoices`|fn||5105-5149|function buildStaticCheckMenuChoices(config: UseReqConfig...|
+|`buildSupportedStaticCheckLanguageChoices`|fn||5157-5174|function buildSupportedStaticCheckLanguageChoices(config:...|
+|`buildConfiguredStaticCheckLanguageChoices`|fn||5182-5199|function buildConfiguredStaticCheckLanguageChoices(config...|
+|`formatStaticCheckCheckerEntry`|fn||5207-5211|function formatStaticCheckCheckerEntry(entry: StaticCheck...|
+|`formatStaticCheckLanguageCheckerSummary`|fn||5220-5226|function formatStaticCheckLanguageCheckerSummary(config: ...|
+|`buildStaticCheckViewChoices`|fn||5235-5280|function buildStaticCheckViewChoices(config: UseReqConfig...|
+|`buildStaticCheckRemovalConfirmationChoices`|fn||5290-5328|function buildStaticCheckRemovalConfirmationChoices(|
+|`confirmStaticCheckRemoval`|fn||5339-5350|async function confirmStaticCheckRemoval(|
+|`configureStaticCheckMenu`|fn||5360-5539|async function configureStaticCheckMenu(|
+|`formatContextFilesSummary`|fn||5550-5565|function formatContextFilesSummary(|
+|`buildContextFilesMenuChoices`|fn||5576-5619|function buildContextFilesMenuChoices(|
+|`configureContextFilesMenu`|fn||5631-5691|async function configureContextFilesMenu(|
+|`setFlag`|fn||5638-5642|const setFlag = (flagKey: "context-files-requirements" | ...|
+|`buildPiUsereqMenuChoices`|fn||5702-5801|function buildPiUsereqMenuChoices(|
+|`buildSrcDirMenuChoices`|fn||5810-5828|function buildSrcDirMenuChoices(config: UseReqConfig): Pi...|
+|`buildSrcDirRemovalChoices`|fn||5837-5849|function buildSrcDirRemovalChoices(config: UseReqConfig):...|
+|`configurePiUsereq`|fn||5860-6117|async function configurePiUsereq(|
+|`persistConfigChange`|fn||5873-5878|const persistConfigChange = () =>|
+|`registerConfigCommands`|fn||6127-6137|function registerConfigCommands(|
+|`activatePiUsereqExtension`|fn||6146-6174|function activatePiUsereqExtension(pi: ExtensionAPI): void|
+|`piUsereqExtension`|fn||6183-6193|export default function piUsereqExtension(pi: ExtensionAP...|
 
