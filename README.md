@@ -170,7 +170,7 @@ Click to zoom flowchart image.
 │       └── FLOWCHART.md         # workflow flowchart (generated on demand)
 ├── src/                         # source code
 ├── tests/                       # unit tests suite
-├── scripts/                     # release/build gate, debug harness, launcher, checker installer
+├── scripts/                     # release/build gate, debug harness, launcher, prompt updater
 ├── images/                      # project assets (flowchart, logo)
 └── ~/.config/pi-usereq/         # global configuration (outside the repo)
     └── config.json              # the only configuration file, shared by every project
