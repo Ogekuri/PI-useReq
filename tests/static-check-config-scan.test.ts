@@ -1,8 +1,8 @@
 /**
  * @file
  * @brief Verifies project static-check config-file scan execution, missing-config fallback, and dispatch-mode priority.
- * @details HDT Generator-mode suite over `runProjectStaticCheck` config-scan dispatch. UUT list: `supportsStaticCheckConfigScan` (Level 0), `getStaticCheckConfigScanFileName` (Level 0), `resolveStaticCheckConfigScanFile` (Level 0), `runProjectStaticCheck` (Level 1, composed over git collection, config loading, and checker dispatch). External dependencies isolated through temporary git repositories and a command-logging fake `tsc` executable; no real `tsc`, network, or clock dependence. Runtime is dominated by git subprocesses and one fake-checker spawn per scenario. Side effects are limited to temporary files, temporary git repositories, and child processes.
- * @satisfies TST-280, TST-281, TST-282
+ * @details HDT Generator-mode suite over `runProjectStaticCheck` config-scan dispatch. UUT list: `supportsStaticCheckConfigScan` (Level 0), `getStaticCheckConfigScanFileName` (Level 0), `resolveStaticCheckConfigScanFile` (Level 0), `runProjectStaticCheck` (Level 1, composed over git collection, config loading, checker dispatch, and stdout capture). Every dispatch scenario asserts the exact printed command block — `# Static-Check(...)` header naming the executed command and its complete argument vector, `Result: OK` or `Result: FAIL` with captured evidence, and one trailing empty line. External dependencies isolated through temporary git repositories and a command-logging fake `tsc` executable; no real `tsc`, network, or clock dependence. Runtime is dominated by git subprocesses and one fake-checker spawn per scenario. Side effects are limited to temporary files, temporary git repositories, and child processes.
+ * @satisfies TST-280, TST-281, TST-282, TST-291, TST-292
  */
 
 import test from "node:test";
@@ -141,7 +141,10 @@ test("project static-check executes a config-scan entry exactly once through the
     assert.deepEqual(logContent.trim().split(/\r?\n/), ["tsc-log|--noEmit -p tsconfig.json"]);
     assert.equal(result.code, 0);
     assert.equal(result.stderr, "");
-    assert.equal(result.stdout, "");
+    assert.equal(
+      result.stdout,
+      `# Static-Check(Command[${repo.cmd}] (scan-by-config)): ${repo.cmd} --noEmit -p tsconfig.json\nResult: OK\n\n`,
+    );
     assert.ok(!logContent.includes("broken.ts"));
   } finally {
     fs.rmSync(path.dirname(logPath), { recursive: true, force: true });
@@ -163,7 +166,10 @@ test("a missing config file emits one deterministic warning and one batched fall
       result.stderr,
       `  Warning: static-check config file 'tsconfig.json' not found for checker '${repo.cmd}' in language 'TypeScript'; falling back to per-file scan.`,
     );
-    assert.equal(result.stdout, "");
+    assert.equal(
+      result.stdout,
+      `# Static-Check(Command[${repo.cmd}] (scan-by-file)): ${repo.cmd} --noEmit ${TSC_FALLBACK_ARGS.join(" ")} ${firstSource} ${secondSource}\nResult: OK\n\n`,
+    );
     assert.ok(!logContent.includes("broken.ts"));
   } finally {
     fs.rmSync(path.dirname(logPath), { recursive: true, force: true });
@@ -180,10 +186,12 @@ test("a failing batched fallback invocation propagates exit status and evidence"
       evidence: "synthetic tsc failure",
     });
     const result = runProjectStaticCheck(repo.projectBase);
+    const [firstSource, secondSource] = repo.sourceFiles;
     assert.equal(result.code, 1);
-    assert.ok(result.stdout.includes("(scan-by-file)"));
-    assert.ok(result.stdout.includes("Result: FAIL"));
+    const blockPrefix = `# Static-Check(Command[${repo.cmd}] (scan-by-file)): ${repo.cmd} --noEmit ${TSC_FALLBACK_ARGS.join(" ")} ${firstSource} ${secondSource}\nResult: FAIL\nEvidence:\n`;
+    assert.ok(result.stdout.startsWith(blockPrefix));
     assert.ok(result.stdout.includes("synthetic tsc failure"));
+    assert.ok(result.stdout.endsWith("\n\n"));
     assert.equal(
       result.stderr,
       `  Warning: static-check config file 'tsconfig.json' not found for checker '${repo.cmd}' in language 'TypeScript'; falling back to per-file scan.`,
@@ -218,7 +226,12 @@ test("a persisted scan-by-config FALSE override keeps per-file dispatch without 
     assert.deepEqual(logContent.trim().split(/\r?\n/), sourceFiles.map((filePath) => `tsc-log|--noEmit ${filePath}`));
     assert.equal(result.code, 0);
     assert.equal(result.stderr, "");
-    assert.equal(result.stdout, "");
+    assert.equal(
+      result.stdout,
+      sourceFiles
+        .map((filePath) => `# Static-Check(Command[${cmd}]): ${cmd} --noEmit ${filePath}\nResult: OK\n\n`)
+        .join(""),
+    );
     assert.ok(!logContent.includes("-p"));
     assert.ok(!logContent.includes("--skipLibCheck"));
   } finally {

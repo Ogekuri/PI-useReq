@@ -33,9 +33,7 @@
     "src",
     "!src/resources/pi-prompts-version.txt",
     "scripts/pi-usereq.js",
-    "scripts/pi-usereq.sh",
-    "scripts/install-static-checkers.ts",
-    "scripts/install-static-checkers.js"
+    "scripts/pi-usereq.sh"
   ],
   "engines": {
     "node": ">=24.0.0"
@@ -50,8 +48,7 @@
     "debug:ext:session": "node --import tsx ./scripts/debug-extension.ts session-start",
     "debug:ext:command": "node --import tsx ./scripts/debug-extension.ts command",
     "debug:ext:tool": "node --import tsx ./scripts/debug-extension.ts tool",
-    "debug:ext:sdk": "node --import tsx ./scripts/debug-extension.ts sdk-smoke",
-    "postinstall": "node ./scripts/install-static-checkers.js"
+    "debug:ext:sdk": "node --import tsx ./scripts/debug-extension.ts sdk-smoke"
   },
   "pi": {
     "extensions": [
@@ -65,17 +62,15 @@
     "typebox": "^1.3.27"
   },
   "dependencies": {
-    "eslint": "^10.7.0",
     "fast-glob": "^3.3.3",
     "js-tiktoken": "^1.0.21",
-    "pyright": "^1.1.411",
-    "ruff": "^1.5.4",
-    "tsx": "^4.21.0",
-    "typescript": "^5.9.3"
+    "tsx": "^4.21.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^24.19.4",
+    "eslint": "^10.7.0",
+    "typescript": "^5.9.3",
     "typescript-eslint": "^8.58.2",
     "yaml": "^2.9.0"
   },

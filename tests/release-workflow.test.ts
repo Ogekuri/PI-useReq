@@ -201,8 +201,6 @@ test(
         "!src/resources/pi-prompts-version.txt",
         "scripts/pi-usereq.js",
         "scripts/pi-usereq.sh",
-        "scripts/install-static-checkers.ts",
-        "scripts/install-static-checkers.js",
       ],
       "npm files allowlist must ship the boot changelog and exclude maintainer-only scripts and the updater version record",
     );

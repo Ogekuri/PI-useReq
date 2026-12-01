@@ -467,7 +467,6 @@ export class StaticCheckBase {
   static LABEL = "Dummy";
   protected files: string[];
   protected extraArgs: string[];
-  protected failOnly: boolean;
   protected label: string;
 
   /**
@@ -475,19 +474,18 @@ export class StaticCheckBase {
    * @details Resolves the input file set once, stores extra arguments, and derives the default label from the concrete class. Runtime is O(f) in resolved input count. Mutates instance fields only.
    * @param[in] inputs {string[]} Raw file, directory, or glob inputs.
    * @param[in] extraArgs {string[] | undefined} Additional checker arguments.
-   * @param[in] failOnly {boolean} When `true`, suppress successful-file output.
    */
-  constructor(inputs: string[], extraArgs?: string[], failOnly = false) {
+  constructor(inputs: string[], extraArgs?: string[]) {
     this.extraArgs = extraArgs ?? [];
-    this.failOnly = failOnly;
     this.files = resolveFiles(inputs);
     this.label = (this.constructor as typeof StaticCheckBase).LABEL;
   }
 
   /**
    * @brief Runs the checker against all resolved files.
-   * @details Iterates through `this.files`, aggregates a non-zero overall status when any file fails, and emits separator lines according to `failOnly`. Runtime is O(f) plus per-file checker cost. Side effects include console output.
+   * @details Iterates through `this.files`, aggregates a non-zero overall status when any file fails, and terminates every per-file block with exactly one empty line regardless of the file outcome. Runtime is O(f) plus per-file checker cost. Side effects include console output.
    * @return {number} Aggregate exit status where `0` means all files passed.
+   * @satisfies REQ-887
    */
   run(): number {
     if (this.files.length === 0) {
@@ -498,7 +496,7 @@ export class StaticCheckBase {
     for (const filePath of this.files) {
       const rc = this.checkFile(filePath);
       if (rc !== 0) overall = 1;
-      if (!this.failOnly || rc !== 0) this.emitLine("");
+      this.emitLine("");
     }
     return overall;
   }
@@ -516,15 +514,14 @@ export class StaticCheckBase {
 
   /**
    * @brief Performs the default no-op successful check.
-   * @details Emits an OK record unless `failOnly` suppresses success output. Concrete subclasses override this method to run real analyzers. Runtime is O(1). Side effects include console output.
+   * @details Emits the header line followed by `Result: OK` for every file. Concrete subclasses override this method to run real analyzers. Runtime is O(1). Side effects include console output.
    * @param[in] filePath {string} File being checked.
    * @return {number} Always returns `0`.
+   * @satisfies REQ-886
    */
   protected checkFile(filePath: string): number {
-    if (!this.failOnly) {
-      this.emitLine(this.headerLine(filePath));
-      this.emitLine("Result: OK");
-    }
+    this.emitLine(this.headerLine(filePath));
+    this.emitLine("Result: OK");
     return 0;
   }
 
@@ -546,33 +543,46 @@ export class StaticCheckBase {
  */
 export class StaticCheckCommand extends StaticCheckBase {
   private cmd: string;
+  private commandName: string;
 
   /**
    * @brief Initializes a command-backed checker instance.
-   * @details Validates that the executable exists on PATH, consumes the recognized `tsc` `--ignoreConfig` pseudo-parameter from the extra arguments so it never reaches the executable or the emitted header while explicit per-file targets keep the project `tsconfig.json` ignored, then delegates file resolution to the base class and records the command label. Runtime is O(p + f) where p is PATH entry count and f is resolved input count. Side effects are filesystem reads.
+   * @details Validates that the executable resolves on the system, consumes the recognized `tsc` `--ignoreConfig` pseudo-parameter from the extra arguments so it never reaches the executable or the emitted header while explicit per-file targets keep the project `tsconfig.json` ignored, then delegates file resolution to the base class and records the configured command name plus the command label. Runtime is O(p + f) where p is PATH entry count and f is resolved input count. Side effects are filesystem reads.
    * @param[in] cmd {string} Executable name.
    * @param[in] inputs {string[]} Raw file inputs.
    * @param[in] extraArgs {string[] | undefined} Extra command arguments; `--ignoreConfig` is consumed when `cmd` normalizes to `tsc`.
-   * @param[in] failOnly {boolean} When `true`, suppress successful-file output.
    * @throws {ReqError} Throws when the executable cannot be found on PATH.
    * @satisfies REQ-864
    */
-  constructor(cmd: string, inputs: string[], extraArgs?: string[], failOnly = false) {
+  constructor(cmd: string, inputs: string[], extraArgs?: string[]) {
     const forwardedArgs = filterStaticCheckTscIgnoreConfigArgs(cmd, extraArgs ?? []);
     const resolvedCmd = resolveCheckerExecutable(cmd);
     if (!resolvedCmd) {
       throw new ReqError(`Error: external command '${cmd}' not found on PATH.`, 1);
     }
-    super(inputs, forwardedArgs, failOnly);
+    super(inputs, forwardedArgs);
     this.cmd = resolvedCmd;
+    this.commandName = cmd;
     this.label = `Command[${cmd}]`;
   }
 
   /**
+   * @brief Formats the executed command line for one per-file checker invocation.
+   * @details Joins the configured command name, the forwarded extra arguments, and the target file with single spaces so the header reproduces the complete executed argument vector. Runtime is O(a) in argument count. No side effects occur.
+   * @param[in] filePath {string} File being checked.
+   * @return {string} Standardized `# Static-Check(Command[<cmd>]): <cmd> <args> <file>` header line.
+   * @satisfies REQ-885
+   */
+  protected override headerLine(filePath: string): string {
+    return `# Static-Check(${this.label}): ${[this.commandName, ...this.extraArgs, filePath].join(" ")}`;
+  }
+
+  /**
    * @brief Runs the configured external command for one file.
-   * @details Executes the command with extra arguments followed by the target file and emits standardized OK/FAIL output with captured evidence. Runtime is dominated by external command execution. Side effects include process spawning and console output.
+   * @details Executes the command with extra arguments followed by the target file, emits the executed-command header with `Result: OK` on a zero exit status, and emits `Result: FAIL` plus the `Evidence:` label and the captured stdout plus stderr on a non-zero status or spawn failure. Runtime is dominated by external command execution. Side effects include process spawning and console output.
    * @param[in] filePath {string} File to analyze.
    * @return {number} `0` on success; `1` on execution or analysis failure.
+   * @satisfies REQ-885, REQ-886
    */
   protected override checkFile(filePath: string): number {
     const result = spawnSync(this.cmd, [...this.extraArgs, filePath], { encoding: "utf8" });
@@ -583,14 +593,11 @@ export class StaticCheckCommand extends StaticCheckBase {
       this.emitLine(`  command '${this.cmd}' not found on PATH`);
       return 1;
     }
+    this.emitLine(this.headerLine(filePath));
     if (result.status === 0) {
-      if (!this.failOnly) {
-        this.emitLine(this.headerLine(filePath));
-        this.emitLine("Result: OK");
-      }
+      this.emitLine("Result: OK");
       return 0;
     }
-    this.emitLine(this.headerLine(filePath));
     this.emitLine("Result: FAIL");
     this.emitLine("Evidence:");
     this.emitLine(`${result.stdout ?? ""}${result.stderr ?? ""}`.trimEnd());
@@ -615,19 +622,38 @@ function buildStaticCheckDirScanExclusionArgs(cmd: string, excludedDirectoryPath
 }
 
 /**
+ * @brief Emits one executed checker command block for a completed external command invocation.
+ * @details Prints the header naming the executed command, then `Result: OK`, or `Result: FAIL` followed by the `Evidence:` label and the supplied captured evidence text, and terminates the block with exactly one empty line so every executed checker invocation produces one self-delimiting block regardless of exit status. Runtime is O(n) in emitted text length. Side effect: writes to stdout.
+ * @param[in] header {string} Pre-rendered `# Static-Check(...)` header line naming the configured command and its complete executed argument vector.
+ * @param[in] failed {boolean} `true` when the command exited non-zero or could not be spawned.
+ * @param[in] evidence {string} Captured stdout plus stderr text, or the spawn-failure diagnostic, emitted only when `failed` is `true`.
+ * @return {void} No return value.
+ * @satisfies REQ-885, REQ-886, REQ-887
+ */
+function emitStaticCheckCommandBlock(header: string, failed: boolean, evidence: string): void {
+  console.log(header);
+  console.log(failed ? "Result: FAIL" : "Result: OK");
+  if (failed) {
+    console.log("Evidence:");
+    console.log(evidence);
+  }
+  console.log("");
+}
+
+/**
  * @brief Dispatches one configured static checker over directory roots as a single recursive invocation.
- * @details Resolves the Command executable, appends checker-native exclusion arguments for the supplied fixture roots, and executes one process with `[..., params, ...exclusionArgs, ...directoryPaths]` from the project base so checker-native recursive discovery replaces per-file dispatch. Emits the standardized `# Static-Check(Command[<cmd>] (scan-by-dir))` header with OK/FAIL result and captured evidence. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
+ * @details Resolves the Command executable, appends checker-native exclusion arguments for the supplied fixture roots, executes one process with `[..., params, ...exclusionArgs, ...directoryPaths]` from the project base so checker-native recursive discovery replaces per-file dispatch, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-dir))` header naming the configured command followed by the complete executed argument vector, `Result: OK` or `Result: FAIL` with the `Evidence:` label and captured stdout plus stderr, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
  * @param[in] directoryPaths {string[]} Absolute directory roots passed to the checker.
  * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying `scan-by-dir: true`.
- * @param[in] options {{ failOnly?: boolean; projectBase?: string; excludedDirectoryPaths?: string[] }} Optional execution controls.
+ * @param[in] options {{ projectBase?: string; excludedDirectoryPaths?: string[] }} Optional execution controls.
  * @return {number} Checker exit status where `0` means success and non-zero means failure.
  * @throws {ReqError} Throws for non-Command modules, missing `cmd`, missing directories, or unresolvable executables.
- * @satisfies REQ-697, REQ-698
+ * @satisfies REQ-697, REQ-698, REQ-885, REQ-886, REQ-887
  */
 export function dispatchStaticCheckForDirectories(
   directoryPaths: string[],
   langConfig: StaticCheckEntry,
-  options: { failOnly?: boolean; projectBase?: string; excludedDirectoryPaths?: string[] } = {},
+  options: { projectBase?: string; excludedDirectoryPaths?: string[] } = {},
 ): number {
   const moduleName = String(langConfig.module ?? "");
   if (moduleName.toLowerCase() !== "command") {
@@ -648,42 +674,32 @@ export function dispatchStaticCheckForDirectories(
   const params = Array.isArray(langConfig.params) ? langConfig.params.map(String) : [];
   const excludedDirectoryPaths = (options.excludedDirectoryPaths ?? []).filter((value) => value.trim().length > 0);
   const args = [...params, ...buildStaticCheckDirScanExclusionArgs(cmd, excludedDirectoryPaths), ...targets];
-  const failOnly = options.failOnly ?? false;
-  const header = `# Static-Check(Command[${cmd}] (scan-by-dir)): ${targets.join(" ")}`;
+  const header = `# Static-Check(Command[${cmd}] (scan-by-dir)): ${[cmd, ...args].join(" ")}`;
   const result = spawnSync(resolvedCmd, args, { encoding: "utf8", cwd: options.projectBase });
   if (result.error) {
-    console.log(header);
-    console.log("Result: FAIL");
-    console.log("Evidence:");
-    console.log(`  command '${cmd}' not found on PATH`);
+    emitStaticCheckCommandBlock(header, true, `  command '${cmd}' not found on PATH`);
     return 1;
   }
-  if (result.status === 0) {
-    if (!failOnly) {
-      console.log(header);
-      console.log("Result: OK");
-    }
-    return 0;
-  }
-  console.log(header);
-  console.log("Result: FAIL");
-  console.log("Evidence:");
-  console.log(`${result.stdout ?? ""}${result.stderr ?? ""}`.trimEnd());
-  return 1;
+  emitStaticCheckCommandBlock(
+    header,
+    result.status !== 0,
+    `${result.stdout ?? ""}${result.stderr ?? ""}`.trimEnd(),
+  );
+  return result.status === 0 ? 0 : 1;
 }
 
 /**
  * @brief Dispatches one configured static checker as a single project config-file scan invocation.
- * @details Resolves the Command executable, appends the command contract's config-file scan arguments to the configured params, and executes one process from the project base so the project-managed configuration file drives checker-native project discovery. Emits the standardized `# Static-Check(Command[<cmd>] (scan-by-config))` header naming the resolved configuration file with OK/FAIL result and captured evidence. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
+ * @details Resolves the Command executable, appends the command contract's config-file scan arguments to the configured params, executes one process from the project base so the project-managed configuration file drives checker-native project discovery, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-config))` header naming the configured command followed by the complete executed argument vector, `Result: OK` or `Result: FAIL` with the `Evidence:` label and captured stdout plus stderr, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
  * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying effective `scan-by-config` TRUE.
- * @param[in] options {{ failOnly?: boolean; projectBase?: string }} Optional execution controls.
+ * @param[in] options {{ projectBase?: string }} Optional execution controls.
  * @return {number} Checker exit status where `0` means success and non-zero means failure.
  * @throws {ReqError} Throws for non-Command modules, missing `cmd`, non-config-scan-capable commands, or unresolvable executables.
- * @satisfies REQ-872, REQ-873
+ * @satisfies REQ-872, REQ-873, REQ-885, REQ-886, REQ-887
  */
 export function dispatchStaticCheckForConfig(
   langConfig: StaticCheckEntry,
-  options: { failOnly?: boolean; projectBase?: string } = {},
+  options: { projectBase?: string } = {},
 ): number {
   const moduleName = String(langConfig.module ?? "");
   if (moduleName.toLowerCase() !== "command") {
@@ -703,45 +719,34 @@ export function dispatchStaticCheckForConfig(
   }
   const params = Array.isArray(langConfig.params) ? langConfig.params.map(String) : [];
   const projectBase = options.projectBase ?? process.cwd();
-  const configFilePath = path.resolve(projectBase, contract.configFile);
-  const failOnly = options.failOnly ?? false;
-  const header = `# Static-Check(Command[${cmd}] (scan-by-config)): ${configFilePath}`;
+  const header = `# Static-Check(Command[${cmd}] (scan-by-config)): ${[cmd, ...params, ...contract.configScanArgs].join(" ")}`;
   const result = spawnSync(resolvedCmd, [...params, ...contract.configScanArgs], { encoding: "utf8", cwd: projectBase });
   if (result.error) {
-    console.log(header);
-    console.log("Result: FAIL");
-    console.log("Evidence:");
-    console.log(`  command '${cmd}' not found on PATH`);
+    emitStaticCheckCommandBlock(header, true, `  command '${cmd}' not found on PATH`);
     return 1;
   }
-  if (result.status === 0) {
-    if (!failOnly) {
-      console.log(header);
-      console.log("Result: OK");
-    }
-    return 0;
-  }
-  console.log(header);
-  console.log("Result: FAIL");
-  console.log("Evidence:");
-  console.log(`${result.stdout ?? ""}${result.stderr ?? ""}`.trimEnd());
-  return 1;
+  emitStaticCheckCommandBlock(
+    header,
+    result.status !== 0,
+    `${result.stdout ?? ""}${result.stderr ?? ""}`.trimEnd(),
+  );
+  return result.status === 0 ? 0 : 1;
 }
 
 /**
  * @brief Dispatches one configured static checker as one batched per-file invocation over explicit file targets.
- * @details Resolves the Command executable, strips the recognized `tsc` `--ignoreConfig` pseudo-parameter, appends the command contract's fallback arguments to the configured params, and executes one process carrying every supplied file path from the project base so the batched `{} +`-style fallback invocation replaces one-process-per-file dispatch when the project-managed configuration file is absent. Emits the standardized `# Static-Check(Command[<cmd>] (scan-by-file))` header naming every file target with OK/FAIL result and captured evidence. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
+ * @details Resolves the Command executable, strips the recognized `tsc` `--ignoreConfig` pseudo-parameter, appends the command contract's fallback arguments to the configured params, executes one process carrying every supplied file path from the project base so the batched `{} +`-style fallback invocation replaces one-process-per-file dispatch when the project-managed configuration file is absent, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-file))` header naming the configured command followed by the complete executed argument vector, `Result: OK` or `Result: FAIL` with the `Evidence:` label and captured stdout plus stderr, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
  * @param[in] filePaths {string[]} Absolute file targets collected for the checker language.
  * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying effective `scan-by-config` TRUE with an absent command config file.
- * @param[in] options {{ failOnly?: boolean; projectBase?: string }} Optional execution controls.
+ * @param[in] options {{ projectBase?: string }} Optional execution controls.
  * @return {number} Checker exit status where `0` means success and non-zero means failure.
  * @throws {ReqError} Throws for non-Command modules, missing `cmd`, empty file targets, non-config-scan-capable commands, or unresolvable executables.
- * @satisfies REQ-864, REQ-875
+ * @satisfies REQ-864, REQ-875, REQ-885, REQ-886, REQ-887
  */
 export function dispatchStaticCheckForFiles(
   filePaths: string[],
   langConfig: StaticCheckEntry,
-  options: { failOnly?: boolean; projectBase?: string } = {},
+  options: { projectBase?: string } = {},
 ): number {
   const moduleName = String(langConfig.module ?? "");
   if (moduleName.toLowerCase() !== "command") {
@@ -764,32 +769,22 @@ export function dispatchStaticCheckForFiles(
   }
   const params = Array.isArray(langConfig.params) ? langConfig.params.map(String) : [];
   const projectBase = options.projectBase ?? process.cwd();
-  const failOnly = options.failOnly ?? false;
   const args = [
     ...filterStaticCheckTscIgnoreConfigArgs(cmd, [...params, ...contract.fallbackArgs]),
     ...filePaths,
   ];
-  const header = `# Static-Check(Command[${cmd}] (scan-by-file)): ${filePaths.join(" ")}`;
+  const header = `# Static-Check(Command[${cmd}] (scan-by-file)): ${[cmd, ...args].join(" ")}`;
   const result = spawnSync(resolvedCmd, args, { encoding: "utf8", cwd: projectBase });
   if (result.error) {
-    console.log(header);
-    console.log("Result: FAIL");
-    console.log("Evidence:");
-    console.log(`  command '${cmd}' not found on PATH`);
+    emitStaticCheckCommandBlock(header, true, `  command '${cmd}' not found on PATH`);
     return 1;
   }
-  if (result.status === 0) {
-    if (!failOnly) {
-      console.log(header);
-      console.log("Result: OK");
-    }
-    return 0;
-  }
-  console.log(header);
-  console.log("Result: FAIL");
-  console.log("Evidence:");
-  console.log(`${result.stdout ?? ""}${result.stderr ?? ""}`.trimEnd());
-  return 1;
+  emitStaticCheckCommandBlock(
+    header,
+    result.status !== 0,
+    `${result.stdout ?? ""}${result.stderr ?? ""}`.trimEnd(),
+  );
+  return result.status === 0 ? 0 : 1;
 }
 
 /**
@@ -829,16 +824,16 @@ function filterCrateEvidenceLines(
 
 /**
  * @brief Dispatches one configured static checker as a single crate-level invocation.
- * @details Resolves the Command executable, executes one process carrying only the configured params from the project base without file or directory targets, and filters captured evidence through `filterCrateEvidenceLines` so fixture-root references never reach the report. Emits the standardized `# Static-Check(Command[<cmd>] (scan-by-crate))` header with OK/FAIL result and captured evidence. A missing crate manifest surfaces as a checker FAIL carrying the cargo diagnostic. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
+ * @details Resolves the Command executable, executes one process carrying only the configured params from the project base without file or directory targets, filters captured evidence through `filterCrateEvidenceLines` so fixture-root references never reach the report, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-crate))` header naming the configured command followed by its params, `Result: OK` or `Result: FAIL` with the `Evidence:` label and the filtered captured output, and one trailing empty line. A missing crate manifest surfaces as a checker FAIL carrying the cargo diagnostic. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
  * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying effective `scan-by-crate` TRUE.
- * @param[in] options {{ failOnly?: boolean; projectBase?: string; excludedDirectoryPaths?: string[] }} Optional execution controls.
+ * @param[in] options {{ projectBase?: string; excludedDirectoryPaths?: string[] }} Optional execution controls.
  * @return {number} Checker exit status where `0` means success and non-zero means failure.
  * @throws {ReqError} Throws for non-Command modules, missing `cmd`, or unresolvable executables.
- * @satisfies REQ-851, REQ-852
+ * @satisfies REQ-851, REQ-852, REQ-885, REQ-886, REQ-887
  */
 export function dispatchStaticCheckForCrate(
   langConfig: StaticCheckEntry,
-  options: { failOnly?: boolean; projectBase?: string; excludedDirectoryPaths?: string[] } = {},
+  options: { projectBase?: string; excludedDirectoryPaths?: string[] } = {},
 ): number {
   const moduleName = String(langConfig.module ?? "");
   if (moduleName.toLowerCase() !== "command") {
@@ -854,32 +849,22 @@ export function dispatchStaticCheckForCrate(
   }
   const params = Array.isArray(langConfig.params) ? langConfig.params.map(String) : [];
   const projectBase = options.projectBase ?? process.cwd();
-  const failOnly = options.failOnly ?? false;
-  const header = `# Static-Check(Command[${cmd}] (scan-by-crate)): ${projectBase}`;
+  const header = `# Static-Check(Command[${cmd}] (scan-by-crate)): ${[cmd, ...params].join(" ")}`;
   const result = spawnSync(resolvedCmd, params, { encoding: "utf8", cwd: projectBase });
   if (result.error) {
-    console.log(header);
-    console.log("Result: FAIL");
-    console.log("Evidence:");
-    console.log(`  command '${cmd}' not found on PATH`);
+    emitStaticCheckCommandBlock(header, true, `  command '${cmd}' not found on PATH`);
     return 1;
   }
-  if (result.status === 0) {
-    if (!failOnly) {
-      console.log(header);
-      console.log("Result: OK");
-    }
-    return 0;
-  }
-  console.log(header);
-  console.log("Result: FAIL");
-  console.log("Evidence:");
-  console.log(filterCrateEvidenceLines(
-    `${result.stdout ?? ""}${result.stderr ?? ""}`,
-    options.excludedDirectoryPaths ?? [],
-    projectBase,
-  ).trimEnd());
-  return 1;
+  emitStaticCheckCommandBlock(
+    header,
+    result.status !== 0,
+    filterCrateEvidenceLines(
+      `${result.stdout ?? ""}${result.stderr ?? ""}`,
+      options.excludedDirectoryPaths ?? [],
+      projectBase,
+    ).trimEnd(),
+  );
+  return result.status === 0 ? 0 : 1;
 }
 
 /**
@@ -920,8 +905,8 @@ export function findExecutable(cmd: string): string | undefined {
 }
 
 /**
- * @brief Resolves one checker executable across installation-keyword, bundled `node_modules/.bin`, and PATH locations.
- * @details Substitutes the `%%INSTALLATION_PATH%%` keyword with the runtime installation path and verifies the resulting explicit path when present, then probes the installation-owned `node_modules/.bin` directory, the project-scope parent `node_modules/.bin` directory used by `--prefix` layouts, and finally the system PATH scan, returning the first executable match so default configuration requires no target-project module installation. Runtime is O(p) in PATH entry count plus bounded filesystem metadata checks. Side effects are limited to filesystem reads.
+ * @brief Resolves one checker executable across installation-keyword, explicit-path, and PATH locations.
+ * @details Substitutes the `%%INSTALLATION_PATH%%` keyword with the runtime installation path and verifies the resulting explicit path when present, then delegates every other candidate to the `PATH` scan so default configuration resolves user-system executables without probing installation-owned `node_modules/.bin` directories. Runtime is O(p) in PATH entry count plus bounded filesystem metadata checks. Side effects are limited to filesystem reads.
  * @param[in] cmd {string} Executable name, explicit path, or `%%INSTALLATION_PATH%%`-anchored path to resolve.
  * @return {string | undefined} Absolute executable path, or `undefined` when not found in any probed location.
  * @satisfies REQ-023, REQ-037, DES-018, DES-019, REQ-350, REQ-351, REQ-865, REQ-866
@@ -931,19 +916,6 @@ export function resolveCheckerExecutable(cmd: string): string | undefined {
     const installationPath = getInstallationPath();
     const resolvedPath = cmd.split("%%INSTALLATION_PATH%%").join(installationPath);
     return isExecutableFile(resolvedPath) ? path.resolve(resolvedPath) : undefined;
-  }
-  if (cmd.includes(path.sep)) {
-    return isExecutableFile(cmd) ? path.resolve(cmd) : undefined;
-  }
-  const installationPath = getInstallationPath();
-  const bundledBinCandidates = [
-    path.join(installationPath, "..", "node_modules", ".bin", cmd),
-    path.join(installationPath, "..", "..", ".bin", cmd),
-  ];
-  for (const candidate of bundledBinCandidates) {
-    if (isExecutableFile(candidate)) {
-      return candidate;
-    }
   }
   return findExecutable(cmd);
 }
@@ -979,7 +951,7 @@ export function checkDefaultCheckersAvailability(config: UseReqConfig): string[]
 
 /**
  * @brief Reports whether one configured static-check entry has an available executable.
- * @details Gates only `Command` entries carrying a non-empty `cmd`; those resolve through the shared `resolveCheckerExecutable` probe covering `%%INSTALLATION_PATH%%`-anchored paths, bundled `node_modules/.bin` locations, and `PATH`. Non-`Command` modules and entries without `cmd` report available so configuration defects surface at dispatch instead of being silently skipped. Runtime is O(p) in PATH entry count. Side effects are limited to filesystem reads.
+ * @details Gates only `Command` entries carrying a non-empty `cmd`; those resolve through the shared `resolveCheckerExecutable` probe covering `%%INSTALLATION_PATH%%`-anchored paths, explicit paths, and `PATH`. Non-`Command` modules and entries without `cmd` report available so configuration defects surface at dispatch instead of being silently skipped. Runtime is O(p) in PATH entry count. Side effects are limited to filesystem reads.
  * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry.
  * @return {boolean} `true` when the entry is dispatchable or its `Command` executable resolves on the system; `false` when the configured `Command` executable is unavailable.
  * @satisfies REQ-023, REQ-865, REQ-866
@@ -1000,23 +972,22 @@ export function isStaticCheckEntryExecutableAvailable(langConfig: StaticCheckEnt
  * @details Selects the debug `Dummy` or user-facing `Command` implementation by module name, normalizes parameter arrays, and runs exactly one checker instance against the target file; `Command` entries carrying `scan-by-crate: true` and a crate-level-capable command dispatch crate-level execution without the file target. Runtime is dominated by the selected checker. Side effects include console output and possible process spawning.
  * @param[in] filePath {string} Absolute or relative file path to check.
  * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry.
- * @param[in] options {{ failOnly?: boolean; projectBase?: string }} Optional execution controls.
+ * @param[in] options {{ projectBase?: string }} Optional execution controls.
  * @return {number} Checker exit status where `0` means success and non-zero means failure.
  * @throws {ReqError} Throws when configuration is incomplete or names an unknown module.
- * @satisfies REQ-854
+ * @satisfies REQ-854, REQ-885, REQ-886, REQ-887
  */
 export function dispatchStaticCheckForFile(
   filePath: string,
   langConfig: StaticCheckEntry,
-  options: { failOnly?: boolean; projectBase?: string } = {},
+  options: { projectBase?: string } = {},
 ): number {
   const moduleName = String(langConfig.module ?? "");
   const params = Array.isArray(langConfig.params) ? langConfig.params.map(String) : [];
   const cmd = typeof langConfig.cmd === "string" ? langConfig.cmd : undefined;
-  const failOnly = options.failOnly ?? false;
   switch (moduleName.toLowerCase()) {
     case "dummy":
-      return new StaticCheckBase([filePath], params, failOnly).run();
+      return new StaticCheckBase([filePath], params).run();
     case "command":
       if (!cmd) {
         throw new ReqError(`Error: Command module requires 'cmd' in static-check config for '${filePath}'.`, 1);
@@ -1024,7 +995,7 @@ export function dispatchStaticCheckForFile(
       if (langConfig["scan-by-crate"] === true && supportsStaticCheckCrateScan(cmd)) {
         return dispatchStaticCheckForCrate(langConfig, options);
       }
-      return new StaticCheckCommand(cmd, [filePath], params, failOnly).run();
+      return new StaticCheckCommand(cmd, [filePath], params).run();
     default:
       throw new ReqError(
         `Error: unknown static-check module '${moduleName}'. Valid modules: ${formatDispatchStaticCheckModules()}`,

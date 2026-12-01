@@ -1,8 +1,8 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.194"
-date: "2026-11-30"
+version: "0.0.195"
+date: "2026-12-01"
 author: "OpenAI Codex"
 scope:
   paths:
@@ -72,7 +72,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **CTN-016**: MUST NOT modify any path under `docs/` during analysis, implementation, verification, or bug fixing.
 - **CTN-017**: MUST NOT modify any path under `pi.dev-src/` in any way, because those pi CLI client sources are permanently read-only.
 - **CTN-019**: MUST persist global `DEBUG_TOOL_COMMANDS_ENABLED` with allowed values `enable` and `disable`, defaulting to `enable`.
-- **CTN-020**: MUST declare `tsx` as a runtime `package.json` dependency so `node --import tsx` package scripts, the `postinstall` checker installer, and the `.ts` extension entry resolve on clean consumer installs.
+- **CTN-020**: MUST declare `tsx` as a runtime `package.json` dependency so `node --import tsx` package scripts and the `.ts` extension entry resolve on clean consumer installs.
 - **CTN-021**: MUST declare a `files` allowlist in `package.json` restricted to runtime-required `src/`, `scripts/`, and the pi CLI boot-changelog `CHANGELOG.md` so npm consumer installs exclude the `tests/` directory.
 - **CTN-022**: MUST NOT persist the selected model provider, model identifier, or thinking level in local or global pi-usereq configuration files.
 - **CTN-023**: MUST use the read-only pi CLI client sources under `pi.dev-src/` as reference material during analysis, implementation, verification, and bug fixing.
@@ -104,10 +104,9 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **DES-011**: MUST implement `.github/workflows/release-npm.yml` as a two-job GitHub Actions pipeline where `check-branch` gates npm publication inside the release job, preserving changelog-driven GitHub Release creation for every canonical tag.
 - **DES-015**: MUST implement config-gated `debug-compress`, `debug-references`, `debug-static-check`, and `debug-tokens` slash-command wrappers in `src/index.ts` that reuse existing tool-runner execution paths.
 - **DES-016**: MUST deliver rendered bundled-prompt content to the LLM through `sendMessage` as a `display:false` custom message with `triggerTurn:true` and MUST NOT use `sendUserMessage` when `sendMessage` is available.
-- **DES-017**: MUST declare `pyright`, `ruff`, `eslint`, and `typescript` as pinned caret-range npm dependencies and register a `postinstall` script that installs bundled static checkers.
-- **DES-018**: MUST resolve checker executables by probing bundled `node_modules/.bin` paths relative to the installation path before falling back to `PATH` scan.
+- **DES-017**: MUST declare `eslint` and `typescript` as pinned caret-range `devDependencies` serving the repository compile and lint gates, keeping runtime `dependencies` free of checker tooling.
+- **DES-018**: MUST resolve checker executables through `%%INSTALLATION_PATH%%` substitution and explicit-path verification first, then through the system `PATH` scan only.
 - **DES-019**: MUST resolve the `%%INSTALLATION_PATH%%` keyword inside static-check `Command` `cmd` fields to the runtime installation path within `resolveCheckerExecutable` before executable probing.
-- **DES-020**: MUST extend `scripts/install-static-checkers.ts` to best-effort approve pending npm install scripts for bundled checker dependencies before probing bundled executables.
 - **DES-021**: MUST implement the guarded model-selection reapply helper in `src/core/prompt-command-runtime.ts` without importing extension custom-tool executors from `src/core/tool-runner.ts`.
 - **DES-022**: MUST implement the bundled-resource updater in `scripts/prompts-update.sh` as a standalone bash process using `git` plus core shell utilities only.
 - **DES-023**: MUST implement the pi CLI reference updater in `scripts/pi-cli-update-src-docs.sh` as a standalone bash process using `git` plus core shell utilities only.
@@ -207,7 +206,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-842**: MUST register `req-audit` as a dedicated non-agentic extension command with description `Audit the installation of configured static checker executables` and MUST NOT depend on a bundled prompt Markdown file.
 - **REQ-843**: MUST make `req-audit` resolve the audited project base from an optional `--prj-base <path>` command argument, falling back to the live bootstrap cwd when the argument is absent.
 - **REQ-844**: MUST make `req-audit` load the effective static-check configuration of the resolved project base from the existing local and global configuration scopes without mutating persisted configuration.
-- **REQ-845**: MUST make `req-audit` verify every configured `Command` checker executable through the shared static-check executable resolution used by static-check execution.
+- **REQ-845**: MUST make `req-audit` verify every configured `Command` checker executable through the shared explicit-path plus `PATH` resolution used by static-check execution.
 - **REQ-846**: MUST make `req-audit` render one table of every configured static checker grouped by language with columns `language`, `static-check`, and `installed` reporting the per-entry executable verification outcome.
 - **REQ-847**: MUST make `req-audit` write the rendered table into the editor and MUST NOT start an LLM session, dispatch a prompt message, or create a worktree.
 - **REQ-848**: MUST make `req-audit` render the documented no-configured-checker line instead of a table when no static checker entry is configured.
@@ -405,11 +404,11 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-101**: MUST register every affected agent tool with machine-oriented metadata describing parameters, monolithic text output, minimal `details.execution` metadata, and stable failure conditions.
 - **REQ-102**: MUST keep every affected agent-tool `details.execution` record deterministic across identical inputs by preserving only exit code and normalized residual diagnostics.
 - **REQ-018**: MUST expose the `test-static-check` driver only through standalone CLI `--test-static-check`, dispatching `dummy` or `command` checker subcommands directly.
-- **REQ-019**: MUST resolve each explicit static-check file by extension and run every configured checker only when that language `enabled=enable`, while capturing only failing checker output.
+- **REQ-019**: MUST resolve each explicit static-check file by extension and run every configured checker only when that language `enabled=enable`.
 - **REQ-020**: MUST parse user `--enable-static-check` specs in `LANG=Command,CMD[,PARAM...]` format and normalize supported language names plus `Command` case-insensitively.
 - **REQ-021**: MUST reject user `--enable-static-check` specs with missing `=`, missing `Command`, missing `cmd`, unknown language, or any module other than `Command`.
 - **REQ-022**: MUST preserve persisted `Dummy` static-check entries during config loading and execute them only when present in configuration or `--test-static-check dummy` input.
-- **REQ-023**: MUST probe each configured `Command`-module executable through the shared bundled `node_modules/.bin` plus `PATH` resolution to determine system availability before dispatching that checker entry.
+- **REQ-023**: MUST probe each configured `Command`-module executable through the shared explicit-path plus `PATH` resolution to determine system availability before dispatching that checker entry.
 - **REQ-865**: MUST execute every configured checker entry of each enabled language whose executable is available on the system during one `req-static-check` or `req-files-static-check` run in persisted checker order.
 - **REQ-866**: MUST skip a configured checker entry whose `Command` executable is unavailable on the system during `req-static-check` or `req-files-static-check` execution and continue with the next configured checker entry.
 - **REQ-867**: MUST NOT fail a `req-static-check` or `req-files-static-check` run because a configured checker executable is unavailable, and MUST derive the aggregate exit status only from executed checkers.
@@ -439,7 +438,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-035**: MUST parse repeatable `--enable-static-check LANG=Command,CMD[,PARAM...]` CLI options before command dispatch and merge resulting entries into persisted global checker lists.
 - **REQ-253**: MUST set `static-check.<language>.enabled=enable` whenever guided or CLI `--enable-static-check` entry creation targets that language.
 - **REQ-036**: MUST preserve existing global `static-check` checker entries, append non-duplicate `--enable-static-check` entries in argument order, and treat canonical language, module, cmd, and params as the duplicate identity.
-- **REQ-037**: MUST reject `--enable-static-check` `Command` entries whose executable is unresolvable via bundled `node_modules/.bin` or `PATH` and MUST NOT modify persisted local or global configuration when validation fails.
+- **REQ-037**: MUST reject `--enable-static-check` `Command` entries whose executable is unresolvable via explicit path or `PATH` and MUST NOT modify persisted local or global configuration when validation fails.
 - **REQ-038**: MUST honor `--verbose` only for `files-summarize`, `files-compress`, `files-find`, `summarize`, `compress`, and `find`, emitting command progress to stderr while leaving stdout payload format unchanged.
 - **REQ-040**: MUST store canonical expected CLI result fixtures as UTF-8 text files under `tests/fixtures_attended_results/`, preserving normalized exit code, stdout, and stderr for each archived scenario.
 - **REQ-041**: MUST canonicalize environment-dependent path and timestamp segments in archived and observed CLI results with stable placeholder tokens before exact comparison.
@@ -481,10 +480,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-332**: MUST inject `%%CONTEXT_FILES%%` content verbatim after every other prompt replacement so literal `%%...%%` tokens inside context files are not substituted.
 - **REQ-652**: MUST replace the `%%CONTEXT_FILES%%` token with the empty string when the command resolves a `continue` agentic flow so no context-file content is injected.
 - **REQ-333**: MUST restore all three `Context Files` flags to enabled when the `Context Files` subtree `Reset defaults` is approved.
-- **REQ-339**: MUST run `scripts/install-static-checkers.ts` as a best-effort exit-code-0 `postinstall` installer that probes bundled npm checkers, attempts `npm install` on miss, prints platform guidance for native checkers, and never modifies git-tracked files.
 - **REQ-340**: MUST default the `TypeScript` static-check `Command` entry to `cmd: "eslint"` with empty `params`.
 - **REQ-341**: MUST emit one warning notification during `session_start` listing missing enabled static checkers without transitioning workflow state or aborting.
-- **REQ-342**: MUST keep `STATIC_CHECK_MODULES`, `dispatchStaticCheckForFile` signature, and `StaticCheckEntry` shape unchanged when adding bundled executable resolution.
 - **REQ-343**: MUST NOT transition workflow state or abort `session_start` when one or more enabled static checkers are missing.
 - **REQ-344**: MUST place the `session_start` missing-checker helper in `src/core/static-check.ts` so `src/index.ts` remains thin.
 - **REQ-345**: MUST expose `View static code checker` immediately before `Remove static code checker` inside the `Language static code checkers` submenu.
@@ -493,8 +490,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-348**: MUST make `Reset static code checker` restore global checker arrays plus derived local enable flags to embedded defaults after explicit user confirmation.
 - **REQ-349**: MUST render the targeted configured checker entries and require explicit user confirmation before `Remove static code checker` removes any global checker entries.
 - **REQ-350**: MUST substitute the `%%INSTALLATION_PATH%%` keyword with the runtime extension installation path inside static-check `Command` `cmd` fields before executable resolution and execution.
-- **REQ-351**: MUST resolve bundled static-check executables from the extension installation `node_modules/.bin` so default configuration requires no target-project module installation.
-- **REQ-352**: MUST best-effort approve pending npm install scripts for bundled checker dependencies during extension install or run so embedded checkers execute without manual approval.
+- **REQ-351**: MUST resolve default static-check executables from the user system `PATH` so default configuration requires no bundled or target-project checker installation.
 - **REQ-354**: MUST defer matched-success worktree closure finalization to the `agent_settled` event when the running pi host supports it, and MUST execute that finalization at `agent_end` when the host does not emit `agent_settled`.
 - **REQ-355**: MUST detect `agent_settled` availability on the running pi host from whether pi lifecycle event registration returns an unsubscribe function.
 - **REQ-356**: MUST make the `sdk-smoke` probe detect support for the post-0.80.4 pi event surface (`agent_settled`, `agent_before_settle`, `project_trust`, `session_info_changed`, `session_compact_failed`, `before_provider_headers`, `after_provider_response`, `provider_stream_event`, `context_with_system`, `cache_warming_decision`, `mcp_servers_change`, `ui_prompt_start`, `ui_prompt_end`, `thinking_level_select`).
@@ -833,13 +829,16 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-852**: MUST filter captured crate-level checker evidence lines that reference an excluded fixture root by absolute or project-relative path, because crate-level commands expose no native exclusion flags.
 - **REQ-854**: MUST dispatch crate-level Command entries without appending the target file path during explicit-file static-check execution.
 - **REQ-855**: MUST default the TypeScript static-check `Command` entry `tsc` to `cmd: "tsc"` with common params `["--noEmit"]` and `scan-by-config` TRUE shared by the config-file execution and its fallback.
-- **REQ-856**: MUST include `tsc` in the `scripts/install-static-checkers.ts` bundled npm checker inventory probing and best-effort installing the bundled TypeScript checker executable.
 - **REQ-864**: MUST consume `--ignoreConfig` as a recognized static-check `Command` pseudo-parameter on `tsc` checkers for explicit per-file and batched fallback invocations that ignore the project `tsconfig.json`, and MUST NOT forward `--ignoreConfig` to the executable.
 - **REQ-873**: MUST define the `tsc` config-file scan contract as config file `tsconfig.json`, config-file arguments `-p tsconfig.json`, and fallback arguments `--ignoreConfig --types node --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck`.
 - **REQ-874**: When effective `scan-by-config` is TRUE and the command config file is missing, MUST emit one deterministic stderr warning naming the missing config file and the fallback checker command.
 - **REQ-875**: When effective `scan-by-config` is TRUE and the command config file is missing, MUST run one batched per-file fallback invocation appending configured params plus command fallback arguments to the collected language file paths.
 - **REQ-700**: MUST keep `req-files-static-check` per-file dispatch independent of `scan-by-dir`.
 - **REQ-876**: MUST keep `req-files-static-check` per-file dispatch independent of `scan-by-config`.
+- **REQ-885**: MUST print one `# Static-Check(...)` header naming the configured command and its complete argument vector for every executed checker invocation of `req-static-check` and `req-files-static-check`, regardless of exit status.
+- **REQ-886**: MUST print `Result: OK` or `Result: FAIL` after every executed checker header and the captured stdout plus stderr of the command on failure.
+- **REQ-887**: MUST terminate every executed checker block with exactly one empty line following the command output.
+- **REQ-888**: MUST print executed checker blocks in execution order, naming directory-scan, crate-scan, and config-file-scan targets as paths and per-file or batched fallback targets as files.
 - **REQ-701**: MUST expose `req-result-json-validator` only through agent-tool registration.
 - **REQ-702**: MUST validate JSON formatting through native TypeScript parsing and MUST NOT declare a JSON-validation runtime dependency in `package.json`.
 - **REQ-703**: MUST make `req-result-json-validator` pass exactly one monolithic markdown verdict document to the LLM through `content[0].text`.
@@ -1117,14 +1116,12 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-145**: MUST verify `Debug` submenu edits plus the approved `Debug` subtree reset persist `DEBUG_PROMPTS_ENABLED` and `DEBUG_PROMPTS_LOG_PATH` immediately with documented defaults.
 - **TST-146**: MUST verify enabled prompt debug capture writes the exact provider payload into one `error-<status>.json` file beside the initial prompt file for a 400 response.
 - **TST-147**: MUST verify provider error payload capture writes nothing when prompt debug logging is disabled or the response status is below 400.
-- **TST-123**: MUST verify `resolveCheckerExecutable` probes bundled `node_modules/.bin` paths before `PATH` scan.
-- **TST-124**: MUST verify `scripts/install-static-checkers.ts` always returns exit code `0` regardless of probe or install outcomes.
+- **TST-123**: MUST verify `resolveCheckerExecutable` resolves bare command names through the `PATH` scan without probing installation-owned `node_modules/.bin` paths.
 - **TST-125**: MUST verify `session_start` emits one warning notification for missing enabled checkers without aborting or transitioning workflow state.
 - **TST-126**: MUST verify `View static code checker` appears before `Remove static code checker` and renders configured checkers as read-only inspection rows.
 - **TST-127**: MUST verify `Reset static code checker` appears after `Remove static code checker` and restores embedded defaults after explicit confirmation.
 - **TST-128**: MUST verify `Remove static code checker` previews targeted checker entries and requires explicit confirmation before removing configured global checker entries.
 - **TST-129**: MUST verify `resolveCheckerExecutable` substitutes `%%INSTALLATION_PATH%%` with the runtime installation path inside static-check `Command` `cmd` fields.
-- **TST-130**: MUST verify `scripts/install-static-checkers.ts` best-effort approves pending npm install scripts and always returns exit code `0`.
 - **TST-155**: MUST verify `%%OUTPUT%%` resolves from concatenated text blocks of the last assistant message while skipping thinking plus tool-call content blocks.
 - **TST-156**: MUST verify completed or failed `req-references` runs dispatch no command-notify, sound, or Pushover prompt-end effects.
 - **TST-157**: MUST verify the Pushover `message` body is head-truncated with a fixed marker when the substituted template exceeds 1024 characters.
@@ -1235,6 +1232,9 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-271**: MUST verify a controller disposed by a switch-triggered `session_shutdown` never restarts its ticker after the post-handoff `running` transition while still rendering and persisting that transition.
 - **TST-276**: MUST verify `req-audit` reports one `installed` verification row for every configured `Command` checker entry of the shipped default inventory, including `tsc`, `bandit`, `clang-tidy`, and `flawfinder`.
 - **TST-277**: MUST verify the shipped default inventory sets `flawfinder --minlevel=3 --error-level=3`, `bandit --tests B602,B605,B606,B506`, and the JavaScript `scan-by-dir` TRUE `eslint` entry.
+- **TST-290**: MUST verify `package.json` declares `eslint` and `typescript` only as dev dependencies and omits the removed checker installer from `scripts` and `files`.
+- **TST-291**: MUST verify project and explicit-file static-check print one `# Static-Check(...)` header naming the executed command and its complete argument vector for every executed checker, including successful invocations.
+- **TST-292**: MUST verify every executed checker block prints `Result: OK` or `Result: FAIL`, captured command output on failure, and exactly one trailing empty line in execution order.
 
 ## 5. Observed Component Model
 
@@ -1244,7 +1244,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - `src/core/tool-runner.ts` orchestrates project file collection, markdown generation, compression, construct search, and static-check execution.
 - `src/core/source-analyzer.ts` defines `SourceElement`, language specs, extraction heuristics, Doxygen attachment, and Markdown rendering support.
 - `src/core/generate-markdown.ts`, `src/core/compress.ts`, and `src/core/find-constructs.ts` share analyzer and compressor logic to produce reusable Markdown outputs.
-- `src/core/static-check.ts` maps languages/extensions, parses Command-only enable specs, preserves debug `Dummy` handling, resolves inputs, dispatches modular checker classes per file, dispatches recursive directory-scan invocations for `scan-by-dir` Command entries, and consumes the recognized `tsc` `--ignoreConfig` pseudo-parameter during per-file `Command` dispatch so it never reaches the `tsc` executable.
+- `src/core/static-check.ts` maps languages/extensions, parses Command-only enable specs, preserves debug `Dummy` handling, resolves inputs, dispatches modular checker classes per file, dispatches recursive directory-scan invocations for `scan-by-dir` Command entries, consumes the recognized `tsc` `--ignoreConfig` pseudo-parameter during per-file `Command` dispatch so it never reaches the `tsc` executable, and prints one command block naming every executed checker invocation with its result, captured output, and one trailing empty line.
 - `src/core/config.ts`, `src/core/resources.ts`, `src/core/prompts.ts`, and `src/core/req-references-command.ts` provide config persistence, installation-owned bundled-resource resolution, bundled-prompt rendering, and direct `req-references` slash-command orchestration.
 - `src/core/agent-final-output.ts` extracts the one embedded JSON object from the terminal agent output and parses it as one validated final-output JSON object, renders its markdown report sections, and stores the process-scoped captured report consumed by the final context-retention notification.
 - `src/core/next-workflow.ts` provides Next-Workflow command capture from the parsed final-output JSON `next_commands` array, process-scoped Next-Workflow array storage, rounded-table rendering for the Next-Workflow and `/req-continue` command tables, ordinal selection, and `/req-continue` handler dispatch helpers.
@@ -1264,8 +1264,10 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - `typebox` provides runtime tool parameter schemas and is declared as a peer dependency evidenced by `src/index.ts`, `package.json`, and `package-lock.json`.
 - `js-tiktoken` provides token counting evidence in `src/core/token-counter.ts`, `package.json`, and `package-lock.json`.
 - `fast-glob` provides wildcard expansion for static-check inputs evidence in `src/core/static-check.ts`, `package.json`, and `package-lock.json`.
-- `tsx` is the manifest-declared runtime dependency and TypeScript execution runner for package scripts, the `postinstall` checker installer, and the `.ts` extension entry, evidenced by `package.json` and `package-lock.json`.
-- `typescript` is the manifest-declared compiler and type-checker evidenced by `package.json`, `package-lock.json`, and `tsconfig.json`.
+- `tsx` is the manifest-declared runtime dependency and TypeScript execution runner for package scripts and the `.ts` extension entry, evidenced by `package.json` and `package-lock.json`.
+- `typescript` is the manifest-declared dev dependency compiler and type-checker backing the `scripts/build.sh` and `scripts/pre-release-check.sh` compile gates, evidenced by `package.json`, `package-lock.json`, and `tsconfig.json`.
+- `eslint` is the manifest-declared dev dependency backing the repository `eslint.config.mjs` lint configuration, evidenced by `package.json` and `package-lock.json`.
+- Default `pyright`, `ruff`, `eslint`, and `tsc` static checkers are user-system executables resolved from `PATH`; the manifest declares no bundled checker runtime dependency and registers no checker `postinstall` lifecycle script.
 - `@types/node` is the manifest-declared dev dependency supplying the Node.js type declarations required by `tsconfig.json` `types: ["node"]` type-checking and the `tsc` fallback `--types node` arguments, evidenced by `package.json`, `package-lock.json`, and `tsconfig.json`.
 - `git` CLI is a runtime dependency for repository discovery, source-file collection, bundled prompt-command worktree orchestration, and direct `req-references` commit orchestration evidenced in `src/core/tool-runner.ts`, `src/core/prompt-command-runtime.ts`, and `src/core/req-references-command.ts`.
 
@@ -1361,6 +1363,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - `tests/agent-final-output.test.ts` covers final-output JSON parsing, mandatory-field validation, optional-field tolerance, markdown report rendering, and completed-outcome summary resolution.
 - `tests/result-retention.test.ts` covers the process-scoped retained final-output notification capture, latest-capture replacement, wipe, byte-identical readback, and the pinned `/req-print-result` command description.
 - `tests/prompt-command-args.test.ts` covers `@` file-reference user-request resolution, the empty-input placeholder, inline and non-covered command passthrough, quoted, escaped, and plain path spellings, home-directory expansion, deterministic file-reference error causes, and rendered-prompt `%%ARGS%%` embedding.
+- `tests/static-check-executable.test.ts` covers PATH-only checker executable resolution and the checker-free package manifest; `tests/static-check-output.test.ts` covers the printed executed-command block contract of project and explicit-file static-check.
 - Test business logic focuses on repository-owned output contracts, persistent config mutation, startup-tool activation, prompt-command worktree lifecycle correctness, and npm release workflow structure.
 
 ## 8. Evidence Matrix
@@ -1418,6 +1421,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | DES-046 | `src/core/context-file-size.ts` :: `CONTEXT_OCCUPANCY_MENU_ALERT_THRESHOLD_PERCENT` and `formatConfigMenuContextOccupancySuffix` :: one shared alert-threshold helper consuming the occupancy facts and reused by both configuration-menu renderers. |
 | DES-047 | `src/core/prompt-command-args.ts` :: `resolvePromptCommandUserRequest`, `parsePromptCommandFileSpec`, `expandPromptCommandHomePath`, and `PROMPT_COMMAND_EMPTY_REQUEST_PLACEHOLDER` :: one dedicated user-request resolution module outside `src/index.ts` business logic. |
 | DES-048 | `src/core/req-wtd-command.ts` :: `prepareReqWtdCommandExecution` and `executeReqWtdCommandExecution` :: implement the dedicated `req-wtd` worktree-disposal workflow reusing shared base-path restoration helpers without starting an LLM session or creating a worktree. |
+| DES-017 | `package.json` :: `devDependencies` :: `eslint` and `typescript` declared as caret-range dev dependencies while runtime `dependencies` carry only `fast-glob`, `js-tiktoken`, and `tsx`. |
+| DES-018 | `src/core/static-check.ts` :: `resolveCheckerExecutable` :: substitutes `%%INSTALLATION_PATH%%`, verifies explicit paths, then falls back to `findExecutable` on `PATH` without probing `node_modules/.bin`. |
 
 ### 8.3 REQ Evidence
 | ID | Evidence |
@@ -1486,11 +1491,11 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-016 | `src/core/tool-runner.ts` :: `runSearch` :: collects configured project files and executes `searchConstructsInFiles(files, tagFilter, pattern, ...)`. |
 | REQ-017 | `src/core/tool-runner.ts` :: `runTokens` :: `canonicalNames = ["REQUIREMENTS.md", "WORKFLOW.md", "REFERENCES.md"]` and fails if no canonical docs exist. |
 | REQ-018 | `src/cli.ts` :: `if (args.testStaticCheck) return runStaticCheck(args.testStaticCheck)`; `src/core/static-check.ts` :: `runStaticCheck` supports `dummy` and `command`. |
-| REQ-019 | `src/core/tool-runner.ts` :: `runFilesStaticCheck` :: resolves extension via `STATIC_CHECK_EXT_TO_LANG`, iterates configured checkers, and calls `dispatchStaticCheckForFile(..., { failOnly: true })`. |
+| REQ-019 | `src/core/tool-runner.ts` :: `runFilesStaticCheck` :: resolves extension via `STATIC_CHECK_EXT_TO_LANG`, iterates configured checkers, and calls `dispatchStaticCheckForFile(...)` for every active checker entry. |
 | REQ-020 | `src/core/static-check.ts` :: `parseEnableStaticCheck` :: parses `LANG=Command,CMD[,PARAM...]`, canonicalizes language names, and builds `StaticCheckEntry`. |
 | REQ-021 | `src/core/static-check.ts` :: `parseEnableStaticCheck` :: explicit `ReqError` branches reject missing `=`, missing `Command`, missing `cmd`, unknown language, and non-Command modules. |
 | REQ-022 | `src/core/config.ts` :: `loadConfig` preserves persisted entries; `src/core/static-check.ts` :: `dispatchStaticCheckForFile` and `runStaticCheck` keep `Dummy` available only for existing config or debug-driver use. |
-| REQ-023 | `src/core/static-check.ts` :: `StaticCheckCommand` constructor :: `if (!findExecutable(cmd)) throw new ReqError(...)`. |
+| REQ-023 | `src/core/static-check.ts` :: `isStaticCheckEntryExecutableAvailable` plus `resolveCheckerExecutable` :: explicit-path then `PATH` probing gates every configured `Command` entry before dispatch. |
 | REQ-030 | `src/index.ts` :: `loadProjectConfig` :: resolves the project base from cwd and normalizes the loaded config without persisting runtime-derived path metadata. |
 | REQ-031 | `src/index.ts` :: `registerConfigCommands` :: `pi-usereq-show-config` writes `JSON.stringify(config, null, 2)` into the editor. |
 | REQ-138 | `.github/workflows/release-npm.yml` :: `on.push.tags` plus release-tag validation restrict automation to canonical `v<major>.<minor>.<patch>` tags. |
@@ -1653,7 +1658,6 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-853 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: `cargo clippy` and `cargo geiger` Rust defaults with `scan-by-crate: true`. |
 | REQ-854 | `src/core/static-check.ts` :: `dispatchStaticCheckForFile` :: crate-level branch dispatches without appending the target file path. |
 | REQ-855 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: TypeScript `tsc` default entry with `cmd: "tsc"` and `["--noEmit"]` params. |
-| REQ-856 | `scripts/install-static-checkers.ts` :: `BUNDLED_NPM_CHECKERS` plus `resolveBundledCheckerPackageName` :: `tsc` bundled inventory entry installed through the `typescript` package. |
 | REQ-864 | `src/core/static-check.ts` :: `StaticCheckCommand` constructor plus `isStaticCheckTscCommand` :: consume the recognized `--ignoreConfig` pseudo-parameter from `tsc` Command params before invocation; explicit per-file targets keep the project `tsconfig.json` ignored. |
 | REQ-857 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: C and C++ `flawfinder` default entry with `["--minlevel=3", "--error-level=3"]` params. |
 | REQ-858 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Python `bandit` default entry with `["--tests", "B602,B605,B606,B506"]` params. |
@@ -1726,6 +1730,10 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-882 | `src/index.ts` :: `recordPromptTerminalCandidate`; `src/core/prompt-command-state.ts` :: `writePersistedPromptCommandFinalizationSnapshot` :: candidate fields including `outputText`. |
 | REQ-883 | `src/index.ts` :: `dispatchPromptEndEffectsForCandidate` :: the only `runPiNotifyEffectsForOutcome` call, invoked once per orchestration at `agent_settled`; the legacy final `agent_end` path keeps the associated-run `runPiNotifyEffects` dispatch and intermediate `agent_end` events dispatch nothing. |
 | REQ-884 | `src/index.ts` :: `resolveSettledPromptOutcome` :: `aborted` `true` maps to `interrupted`, otherwise the recorded `classifyPromptCommandOutcome` result. |
+| REQ-885 | `src/core/static-check.ts` :: `StaticCheckBase.headerLine`, `StaticCheckCommand`, and the four mode dispatches :: one `# Static-Check(...)` header naming the configured command plus its complete argument vector for every executed invocation. |
+| REQ-886 | `src/core/static-check.ts` :: `StaticCheckBase.run` and each mode dispatch :: `Result: OK` or `Result: FAIL` after the header and captured stdout plus stderr under `Evidence:` on failure. |
+| REQ-887 | `src/core/static-check.ts` :: `StaticCheckBase.run` and each mode dispatch :: exactly one empty line terminates every executed checker block. |
+| REQ-888 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` and `runFilesStaticCheck` :: blocks append in execution order with directory, crate, and config-file targets as paths and per-file or batched fallback targets as files. |
 
 ### 8.4 TST Evidence
 | ID | Evidence |
@@ -1847,6 +1855,10 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-287 | `tests/extension-registration.test.ts` :: `worktree-backed run dispatches prompt-end effects once at agent_settled from the recorded candidate` :: zero effects at the intermediate `agent_end`, one `failed` Pushover request at `agent_settled`. |
 | TST-288 | `tests/extension-registration.test.ts` :: `agent_settled aborted classifies a completed candidate as interrupted and retains the worktree` :: `error` park, retained worktree plus branch, `interrupted` retention diagnostic. |
 | TST-289 | `tests/extension-registration.test.ts` :: `lost agent_settled keeps the workflow running without timer-driven transitions` :: `running` status, zero notifications, and no merge after a `result` `ok` run without settlement. |
+| TST-123 | `tests/static-check-executable.test.ts` :: PATH-only `resolveCheckerExecutable` tests :: bare names resolve through `PATH`, installation-owned `node_modules/.bin` candidates are ignored, and explicit paths plus `%%INSTALLATION_PATH%%` still resolve. |
+| TST-290 | `tests/static-check-executable.test.ts` :: manifest tests :: `package.json` declares `eslint` and `typescript` only as dev dependencies and omits the removed checker installer from `scripts` and `files`. |
+| TST-291 | `tests/static-check-config-scan.test.ts` and `tests/static-check-output.test.ts` :: executed-command header assertions :: every executed checker prints one `# Static-Check(...)` header naming the command and its complete argument vector, including successful invocations. |
+| TST-292 | `tests/static-check-output.test.ts` and `tests/static-check-config-scan.test.ts` :: block-shape assertions :: `Result: OK` or `Result: FAIL` lines, captured command output on failure, one trailing empty line per block, and execution-order block sequencing. |
 
 ## 9. Performance Notes
 - Project static-check executes `scan-by-dir` Command checkers (`cppcheck`, `ruff`, `eslint`, `gosec`) as one recursive invocation per checker entry over the configured source and test directories instead of one process per file.

@@ -1899,7 +1899,10 @@ test("req-static-check tools return monolithic text payloads with minimal execut
       content?: Array<{ type: string; text?: string }>;
       details?: { execution: { code: number; stderr_lines?: string[] } };
     };
-    assert.match(filesStaticCheckResult.content?.[0]?.text ?? "", /src\/missing\.ts/);
+    assert.equal(
+      filesStaticCheckResult.content?.[0]?.text,
+      `# Static-Check(Dummy): ${path.join(projectBase, "src", "check.ts")}\nResult: OK`,
+    );
     assert.equal(filesStaticCheckResult.details?.execution.code, 0);
     assert.ok(filesStaticCheckResult.details?.execution.stderr_lines?.some((line) => /src\/missing\.ts/.test(line)));
 
@@ -1907,7 +1910,10 @@ test("req-static-check tools return monolithic text payloads with minimal execut
       content?: Array<{ type: string; text?: string }>;
       details?: { execution: { code: number; stderr_lines?: string[] } };
     };
-    assert.equal(staticCheckResult.content?.[0]?.text ?? "", "");
+    assert.equal(
+      staticCheckResult.content?.[0]?.text,
+      `# Static-Check(Dummy): ${path.join(projectBase, "src", "check.ts")}\nResult: OK`,
+    );
     assert.equal(staticCheckResult.details?.execution.code, 0);
     assert.deepEqual(staticCheckResult.details?.execution.stderr_lines, undefined);
 

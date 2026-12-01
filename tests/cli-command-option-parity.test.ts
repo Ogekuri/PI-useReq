@@ -524,7 +524,10 @@ const TARGET_CASES: TargetParityCase[] = [
       });
       const skipped = runNodeCli(["--static-check"], projectBase);
       assert.equal(skipped.status, 0, skipped.stderr);
-      assert.equal(skipped.stdout, "");
+      assert.equal(
+        skipped.stdout,
+        `# Static-Check(Dummy): ${path.resolve(srcFile)}\nResult: OK\n\n# Static-Check(Dummy): ${path.resolve(testFile)}\nResult: OK\n\n`,
+      );
 
       const baseRejected = runNodeCli(["--base", projectBase, "--static-check"], projectBase);
       assert.notEqual(baseRejected.status, 0);

@@ -409,12 +409,12 @@ export function runTokens(projectBase: string, config?: UseReqConfig): ToolResul
 
 /**
  * @brief Runs configured static checks for explicit files.
- * @details Loads the effective static-check config, resolves the active checker list per file-extension language through the per-language enable flag, skips configured `Command` entries whose executable is unavailable with at most one deterministic stderr diagnostic per entry before continuing with the next configured entry, captures checker stdout for each dispatched entry, and aggregates stderr warnings for invalid paths. Runtime is O(F * C) plus availability probing and external checker cost. Side effects include filesystem reads, stdout interception, and process spawning.
+ * @details Loads the effective static-check config, resolves the active checker list per file-extension language through the per-language enable flag, skips configured `Command` entries whose executable is unavailable with at most one deterministic stderr diagnostic per entry before continuing with the next configured entry, captures the printed command block of every dispatched entry — the `# Static-Check(...)` header naming the executed command and its file target, `Result: OK` or `Result: FAIL` with the captured output on failure, and one trailing empty line — in execution order, and aggregates stderr warnings for invalid paths. Runtime is O(F * C) plus availability probing and external checker cost. Side effects include filesystem reads, stdout interception, and process spawning.
  * @param[in] files {string[]} Explicit file paths.
  * @param[in] projectBase {string} Candidate project root.
  * @param[in] config {UseReqConfig | undefined} Optional preloaded configuration.
  * @return {ToolResult} Aggregated static-check result.
- * @satisfies REQ-700, REQ-865, REQ-866, REQ-867, REQ-868
+ * @satisfies REQ-700, REQ-865, REQ-866, REQ-867, REQ-868, REQ-885, REQ-886, REQ-887, REQ-888
  */
 export function runFilesStaticCheck(files: string[], projectBase: string, config?: UseReqConfig): ToolResult {
   const base = resolveProjectBase(projectBase);
@@ -444,7 +444,6 @@ export function runFilesStaticCheck(files: string[], projectBase: string, config
       }
       stdout += captureStaticCheckOutput(() => {
         const rc = dispatchStaticCheckForFile(filePath, langConfig, {
-          failOnly: true,
           projectBase: base,
         });
         if (rc !== 0) overall = 1;
@@ -537,12 +536,12 @@ function recordMissingConfigScanFallbackWarning(
 
 /**
  * @brief Runs configured static checks for project source and test directories.
- * @details Collects source and test files, excludes fixture roots, then dispatches each enabled checker by descending priority: entries with effective `scan-by-config` TRUE and a config-file-scan-capable command either execute exactly once from the project base through `dispatchStaticCheckForConfig` appending the command contract's config-file arguments when the project manages the configuration file, or fall back to one batched per-file invocation through `dispatchStaticCheckForFiles` appending the command contract's fallback arguments with one deterministic missing-config warning when the file is absent, entries with effective `scan-by-crate` TRUE and a crate-level-capable command execute exactly once from the project base through `dispatchStaticCheckForCrate` with fixture-root evidence filtering, entries with effective `scan-by-dir` TRUE and a directory-scan-capable command execute once over the selection directories through `dispatchStaticCheckForDirectories` with checker-native fixture-root exclusion arguments, and every other entry keeps per-file dispatch through `dispatchStaticCheckForFile`. Entries whose `Command` executable is unavailable are skipped before dispatch-mode selection with at most one deterministic stderr diagnostic per entry, so unavailability never fails the run and executed checkers alone determine the aggregate exit status. Directory-scan, crate-scan, config-file scan, and batched fallback invocations append after all per-file results in first-encountered language and checker order, grouped directory-scan, then crate-scan, then config-file scan, then batched fallback. Returns the declared `NO_SOURCE_STATIC_CHECK_RESULT` payload with exit code 0 and dispatches no checker when the fixture-filtered selection holds no supported source file. Runtime is O(F * C + D) plus availability probing and external checker cost. Side effects include filesystem reads, stdout interception, and process spawning.
+ * @details Collects source and test files, excludes fixture roots, then dispatches each enabled checker by descending priority: entries with effective `scan-by-config` TRUE and a config-file-scan-capable command either execute exactly once from the project base through `dispatchStaticCheckForConfig` appending the command contract's config-file arguments when the project manages the configuration file, or fall back to one batched per-file invocation through `dispatchStaticCheckForFiles` appending the command contract's fallback arguments with one deterministic missing-config warning when the file is absent, entries with effective `scan-by-crate` TRUE and a crate-level-capable command execute exactly once from the project base through `dispatchStaticCheckForCrate` with fixture-root evidence filtering, entries with effective `scan-by-dir` TRUE and a directory-scan-capable command execute once over the selection directories through `dispatchStaticCheckForDirectories` with checker-native fixture-root exclusion arguments, and every other entry keeps per-file dispatch through `dispatchStaticCheckForFile`. Entries whose `Command` executable is unavailable are skipped before dispatch-mode selection with at most one deterministic stderr diagnostic per entry, so unavailability never fails the run and executed checkers alone determine the aggregate exit status. Every executed checker invocation prints one command block — the `# Static-Check(...)` header naming the executed command with its path or file targets, `Result: OK` or `Result: FAIL` with the captured output on failure, and one trailing empty line — appended in execution order: all per-file results first, then directory-scan, crate-scan, config-file scan, and batched fallback invocations in first-encountered language and checker order. Returns the declared `NO_SOURCE_STATIC_CHECK_RESULT` payload with exit code 0 and dispatches no checker when the fixture-filtered selection holds no supported source file. Runtime is O(F * C + D) plus availability probing and external checker cost. Side effects include filesystem reads, stdout interception, and process spawning.
  * @param[in] projectBase {string} Candidate project root.
  * @param[in] config {UseReqConfig | undefined} Optional preloaded configuration.
  * @return {ToolResult} Aggregated static-check result, or the declared no-source success payload with exit code 0 when the selection holds no supported source file.
  * @throws {ReqError} Throws when the project base or the effective configuration cannot be resolved.
- * @satisfies REQ-696, REQ-697, REQ-698, REQ-813, REQ-814, REQ-851, REQ-852, REQ-865, REQ-866, REQ-867, REQ-868, REQ-871, REQ-872, REQ-874, REQ-875
+ * @satisfies REQ-696, REQ-697, REQ-698, REQ-813, REQ-814, REQ-851, REQ-852, REQ-865, REQ-866, REQ-867, REQ-868, REQ-871, REQ-872, REQ-874, REQ-875, REQ-885, REQ-886, REQ-887, REQ-888
  */
 export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig): ToolResult {
   const base = resolveProjectBase(projectBase);
@@ -639,7 +638,6 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
       }
       stdout += captureStaticCheckOutput(() => {
         const rc = dispatchStaticCheckForFile(filePath, langConfig, {
-          failOnly: true,
           projectBase: base,
         });
         if (rc !== 0) overall = 1;
@@ -649,7 +647,6 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
   for (const langConfig of dirScanEntries) {
     stdout += captureStaticCheckOutput(() => {
       const rc = dispatchStaticCheckForDirectories(dirScanTargets, langConfig, {
-        failOnly: true,
         projectBase: base,
         excludedDirectoryPaths: existingFixtureRoots,
       });
@@ -659,7 +656,6 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
   for (const langConfig of crateScanEntries) {
     stdout += captureStaticCheckOutput(() => {
       const rc = dispatchStaticCheckForCrate(langConfig, {
-        failOnly: true,
         projectBase: base,
         excludedDirectoryPaths: existingFixtureRoots,
       });
@@ -669,7 +665,6 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
   for (const langConfig of configScanEntries) {
     stdout += captureStaticCheckOutput(() => {
       const rc = dispatchStaticCheckForConfig(langConfig, {
-        failOnly: true,
         projectBase: base,
       });
       if (rc !== 0) overall = 1;
@@ -679,7 +674,6 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
     stderr = recordMissingConfigScanFallbackWarning(stderr, fallback.language, fallback.langConfig);
     stdout += captureStaticCheckOutput(() => {
       const rc = dispatchStaticCheckForFiles(fallback.filePaths, fallback.langConfig, {
-        failOnly: true,
         projectBase: base,
       });
       if (rc !== 0) overall = 1;

@@ -63,7 +63,7 @@ in sync with the repository. All capabilities are exposed as slash commands and 
 - **pi CLI** (`pi.dev`) - the extension runs inside pi; requires `@earendil-works/pi-coding-agent` 1.5.2 or newer. A resolvable older host version surfaces one warning notification while the extension keeps working.
 - **Git repository** - every prompt-backed `req-*` slash command plus the non-agentic `/req-references` runs slash-command-owned git validation (`/req-print-result`, parameter-less `/req-continue`, and `/req-audit` do not; `/req-wtd` validates only repository discoverability): the project must be inside a git work tree, the tracked working tree must be clean, and `HEAD` must resolve (a detached `HEAD` is tolerated; a working branch is recommended because the branch name is embedded in generated worktree names).
 - **Requirements documentation** - the configured `docs-dir` (default `usereq/docs`) must contain the canonical documents required by the executed commands (`REQUIREMENTS.md`, `WORKFLOW.md`, `REFERENCES.md`); the command table below lists each command's requirement, and `/req-write`, `/req-create`, `/req-workflow`, and `/req-references` are the entry points that generate them.
-- **Static code checkers** - the bundled checkers (`pyright`, `ruff`, `eslint`) install best-effort through the `postinstall` script; the native C/C++ checkers (`cppcheck`, `clang-format`) and the Rust toolchain (`cargo` for `cargo clippy` and `cargo geiger`) require a system install (see [Install](#install)). Default configured languages: C, C++, JavaScript, Python, Rust, TypeScript.
+- **Static code checkers** - no checker is bundled or installed by pi-usereq: every configured checker (`pyright`, `ruff`, `bandit`, `eslint`, `tsc`, `node`, `cppcheck`, `clang-format`, `clang-tidy`, `flawfinder`, `cargo`) must be installed on the system and reachable through `PATH`, for example from `~/.local/bin`, `~/.npm-global/bin`, or `~/bin` (see [Install](#install)). Unavailable checkers are skipped without failing the run. Default configured languages: C, C++, JavaScript, Python, Rust, TypeScript.
 - **Models** - model selection and model configuration are managed by the pi client, not by pi-usereq: the extension bundles no model files and exposes no model-related configuration or management surface (custom providers and models are configured in the pi client, e.g. `~/.pi/agent/models.json`, and selected through its model picker). The extension is model-agnostic: it captures the active provider, model id, and thinking level at command start and re-applies them after a worktree session switch and after `/req-wtd` restoration.
 
 
@@ -206,11 +206,15 @@ exists. Existing links resolving to the current target are left untouched, diver
 non-symlink entries are never overwritten. If the same package ends up installed twice from different pi-managed sources,
 only one installation activates: the duplicate skips registration instead of emitting per-tool conflict diagnostics.
 
-Bundled static checkers (`pyright`, `ruff`, `eslint`) install best-effort via the `postinstall` script. Native checkers (`cppcheck`, `clang-format`) require a one-line system install:
+Static checkers are not bundled or installed by pi-usereq. `req-static-check`, `req-files-static-check`, and `/req-audit` resolve every configured checker from `PATH` (system directories and user-home directories such as `~/.local/bin` or `~/.npm-global/bin`), skip the checkers that are not installed, and `/req-audit` reports which configured checkers resolve on the current system. Install the checkers you need, for example:
 
-- Debian/Ubuntu: `sudo apt install cppcheck clang-format`
+- npm (global): `npm install -g pyright ruff eslint typescript`
+- Python: `pip install pyright ruff bandit` (or `pipx install ruff`)
+- Debian/Ubuntu: `sudo apt install cppcheck clang-format clang-tidy flawfinder bandit`
 - macOS: `brew install cppcheck clang-format`
 - Arch: `sudo pacman -S cppcheck clang`
+
+Every executed checker is printed as one block of the static-check report: the `# Static-Check(...)` header with the complete executed command line (checker, arguments, and the paths or files it runs on), `Result: OK` or `Result: FAIL` followed by the captured output, and one empty line.
 - Windows: `choco install cppcheck llvm` or `scoop install cppcheck llvm`
 - Rust toolchain (provides `cargo` for the default `cargo clippy` and `cargo geiger` checkers): https://rustup.rs ; optional `cargo geiger` support: `cargo install cargo-geiger`
 
