@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.109.44](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.44) - 2026-12-01
+## [0.109.45](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.45) - 2026-12-02
 ### ⛰️  Features
 - copy node_modules into prompt worktrees [useReq] *(prompt-command-runtime)*
   Adds copyPromptWorktreeNodeModules(...) to createPromptWorktree: the new-worktree path now recursively copies <base-path>/node_modules into <worktree-path>/node_modules (REQ-877), skips creation when the source is absent (REQ-878), fails creation with full rollback on copy errors (REQ-879), and never runs on reused worktrees (REQ-880).
@@ -221,6 +221,8 @@
   skip duplicate pi-usereq extension activation when another pi-managed\n  installation already owns registration in the same pi host process,\n  removing the per-tool extension conflict diagnostics\n- allow same-installation re-activation across /new, /resume, /fork, and\n  /reload session rebinds and release the claim on activation failure\n- repair the agent-bin pi-usereq launcher after every successful\n  same-source upgrade child so the management CLI never stays dangling\n- add reproducer tests plus WORKFLOW.md and REFERENCES.md updates
 
 ### 🚜  Changes
+- BREAKING CHANGE: notify tool output in the main window instead of the editor [useReq] *(debug-commands)*
+  Deliver /debug-compress, /debug-references, /debug-static-check, /debug-summarize, and /debug-tokens output as one main-window UI notification through the stale-context-safe channel (REQ-324, REQ-894); Remove editor writes and the legacy status notifications from the debug tool wrappers; Pin the main-window command descriptions (REQ-895) and update TST-116 plus TST-301 coverage; Refresh REQUIREMENTS.md, WORKFLOW.md, and REFERENCES.md
 - BREAKING CHANGE: remove legacy project-local config handling [useReq] *(config)*
   Drop the one-time .pi-usereq.json migration (migrateLegacyLocalConfig, applyLegacyLocalOverrides, getLegacyProjectConfigPath, LEGACY_PROJECT_CONFIG_FILENAME, getProjectConfigPath) so configuration loads only from the global ~/.config/pi-usereq/config.json file, and drop the superseded Pushover text template upgrade (LEGACY_PI_NOTIFY_PUSHOVER_TEXTS, upgradeLegacyPiNotifyPushoverText). Remove REQ-889, REQ-890, REQ-451, REQ-452, DES-050, TST-158, TST-293, TST-294 with their mapping rows; delete tests/config-migration.test.ts and rework fixture setup; refresh WORKFLOW.md and REFERENCES.md call traces.
 - emit bandit output as JSON via -f json default params [useReq] *(static-check)*
@@ -2076,7 +2078,7 @@
 - \[0.107.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.107.0
 - \[0.108.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.108.0
 - \[0.109.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.0
-- \[0.109.44\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.44
+- \[0.109.45\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.45
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2185,4 +2187,4 @@
 [0.107.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.106.0..v0.107.0
 [0.108.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.107.0..v0.108.0
 [0.109.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.108.0..v0.109.0
-[0.109.44]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.44
+[0.109.45]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.45
