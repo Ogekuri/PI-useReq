@@ -1,8 +1,8 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.198"
-date: "2026-12-01"
+version: "0.0.199"
+date: "2026-12-02"
 author: "OpenAI Codex"
 scope:
   paths:
@@ -466,7 +466,9 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-321**: MUST render `Enable debug commands for tools` in `Debug` after `Debug`, before `Log file`, and before `Log on status`.
 - **REQ-322**: MUST persist `DEBUG_TOOL_COMMANDS_ENABLED` through the `Debug` submenu with immediate-save, reset, and focus-preserving re-render behavior.
 - **REQ-323**: MUST register `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` only when `DEBUG_TOOL_COMMANDS_ENABLED=enable`.
-- **REQ-324**: MUST make `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` reuse the `req-compress`, `req-references`, `req-static-check`, `req-summarize`, and `req-tokens` runner outputs and write `content[0].text` to the editor.
+- **REQ-324**: MUST make `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` reuse the `req-compress`, `req-references`, `req-static-check`, `req-summarize`, and `req-tokens` runner outputs and deliver `content[0].text` through the stale-context-safe UI-notification channel without writing to the editor.
+- **REQ-894**: MUST deliver the `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` output notification with severity `info` when `details.execution.code` equals `0` and with severity `error` otherwise.
+- **REQ-895**: MUST register each debug tool wrapper command with the description `Run <tool> and notify the tool output in the main window`, naming the wrapped tool without the `req-` prefix.
 - **REQ-325**: MUST reject `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` execution when `DEBUG_TOOL_COMMANDS_ENABLED=disable`.
 - **REQ-326**: MUST add a top-level `Context Files` row to the `pi-usereq` menu between `Unit tests directory` and `Auto git commit`.
 - **REQ-327**: MUST expose a `Context Files` submenu with separate enable toggles for `REQUIREMENTS.md`, `REFERENCES.md`, and `WORKFLOW.md` in that order.
@@ -1082,7 +1084,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-113**: MUST verify default global configuration persists `DEBUG_TOOL_COMMANDS_ENABLED=enable`, and the `Debug` submenu renders `Enable debug commands for tools` before `Log file`.
 - **TST-114**: MUST verify the `Debug` submenu persists `DEBUG_TOOL_COMMANDS_ENABLED` through immediate-save, reset, and focus-preserving re-render flows.
 - **TST-115**: MUST verify extension activation registers `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` only when `DEBUG_TOOL_COMMANDS_ENABLED=enable`.
-- **TST-116**: MUST verify `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` write the same `content[0].text` as `req-compress`, `req-references`, `req-static-check`, `req-summarize`, and `req-tokens`, and reject execution when disabled.
+- **TST-116**: MUST verify `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` notify the same `content[0].text` as `req-compress`, `req-references`, `req-static-check`, `req-summarize`, and `req-tokens` through the UI-notification channel without writing to the editor, and reject execution when disabled.
+- **TST-301**: MUST verify each debug tool wrapper command registers the pinned main-window description and notifies a failing wrapped tool with severity `error`.
 - **TST-117**: MUST verify the `pi-usereq` menu renders `Context Files` between `Unit tests directory` and `Auto git commit`.
 - **TST-118**: MUST verify the `Context Files` submenu persists the three context-file flags in global configuration with immediate-save, reset, and focus-preserving re-render behavior.
 - **TST-119**: MUST verify `%%CONTEXT_FILES%%` replacement emits one section per enabled existing file in the documented order and omits disabled or missing files.
@@ -1499,6 +1502,9 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-023 | `src/core/static-check.ts` :: `isStaticCheckEntryExecutableAvailable` plus `resolveCheckerExecutable` :: explicit-path then `PATH` probing gates every configured `Command` entry before dispatch. |
 | REQ-030 | `src/index.ts` :: `loadProjectConfig` :: resolves the project base from cwd and normalizes the loaded config without persisting runtime-derived path metadata; `src/core/path-context.ts` :: `buildRuntimePathContext` :: resolves `config-path` to `~/.config/pi-usereq/config.json`. |
 | REQ-318 | `src/index.ts` :: `registerConfigCommands` plus `writePersistedGlobalConfigToEditor` :: the `show-config` action saves pending configuration and writes the persisted `~/.config/pi-usereq/config.json` text into the editor. |
+| REQ-324 | `src/index.ts` :: `notifyDebugToolCommandResult` :: delivers the wrapped `content[0].text` through `notifyContextSafely(...)` and never calls `ctx.ui.setEditorText(...)`; `executeDebugToolCommand` :: routes every `debug-*` wrapper through that helper. |
+| REQ-894 | `src/index.ts` :: `notifyDebugToolCommandResult` :: severity `info` for `details.execution.code` `0` and `error` otherwise. |
+| REQ-895 | `src/index.ts` :: `registerDebugToolCommands` :: registers `Run <tool> and notify the tool output in the main window` descriptions naming `compress`, `references`, `static-check`, `summarize`, and `tokens`. |
 | REQ-138 | `.github/workflows/release-npm.yml` :: `on.push.tags` plus release-tag validation restrict automation to canonical `v<major>.<minor>.<patch>` tags. |
 | REQ-139 | `.github/workflows/release-npm.yml` :: `release` publish step declares `if: needs.check-branch.outputs.is_master == 'true'`, gating npm publication on containment of `github.sha`. |
 | REQ-467 | `.github/workflows/release-npm.yml` :: `release` declares `needs: check-branch` with no job-level master gate, so it runs for every pushed canonical tag. |
@@ -1845,6 +1851,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-273 | `tests/extension-registration.test.ts` :: `embedded pi CLI tool inventory covers powershell, codemode, and tool_search with codemode default-enabled and tool_search default-disabled` :: inventory membership, default states, and tail ordering. |
 | TST-276 | `tests/extension-registration.test.ts` :: `req-audit audits configured static checkers into the editor without an LLM session or worktree` :: default-inventory rows assert `tsc`, `bandit`, `clang-tidy`, and `flawfinder` verification outcomes. |
 | TST-277 | `tests/extension-registration.test.ts` :: `default configuration applies the documented static-check, debug, notify, sound, and pushover defaults` :: `flawfinder`, `bandit`, and JavaScript `eslint` default entry assertions. |
+| TST-116 | `tests/extension-registration.test.ts` :: `debug tool wrapper commands mirror tool content and reject when disabled` :: one `info` notification per wrapper carrying the exact tool `content[0].text`, empty editor text, and rejection when disabled. |
+| TST-301 | `tests/extension-registration.test.ts` :: `debug tool commands register main-window descriptions and notify failures at error severity` :: pinned descriptions plus `error` severity for a failing wrapped checker. |
 | TST-280 | `tests/static-check-config-scan.test.ts` :: config-file invocation assertions :: one project-base invocation with configured params plus `-p tsconfig.json` and no per-file dispatch. |
 | TST-281 | `tests/static-check-config-scan.test.ts` :: missing-config fallback assertions :: one stderr warning plus one batched invocation with configured params plus fallback arguments over the collected `.ts` files. |
 | TST-282 | `tests/extension-registration.test.ts` :: `default configuration applies the documented static-check, debug, notify, sound, and pushover defaults` :: TypeScript `tsc` entry with `["--noEmit"]` params and `scan-by-config: true`. |

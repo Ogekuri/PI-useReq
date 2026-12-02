@@ -423,7 +423,7 @@ function loadProjectConfig(cwd: string): UseReqConfig {
 
 /**
  * @brief Describes the execute-result surface reused by debug tool wrapper commands.
- * @details Narrows debug slash-command handlers to the same monolithic content-plus-execution wrapper returned by agent tools so editor output and notifications can reuse shared extraction helpers. The alias is compile-time only and introduces no runtime cost.
+ * @details Narrows debug slash-command handlers to the same monolithic content-plus-execution wrapper returned by agent tools so main-window notifications can reuse shared extraction helpers. The alias is compile-time only and introduces no runtime cost.
  */
 type DebugToolCommandExecuteResult = ReturnType<typeof buildMonolithicToolExecuteResult>;
 
@@ -443,33 +443,24 @@ function shouldRegisterDebugToolCommands(cwd: string): boolean {
 }
 
 /**
- * @brief Writes one debug tool-wrapper result into the editor and emits a status notification.
- * @details Extracts the primary monolithic content text from the wrapped tool result, forwards that exact text to the editor, and emits an informational or error notification keyed by the tool exit code. Runtime is O(n) in output length. Side effects include editor-text mutation and UI notifications.
+ * @brief Delivers one debug tool-wrapper result as a single main-window UI notification.
+ * @details Extracts the primary monolithic content text from the wrapped tool result and delivers that exact text through the stale-context-safe notification channel shared with the final-output JSON post-processing printouts, so the wrapped tool output prints in the main pi CLI window and the editor text is never mutated. Severity is `info` when `details.execution.code` equals `0` and `error` otherwise; `error`-severity messages opening with a severity marker resolve to `info` before delivery per REQ-797. Stale replacement-session contexts defer the payload into the process-scoped replay store. Runtime is O(n) in output length. Side effects are limited to user notification delivery and process-scoped queue mutation on failed delivery.
  * @param[in] ctx {ExtensionCommandContext} Active command context.
- * @param[in] commandName {string} Invoked debug slash-command name without the leading `/`.
  * @param[in] result {DebugToolCommandExecuteResult} Wrapped tool execution result.
  * @return {void} No return value.
- * @satisfies REQ-324
+ * @satisfies REQ-324, REQ-894, REQ-439, REQ-442
  */
-function writeDebugToolCommandResultToEditor(
+function notifyDebugToolCommandResult(
   ctx: ExtensionCommandContext,
-  commandName: string,
   result: DebugToolCommandExecuteResult,
 ): void {
-  const outputText = getMonolithicToolText(result);
-  ctx.ui.setEditorText(outputText);
   const succeeded = result.details.execution.code === 0;
-  ctx.ui.notify(
-    succeeded
-      ? `Wrote /${commandName} output to the editor.`
-      : `FAILED: Wrote /${commandName} output to the editor.`,
-    succeeded ? "info" : "error",
-  );
+  notifyContextSafely(ctx, getMonolithicToolText(result), succeeded ? "info" : "error");
 }
 
 /**
  * @brief Executes one config-gated debug tool wrapper slash command.
- * @details Resolves a live cwd for the invoking command context, refreshes runtime path state, loads the effective project configuration, rejects execution when debug tool wrapper commands are disabled, and otherwise writes the selected wrapped tool output into the editor. Runtime is dominated by the delegated tool runner. Side effects include runtime-path bootstrap, filesystem reads, optional tool side effects, editor-text mutation, and UI notifications.
+ * @details Resolves a live cwd for the invoking command context, refreshes runtime path state, loads the effective project configuration, rejects execution when debug tool wrapper commands are disabled, and otherwise delivers the selected wrapped tool output as one main-window UI notification without touching the editor. Runtime is dominated by the delegated tool runner. Side effects include runtime-path bootstrap, filesystem reads, optional tool side effects, and UI notifications.
  * @param[in] ctx {ExtensionCommandContext} Active command context.
  * @param[in] commandName {string} Invoked debug slash-command name without the leading `/`.
  * @param[in] operation {(projectBase: string, config: UseReqConfig) => DebugToolCommandExecuteResult} Wrapped tool executor.
@@ -494,15 +485,15 @@ function executeDebugToolCommand(
     notifyContextSafely(ctx, message, "error");
     throw new ReqError(message, 1);
   }
-  writeDebugToolCommandResultToEditor(ctx, commandName, operation(projectBase, config));
+  notifyDebugToolCommandResult(ctx, operation(projectBase, config));
 }
 
 /**
  * @brief Registers config-gated debug slash-command wrappers for selected project analysis tools.
- * @details Registers `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` as extension commands that reuse the same runner paths as the corresponding agent tools and write the resulting monolithic text into the editor instead of the LLM content channel. Re-registering the same commands is idempotent because pi keeps the latest same-extension command definition per name. Runtime is O(1) for registration; handler cost depends on the selected runner. Side effects include command registration.
+ * @details Registers `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` as extension commands that reuse the same runner paths as the corresponding agent tools and deliver the resulting monolithic text as one main-window UI notification through the stale-context-safe notification channel instead of the LLM content channel or the editor, each described as `Run <tool> and notify the tool output in the main window`. Re-registering the same commands is idempotent because pi keeps the latest same-extension command definition per name. Runtime is O(1) for registration; handler cost depends on the selected runner. Side effects include command registration.
  * @param[in] pi {ExtensionAPI} Active extension API instance.
  * @return {void} No return value.
- * @satisfies DES-015, REQ-323, REQ-324, REQ-325
+ * @satisfies DES-015, REQ-323, REQ-324, REQ-325, REQ-895
  */
 function registerDebugToolCommands(pi: ExtensionAPI): void {
   const registerDebugToolCommand = (
@@ -520,27 +511,27 @@ function registerDebugToolCommands(pi: ExtensionAPI): void {
 
   registerDebugToolCommand(
     "debug-compress",
-    "Run compress and write the tool output into the editor",
+    "Run compress and notify the tool output in the main window",
     (projectBase, config) => executeMonolithicTool(() => runCompress(projectBase, config)),
   );
   registerDebugToolCommand(
     "debug-references",
-    "Run references and write the tool output into the editor",
+    "Run references and notify the tool output in the main window",
     (projectBase, config) => executeStatusTool(() => runReferences(projectBase, config)),
   );
   registerDebugToolCommand(
     "debug-static-check",
-    "Run static-check and write the tool output into the editor",
+    "Run static-check and notify the tool output in the main window",
     (projectBase, config) => executeMonolithicTool(() => runProjectStaticCheck(projectBase, config)),
   );
   registerDebugToolCommand(
     "debug-summarize",
-    "Run summarize and write the tool output into the editor",
+    "Run summarize and notify the tool output in the main window",
     (projectBase, config) => executeMonolithicTool(() => runSummarize(projectBase, config)),
   );
   registerDebugToolCommand(
     "debug-tokens",
-    "Run tokens and write the tool output into the editor",
+    "Run tokens and notify the tool output in the main window",
     (projectBase, config) => executeMonolithicTool(() => runTokens(projectBase, config)),
   );
 }

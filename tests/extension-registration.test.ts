@@ -1896,10 +1896,10 @@ test("req-static-check tools return monolithic text payloads with minimal execut
 });
 
 /**
- * @brief Verifies debug tool wrapper commands mirror tool content and reject when disabled.
- * @details Enables debug tool wrapper commands for one fixture project, compares the five debug slash-command editor payloads against the matching tool `content[0].text`, then disables the flag and verifies the already-registered wrappers reject further execution. Runtime is dominated by tool execution plus temporary git fixture setup. Side effects are limited to temporary filesystem mutation, editor-text capture, and process cwd changes.
+ * @brief Verifies debug tool wrapper commands notify tool content on the main window and reject when disabled.
+ * @details Enables debug tool wrapper commands for one fixture project, compares the five debug slash-command notification payloads against the matching tool `content[0].text`, asserts the editor text stays empty, then disables the flag and verifies the already-registered wrappers reject further execution. Runtime is dominated by tool execution plus temporary git fixture setup. Side effects are limited to temporary filesystem mutation, notification capture, and process cwd changes.
  * @return {Promise<void>} Promise resolved when the verification completes.
- * @throws {AssertionError} Throws when a debug wrapper output diverges from the wrapped tool text or disabled execution is accepted.
+ * @throws {AssertionError} Throws when a debug wrapper notification diverges from the wrapped tool text, the editor is written, or disabled execution is accepted.
  * @satisfies TST-116
  */
 test("debug tool wrapper commands mirror tool content and reject when disabled", async () => {
@@ -1943,23 +1943,38 @@ test("debug tool wrapper commands mirror tool content and reject when disabled",
 
     const compressCtx = createFakeCtx(projectBase);
     await pi.commands.get("debug-compress")!.handler("", compressCtx);
-    assert.equal(compressCtx.__state.editorText, compressToolResult.content?.[0]?.text ?? "");
+    assert.deepEqual(compressCtx.__state.notifications, [
+      { message: compressToolResult.content?.[0]?.text ?? "", level: "info" },
+    ]);
+    assert.equal(compressCtx.__state.editorText, "");
 
     const referencesCtx = createFakeCtx(projectBase);
     await pi.commands.get("debug-references")!.handler("", referencesCtx);
-    assert.equal(referencesCtx.__state.editorText, referencesToolResult.content?.[0]?.text ?? "");
+    assert.deepEqual(referencesCtx.__state.notifications, [
+      { message: referencesToolResult.content?.[0]?.text ?? "", level: "info" },
+    ]);
+    assert.equal(referencesCtx.__state.editorText, "");
 
     const staticCheckCtx = createFakeCtx(projectBase);
     await pi.commands.get("debug-static-check")!.handler("", staticCheckCtx);
-    assert.equal(staticCheckCtx.__state.editorText, staticCheckToolResult.content?.[0]?.text ?? "");
+    assert.deepEqual(staticCheckCtx.__state.notifications, [
+      { message: staticCheckToolResult.content?.[0]?.text ?? "", level: "info" },
+    ]);
+    assert.equal(staticCheckCtx.__state.editorText, "");
 
     const summarizeCtx = createFakeCtx(projectBase);
     await pi.commands.get("debug-summarize")!.handler("", summarizeCtx);
-    assert.equal(summarizeCtx.__state.editorText, summarizeToolResult.content?.[0]?.text ?? "");
+    assert.deepEqual(summarizeCtx.__state.notifications, [
+      { message: summarizeToolResult.content?.[0]?.text ?? "", level: "info" },
+    ]);
+    assert.equal(summarizeCtx.__state.editorText, "");
 
     const tokensCtx = createFakeCtx(projectBase);
     await pi.commands.get("debug-tokens")!.handler("", tokensCtx);
-    assert.equal(tokensCtx.__state.editorText, tokensToolResult.content?.[0]?.text ?? "");
+    assert.deepEqual(tokensCtx.__state.notifications, [
+      { message: tokensToolResult.content?.[0]?.text ?? "", level: "info" },
+    ]);
+    assert.equal(tokensCtx.__state.editorText, "");
 
     writeProjectConfigOverrides(projectBase, {
       DEBUG_TOOL_COMMANDS_ENABLED: "disable",
@@ -1978,6 +1993,59 @@ test("debug tool wrapper commands mirror tool content and reject when disabled",
       );
       assert.equal(disabledCtx.__state.editorText, "");
     }
+  } finally {
+    process.chdir(previousCwd);
+    fs.rmSync(projectBase, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @brief Verifies debug tool wrapper commands register main-window descriptions and notify failures at error severity.
+ * @details Activates the extension for one fixture project whose only TypeScript checker always fails, asserts the five debug slash commands carry the pinned `Run <tool> and notify the tool output in the main window` descriptions, then invokes `debug-static-check` and asserts exactly one `error`-level notification carrying the `req-static-check` tool `content[0].text` while the editor text stays empty. Runtime is dominated by the failing checker execution plus temporary git fixture setup. Side effects are limited to temporary filesystem mutation, notification capture, and process cwd changes.
+ * @return {Promise<void>} Promise resolved when the verification completes.
+ * @throws {AssertionError} Throws when a description diverges, the failing wrapper notifies at another severity or with another payload, or the editor is written.
+ * @satisfies TST-301
+ */
+test("debug tool commands register main-window descriptions and notify failures at error severity", async () => {
+  const { projectBase } = initFixtureRepo({
+    fixtures: [],
+    staticCheck: {
+      TypeScript: createStaticCheckLanguageConfig([{ module: "Command", cmd: "node", params: ["-e", "process.exit(1)"] }], "enable"),
+    },
+  });
+  fs.writeFileSync(path.join(projectBase, "src", "check.ts"), "export const VALUE = 1;\n", "utf8");
+  const add = spawnSync("git", ["add", "."], { cwd: projectBase, encoding: "utf8" });
+  assert.equal(add.status, 0, add.stderr);
+  const commit = spawnSync("git", ["commit", "-m", "add failing static-check input"], { cwd: projectBase, encoding: "utf8" });
+  assert.equal(commit.status, 0, commit.stderr);
+
+  const previousCwd = process.cwd();
+  try {
+    writeProjectConfigOverrides(projectBase, {
+      DEBUG_TOOL_COMMANDS_ENABLED: "enable",
+    });
+
+    process.chdir(projectBase);
+    const pi = createFakePi();
+    piUsereqExtension(pi);
+
+    assert.equal(pi.commands.get("debug-compress")?.description, "Run compress and notify the tool output in the main window");
+    assert.equal(pi.commands.get("debug-references")?.description, "Run references and notify the tool output in the main window");
+    assert.equal(pi.commands.get("debug-static-check")?.description, "Run static-check and notify the tool output in the main window");
+    assert.equal(pi.commands.get("debug-summarize")?.description, "Run summarize and notify the tool output in the main window");
+    assert.equal(pi.commands.get("debug-tokens")?.description, "Run tokens and notify the tool output in the main window");
+
+    const staticCheckToolResult = await executeRegisteredTool(pi, "req-static-check", projectBase) as {
+      content?: Array<{ type: string; text?: string }>;
+    };
+    assert.match(staticCheckToolResult.content?.[0]?.text ?? "", /Result: ERROR/u);
+
+    const ctx = createFakeCtx(projectBase);
+    await pi.commands.get("debug-static-check")!.handler("", ctx);
+    assert.deepEqual(ctx.__state.notifications, [
+      { message: staticCheckToolResult.content?.[0]?.text ?? "", level: "error" },
+    ]);
+    assert.equal(ctx.__state.editorText, "");
   } finally {
     process.chdir(previousCwd);
     fs.rmSync(projectBase, { recursive: true, force: true });
