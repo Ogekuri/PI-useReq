@@ -462,7 +462,7 @@ export function classifyPiNotifyOutcome(event: Pick<AgentEndEvent, "messages">):
 
 /**
  * @brief Formats one prompt-end duration for runtime placeholders.
- * @details Floors the supplied duration to whole seconds, keeps minutes unbounded above 59, and zero-pads seconds to two digits so `%%TIME%%` aligns with status-bar elapsed formatting. Runtime is O(1). No external state is mutated.
+ * @details Floors the supplied duration to whole seconds, keeps minutes unbounded above 59, and zero-pads seconds to two digits, rendering the unbounded `M:SS` form mandated for `%%TIME%%` independently of the status-bar duration-threshold formatting. Runtime is O(1). No external state is mutated.
  * @param[in] durationMs {number} Prompt-end duration in milliseconds.
  * @return {string} Duration rendered as `M:SS`.
  * @satisfies REQ-187

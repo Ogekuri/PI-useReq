@@ -10114,10 +10114,11 @@ test("agent_end pushover reports the ended run's own duration after mid-run run-
 });
 
 test("prompt-end pushover renders unbounded minute durations for long uninterrupted runs", async () => {
-  // Minutes stay unbounded above 59: a six-hour orchestration must render `360:00` and a
-  // 24-hour orchestration `1440:00` in the pushed title, with both durations accumulated into
-  // the context plus session timers across orchestrations launched on the already-present
-  // context (REQ-125, REQ-159, REQ-187, REQ-803, REQ-805).
+  // Pushed titles keep minutes unbounded above 59: a six-hour orchestration must render
+  // `360:00` and a 24-hour orchestration `1440:00` in the pushed title (REQ-187), while the
+  // status bar renders the same durations as `HH:MM:SS` at 60 minutes or above (REQ-124,
+  // REQ-125), with both durations accumulated into the context plus session timers across
+  // orchestrations launched on the already-present context (REQ-159, REQ-803, REQ-805).
   const { projectBase: cwd } = initFixtureRepo({ fixtures: [] });
   writeProjectConfigOverrides(cwd, {
     GIT_WORKTREE_ENABLED: "disable",
@@ -10157,7 +10158,7 @@ test("prompt-end pushover renders unbounded minute durations for long uninterrup
         workflowRequest: "analyze",
         basePath: buildExpectedFakeBasePath(cwd),
         contextFilledCells: 0,
-        et: "⏱︎ 360:00 ⌚︎360:00 ⌛︎360:00",
+        et: "⏱︎ 06:00:00 ⌚︎06:00:00 ⌛︎06:00:00",
       }),
     );
 
@@ -10183,7 +10184,7 @@ test("prompt-end pushover renders unbounded minute durations for long uninterrup
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(cwd),
         contextFilledCells: 0,
-        et: "⏱︎ 1440:00 ⌚︎1800:00 ⌛︎1800:00",
+        et: "⏱︎ 24:00:00 ⌚︎30:00:00 ⌛︎30:00:00",
       }),
     );
   } finally {

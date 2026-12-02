@@ -771,16 +771,21 @@ function formatContextUsageBar(
 }
 
 /**
- * @brief Formats one elapsed-duration value as `M:SS`.
- * @details Floors the input to whole seconds, keeps minutes unbounded above 59,
- * and zero-pads seconds to two digits. Runtime is O(1). No external state is
- * mutated.
+ * @brief Formats one elapsed-duration value as `M:SS` below 60 minutes and as `HH:MM:SS` at 60 minutes or above.
+ * @details Floors the input to whole seconds. Below 3600 seconds renders minutes unpadded and unbounded plus two-digit zero-padded seconds (`M:SS`); at 3600 seconds or above renders zero-padded hour, minute, and second fields of at least two digits each (`HH:MM:SS`). Runtime is O(1). No external state is mutated.
  * @param[in] durationMs {number} Duration in milliseconds.
- * @return {string} Duration rendered as `M:SS`.
- * @satisfies REQ-125
+ * @return {string} Duration rendered as `M:SS` below 60 minutes or as `HH:MM:SS` at 60 minutes or above.
+ * @satisfies REQ-124, REQ-125
  */
 function formatStatusDuration(durationMs: number): string {
   const totalSeconds = Math.max(0, Math.floor(durationMs / 1000));
+  if (totalSeconds >= 3600) {
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    const twoDigit = (value: number): string => String(value).padStart(2, "0");
+    return `${twoDigit(hours)}:${twoDigit(minutes)}:${twoDigit(seconds)}`;
+  }
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
@@ -819,8 +824,8 @@ function resolveElapsedTimerSnapshot(
  * @details Emits the running-orchestration segment `⏱︎ <running_timer>`, the
  * current-context segment `⌚︎<context_timer>`, and the process-lifetime
  * segment `⌛︎<session_timer>` with fixed spacing, rendering every timer from
- * zero as `M:SS` without unset placeholders. Runtime is O(1). No external state
- * is mutated.
+ * zero as `M:SS` below 60 minutes and as `HH:MM:SS` at 60 minutes or above
+ * without unset placeholders. Runtime is O(1). No external state is mutated.
  * @param[in] state {PiUsereqStatusState} Mutable status state snapshot.
  * @param[in] nowMs {number} Current wall-clock time in milliseconds.
  * @return {string} Consolidated `time` field value.

@@ -286,8 +286,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-840**: MUST render `tool` immediately after `usage` with separator ` • ` as `<enabled-tool-count>/<total-tool-count>`, deriving the numerator from the effective running configuration and the denominator from the canonical configurable tool inventory.
 - **REQ-860**: MUST render `check` immediately after `tool` with separator ` • ` as `<enabled-static-check-language-count>/<total-static-check-language-count>`, deriving the numerator from the effective running configuration and the denominator from the canonical static-check language inventory.
 - **REQ-123**: MUST render `time` immediately after `check` as `⏱︎ <running_timer> ⌚︎<context_timer> ⌛︎<session_timer>`.
-- **REQ-124**: MUST render every elapsed timer from zero as `M:SS` and MUST NOT render unset elapsed placeholders.
-- **REQ-125**: MUST render timed `time` segments as `M:SS`, keep minutes unbounded above 59, and zero-pad seconds to two digits.
+- **REQ-124**: MUST render every elapsed timer from zero as `M:SS` below 60 minutes and as `HH:MM:SS` at 60 minutes or above, and MUST NOT render unset elapsed placeholders.
+- **REQ-125**: MUST keep `M:SS` minutes unpadded and unbounded below 60 minutes, and MUST zero-pad every `HH:MM:SS` hour, minute, and second field to at least two digits.
 - **REQ-803**: MUST start `running_timer` at zero when a new orchestration starts, tick it live while the orchestration is in flight, and keep its frozen final value after the orchestration reaches a terminal state.
 - **REQ-804**: MUST treat a workflow-state transition from a non-in-flight state into `checking` or `running` as orchestration start, and from `checking|running|merging` into `done|warning|error|idle` as orchestration end.
 - **REQ-805**: MUST reset `context_timer` to zero when an orchestration starts on an empty context and MUST continue `context_timer` from its accumulated value when the context already holds session entries.
