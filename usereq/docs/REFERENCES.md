@@ -7761,7 +7761,7 @@ import { formatDoxygenFieldsAsMarkdown, parseDoxygenComment } from "./doxygen-pa
 - @param[in] line {string} Source-derived line candidate.
 - @return {string} Normalized line for markdown output.
 
-### fn `export function formatMarkdown(` (L1489-1742)
+### fn `export function formatMarkdown(` (L1489-1741)
 - @brief Renders analyzed source elements as the repository reference-markdown format.
 - @details Builds file metadata, imports, top-level definitions, child elements, comments, and a symbol index while incorporating Doxygen fields, optional legacy annotations, and preserved leading tabs in source-derived lines. Runtime is O(n log n) in element count. No side effects occur.
 - @param[in] elements {SourceElement[]} Enriched source elements.
@@ -7801,7 +7801,7 @@ import { formatDoxygenFieldsAsMarkdown, parseDoxygenComment } from "./doxygen-pa
 |`collectElementDoxygenFields`|fn||1423-1437|export function collectElementDoxygenFields(element: Sour...|
 |`collectFileLevelDoxygenFields`|fn||1445-1456|export function collectFileLevelDoxygenFields(elements: S...|
 |`normalizeSourceLineForExtraction`|fn||1464-1476|function normalizeSourceLineForExtraction(line: string): ...|
-|`formatMarkdown`|fn||1489-1742|export function formatMarkdown(|
+|`formatMarkdown`|fn||1489-1741|export function formatMarkdown(|
 |`renderBodyAnnotations`|fn||1715-1741|function renderBodyAnnotations(|
 
 
