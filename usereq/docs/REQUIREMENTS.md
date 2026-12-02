@@ -212,7 +212,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-844**: MUST make `req-audit` load the effective static-check configuration of the resolved project base from the global configuration scope without mutating persisted configuration.
 - **REQ-845**: MUST make `req-audit` verify every configured `Command` checker executable through the shared explicit-path plus `PATH` resolution used by static-check execution.
 - **REQ-846**: MUST make `req-audit` render one table of every configured static checker grouped by language with columns `language`, `static-check`, and `installed` reporting the per-entry executable verification outcome.
-- **REQ-847**: MUST make `req-audit` write the rendered table into the editor and MUST NOT start an LLM session, dispatch a prompt message, or create a worktree.
+- **REQ-847**: MUST make `req-audit` deliver the rendered table through the stale-context-safe UI-notification channel and MUST NOT start an LLM session, dispatch a prompt message, or create a worktree.
 - **REQ-848**: MUST make `req-audit` render the documented no-configured-checker line instead of a table when no static checker entry is configured.
 - **REQ-066**: MUST omit `reset-context` and `context-reset` fields from the persisted global configuration.
 - **REQ-067**: MUST send every bundled prompt-backed `req-<prompt>` payload into the current active session.
@@ -481,6 +481,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-324**: MUST make `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` reuse the `req-compress`, `req-references`, `req-static-check`, `req-summarize`, and `req-tokens` runner outputs and deliver `content[0].text` through the stale-context-safe UI-notification channel without writing to the editor.
 - **REQ-894**: MUST deliver the `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` output notification with severity `info` when `details.execution.code` equals `0` and with severity `error` otherwise.
 - **REQ-895**: MUST register each debug tool wrapper command with the description `Run <tool> and notify the tool output in the main window`, naming the wrapped tool without the `req-` prefix.
+- **REQ-911**: MUST NOT invoke `ctx.ui.setEditorText` inside any `/req-*` or `/debug-*` command handler.
+- **REQ-912**: MUST deliver every `/req-*` and `/debug-*` command generated output through the stale-context-safe UI-notification channel.
 - **REQ-325**: MUST reject `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` execution when `DEBUG_TOOL_COMMANDS_ENABLED=disable`.
 - **REQ-326**: MUST add a top-level `Context Files` row to the `pi-usereq` menu between `Unit tests directory` and `Auto git commit`.
 - **REQ-327**: MUST expose a `Context Files` submenu with separate enable toggles for `REQUIREMENTS.md`, `REFERENCES.md`, and `WORKFLOW.md` in that order.
@@ -896,10 +898,10 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-732**: MUST apply the same ANSI markdown colorizer used for the report sections to the rendered Next-Workflow command table text.
 - **REQ-733**: MUST render the `/req-continue` command table with `Continue comand`, `Workflow`, and `Text` columns, one row per captured entry in capture order, framed like the Next-Workflow table.
 - **REQ-734**: MUST render each `/req-continue` table row with the `/req-continue <ordinal>` command, the uppercase workflow name without the `req-` prefix, and `N/A` for absent input text.
-- **REQ-738**: MUST print the captured Next-Workflow command table rendered with the Next-Workflow section table syntax into the editor when `req-continue` runs without a parameter.
-- **REQ-739**: MUST make parameter-less `req-continue` execute only the printing operation without workflow dispatch, workflow-state transition, notification, or Next-Workflow array mutation.
+- **REQ-738**: MUST deliver the captured Next-Workflow command table rendered with the Next-Workflow section table syntax as one UI notification when `req-continue` runs without a parameter.
+- **REQ-739**: MUST make parameter-less `req-continue` execute only the printing operation as exactly one notification without workflow dispatch, workflow-state transition, or Next-Workflow array mutation.
 - **REQ-740**: MUST allow parameter-less `req-continue` execution from every workflow state without applying the startability gate.
-- **REQ-741**: MUST print the empty Next-Workflow list placeholder into the editor for parameter-less `req-continue` when the Next-Workflow array is empty.
+- **REQ-741**: MUST deliver the empty Next-Workflow list placeholder as one UI notification for parameter-less `req-continue` when the Next-Workflow array is empty.
 - **REQ-742**: MUST enable every configurable custom tool by default until a persisted `enabled-tools` selection explicitly overrides the default.
 - **REQ-743**: MUST ship `CHANGELOG.md` in every npm-published pi-usereq tarball through the `package.json` `files` allowlist so the pi CLI boot-time extension changelog show resolves the package changelog.
 - **REQ-744**: MUST migrate, after every successful develop-channel `--upgrade` install child, the recorded pi CLI `extensionChangelogVersions` value from the previous same-identity git settings key to the `git:github.com/Ogekuri/PI-useReq@<tag>` key.
@@ -993,7 +995,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-278**: MUST verify `check` renders the enabled and total static-check language counts from the effective running configuration and the canonical static-check language inventory.
 - **TST-273**: MUST verify the embedded-tool inventory includes `powershell`, `codemode`, and `tool_search`, defaults enable `codemode` and disable `tool_search`, and `tool_search` sorts after default-enabled embedded tools.
 - **TST-274**: MUST verify `req-audit` renders configured static checkers grouped by language with `language`, `static-check`, and `installed` columns reporting per-entry executable verification.
-- **TST-275**: MUST verify `req-audit` resolves `--prj-base` as the audited project base, falls back to the live cwd without it, and writes the table into the editor without starting an LLM session or worktree.
+- **TST-275**: MUST verify `req-audit` resolves `--prj-base` as the audited project base, falls back to the live cwd without it, and delivers the table via the UI-notification channel without starting an LLM session or worktree.
 - **TST-279**: MUST verify `req-files-static-check` and `req-static-check` skip configured checkers whose executables are unavailable, emit at most one deterministic skip diagnostic per entry, and still execute remaining configured checkers.
 - **TST-280**: MUST verify project static-check executes effective `scan-by-config` entries exactly once from the project base with configured params plus config-file arguments when the config file exists.
 - **TST-281**: MUST verify a missing `scan-by-config` config file emits one deterministic stderr warning and one batched fallback invocation with configured params plus fallback arguments over the collected language files.
@@ -1100,6 +1102,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-114**: MUST verify the `Debug` submenu persists `DEBUG_TOOL_COMMANDS_ENABLED` through immediate-save, reset, and focus-preserving re-render flows.
 - **TST-115**: MUST verify extension activation registers `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` only when `DEBUG_TOOL_COMMANDS_ENABLED=enable`.
 - **TST-116**: MUST verify `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` notify the same `content[0].text` as `req-compress`, `req-references`, `req-static-check`, `req-summarize`, and `req-tokens` through the UI-notification channel without writing to the editor, and reject execution when disabled.
+- **TST-304**: MUST verify no `/req-*` or `/debug-*` command writes editor text: parameter-less `req-continue`, `req-print-result`, `req-audit`, and `debug-tokens` leave the editor empty while emitting notification-channel output.
 - **TST-301**: MUST verify each debug tool wrapper command registers the pinned main-window description and notifies a failing wrapped tool with severity `error`.
 - **TST-302**: MUST verify the `Log on status` submenu toggles each workflow state, applies `Select all` and `Select none`, and persists the selection immediately in global configuration.
 - **TST-303**: MUST verify status-gated debug entries are appended only when the `DEBUG_LOG_ON_STATUS` array contains the current workflow state and never when it is empty.
@@ -1209,8 +1212,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-232**: MUST verify `req-result-json-validator` verdict records report final-output contract validity, per-field violation diagnostics, and non-object-root diagnostics while preserving JSON-format verdicts.
 - **TST-233**: MUST verify the `req-result-json-validator` registration description declares exclusive final-output JSON validation and prohibits generic JSON validation.
 - **TST-234**: MUST verify extension activation registers exactly the twelve `req-`-prefixed configurable agent tools and exposes no un-prefixed legacy tool name.
-- **TST-235**: MUST verify parameter-less `req-continue` prints the Next-Workflow command table into the editor from every workflow state without dispatch, notification, workflow-state transition, or array mutation.
-- **TST-236**: MUST verify parameter-less `req-continue` prints the empty-list placeholder into the editor when the Next-Workflow array is empty.
+- **TST-235**: MUST verify parameter-less `req-continue` delivers the Next-Workflow command table as exactly one notification from every workflow state without dispatch, workflow-state transition, or array mutation.
+- **TST-236**: MUST verify parameter-less `req-continue` delivers the empty-list placeholder as exactly one notification when the Next-Workflow array is empty.
 - **TST-237**: MUST verify the npm `files` allowlist ships `CHANGELOG.md` so the published tarball exposes the changelog at the package root for pi CLI boot detection.
 - **TST-238**: MUST verify develop-channel `--upgrade` migrates the recorded extension-changelog version from the previous same-identity git-tagged key to the new tagged key, performs no migration without a recorded version, and preserves old entries.
 - **TST-239**: MUST verify migration read or write failures leave the `--upgrade` exit code and summary unchanged and preserve every other `<agent-dir>/settings.json` field.
@@ -1478,7 +1481,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-436 | `src/core/req-references-command.ts` :: `ReqReferencesCommandExecutionResult` and `executeReqReferencesCommandExecution` :: return `referencesChanged` plus `commitCreated` outcome facts. |
 | REQ-437 | `src/index.ts` :: `registerReqReferencesCommand` :: emits one update/unchanged reference notification for every completed run. |
 | REQ-438 | `src/index.ts` :: `registerReqReferencesCommand` :: emits one created/skipped commit notification for every completed run. |
-| REQ-005 | `src/index.ts` :: `runToolCommand`, `formatResultForEditor`, `showToolResult` :: writes combined output into the editor and notifies `completed` or `failed`. |
+| REQ-005 | `src/core/pi-usereq-tools.ts` :: `PI_USEREQ_CUSTOM_TOOL_NAMES`; `src/index.ts` :: `registerAgentTools` :: registers `req-files-tokens`, `req-files-summarize`, `req-files-compress`, and `req-files-search` exclusively in the agent-tool registry. |
 | REQ-006 | `src/index.ts` :: `buildPiUsereqMenuChoices` and `configurePiUsereq` :: expose directories, git automation, static-check, tools, notifications, debug settings, reset, save, and `Show configuration`. |
 | REQ-236 | `src/core/config.ts` :: `getDefaultConfig`, `loadConfig`, and `buildPersistedGlobalConfig` :: persist global `DEBUG_ENABLED` with default `disable`. |
 | REQ-237 | `src/core/debug-runtime.ts` :: `appendDebugLogEntry` and `resolveDebugPromptsLogPath` :: derive the per-run `<run-prefix>-<command>-debug.json` JSON debug log file inside the prompt log directory. |
@@ -1637,10 +1640,10 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-660 | `src/index.ts` :: `continueCommandHandler` parameterized-dispatch branch :: gate-free ordinal delegation from every workflow state after persisted-terminal resynchronization; parameter-less printing per REQ-740. |
 | REQ-661 | `src/index.ts` :: parameterized empty-array branch; `src/core/next-workflow.ts` :: `resolveNextWorkflowEntryIndex` range and format diagnostics :: deterministic errors preserving the current workflow state. |
 | REQ-662 | `src/core/next-workflow.ts` :: `resolveNextWorkflowEntryIndex` :: mandatory integer ordinal selecting the one-based entry; empty arguments throw the mandatory-parameter diagnostic. |
-| REQ-738 | `src/index.ts` :: `continueCommandHandler` parameter-less print branch :: editor delivery of the `formatNextWorkflowCommandTable(...)` output from `src/core/next-workflow.ts`. |
-| REQ-739 | `src/index.ts` :: `continueCommandHandler` parameter-less print branch :: print-only path with no dispatch, workflow-state transition, notification, or array mutation. |
+| REQ-738 | `src/index.ts` :: `continueCommandHandler` parameter-less print branch :: `notifyContextSafely(...)` delivery of the `formatNextWorkflowCommandTable(...)` output from `src/core/next-workflow.ts`. |
+| REQ-739 | `src/index.ts` :: `continueCommandHandler` parameter-less print branch :: print-only path emitting exactly one notification with no dispatch, workflow-state transition, or array mutation. |
 | REQ-740 | `src/index.ts` :: `continueCommandHandler` parameter-less print branch precedes terminal-state resynchronization. |
-| REQ-741 | `src/index.ts` :: `continueCommandHandler` parameter-less print branch :: `NEXT_WORKFLOW_EMPTY_LIST_TEXT` from `src/core/next-workflow.ts` for an empty array. |
+| REQ-741 | `src/index.ts` :: `continueCommandHandler` parameter-less print branch :: `notifyContextSafely(...)` delivery of `NEXT_WORKFLOW_EMPTY_LIST_TEXT` from `src/core/next-workflow.ts` for an empty array. |
 | REQ-742 | `src/core/pi-usereq-tools.ts` :: `PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES` plus `normalizeEnabledPiUsereqTools` :: default tuple enables every configurable custom tool and the absent-configuration fallback returns it; `src/index.ts` :: `applyConfiguredPiUsereqTools` :: persisted selections override only when present. |
 | REQ-663 | `src/index.ts` :: handler registrations (L3724, L3798, L3848, L4040) plus delegation (L3832-3842); `src/core/next-workflow.ts` :: `registerNextWorkflowCommandHandler` (L242-250) plus `resolveNextWorkflowCommandHandler` (L257-261) :: manual-invocation-equivalent dispatch. |
 | REQ-664 | `src/index.ts` :: `registerReqContinueCommand` delegation comment (L3854-3857) plus `await delegatedHandler(entry.inputText, ctx)` (L3858) :: delegated command owns every workflow-state transition. |
@@ -1773,6 +1776,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-888 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` and `runFilesStaticCheck` :: blocks append in execution order with directory, crate, and config-file targets as paths and per-file or batched fallback targets as files. |
 | REQ-902 | `src/core/static-check.ts` :: `spawnStaticCheckProcess` and `staticCheckArgumentsRequireShell` :: shell-mode execution when any argument token contains a shell control operator, a double-quote character, or whitespace. |
 | REQ-903 | `src/core/static-check.ts` :: `spawnStaticCheckProcess` and `staticCheckArgumentsRequireShell` :: direct argv execution without shell interpretation for operator-free, quote-free, and whitespace-free argument vectors. |
+| REQ-911 | `src/index.ts` :: `registerReqAuditCommand` plus `registerReqContinueCommand` :: the former `/req-audit` and parameter-less `/req-continue` editor writes are replaced by `notifyContextSafely(...)`; no `ctx.ui.setEditorText` call remains under any `/req-*` or `/debug-*` handler. |
+| REQ-912 | `src/index.ts` :: `notifyDebugToolCommandResult`, the `auditCommandHandler` report notification, and the `continueCommandHandler` parameter-less notification :: every `/req-*` and `/debug-*` command output is delivered through `notifyContextSafely(...)`. |
 
 ### 8.4 TST Evidence
 | ID | Evidence |
@@ -1846,8 +1851,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-216 | `tests/next-workflow.test.ts` :: condensation plus table-rendering tests; `tests/extension-registration.test.ts` :: `completed prompt run captures next-workflow commands and renders the report plus retention tables` :: markdown report plus full-text table before the retention line and `/req-continue` table after it with the first-20/last-10 quotation. |
 | TST-217 | `tests/extension-registration.test.ts` :: `req-continue delegates the ordinal-selected entry through the registered handler`; `tests/next-workflow.test.ts` :: ordinal-selection and handler-registry tests :: one-based ordinal delegation with the captured input text. |
 | TST-218 | `tests/extension-registration.test.ts` :: `req-continue registers as a dedicated command, dispatches from idle with an ordinal, and rejects empty arrays and invalid ordinals` :: ordinal delegation plus error rejections without workflow-state transitions. |
-| TST-235 | `tests/extension-registration.test.ts` :: `req-continue prints the Next-Workflow table without a parameter from every workflow state` :: editor-only table printing with no dispatch, notification, transition, or array mutation. |
-| TST-236 | `tests/extension-registration.test.ts` :: parameter-less `req-continue` empty-array coverage inside the every-workflow-state print test :: `NEXT_WORKFLOW_EMPTY_LIST_TEXT` editor payload. |
+| TST-235 | `tests/extension-registration.test.ts` :: `req-continue delivers the Next-Workflow table without a parameter from every workflow state` :: one-notification table delivery with no dispatch, transition, or array mutation and empty editor text. |
+| TST-236 | `tests/extension-registration.test.ts` :: parameter-less `req-continue` empty-array coverage inside the every-workflow-state delivery test :: `NEXT_WORKFLOW_EMPTY_LIST_TEXT` notification payload. |
 | TST-219 | `tests/extension-registration.test.ts` :: `worktree-backed finalization transitions through merging, error, and idle when merge fails` (L5260) :: worktree re-point, retention-before-error ordering, hardcoded `ERROR:` last line, and preserved Next-Workflow array. |
 | TST-221 | `tests/extension-registration.test.ts` :: `next-workflow wipe runs right before a new flow dispatch and survives failed pre-checks plus auto-recovery` :: failed pre-checks preserve the array and the dispatch-time sample observes the post-wipe empty array. |
 | TST-225 | `tests/agent-final-output.test.ts` :: parsing, validation, and report-rendering tests :: bare, prose-wrapped, fenced, and prose-plus-fenced object acceptance, non-JSON, object-free, multi-object, and mandatory-field rejections, and optional-field tolerance. |
@@ -1881,7 +1886,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-266 | `tests/extension-registration.test.ts` :: reuse coverage with a dirty main repository :: retained worktree and anchored session after command-side failure. |
 | TST-267 | `tests/extension-registration.test.ts` :: `req-change auto-recovers the error park and reuses the retained worktree through successful closure` :: base-path restore, branch merge, and worktree deletion after success. |
 | TST-273 | `tests/extension-registration.test.ts` :: `embedded pi CLI tool inventory covers powershell, codemode, and tool_search with codemode default-enabled and tool_search default-disabled` :: inventory membership, default states, and tail ordering. |
-| TST-276 | `tests/extension-registration.test.ts` :: `req-audit audits configured static checkers into the editor without an LLM session or worktree` :: default-inventory rows assert `tsc`, `bandit`, `clang-tidy`, and `flawfinder` verification outcomes. |
+| TST-276 | `tests/extension-registration.test.ts` :: `req-audit audits configured static checkers via the notification channel without an LLM session or worktree` :: default-inventory rows assert `tsc`, `bandit`, `clang-tidy`, and `flawfinder` verification outcomes. |
 | TST-277 | `tests/extension-registration.test.ts` :: `default configuration applies the documented static-check, debug, notify, sound, and pushover defaults` :: `flawfinder`, `bandit`, and JavaScript `eslint` default entry assertions. |
 | TST-116 | `tests/extension-registration.test.ts` :: `debug tool wrapper commands mirror tool content and reject when disabled` :: one `info` notification per wrapper carrying the exact tool `content[0].text`, empty editor text, and rejection when disabled. |
 | TST-301 | `tests/extension-registration.test.ts` :: `debug tool commands register main-window descriptions and notify failures at error severity` :: pinned descriptions plus `error` severity for a failing wrapped checker. |
@@ -1907,6 +1912,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-298 | `tests/static-check-activation.test.ts` :: pre-flight audit assertions :: every configured checker row reports `installed` `yes`, `missingCount` is zero, and `checkDefaultCheckersAvailability` returns no missing command. |
 | TST-299 | `tests/static-check-activation.test.ts` :: project static-check activation assertions :: per-language invocation records cover per-file, scan-by-dir, scan-by-crate, and scan-by-config external commands with complete configured-entry coverage. |
 | TST-300 | `tests/static-check-activation.test.ts` :: explicit-file static-check activation assertions :: every configured checker entry of each targeted file language executes once per targeted file. |
+| TST-304 | `tests/extension-registration.test.ts` :: `no req-* or debug-* command writes the editor text` :: parameter-less `req-continue`, `req-print-result`, `req-audit`, and `debug-tokens` emit notification-channel output while the editor text stays empty. |
 
 ## 9. Performance Notes
 - Project static-check executes `scan-by-dir` Command checkers (`cppcheck`, `ruff`, `eslint`, `gosec`) as one recursive invocation per checker entry over the configured source and test directories instead of one process per file.

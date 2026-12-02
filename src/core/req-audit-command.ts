@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Implements the specialized non-agentic `req-audit` slash-command workflow.
- * @details Audits the operating-system installation of the executables used by the configured static checkers that delegate execution to the command line (`Command` module entries invoked as external commands). The workflow resolves the audited project base from an optional `--prj-base <path>` command argument falling back to the live bootstrap cwd, loads the effective static-check configuration of that project base from the existing local and global configuration scopes without mutating persisted configuration, resolves every configured `Command` checker executable through the shared static-check executable resolution used by static-check execution, and renders one terminal-width-bounded rounded table of every configured static checker grouped by language with columns `language`, `static-check`, and `installed`, framing it with the rounded `╭┬╮`/`╰┴╯` corners and the double-line `╞╪╡` header separator and wrapping over-wide static-check cells into border-aligned continuation rows so the borders render correctly inside the pi CLI editor. The workflow performs no LLM-session initialization, dispatches no prompt message, and creates no worktree. Runtime is dominated by executable resolution probing (explicit path plus PATH scans). Side effects are limited to filesystem reads and subprocess-free existence/access probes.
+ * @details Audits the operating-system installation of the executables used by the configured static checkers that delegate execution to the command line (`Command` module entries invoked as external commands). The workflow resolves the audited project base from an optional `--prj-base <path>` command argument falling back to the live bootstrap cwd, loads the effective static-check configuration of that project base from the existing local and global configuration scopes without mutating persisted configuration, resolves every configured `Command` checker executable through the shared static-check executable resolution used by static-check execution, and renders one terminal-width-bounded rounded table of every configured static checker grouped by language with columns `language`, `static-check`, and `installed`, framing it with the rounded `╭┬╮`/`╰┴╯` corners and the double-line `╞╪╡` header separator and wrapping over-wide static-check cells into border-aligned continuation rows so the borders render correctly inside the pi CLI main-window notification payload. The workflow performs no LLM-session initialization, dispatches no prompt message, and creates no worktree. Runtime is dominated by executable resolution probing (explicit path plus PATH scans). Side effects are limited to filesystem reads and subprocess-free existence/access probes.
  * @satisfies DES-049, REQ-843, REQ-844, REQ-845, REQ-846, REQ-847, REQ-848
  */
 
@@ -80,7 +80,7 @@ export interface ReqAuditCheckerRow {
 
 /**
  * @brief Describes the outcome facts of one completed `req-audit` run.
- * @details Carries the resolved audited project base, the ordered audit rows grouped by language, the rendered report payload written into the editor, the total configured checker count, and the count of `Command` entries whose executable did not resolve. The interface is compile-time only and introduces no runtime cost.
+ * @details Carries the resolved audited project base, the ordered audit rows grouped by language, the rendered report payload delivered as one UI notification, the total configured checker count, and the count of `Command` entries whose executable did not resolve. The interface is compile-time only and introduces no runtime cost.
  * @satisfies REQ-846, REQ-847
  */
 export interface ReqAuditResult {
@@ -88,7 +88,7 @@ export interface ReqAuditResult {
   projectBase: string;
   /** Audit rows in canonical language order, preserving configured entry order per language. */
   rows: ReqAuditCheckerRow[];
-  /** Rendered report payload written into the editor by the command handler. */
+  /** Rendered report payload delivered as one UI notification by the command handler. */
   report: string;
   /** Total number of configured static checker entries included in the audit. */
   configuredCount: number;

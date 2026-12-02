@@ -11934,13 +11934,13 @@ test("req-continue delegates the ordinal-selected entry through the registered h
 });
 
 /**
- * @brief Verifies parameter-less `req-continue` prints the Next-Workflow table from every workflow state without side effects.
- * @details Activates the extension on a no-source fixture, asserts the empty-array parameter-less invocation prints the documented placeholder into the editor from `idle` with no new notification and no state change, captures two entries whose long input text stays untruncated in the full-text table, asserts the parameter-less invocation prints the exact `N.`, `Next Workflow`, and `Text` rounded table into the editor from `idle` with no dispatch and no sent user message, reaches `done` through the no-source `req-workflow` placeholder path and prints the same table from `done` without new notifications or state change, parks the workflow state in `error` through a dirty `req-references` validation and prints the same table from `error` without new notifications, state change, or array mutation. Runtime is dominated by temporary project setup plus handler dispatch. Side effects are limited to temporary filesystem mutation, fake editor-text mutation, and fake UI notifications.
- * @return {Promise<void>} Promise resolved after print and state-preservation assertions complete.
- * @throws {AssertionError} Throws when the parameter-less print dispatches a workflow, truncates or reorders table cells, emits a new notification, mutates the workflow state, or mutates the captured Next-Workflow array.
- * @satisfies REQ-738, REQ-739, REQ-740, REQ-741, TST-235, TST-236
+ * @brief Verifies parameter-less `req-continue` delivers the Next-Workflow table as one notification from every workflow state without side effects.
+ * @details Activates the extension on a no-source fixture, asserts the empty-array parameter-less invocation delivers the documented placeholder as exactly one info notification from `idle` with an empty editor, captures two entries whose long input text stays untruncated in the full-text table, asserts the parameter-less invocation delivers the exact `N.`, `Next Workflow`, and `Text` rounded table as exactly one info notification from `idle` with no dispatch and no sent user message, reaches `done` through the no-source `req-workflow` placeholder path and delivers the same table from `done` without state change, parks the workflow state in `error` through a dirty `req-references` validation and delivers the same table from `error` without state change or array mutation. Runtime is dominated by temporary project setup plus handler dispatch. Side effects are limited to temporary filesystem mutation and fake UI notifications.
+ * @return {Promise<void>} Promise resolved after notification-delivery and state-preservation assertions complete.
+ * @throws {AssertionError} Throws when the parameter-less print dispatches a workflow, truncates or reorders table cells, emits a different notification payload or count, mutates the workflow state, or mutates the captured Next-Workflow array.
+ * @satisfies REQ-738, REQ-739, REQ-740, REQ-741, REQ-911, REQ-912, TST-235, TST-236
  */
-test("req-continue prints the Next-Workflow table without a parameter from every workflow state", async () => {
+test("req-continue delivers the Next-Workflow table without a parameter from every workflow state", async () => {
   resetNextWorkflowStateForTests();
   const { projectBase } = initFixtureRepo({ fixtures: [] });
   const previousCwd = process.cwd();
@@ -11953,10 +11953,13 @@ test("req-continue prints the Next-Workflow table without a parameter from every
     const continueCommand = pi.commands.get("req-continue");
     assert.ok(continueCommand, "missing req-continue registration");
 
-    // REQ-741: the empty array prints the documented placeholder through the editor only.
+    // REQ-741, REQ-911: the empty array delivers the documented placeholder as exactly
+    // one notification while the editor text stays empty.
     await continueCommand!.handler("", ctx);
-    assert.equal(ctx.__state.editorText, NEXT_WORKFLOW_EMPTY_LIST_TEXT);
-    assert.equal(ctx.__state.notifications.length, notificationsAfterStartup);
+    assert.equal(ctx.__state.notifications.length, notificationsAfterStartup + 1);
+    assert.equal(ctx.__state.notifications.at(-1)!.message, NEXT_WORKFLOW_EMPTY_LIST_TEXT);
+    assert.equal(ctx.__state.notifications.at(-1)!.level, "info");
+    assert.equal(ctx.__state.editorText, "");
     assert.match(
       ctx.__state.statuses.get("pi-usereq") ?? "",
       /<accent>status:<\/accent><warning>idle<\/warning>/,
@@ -11974,13 +11977,16 @@ test("req-continue prints the Next-Workflow table without a parameter from every
     ]);
     assert.ok(expectedTable.includes(fullInputText.slice(0, 20)), "the printed table keeps the untruncated head of the input text");
     assert.ok(!expectedTable.includes(" .. "), "the printed table keeps the full text instead of the condensed citation");
-    assert.notEqual(ctx.__state.editorText, expectedTable);
+    const notificationsBeforeIdlePrint = ctx.__state.notifications.length;
 
-    // REQ-738, REQ-739, REQ-740: the parameter-less print runs from `idle` and only
-    // writes the Next-Workflow section table syntax into the editor.
+    // REQ-738, REQ-739, REQ-740, REQ-911, REQ-912: the parameter-less print runs from
+    // `idle` and emits exactly one info notification carrying the Next-Workflow section
+    // table syntax while the editor text stays empty.
     await continueCommand!.handler("", ctx);
-    assert.equal(ctx.__state.editorText, expectedTable);
-    assert.equal(ctx.__state.notifications.length, notificationsAfterStartup);
+    assert.equal(ctx.__state.notifications.length, notificationsBeforeIdlePrint + 1);
+    assert.equal(ctx.__state.notifications.at(-1)!.message, expectedTable);
+    assert.equal(ctx.__state.notifications.at(-1)!.level, "info");
+    assert.equal(ctx.__state.editorText, "");
     assert.equal(pi.sentUserMessages.length, 0);
     assert.match(
       ctx.__state.statuses.get("pi-usereq") ?? "",
@@ -12000,8 +12006,10 @@ test("req-continue prints the Next-Workflow table without a parameter from every
     captureNextWorkflowCommands(captureParse);
     const notificationsBeforeDonePrint = ctx.__state.notifications.length;
     await continueCommand!.handler("", ctx);
-    assert.equal(ctx.__state.editorText, expectedTable);
-    assert.equal(ctx.__state.notifications.length, notificationsBeforeDonePrint);
+    assert.equal(ctx.__state.notifications.length, notificationsBeforeDonePrint + 1);
+    assert.equal(ctx.__state.notifications.at(-1)!.message, expectedTable);
+    assert.equal(ctx.__state.notifications.at(-1)!.level, "info");
+    assert.equal(ctx.__state.editorText, "");
     assert.match(
       ctx.__state.statuses.get("pi-usereq") ?? "",
       /<accent>status:<\/accent><warning>workflow ➔ done<\/warning>/,
@@ -12017,8 +12025,10 @@ test("req-continue prints the Next-Workflow table without a parameter from every
     const notificationsAfterError = ctx.__state.notifications.length;
     assert.ok(notificationsAfterError > notificationsBeforeDonePrint);
     await continueCommand!.handler("", ctx);
-    assert.equal(ctx.__state.editorText, expectedTable);
-    assert.equal(ctx.__state.notifications.length, notificationsAfterError);
+    assert.equal(ctx.__state.notifications.length, notificationsAfterError + 1);
+    assert.equal(ctx.__state.notifications.at(-1)!.message, expectedTable);
+    assert.equal(ctx.__state.notifications.at(-1)!.level, "info");
+    assert.equal(ctx.__state.editorText, "");
     assert.match(
       ctx.__state.statuses.get("pi-usereq") ?? "",
       /<accent>status:<\/accent><error>\u001b\[5mreferences ➔ error\u001b\[25m<\/error>/,
@@ -12717,13 +12727,13 @@ test("result error park freezes elapsed timers a rebound runtime restores in fli
 });
 
 /**
- * @brief Verifies `req-audit` audits configured static checkers into the editor without an LLM session or worktree.
- * @details Activates the extension on a fixture repository, asserts the dedicated registration and its `/req-continue` eligibility, dispatches the handler with a `--prj-base` argument targeting a plain temporary directory, and verifies the audit table reaches the editor with the `language`, `static-check`, and `installed` columns naming the audited base plus one `installed` verification row for every configured `Command` checker of the shipped default inventory (`tsc`, `bandit`, `clang-tidy`, and `flawfinder` included), the workflow status parks `audit ➔ done`, the outcome notification reports the audited configured-checker and missing-executable counts at info severity, and no new LLM session is created. Runtime is dominated by executable resolution probing. Side effects are limited to temporary filesystem mutation and fake UI state.
+ * @brief Verifies `req-audit` audits configured static checkers via the notification channel without an LLM session or worktree.
+ * @details Activates the extension on a fixture repository, asserts the dedicated registration and its `/req-continue` eligibility, dispatches the handler with a `--prj-base` argument targeting a plain temporary directory, and verifies the audit table is delivered as one info notification carrying the `language`, `static-check`, and `installed` columns naming the audited base plus one `installed` verification row for every configured `Command` checker of the shipped default inventory (`tsc`, `bandit`, `clang-tidy`, and `flawfinder` included) while the editor text stays empty, the workflow status parks `audit ➔ done`, the outcome notification reports the audited configured-checker and missing-executable counts at info severity, and no new LLM session is created. Runtime is dominated by executable resolution probing. Side effects are limited to temporary filesystem mutation and fake UI state.
  * @return {Promise<void>} Promise resolved after the handler assertions complete.
- * @throws {AssertionError} Throws when the editor payload, workflow status, outcome notification, or session invariants diverge.
- * @satisfies REQ-842, REQ-843, REQ-844, REQ-845, REQ-846, REQ-847, REQ-848, TST-274, TST-275, TST-276
+ * @throws {AssertionError} Throws when the report notification payload, workflow status, outcome notification, editor emptiness, or session invariants diverge.
+ * @satisfies REQ-842, REQ-843, REQ-844, REQ-845, REQ-846, REQ-847, REQ-848, REQ-911, REQ-912, TST-274, TST-275, TST-276
  */
-test("req-audit audits configured static checkers into the editor without an LLM session or worktree", async () => {
+test("req-audit audits configured static checkers via the notification channel without an LLM session or worktree", async () => {
   const { projectBase } = initFixtureRepo({ fixtures: [] });
   const previousCwd = process.cwd();
   const externalBase = path.join(projectBase, "..", "pi-usereq-audit-external-base");
@@ -12740,16 +12750,21 @@ test("req-audit audits configured static checkers into the editor without an LLM
     fs.mkdirSync(externalBase, { recursive: true });
     await auditCommand!.handler(`--prj-base ${externalBase}`, ctx);
 
-    const editorText = ctx.__state.editorText;
-    assert.match(editorText, /language/, "editor payload renders the language column");
-    assert.match(editorText, /installed/, "editor payload renders the installed column");
-    assert.ok(editorText.includes(externalBase), "editor payload names the --prj-base audited base");
+    const reportNotification = ctx.__state.notifications
+      .filter((entry: { message: string }) => entry.message.includes(externalBase))
+      .at(-1);
+    assert.ok(reportNotification, "missing req-audit report notification");
+    assert.equal(reportNotification!.level, "info");
+    assert.match(reportNotification!.message, /language/, "report notification renders the language column");
+    assert.match(reportNotification!.message, /installed/, "report notification renders the installed column");
+    assert.ok(reportNotification!.message.includes(externalBase), "report notification names the --prj-base audited base");
     for (const defaultCheckerRow of ["tsc --noEmit", "bandit", "clang-tidy", "flawfinder"]) {
       assert.ok(
-        editorText.includes(defaultCheckerRow),
+        reportNotification!.message.includes(defaultCheckerRow),
         `audit table missing shipped default checker row '${defaultCheckerRow}'`,
       );
     }
+    assert.equal(ctx.__state.editorText, "", "the audit must not write into the editor");
     assert.match(
       ctx.__state.statuses.get("pi-usereq") ?? "",
       /audit ➔ done/,
@@ -12767,6 +12782,68 @@ test("req-audit audits configured static checkers into the editor without an LLM
   } finally {
     process.chdir(previousCwd);
     fs.rmSync(externalBase, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @brief Verifies no `/req-*` or `/debug-*` command writes the editor text.
+ * @details Activates the extension with debug tool wrapper commands enabled, runs parameter-less `req-continue` on an empty Next-Workflow array, rejects `req-print-result` without retained output, audits the fixture project base through `req-audit`, and invokes `debug-tokens`, asserting each command delivers its generated output exclusively as notifications while the editor text stays empty after every invocation. Runtime is dominated by tool execution plus temporary fixture setup. Side effects are limited to temporary filesystem mutation, notification capture, and process cwd changes.
+ * @return {Promise<void>} Promise resolved when the verification completes.
+ * @throws {AssertionError} Throws when any exercised command writes the editor text or skips its notification-channel delivery.
+ * @satisfies REQ-911, REQ-912, TST-304
+ */
+test("no req-* or debug-* command writes the editor text", async () => {
+  resetNextWorkflowStateForTests();
+  const { projectBase } = initFixtureRepo({ fixtures: [] });
+  const previousCwd = process.cwd();
+  try {
+    writeProjectConfigOverrides(projectBase, {
+      DEBUG_TOOL_COMMANDS_ENABLED: "enable",
+    });
+    process.chdir(projectBase);
+    const pi = createFakePi();
+    piUsereqExtension(pi);
+    const ctx = createFakeCtx(projectBase);
+    await pi.emit("session_start", { reason: "startup" }, ctx);
+    const notificationsAfterStartup = ctx.__state.notifications.length;
+
+    await pi.commands.get("req-continue")!.handler("", ctx);
+    assert.equal(ctx.__state.notifications.length, notificationsAfterStartup + 1);
+    assert.equal(ctx.__state.notifications.at(-1)!.message, NEXT_WORKFLOW_EMPTY_LIST_TEXT);
+    assert.equal(ctx.__state.editorText, "");
+
+    const notificationsBeforePrintResult = ctx.__state.notifications.length;
+    await assert.rejects(pi.commands.get("req-print-result")!.handler("", ctx));
+    assert.equal(ctx.__state.notifications.length, notificationsBeforePrintResult + 1);
+    assert.equal(ctx.__state.editorText, "");
+
+    const notificationsBeforeAudit = ctx.__state.notifications.length;
+    await pi.commands.get("req-audit")!.handler("", ctx);
+    assert.equal(ctx.__state.notifications.length, notificationsBeforeAudit + 3);
+    const auditReport = ctx.__state.notifications
+      .filter((entry: { message: string }) => entry.message.includes(projectBase))
+      .at(-1);
+    assert.ok(auditReport, "the audit report notification names the audited project base");
+    assert.match(
+      ctx.__state.notifications.at(-2)!.message,
+      /req-audit: \d+ configured checker\(s\) audited; \d+ missing executable\(s\)\./,
+    );
+    assert.equal(ctx.__state.editorText, "");
+
+    const tokensToolResult = await executeRegisteredTool(pi, "req-tokens", projectBase, {}) as {
+      content?: Array<{ type: string; text?: string }>;
+    };
+    const debugCtx = createFakeCtx(projectBase);
+    await pi.commands.get("debug-tokens")!.handler("", debugCtx);
+    assert.deepEqual(debugCtx.__state.notifications, [
+      { message: tokensToolResult.content?.[0]?.text ?? "", level: "info" },
+    ]);
+    assert.equal(debugCtx.__state.editorText, "");
+    assert.equal(ctx.__state.editorText, "");
+  } finally {
+    resetNextWorkflowStateForTests();
+    process.chdir(previousCwd);
+    fs.rmSync(projectBase, { recursive: true, force: true });
   }
 });
 
