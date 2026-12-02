@@ -1813,7 +1813,7 @@ import { ReqError } from "./errors.js";
 
 ---
 
-# config.ts | TypeScript | 965L | 33 symbols | 9 imports | 43 comments
+# config.ts | TypeScript | 1074L | 33 symbols | 9 imports | 43 comments
 > Path: `src/core/config.ts`
 - @brief Loads, normalizes, and persists the single global pi-usereq configuration.
 - @details Defines the effective configuration schema, the single global-file persistence contract, JSON serialization helpers, and prompt placeholder expansion paths. Runtime is dominated by filesystem reads and writes plus linear normalization over configured entries. Side effects include config-file persistence under `~/.config/pi-usereq/config.json`.
@@ -1857,26 +1857,26 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 - @return {boolean} Normalized context-file injection flag.
 - @satisfies REQ-328
 
-### fn `function cloneStaticCheckEntry(entry: StaticCheckEntry): StaticCheckEntry` (L330-342)
+### fn `function cloneStaticCheckEntry(entry: StaticCheckEntry): StaticCheckEntry` (L439-451)
 - @brief Clones one static-check entry into its persisted shape.
 - @details Copies only the stable module, cmd, params, `scan-by-dir`, `scan-by-crate`, and `scan-by-config` fields so runtime-only or unknown metadata never leaks into persisted configuration payloads. Runtime is O(p) in parameter count. No external state is mutated.
 - @param[in] entry {StaticCheckEntry} Source static-check entry.
 - @return {StaticCheckEntry} Persistable static-check entry clone.
 
-### fn `export function createStaticCheckLanguageConfig(` (L351-360)
+### fn `export function createStaticCheckLanguageConfig(` (L460-469)
 - @brief Builds one per-language static-check configuration object.
 - @details Clones the supplied checker entries, derives `enabled` from the explicit argument or checker-list emptiness, and preserves checker order for menu and dispatch determinism. Runtime is O(c + p). No external state is mutated.
 - @param[in] checkers {StaticCheckEntry[]} Ordered checker entries.
 - @param[in] enabled {StaticCheckEnabled | undefined} Optional explicit enable flag.
 - @return {StaticCheckLanguageConfig} Normalized per-language config object.
 
-### fn `export function getDefaultStaticCheckConfig(): Record<string, StaticCheckLanguageConfig>` (L368-373)
+### fn `export function getDefaultStaticCheckConfig(): Record<string, StaticCheckLanguageConfig>` (L477-482)
 - @brief Returns the documented default static-check configuration.
 - @details Emits one per-language object for every supported language, coupling the documented Command checker entries with the derived enable flag (`enable` when the checker list is non-empty, otherwise `disable`) so defaults, persisted normalization, and reset actions share one source. Runtime is O(l + c). No external state is mutated.
 - @return {Record<string, StaticCheckLanguageConfig>} Fresh default per-language static-check config.
-- @satisfies REQ-249, REQ-250, REQ-251, REQ-252, REQ-316, REQ-853
+- @satisfies REQ-249, REQ-250, REQ-251, REQ-316, REQ-853
 
-### fn `export function normalizeStaticCheckEnabled(` (L383-388)
+### fn `export function normalizeStaticCheckEnabled(` (L492-497)
 - @brief Normalizes one persisted per-language static-check enable flag.
 - @details Accepts only the documented `enable|disable` values and falls back to the supplied default when the candidate is absent or invalid. Runtime is O(1). No external state is mutated.
 - @param[in] value {unknown} Candidate persisted enable flag.
@@ -1884,7 +1884,7 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 - @return {StaticCheckEnabled} Canonical per-language enable flag.
 - @satisfies REQ-249
 
-### fn `export function getActiveStaticCheckEntries(` (L398-407)
+### fn `export function getActiveStaticCheckEntries(` (L507-516)
 - @brief Resolves the active checker list for one language.
 - @details Returns the persisted checker list only when the language is enabled; disabled or missing languages yield an empty list without mutating the source config. Runtime is O(c). No external state is mutated.
 - @param[in] staticCheckConfig {Record<string, StaticCheckLanguageConfig>} Effective static-check config.
@@ -1892,21 +1892,21 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 - @return {StaticCheckEntry[]} Active checker list for the language.
 - @satisfies REQ-019
 
-### fn `export function normalizeAutoGitCommit(value: unknown): "enable" | "disable"` (L422-424)
+### fn `export function normalizeAutoGitCommit(value: unknown): "enable" | "disable"` (L531-533)
 - @brief Normalizes one persisted automatic git-commit mode value.
 - @details Accepts only the documented `enable|disable` values and falls back to `DEFAULT_AUTO_GIT_COMMIT` for all other payloads. Runtime is O(1). No side effects occur.
 - @param[in] value {unknown} Candidate persisted automatic git-commit payload.
 - @return {"enable" | "disable"} Canonical automatic git-commit mode.
 - @satisfies REQ-212
 
-### fn `export function normalizeGitWorktreeEnabled(value: unknown): "enable" | "disable"` (L438-440)
+### fn `export function normalizeGitWorktreeEnabled(value: unknown): "enable" | "disable"` (L547-549)
 - @brief Normalizes one persisted worktree-enable flag value.
 - @details Accepts only the documented `enable|disable` values and falls back to `DEFAULT_GIT_WORKTREE_ENABLED` for all other payloads. Runtime is O(1). No side effects occur.
 - @param[in] value {unknown} Candidate persisted worktree-enable payload.
 - @return {"enable" | "disable"} Canonical persisted worktree-enable mode.
 - @satisfies REQ-204
 
-### fn `export function resolveEffectiveGitWorktreeEnabled(` (L449-454)
+### fn `export function resolveEffectiveGitWorktreeEnabled(` (L558-563)
 - @brief Resolves the effective worktree mode after automatic-commit policy is applied.
 - @details Forces `disable` whenever `AUTO_GIT_COMMIT` is disabled; otherwise preserves the normalized persisted worktree flag. Runtime is O(1). No side effects occur.
 - @param[in] autoGitCommit {"enable" | "disable"} Effective automatic git-commit mode.
@@ -1914,75 +1914,75 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 - @return {"enable" | "disable"} Effective worktree mode used by menus, persistence, and prompt execution.
 - @satisfies REQ-204, REQ-215
 
-### fn `export function normalizeGitWorktreePrefix(value: unknown): string` (L468-474)
+### fn `export function normalizeGitWorktreePrefix(value: unknown): string` (L577-583)
 - @brief Normalizes one persisted worktree-name prefix value.
 - @details Accepts only non-empty strings, trims surrounding whitespace, and falls back to `DEFAULT_GIT_WORKTREE_PREFIX` when the candidate is absent or blank. Runtime is O(n) in prefix length. No side effects occur.
 - @param[in] value {unknown} Candidate persisted prefix payload.
 - @return {string} Canonical worktree-name prefix.
 - @satisfies REQ-205
 
-### fn `export function getGlobalConfigPath(): string` (L480-482)
+### fn `export function getGlobalConfigPath(): string` (L589-591)
 - @brief Computes the cross-project global config file path.
 - @details Resolves `~/.config/pi-usereq/config.json` through the shared runtime path helper so CLI and extension code use one canonical global persistence location. Time complexity is O(1). No I/O side effects occur.
 - @return {string} Absolute global config file path.
 
-### fn `function normalizePersistedDir(value: unknown): string` (L491-493)
+### fn `function normalizePersistedDir(value: unknown): string` (L600-602)
 - @brief Normalizes one persisted relative-directory string.
 - @details Returns the trailing-slash-free relative form for non-empty string input and the empty string otherwise so callers can substitute the documented default. Runtime is O(p) in path length. No external state is mutated.
 - @param[in] value {unknown} Candidate persisted directory value.
 - @return {string} Normalized relative directory, or the empty string.
 - @satisfies REQ-104, CTN-014
 
-### fn `function normalizePersistedDirArray(value: unknown): string[]` (L502-510)
+### fn `function normalizePersistedDirArray(value: unknown): string[]` (L611-619)
 - @brief Normalizes one persisted string-array directory list.
 - @details Keeps only string entries, normalizes every entry into trailing-slash-free relative form, and drops empty results while preserving persisted order. Runtime is O(s * p) in entry count and path length. No external state is mutated.
 - @param[in] value {unknown} Candidate persisted directory array.
 - @return {string[]} Normalized relative directory list; empty for non-array payloads.
 - @satisfies REQ-104, CTN-014
 
-### fn `function normalizeGlobalConfigPayload(data: Record<string, unknown>): UseReqConfig` (L519-582)
+### fn `function normalizeGlobalConfigPayload(data: Record<string, unknown>): UseReqConfig` (L628-691)
 - @brief Normalizes one raw persisted global configuration payload into the effective configuration.
 - @details Normalizes directory, context-file, static-check, tool, git, debug, and notification fields from the supplied payload, resolves effective worktree disablement when automatic git commit is off, and disables Pushover until both credentials are populated; every absent or invalid field resolves to its documented default, so an empty payload yields the default configuration. Runtime is O(l + c + p). No external state is mutated.
 - @param[in] data {Record<string, unknown>} Raw persisted global configuration payload.
 - @return {UseReqConfig} Normalized effective configuration.
 - @satisfies CTN-013, CTN-019, REQ-066, REQ-104, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-215, REQ-234, REQ-235, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-254, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-426
 
-### fn `export function getDefaultConfig(_projectBase: string): UseReqConfig` (L591-593)
+### fn `export function getDefaultConfig(_projectBase: string): UseReqConfig` (L700-702)
 - @brief Builds the default effective configuration.
 - @details Normalizes an empty payload, so every field resolves to its documented default including `docs-dir=usereq/docs`, `tests-dir=tests`, `src-dir=["src"]`, and the derived static-check enable flags. Time complexity is O(l + c). No filesystem side effects occur.
 - @param[in] _projectBase {string} Unused; the global configuration is project-independent and the parameter is retained for call-site shape.
 - @return {UseReqConfig} Fresh default effective configuration object.
-- @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-066, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-250, REQ-251, REQ-252, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-853
+- @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-066, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-250, REQ-251, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-853
 
-### fn `function normalizeStaticCheckEntries(value: unknown): StaticCheckEntry[]` (L602-637)
+### fn `function normalizeStaticCheckEntries(value: unknown): StaticCheckEntry[]` (L711-746)
 - @brief Normalizes one raw checker-entry array from persisted config.
-- @details Accepts only object entries with a non-empty module string, trims optional command text, filters blank params, preserves explicit persisted `scan-by-dir`, `scan-by-crate`, and `scan-by-config` booleans, defaults absent `scan-by-dir` flags to `true` for directory-scan-capable commands (`cppcheck`, `ruff`, `eslint`, `gosec`), defaults absent `scan-by-crate` flags to `true` for the crate-level-capable command (`cargo`), defaults absent `scan-by-config` flags to `true` for the config-file-scan-capable command (`tsc`), defaults all three to FALSE otherwise, and drops malformed records without applying any legacy schema migrations. Runtime is O(c + p). No external state is mutated.
+- @details Accepts only object entries with a non-empty module string, trims optional command text, filters blank params, preserves explicit persisted `scan-by-dir`, `scan-by-crate`, and `scan-by-config` booleans, defaults absent `scan-by-dir` flags to `true` for directory-scan-capable commands (`cppcheck`, `ruff`, `eslint`, `gosec`), defaults absent `scan-by-crate` flags to `true` for the crate-level-capable commands (`cargo`, `dotnet`), defaults absent `scan-by-config` flags to `true` for the config-file-scan-capable command (`tsc`), defaults all three to FALSE otherwise, and drops malformed records without applying any legacy schema migrations. Runtime is O(c + p). No external state is mutated.
 - @param[in] value {unknown} Candidate persisted checker array.
 - @return {StaticCheckEntry[]} Normalized checker-entry vector.
 - @satisfies REQ-694, REQ-695, REQ-849, REQ-850, REQ-869, REQ-870
 
-### fn `export function readConfigPayload(configPath: string): Record<string, unknown> | undefined` (L646-662)
+### fn `export function readConfigPayload(configPath: string): Record<string, unknown> | undefined` (L755-771)
 - @brief Reads and validates one persisted config payload.
 - @details Returns `undefined` when the target file does not exist. Otherwise parses UTF-8 JSON, rejects array or primitive payloads, and surfaces deterministic `ReqError` diagnostics keyed by the exact path. Exported for configuration CLI raw-payload readers that must distinguish persisted keys from effective defaults. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
 - @param[in] configPath {string} Absolute config file path.
 - @return {Record<string, unknown> | undefined} Parsed object payload or `undefined` when the file is absent.
 - @throws {ReqError} Throws with exit code `11` when the config file contains invalid JSON or a non-object payload.
 
-### fn `function normalizeStaticCheckConfig(value: unknown): Record<string, StaticCheckLanguageConfig>` (L671-690)
+### fn `function normalizeStaticCheckConfig(value: unknown): Record<string, StaticCheckLanguageConfig>` (L780-799)
 - @brief Normalizes the persisted static-check map.
 - @details Starts from documented defaults for every supported language, accepts only object-valued language entries, replaces the checker list only when a `checkers` array is persisted, and normalizes the enable flag with the checker-derived default (`enable` when the resulting checker list is non-empty, otherwise `disable`) when the flag is absent or invalid. Runtime is O(l + c + p). No external state is mutated.
 - @param[in] value {unknown} Candidate persisted static-check payload.
 - @return {Record<string, StaticCheckLanguageConfig>} Normalized per-language static-check map.
-- @satisfies REQ-249, REQ-250, REQ-251, REQ-252, REQ-316
+- @satisfies REQ-249, REQ-250, REQ-251, REQ-316
 
-### fn `function loadGlobalConfig(): UseReqConfig` (L699-701)
+### fn `function loadGlobalConfig(): UseReqConfig` (L808-810)
 - @brief Loads and sanitizes the persisted global configuration.
 - @details Returns defaults when `~/.config/pi-usereq/config.json` is absent. Otherwise parses the global JSON payload and normalizes directory, context-file, static-check, tool, git, debug, and notification fields. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
 - @return {UseReqConfig} Sanitized global configuration.
 - @throws {ReqError} Throws with exit code `11` when the global file contains invalid JSON or a non-object payload.
 - @satisfies CTN-001, CTN-013, CTN-018, CTN-019, REQ-104, REQ-249, REQ-254, REQ-277, REQ-328, REQ-413, REQ-414, REQ-426
 
-### fn `export function loadConfig(_projectBase: string): UseReqConfig` (L711-713)
+### fn `export function loadConfig(_projectBase: string): UseReqConfig` (L820-822)
 - @brief Loads and sanitizes the effective global configuration.
 - @details Loads the global configuration from `~/.config/pi-usereq/config.json` and returns its sanitized payload; no project-local configuration source is consulted. Runtime is O(n) in config size. Side effects are limited to filesystem reads.
 - @param[in] _projectBase {string} Unused; the global configuration is project-independent and the parameter is retained for call-site shape.
@@ -1990,42 +1990,42 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 - @throws {ReqError} Throws with exit code `11` when the global file contains invalid JSON or a non-object payload.
 - @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019
 
-### fn `function buildPersistedGlobalConfig(config: UseReqConfig): UseReqConfig` (L722-785)
+### fn `function buildPersistedGlobalConfig(config: UseReqConfig): UseReqConfig` (L831-894)
 - @brief Builds the persisted global configuration payload.
 - @details Copies every schema key into a fresh object in persisted-key order, normalizes directory fields into trailing-slash-free relative form, persists each static-check language with both its normalized enable flag and its checker list, forces persisted worktree disablement when automatic git commit is disabled, and forces persisted Pushover disablement until both credentials are populated. Runtime is O(n) in config size. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective configuration object.
 - @return {UseReqConfig} Persistable global configuration payload.
 - @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-104, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-196, REQ-204, REQ-205, REQ-212, REQ-234, REQ-236, REQ-238, REQ-239, REQ-249, REQ-254, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-426
 
-### fn `function writeConfigFile(configPath: string, payload: object): void` (L794-797)
+### fn `function writeConfigFile(configPath: string, payload: object): void` (L903-906)
 - @brief Writes one normalized config payload to disk.
 - @details Creates the parent directory when required, formats JSON with two-space indentation, and terminates the file with a newline. Runtime is O(n) in serialized payload size. Side effects include directory creation and file overwrite.
 - @param[in] configPath {string} Absolute destination config path.
 - @param[in] payload {object} Persistable config payload.
 - @return {void} No return value.
 
-### fn `export function getPersistedGlobalConfigPayload(config: UseReqConfig): Record<string, unknown>` (L806-808)
+### fn `export function getPersistedGlobalConfigPayload(config: UseReqConfig): Record<string, unknown>` (L915-917)
 - @brief Builds the persisted global configuration payload for external writers.
 - @details Exposes the same complete projection used by `saveGlobalConfig(...)` so additive CLI persistence layers can write an identical global JSON payload through their own atomic-write path without duplicating the schema mapping. Runtime is O(n) in config size. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective configuration object.
 - @return {Record<string, unknown>} Persistable global configuration payload.
 - @satisfies CTN-001, REQ-533, REQ-561
 
-### fn `export function saveGlobalConfig(config: UseReqConfig): void` (L817-819)
+### fn `export function saveGlobalConfig(config: UseReqConfig): void` (L926-928)
 - @brief Persists the configuration to the global config file.
 - @details Serializes every schema field into `~/.config/pi-usereq/config.json` with normalized JSON formatting; no project-local configuration file is ever written. Runtime is O(n) in serialized config size. Side effects include directory creation and file overwrite.
 - @param[in] config {UseReqConfig} Effective configuration object to persist.
 - @return {void} No return value.
 - @satisfies CTN-001, CTN-012, CTN-018, REQ-104, REQ-137, REQ-146, REQ-315
 
-### fn `function isSamePersistedConfigValue(left: unknown, right: unknown): boolean` (L828-830)
+### fn `function isSamePersistedConfigValue(left: unknown, right: unknown): boolean` (L937-939)
 - @brief Tests whether two JSON-compatible configuration values render identical JSON text.
 - @details Compares `JSON.stringify(...)` renderings so arrays and objects compare structurally while `undefined` equals only `undefined`. Runtime is O(n) in serialized size. No external state is mutated.
 - @param[in] left {unknown} First persisted configuration value.
 - @param[in] right {unknown} Second persisted configuration value.
 - @return {boolean} `true` when both values render identical JSON text.
 
-### fn `function pruneStaticCheckDefaultsFromPayload(payload: Record<string, unknown>, defaultPayload: Record<string, unknown>): void` (L840-866)
+### fn `function pruneStaticCheckDefaultsFromPayload(payload: Record<string, unknown>, defaultPayload: Record<string, unknown>): void` (L949-975)
 - @brief Deletes every `static-check` entry equal to its documented default from one persisted payload.
 - @details Removes per-language `static-check` entries whose projected value deep-equals the documented default, deletes the whole `static-check` container when it already equals the default subtree or becomes empty, and preserves every other payload key. Runtime is O(n) in static-check entry size. Side effects include in-place payload mutation.
 - @param[in] defaultPayload {Record<string, unknown>} Schema-projected default payload supplying the documented default subtree.
@@ -2033,21 +2033,21 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 - @return {void} No return value.
 - @satisfies REQ-835, REQ-836
 
-### fn `export function saveConfigWithDefaultPruning(config: UseReqConfig): void` (L875-886)
+### fn `export function saveConfigWithDefaultPruning(config: UseReqConfig): void` (L984-995)
 - @brief Persists the global configuration while pruning default-equal tool and static-check entries.
 - @details Projects the effective configuration into the global payload, deletes the `enabled-tools` entry when the normalized effective enabled-tool set equals the default-enabled set, deletes every `static-check` entry equal to its documented default, and writes the global file with the pruning result so absence re-selects the documented defaults on later loads while every other persisted key is preserved. Runtime is O(n) in config size. Side effects include one global configuration write.
 - @param[in] config {UseReqConfig} Effective configuration object to persist.
 - @return {void} No return value.
 - @satisfies CTN-001, REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836
 
-### fn `export function normalizeConfigPaths(projectBase: string, config: UseReqConfig): UseReqConfig` (L895-913)
+### fn `export function normalizeConfigPaths(projectBase: string, config: UseReqConfig): UseReqConfig` (L1004-1022)
 - @brief Normalizes persisted directory fields to project-relative forms.
 - @details Rewrites docs, tests, and source directories using project containment heuristics, strips trailing separators, and restores defaults for empty results. Runtime is O(n) in configured path count plus path-length processing. No filesystem writes occur.
 - @param[in] projectBase {string} Absolute project root path.
 - @param[in] config {UseReqConfig} Configuration object to normalize.
 - @return {UseReqConfig} Normalized configuration copy.
 
-### fn `export function buildPromptReplacementPaths(` (L923-965)
+### fn `export function buildPromptReplacementPaths(` (L1032-1074)
 - @brief Builds placeholder replacements for bundled prompt rendering.
 - @details Computes runtime path context from the execution path, derives installation-owned template and guideline paths, enumerates visible guideline files from the installed resource tree, and returns the token map consumed by prompt templates. Runtime is O(g log g + s) where g is guideline count and s is source-directory count. Side effects are limited to filesystem reads.
 - @param[in] projectBase {string} Absolute project root path.
@@ -2063,34 +2063,34 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 |`StaticCheckLanguageConfig`|iface||82-85|export interface StaticCheckLanguageConfig|
 |`UseReqConfig`|iface||92-135|export interface UseReqConfig|
 |`normalizeContextFilesFlag`|fn||167-169|export function normalizeContextFilesFlag(value: unknown)...|
-|`cloneStaticCheckEntry`|fn||330-342|function cloneStaticCheckEntry(entry: StaticCheckEntry): ...|
-|`createStaticCheckLanguageConfig`|fn||351-360|export function createStaticCheckLanguageConfig(|
-|`getDefaultStaticCheckConfig`|fn||368-373|export function getDefaultStaticCheckConfig(): Record<str...|
-|`normalizeStaticCheckEnabled`|fn||383-388|export function normalizeStaticCheckEnabled(|
-|`getActiveStaticCheckEntries`|fn||398-407|export function getActiveStaticCheckEntries(|
-|`normalizeAutoGitCommit`|fn||422-424|export function normalizeAutoGitCommit(value: unknown): "...|
-|`normalizeGitWorktreeEnabled`|fn||438-440|export function normalizeGitWorktreeEnabled(value: unknow...|
-|`resolveEffectiveGitWorktreeEnabled`|fn||449-454|export function resolveEffectiveGitWorktreeEnabled(|
-|`normalizeGitWorktreePrefix`|fn||468-474|export function normalizeGitWorktreePrefix(value: unknown...|
-|`getGlobalConfigPath`|fn||480-482|export function getGlobalConfigPath(): string|
-|`normalizePersistedDir`|fn||491-493|function normalizePersistedDir(value: unknown): string|
-|`normalizePersistedDirArray`|fn||502-510|function normalizePersistedDirArray(value: unknown): stri...|
-|`normalizeGlobalConfigPayload`|fn||519-582|function normalizeGlobalConfigPayload(data: Record<string...|
-|`getDefaultConfig`|fn||591-593|export function getDefaultConfig(_projectBase: string): U...|
-|`normalizeStaticCheckEntries`|fn||602-637|function normalizeStaticCheckEntries(value: unknown): Sta...|
-|`readConfigPayload`|fn||646-662|export function readConfigPayload(configPath: string): Re...|
-|`normalizeStaticCheckConfig`|fn||671-690|function normalizeStaticCheckConfig(value: unknown): Reco...|
-|`loadGlobalConfig`|fn||699-701|function loadGlobalConfig(): UseReqConfig|
-|`loadConfig`|fn||711-713|export function loadConfig(_projectBase: string): UseReqC...|
-|`buildPersistedGlobalConfig`|fn||722-785|function buildPersistedGlobalConfig(config: UseReqConfig)...|
-|`writeConfigFile`|fn||794-797|function writeConfigFile(configPath: string, payload: obj...|
-|`getPersistedGlobalConfigPayload`|fn||806-808|export function getPersistedGlobalConfigPayload(config: U...|
-|`saveGlobalConfig`|fn||817-819|export function saveGlobalConfig(config: UseReqConfig): void|
-|`isSamePersistedConfigValue`|fn||828-830|function isSamePersistedConfigValue(left: unknown, right:...|
-|`pruneStaticCheckDefaultsFromPayload`|fn||840-866|function pruneStaticCheckDefaultsFromPayload(payload: Rec...|
-|`saveConfigWithDefaultPruning`|fn||875-886|export function saveConfigWithDefaultPruning(config: UseR...|
-|`normalizeConfigPaths`|fn||895-913|export function normalizeConfigPaths(projectBase: string,...|
-|`buildPromptReplacementPaths`|fn||923-965|export function buildPromptReplacementPaths(|
+|`cloneStaticCheckEntry`|fn||439-451|function cloneStaticCheckEntry(entry: StaticCheckEntry): ...|
+|`createStaticCheckLanguageConfig`|fn||460-469|export function createStaticCheckLanguageConfig(|
+|`getDefaultStaticCheckConfig`|fn||477-482|export function getDefaultStaticCheckConfig(): Record<str...|
+|`normalizeStaticCheckEnabled`|fn||492-497|export function normalizeStaticCheckEnabled(|
+|`getActiveStaticCheckEntries`|fn||507-516|export function getActiveStaticCheckEntries(|
+|`normalizeAutoGitCommit`|fn||531-533|export function normalizeAutoGitCommit(value: unknown): "...|
+|`normalizeGitWorktreeEnabled`|fn||547-549|export function normalizeGitWorktreeEnabled(value: unknow...|
+|`resolveEffectiveGitWorktreeEnabled`|fn||558-563|export function resolveEffectiveGitWorktreeEnabled(|
+|`normalizeGitWorktreePrefix`|fn||577-583|export function normalizeGitWorktreePrefix(value: unknown...|
+|`getGlobalConfigPath`|fn||589-591|export function getGlobalConfigPath(): string|
+|`normalizePersistedDir`|fn||600-602|function normalizePersistedDir(value: unknown): string|
+|`normalizePersistedDirArray`|fn||611-619|function normalizePersistedDirArray(value: unknown): stri...|
+|`normalizeGlobalConfigPayload`|fn||628-691|function normalizeGlobalConfigPayload(data: Record<string...|
+|`getDefaultConfig`|fn||700-702|export function getDefaultConfig(_projectBase: string): U...|
+|`normalizeStaticCheckEntries`|fn||711-746|function normalizeStaticCheckEntries(value: unknown): Sta...|
+|`readConfigPayload`|fn||755-771|export function readConfigPayload(configPath: string): Re...|
+|`normalizeStaticCheckConfig`|fn||780-799|function normalizeStaticCheckConfig(value: unknown): Reco...|
+|`loadGlobalConfig`|fn||808-810|function loadGlobalConfig(): UseReqConfig|
+|`loadConfig`|fn||820-822|export function loadConfig(_projectBase: string): UseReqC...|
+|`buildPersistedGlobalConfig`|fn||831-894|function buildPersistedGlobalConfig(config: UseReqConfig)...|
+|`writeConfigFile`|fn||903-906|function writeConfigFile(configPath: string, payload: obj...|
+|`getPersistedGlobalConfigPayload`|fn||915-917|export function getPersistedGlobalConfigPayload(config: U...|
+|`saveGlobalConfig`|fn||926-928|export function saveGlobalConfig(config: UseReqConfig): void|
+|`isSamePersistedConfigValue`|fn||937-939|function isSamePersistedConfigValue(left: unknown, right:...|
+|`pruneStaticCheckDefaultsFromPayload`|fn||949-975|function pruneStaticCheckDefaultsFromPayload(payload: Rec...|
+|`saveConfigWithDefaultPruning`|fn||984-995|export function saveConfigWithDefaultPruning(config: UseR...|
+|`normalizeConfigPaths`|fn||1004-1022|export function normalizeConfigPaths(projectBase: string,...|
+|`buildPromptReplacementPaths`|fn||1032-1074|export function buildPromptReplacementPaths(|
 
 
 ---
@@ -7893,7 +7893,7 @@ import { collectSourceFiles } from "./tool-runner.js";
 
 ---
 
-# static-check.ts | TypeScript | 1097L | 38 symbols | 9 imports | 55 comments
+# static-check.ts | TypeScript | 1098L | 38 symbols | 9 imports | 55 comments
 > Path: `src/core/static-check.ts`
 - @brief Defines static-check language mappings and checker dispatch implementations.
 - @details Parses Command-only user static-check specifications, resolves file targets, and runs modular command-based analyzers. Runtime is linear in file count plus external tool cost. Side effects include filesystem reads, PATH probing, process spawning, and console output.
@@ -8022,23 +8022,23 @@ import { getInstallationPath } from "./path-context.js";
 - @note `staticcheck` and `cargo clippy` are deliberately excluded: neither exposes a checker-native directory-exclusion flag (`staticcheck` analyzes Go packages without directory exclusion arguments; `cargo clippy` analyzes the whole crate and ignores directory targets), so they cannot honor the REQ-698 fixture-root exclusion contract; crate-level `cargo` analysis is handled by the `scan-by-crate` mode (`supportsStaticCheckCrateScan`).
 - @satisfies REQ-695
 
-### fn `export function supportsStaticCheckCrateScan(cmd: string | undefined): boolean` (L441-446)
+### fn `export function supportsStaticCheckCrateScan(cmd: string | undefined): boolean` (L441-447)
 - @brief Tests whether one Command checker supports crate-level execution.
-- @details Accepts exactly the checkers whose normalized command basename equals `cargo`: cargo subcommand invocations such as `cargo clippy` and `cargo geiger` analyze the whole crate from the manifest directory and accept neither file nor directory targets. Runtime is O(p) in command length. No side effects occur.
+- @details Accepts exactly the checkers whose normalized command basename equals `cargo` or `dotnet`: `cargo` subcommand invocations such as `cargo clippy` and `cargo geiger` analyze the whole crate from the manifest directory, and `dotnet build` analyzes the whole project from the project base; neither accepts file or directory targets. Runtime is O(p) in command length. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name, explicit path, or `%%INSTALLATION_PATH%%`-anchored path.
 - @return {boolean} `true` when the command is crate-level capable.
 - @satisfies REQ-850
 
-### class `export class StaticCheckBase` (L452-523)
+### class `export class StaticCheckBase` (L453-524)
 - @brief Provides the shared base implementation for file-oriented static checks.
 - @details Resolves input files once, emits standardized headers, and defines overridable `checkFile` plus `emitLine` hooks used by concrete analyzers. Runtime is O(f) plus subclass checker cost. Side effects include console output.
 
-### class `export class StaticCheckCommand extends StaticCheckBase` : StaticCheckBase (L530-589)
+### class `export class StaticCheckCommand extends StaticCheckBase` : StaticCheckBase (L531-590)
 - @brief Runs the user-facing external-command static checker.
 - @details Validates command availability on PATH during construction, consumes the recognized `tsc` `--ignoreConfig` pseudo-parameter from the configured extra arguments before invocation, then invokes the command with the forwarded extra arguments plus one target file at a time. Runtime is dominated by external command execution. Side effects include PATH probing, process spawning, and console output.
 - @satisfies REQ-864
 
-### fn `function buildStaticCheckDirScanExclusionArgs(cmd: string, excludedDirectoryPaths: string[]): string[]` (L599-605)
+### fn `function buildStaticCheckDirScanExclusionArgs(cmd: string, excludedDirectoryPaths: string[]): string[]` (L600-606)
 - @brief Builds checker-native exclusion arguments for one directory-scan-capable command.
 - @details Maps the normalized command basename onto its native exclusion flag so directory-scan invocations honor the project fixture-root exclusion contract: `cppcheck -i <root>`, `ruff --exclude <root>`, `eslint --ignore-pattern <root>/**`, and `gosec -exclude-dir <root>`. Commands without a native exclusion flag produce no arguments. Runtime is O(r) in exclusion-root count. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name or installation-anchored path.
@@ -8046,40 +8046,40 @@ import { getInstallationPath } from "./path-context.js";
 - @return {string[]} Ordered exclusion argument tokens appended before directory targets.
 - @satisfies REQ-698, REQ-830
 
-### fn `function formatStaticCheckEvidence(evidence: string): string` (L614-620)
+### fn `function formatStaticCheckEvidence(evidence: string): string` (L615-621)
 - @brief Wraps non-empty captured checker evidence in one Markdown fenced code block.
 - @details Trims trailing newline characters, returns the empty string when no evidence remains so empty captured output emits no fence lines, and otherwise joins one three-backtick fence line, the evidence text, and one three-backtick fence line so rendered static-check output obeys Markdown fenced-code semantics. Runtime is O(n) in evidence length. No side effects occur.
 - @param[in] evidence {string} Captured checker stdout plus stderr text.
 - @return {string} The empty string when the trimmed evidence is empty; otherwise one fenced block string with embedded newline separators between fence lines and evidence.
 - @satisfies REQ-893, REQ-886
 
-### fn `function staticCheckArgumentsRequireShell(args: string[]): boolean` (L636-640)
+### fn `function staticCheckArgumentsRequireShell(args: string[]): boolean` (L637-641)
 - @brief Tests whether one static-check argument vector requires system-shell execution.
 - @details Returns `true` when at least one argument token matches `STATIC_CHECK_SHELL_CONTROL_OPERATOR_PATTERN`, contains a double-quote character, or contains whitespace, so operator-bearing, quote-bearing, and whitespace-bearing vectors render as shell command lines per REQ-910 while fully plain vectors keep direct argv execution without shell interpretation. Runtime is O(a) in argument count. No side effects occur.
 - @param[in] args {string[]} Candidate argument vector carrying the configured parameters plus appended targets.
 - @return {boolean} `true` when shell-mode execution is required.
 - @satisfies REQ-902, REQ-903
 
-### fn `function renderStaticCheckShellCommandLine(command: string, args: string[]): string` (L651-659)
+### fn `function renderStaticCheckShellCommandLine(command: string, args: string[]): string` (L652-660)
 - @brief Renders one shell-mode static-check command line from the executable and its argument vector.
-- @details Emits every double-quote-bearing token verbatim because the stored token already carries its own shell-balanced protective quoting, wraps every other whitespace-bearing token in double quotes so appended targets and exclusion roots survive shell word splitting, leaves plain tokens unchanged, and joins all rendered tokens with single spaces. Runtime is O(n) in total token length. No side effects occur.
+- @details Emits every double-quote-bearing and single-quote-bearing token verbatim because the stored token already carries its own shell-balanced protective quoting, wraps every other whitespace-bearing token in double quotes so appended targets and exclusion roots survive shell word splitting, leaves plain tokens unchanged, and joins all rendered tokens with single spaces. Runtime is O(n) in total token length. No side effects occur.
 - @param[in] command {string} Resolved or configured executable name or path.
 - @param[in] args {string[]} Complete argument vector rendered into the shell command line.
 - @return {string} Single-space-joined shell command line safe for `shell: true` spawn execution.
-- @warning Double-quote-bearing tokens MUST be shell-balanced in the configuration; the renderer forwards them without validation and the shell strips the protective quotes before the executable observes the arguments.
+- @warning Double-quote-bearing and single-quote-bearing tokens MUST be shell-balanced in the configuration; the renderer forwards them without validation and the shell strips the protective quotes before the executable observes the arguments.
 - @satisfies REQ-902, REQ-910
 
-### fn `function spawnStaticCheckProcess(` (L671-674)
+### fn `function spawnStaticCheckProcess(` (L672-675)
 - @brief Spawns one static-check external command selecting direct argv or system-shell execution.
 - @details Delegates plain vectors to `spawnSync` as direct argv with `encoding "utf8"` and the optional working directory; vectors whose tokens carry shell operators, double quotes, or whitespace are rendered by `renderStaticCheckShellCommandLine` into one command-line string passed with `shell: true` so shell operators take effect and stored protective quoting is stripped by the shell without the deprecated argv-plus-shell spawn form. Runtime is dominated by external command execution. Side effects include process spawning.
 - @param[in] command {string} Resolved or configured executable name or path.
 - @param[in] args {string[]} Complete argument vector passed to the executable or the shell line.
 - @param[in] options {{ cwd?: string }} Optional execution controls carrying the working directory.
 - @return {SpawnSyncReturns<string>} Spawn result carrying `error`, `status`, `stdout`, and `stderr`.
-- @warning Shell mode forwards double-quote-bearing tokens verbatim per REQ-910; such tokens MUST already be shell-balanced in the configuration.
+- @warning Shell mode forwards double-quote-bearing and single-quote-bearing tokens verbatim per REQ-910; such tokens MUST already be shell-balanced in the configuration.
 - @satisfies REQ-902, REQ-903, REQ-910
 
-### fn `function emitStaticCheckCommandBlock(header: string, failed: boolean, evidence: string): void` (L692-700)
+### fn `function emitStaticCheckCommandBlock(header: string, failed: boolean, evidence: string): void` (L693-701)
 - @brief Emits one executed checker command block for a completed external command invocation.
 - @details Prints the header naming the executed command, then the supplied captured evidence text when non-empty rendered by `formatStaticCheckEvidence` as one Markdown fenced code block delimited by three-backtick fence lines, then the `Result: OK` or `Result: ERROR` result line, and terminates the block with exactly one empty line so every executed checker invocation produces one self-delimiting block regardless of exit status. Runtime is O(n) in emitted text length. Side effect: writes to stdout.
 - @param[in] header {string} Pre-rendered `# Static-Check(...)` header line naming the configured command and its complete executed argument vector.
@@ -8088,7 +8088,7 @@ import { getInstallationPath } from "./path-context.js";
 - @return {void} No return value.
 - @satisfies REQ-885, REQ-886, REQ-887, REQ-891, REQ-893
 
-### fn `export function dispatchStaticCheckForDirectories(` (L713-716)
+### fn `export function dispatchStaticCheckForDirectories(` (L714-717)
 - @brief Dispatches one configured static checker over directory roots as a single recursive invocation.
 - @details Resolves the Command executable, appends checker-native exclusion arguments for the supplied fixture roots, executes one process with `[..., params, ...exclusionArgs, ...directoryPaths]` from the project base so checker-native recursive discovery replaces per-file dispatch, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-dir))` header naming the configured command followed by the complete executed argument vector, the captured stdout plus stderr when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
 - @param[in] directoryPaths {string[]} Absolute directory roots passed to the checker.
@@ -8099,7 +8099,7 @@ import { getInstallationPath } from "./path-context.js";
 - @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote character, or whitespace.
 - @satisfies REQ-697, REQ-698, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
 
-### fn `export function dispatchStaticCheckForConfig(` (L761-763)
+### fn `export function dispatchStaticCheckForConfig(` (L762-764)
 - @brief Dispatches one configured static checker as a single project config-file scan invocation.
 - @details Resolves the Command executable, appends the command contract's config-file scan arguments to the configured params, executes one process from the project base so the project-managed configuration file drives checker-native project discovery, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-config))` header naming the configured command followed by the complete executed argument vector, the captured stdout plus stderr when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
 - @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying effective `scan-by-config` TRUE.
@@ -8109,7 +8109,7 @@ import { getInstallationPath } from "./path-context.js";
 - @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote character, or whitespace.
 - @satisfies REQ-872, REQ-873, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
 
-### fn `export function dispatchStaticCheckForFiles(` (L808-811)
+### fn `export function dispatchStaticCheckForFiles(` (L809-812)
 - @brief Dispatches one configured static checker as one batched per-file invocation over explicit file targets.
 - @details Resolves the Command executable, strips the recognized `tsc` `--ignoreConfig` pseudo-parameter, appends the command contract's fallback arguments to the configured params, executes one process carrying every supplied file path from the project base so the batched `{} +`-style fallback invocation replaces one-process-per-file dispatch when the project-managed configuration file is absent, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-file))` header naming the configured command followed by the complete executed argument vector, the captured stdout plus stderr when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
 - @param[in] filePaths {string[]} Absolute file targets collected for the checker language.
@@ -8120,7 +8120,7 @@ import { getInstallationPath } from "./path-context.js";
 - @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote character, or whitespace.
 - @satisfies REQ-864, REQ-875, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
 
-### fn `function filterCrateEvidenceLines(` (L861-885)
+### fn `function filterCrateEvidenceLines(` (L862-886)
 - @brief Filters captured crate-level checker evidence lines that reference excluded fixture roots.
 - @details Splits the captured checker output into lines and drops every line containing an excluded fixture-root token in absolute or project-relative form, with path separators normalized to `/`, because crate-level commands such as `cargo clippy` and `cargo geiger` expose no checker-native directory-exclusion flags. Runtime is O(l * r) in evidence-line and exclusion-token count. No side effects occur.
 - @param[in] evidence {string} Captured checker stdout plus stderr text.
@@ -8129,7 +8129,7 @@ import { getInstallationPath } from "./path-context.js";
 - @return {string} Evidence text with fixture-referencing lines removed.
 - @satisfies REQ-852
 
-### fn `export function dispatchStaticCheckForCrate(` (L897-899)
+### fn `export function dispatchStaticCheckForCrate(` (L898-900)
 - @brief Dispatches one configured static checker as a single crate-level invocation.
 - @details Resolves the Command executable, executes one process carrying only the configured params from the project base without file or directory targets, filters captured evidence through `filterCrateEvidenceLines` so fixture-root references never reach the report, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-crate))` header naming the configured command followed by its params, the filtered captured output when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. A missing crate manifest surfaces as a `Result: ERROR` block carrying the cargo diagnostic. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
 - @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying effective `scan-by-crate` TRUE.
@@ -8139,40 +8139,40 @@ import { getInstallationPath } from "./path-context.js";
 - @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote character, or whitespace.
 - @satisfies REQ-851, REQ-852, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
 
-### fn `function isExecutableFile(candidate: string): boolean` (L939-949)
+### fn `function isExecutableFile(candidate: string): boolean` (L940-950)
 - @brief Tests whether one filesystem path is executable.
 - @details Requires the candidate to exist, be a regular file, and pass `X_OK` access checks. Runtime is O(1). Side effects are limited to filesystem reads.
 - @param[in] candidate {string} Absolute or relative path to inspect.
 - @return {boolean} `true` when the candidate is executable by the current process.
 
-### fn `export function findExecutable(cmd: string): string | undefined` (L957-968)
+### fn `export function findExecutable(cmd: string): string | undefined` (L958-969)
 - @brief Locates an executable by scanning the current PATH.
 - @details Checks each PATH directory for an executable file named exactly as the requested command. Runtime is O(p) in PATH entry count. Side effects are filesystem reads.
 - @param[in] cmd {string} Executable name to locate.
 - @return {string | undefined} Absolute executable path, or `undefined` when not found.
 
-### fn `export function resolveCheckerExecutable(cmd: string): string | undefined` (L977-984)
+### fn `export function resolveCheckerExecutable(cmd: string): string | undefined` (L978-985)
 - @brief Resolves one checker executable across installation-keyword, explicit-path, and PATH locations.
 - @details Substitutes the `%%INSTALLATION_PATH%%` keyword with the runtime installation path and verifies the resulting explicit path when present, then delegates every other candidate to the `PATH` scan so default configuration resolves user-system executables without probing installation-owned `node_modules/.bin` directories. Runtime is O(p) in PATH entry count plus bounded filesystem metadata checks. Side effects are limited to filesystem reads.
 - @param[in] cmd {string} Executable name, explicit path, or `%%INSTALLATION_PATH%%`-anchored path to resolve.
 - @return {string | undefined} Absolute executable path, or `undefined` when not found in any probed location.
 - @satisfies REQ-023, REQ-037, DES-018, DES-019, REQ-350, REQ-351, REQ-865, REQ-866
 
-### fn `export function checkDefaultCheckersAvailability(config: UseReqConfig): string[]` (L993-1013)
+### fn `export function checkDefaultCheckersAvailability(config: UseReqConfig): string[]` (L994-1014)
 - @brief Determines which enabled static-check executables are missing from the runtime environment.
 - @details Iterates every enabled language checker entry in the effective config, resolves each `Command` entry executable through `resolveCheckerExecutable`, and collects the missing command names so the caller can surface one consolidated warning. Runtime is O(l * c * p) where l is language count, c is checker count, and p is PATH entry count. Side effects are limited to filesystem reads.
 - @param[in] config {UseReqConfig} Effective merged configuration.
 - @return {string[]} Unique command names that are enabled but unresolvable.
 - @satisfies REQ-341, REQ-343, REQ-344
 
-### fn `export function isStaticCheckEntryExecutableAvailable(langConfig: StaticCheckEntry): boolean` (L1022-1031)
+### fn `export function isStaticCheckEntryExecutableAvailable(langConfig: StaticCheckEntry): boolean` (L1023-1032)
 - @brief Reports whether one configured static-check entry has an available executable.
 - @details Gates only `Command` entries carrying a non-empty `cmd`; those resolve through the shared `resolveCheckerExecutable` probe covering `%%INSTALLATION_PATH%%`-anchored paths, explicit paths, and `PATH`. Non-`Command` modules and entries without `cmd` report available so configuration defects surface at dispatch instead of being silently skipped. Runtime is O(p) in PATH entry count. Side effects are limited to filesystem reads.
 - @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry.
 - @return {boolean} `true` when the entry is dispatchable or its `Command` executable resolves on the system; `false` when the configured `Command` executable is unavailable.
 - @satisfies REQ-023, REQ-865, REQ-866
 
-### fn `export function dispatchStaticCheckForFile(` (L1043-1046)
+### fn `export function dispatchStaticCheckForFile(` (L1044-1047)
 - @brief Dispatches one configured static checker for a single file.
 - @details Selects the user-facing `Command` implementation by module name, normalizes parameter arrays, and runs exactly one checker instance against the target file; `Command` entries carrying `scan-by-crate: true` and a crate-level-capable command dispatch crate-level execution without the file target. Runtime is dominated by the selected checker. Side effects include console output and possible process spawning.
 - @param[in] filePath {string} Absolute or relative file path to check.
@@ -8182,7 +8182,7 @@ import { getInstallationPath } from "./path-context.js";
 - @throws {ReqError} Throws when configuration is incomplete or names an unknown module.
 - @satisfies REQ-854, REQ-885, REQ-886, REQ-887, REQ-891
 
-### fn `export function runStaticCheck(argv: string[]): number` (L1075-1097)
+### fn `export function runStaticCheck(argv: string[]): number` (L1076-1098)
 - @brief Runs the standalone static-check test driver.
 - @details Dispatches the user-facing `command` subcommand without consulting project configuration. Runtime is O(n) in argument count plus checker cost. Side effects include console output and external process spawning.
 - @param[in] argv {string[]} Raw static-check subcommand arguments.
@@ -8209,27 +8209,27 @@ import { getInstallationPath } from "./path-context.js";
 |`resolveStaticCheckConfigScanFile`|fn||398-405|export function resolveStaticCheckConfigScanFile(cmd: str...|
 |`filterStaticCheckTscIgnoreConfigArgs`|fn||415-417|function filterStaticCheckTscIgnoreConfigArgs(cmd: string...|
 |`supportsStaticCheckDirScan`|fn||427-432|export function supportsStaticCheckDirScan(cmd: string | ...|
-|`supportsStaticCheckCrateScan`|fn||441-446|export function supportsStaticCheckCrateScan(cmd: string ...|
-|`StaticCheckBase`|class||452-523|export class StaticCheckBase|
-|`StaticCheckCommand`|class||530-589|export class StaticCheckCommand extends StaticCheckBase|
-|`buildStaticCheckDirScanExclusionArgs`|fn||599-605|function buildStaticCheckDirScanExclusionArgs(cmd: string...|
-|`formatStaticCheckEvidence`|fn||614-620|function formatStaticCheckEvidence(evidence: string): string|
-|`staticCheckArgumentsRequireShell`|fn||636-640|function staticCheckArgumentsRequireShell(args: string[])...|
-|`renderStaticCheckShellCommandLine`|fn||651-659|function renderStaticCheckShellCommandLine(command: strin...|
-|`spawnStaticCheckProcess`|fn||671-674|function spawnStaticCheckProcess(|
-|`emitStaticCheckCommandBlock`|fn||692-700|function emitStaticCheckCommandBlock(header: string, fail...|
-|`dispatchStaticCheckForDirectories`|fn||713-716|export function dispatchStaticCheckForDirectories(|
-|`dispatchStaticCheckForConfig`|fn||761-763|export function dispatchStaticCheckForConfig(|
-|`dispatchStaticCheckForFiles`|fn||808-811|export function dispatchStaticCheckForFiles(|
-|`filterCrateEvidenceLines`|fn||861-885|function filterCrateEvidenceLines(|
-|`dispatchStaticCheckForCrate`|fn||897-899|export function dispatchStaticCheckForCrate(|
-|`isExecutableFile`|fn||939-949|function isExecutableFile(candidate: string): boolean|
-|`findExecutable`|fn||957-968|export function findExecutable(cmd: string): string | und...|
-|`resolveCheckerExecutable`|fn||977-984|export function resolveCheckerExecutable(cmd: string): st...|
-|`checkDefaultCheckersAvailability`|fn||993-1013|export function checkDefaultCheckersAvailability(config: ...|
-|`isStaticCheckEntryExecutableAvailable`|fn||1022-1031|export function isStaticCheckEntryExecutableAvailable(lan...|
-|`dispatchStaticCheckForFile`|fn||1043-1046|export function dispatchStaticCheckForFile(|
-|`runStaticCheck`|fn||1075-1097|export function runStaticCheck(argv: string[]): number|
+|`supportsStaticCheckCrateScan`|fn||441-447|export function supportsStaticCheckCrateScan(cmd: string ...|
+|`StaticCheckBase`|class||453-524|export class StaticCheckBase|
+|`StaticCheckCommand`|class||531-590|export class StaticCheckCommand extends StaticCheckBase|
+|`buildStaticCheckDirScanExclusionArgs`|fn||600-606|function buildStaticCheckDirScanExclusionArgs(cmd: string...|
+|`formatStaticCheckEvidence`|fn||615-621|function formatStaticCheckEvidence(evidence: string): string|
+|`staticCheckArgumentsRequireShell`|fn||637-641|function staticCheckArgumentsRequireShell(args: string[])...|
+|`renderStaticCheckShellCommandLine`|fn||652-660|function renderStaticCheckShellCommandLine(command: strin...|
+|`spawnStaticCheckProcess`|fn||672-675|function spawnStaticCheckProcess(|
+|`emitStaticCheckCommandBlock`|fn||693-701|function emitStaticCheckCommandBlock(header: string, fail...|
+|`dispatchStaticCheckForDirectories`|fn||714-717|export function dispatchStaticCheckForDirectories(|
+|`dispatchStaticCheckForConfig`|fn||762-764|export function dispatchStaticCheckForConfig(|
+|`dispatchStaticCheckForFiles`|fn||809-812|export function dispatchStaticCheckForFiles(|
+|`filterCrateEvidenceLines`|fn||862-886|function filterCrateEvidenceLines(|
+|`dispatchStaticCheckForCrate`|fn||898-900|export function dispatchStaticCheckForCrate(|
+|`isExecutableFile`|fn||940-950|function isExecutableFile(candidate: string): boolean|
+|`findExecutable`|fn||958-969|export function findExecutable(cmd: string): string | und...|
+|`resolveCheckerExecutable`|fn||978-985|export function resolveCheckerExecutable(cmd: string): st...|
+|`checkDefaultCheckersAvailability`|fn||994-1014|export function checkDefaultCheckersAvailability(config: ...|
+|`isStaticCheckEntryExecutableAvailable`|fn||1023-1032|export function isStaticCheckEntryExecutableAvailable(lan...|
+|`dispatchStaticCheckForFile`|fn||1044-1047|export function dispatchStaticCheckForFile(|
+|`runStaticCheck`|fn||1076-1098|export function runStaticCheck(argv: string[]): number|
 
 
 ---
@@ -9767,7 +9767,7 @@ registration and status updates.
 - @details Replaces the mutable config subtree with a fresh clone of the documented per-language defaults so menu reset actions restore both enable flags and checker lists in one step. Runtime is O(l + c). Side effect: mutates `config`.
 - @param[in,out] config {UseReqConfig} Mutable configuration object.
 - @return {void} No return value.
-- @satisfies REQ-250, REQ-251, REQ-252
+- @satisfies REQ-250, REQ-251
 
 ### fn `function formatStaticCheckLanguagesSummary(config: UseReqConfig): string` (L5182-5184)
 - @brief Summarizes enabled and configured static-check languages.

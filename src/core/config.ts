@@ -196,8 +196,8 @@ export const DEFAULT_STATIC_CHECK_LANGUAGES = [
 
 /**
  * @brief Defines the default static-check entries per language.
- * @details Seeds the documented default Command checker lists for enabled-by-default languages while languages omitted from the map default to empty checker lists. Directory-scan-capable shipped checkers (`cppcheck`, `ruff`, `eslint`) default to `scan-by-dir: true`; crate-level shipped checkers (`cargo clippy`, `cargo geiger`) default to `scan-by-crate: true`; the shipped `ruff` entry carries `check --output-format concise --no-fix` so persisted fix settings can neither mutate the source nor mask the concise one-line violations, and the shipped `cargo geiger` entry carries `geiger --locked --quiet --output-format GitHubMarkdown --color never` with no shell operator so the original process exit status stays observable; the config-file-scan-capable shipped `tsc` compiler checker defaults to `scan-by-config: true` with the common `["--noEmit", "--pretty", "false"]` params shared by its config-file execution and its batched per-file fallback; every other shipped entry, including the PATH-resolved security checkers `clang-tidy`, `flawfinder`, and `bandit`, defaults to `false`. The shipped checker parameters are fixed: the C and C++ `cppcheck` entries carry `--quiet` plus the shell-quoted compact `--template="{file}:{line}:{column}: {severity}: {message} [{id}]"` and `--template-location="{file}:{line}:{column}: note: {info}"` diagnostic templates, the C and C++ `clang-tidy` entries carry the quoted `--checks="-*,clang-analyzer-*,cert-*"` filter plus `--quiet --use-color=false`, the C and C++ `clang-format` entries carry `--dry-run --Werror --fno-color-diagnostics`, `flawfinder` carries `--minlevel=3 --error-level=3 --csv --quiet --omittime`, `bandit` carries `-q -f custom --msg-template "{abspath}:{line}:{col}: {severity} [{test_id}] {msg}" --tests B602,B605,B606,B506`, and the `JavaScript` and `TypeScript` `eslint` entries carry `--format compact --no-color` while the `JavaScript` language seeds `node --check`. Quote-bearing shipped tokens stay shell-balanced: REQ-902 routes vectors whose tokens carry shell control operators, double quotes, or whitespace through system-shell mode, and REQ-910 renders those lines verbatim per stored token so the shell strips the protective quotes before the executable observes them. Operator-free shipped vectors such as `cargo clippy` keep direct argv execution per REQ-903. Access complexity is O(1).
- * @satisfies REQ-250, REQ-251, REQ-252, REQ-340, REQ-699, REQ-853, REQ-855, REQ-857, REQ-858, REQ-859, REQ-900, REQ-901, REQ-904, REQ-905, REQ-906, REQ-907, REQ-908, REQ-909
+ * @details Seeds the documented default Command checker lists for every canonical supported language while languages omitted from the map default to empty checker lists. Directory-scan-capable shipped checkers (`cppcheck`, `ruff`, `eslint`) default to `scan-by-dir: true`; crate-level shipped checkers (`cargo clippy`, `cargo geiger`, `dotnet build`) default to `scan-by-crate: true`; the shipped `ruff` entry carries `check --output-format concise --no-fix` so persisted fix settings can neither mutate the source nor mask the concise one-line violations, and the shipped `cargo geiger` entry carries `geiger --locked --quiet --output-format GitHubMarkdown --color never` with no shell operator so the original process exit status stays observable; the config-file-scan-capable shipped `tsc` compiler checker defaults to `scan-by-config: true` with the common `["--noEmit", "--pretty", "false"]` params shared by its config-file execution and its batched per-file fallback; every other shipped entry, including the PATH-resolved security checkers `clang-tidy`, `flawfinder`, and `bandit`, defaults to `false`. The shipped checker parameters are fixed: the C and C++ `cppcheck` entries carry `--quiet` plus the single-quoted atomic `--template='{file}:{line}:{column}: {severity}: {message} [{id}]'` and `--template-location='{file}:{line}:{column}: note: {info}'` diagnostic templates, the C and C++ `clang-tidy` entries carry the quoted `--checks="-*,clang-analyzer-*,cert-*"` filter plus `--quiet --use-color=false`, the C and C++ `clang-format` entries carry `--dry-run --Werror --fno-color-diagnostics --ferror-limit=0 --fail-on-incomplete-format`, `flawfinder` carries `--minlevel=3 --error-level=3 --singleline --columns --quiet --dataonly --omittime`, `bandit` carries `-q -r -f custom --msg-template "{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}"`, and the `JavaScript` and `TypeScript` `eslint` entries carry `--format stylish --no-color` while the `JavaScript` language seeds `node --check`. The C# `dotnet` entry carries `build --no-restore --nologo --verbosity quiet --tl:off -p:RunAnalyzers=true -p:GenerateFullPaths=true -clp:NoSummary`, the Java `pmd` entry carries `check --format text --no-progress --rulesets rulesets/java/quickstart.xml --dir`, the Go `staticcheck` entry carries `-f text`, the Ruby `rubocop` entry carries `--format simple --no-color`, the PHP `phpstan` entry carries `analyse --level=5 --error-format=raw --no-progress --no-ansi`, the Swift `swiftlint` entry carries `lint --quiet --reporter xcode`, the Kotlin `detekt` entry carries `--input`, the Scala `scala-cli` entry carries `compile --server=false -O -deprecation -O -unchecked -O -color -O never`, the Lua `luacheck` entry carries `--formatter plain --no-color --codes --no-cache`, the Shell `shellcheck` entry carries `--format=gcc --color=never`, the Perl `perlcritic` entry carries `--verbose "%f:%l:%c: severity=%s [%p] %m\n"`, the Haskell `hlint` entry carries `--no-summary`, the Zig `zig` entry carries `ast-check`, and the Elixir `mix` entry carries `credo suggest --strict --format flycheck`. The new-language entries `pmd`, `staticcheck`, `rubocop`, `phpstan`, `swiftlint`, `detekt`, `scala-cli`, `luacheck`, `shellcheck`, `perlcritic`, `hlint`, `zig`, and `mix` carry no scan flag so REQ-696 dispatches them once per collected file path. Quote-bearing shipped tokens stay shell-balanced: REQ-902 routes vectors whose tokens carry shell control operators, double quotes, or whitespace through system-shell mode, and REQ-910 renders double-quote-bearing and single-quote-bearing tokens verbatim per stored token so the shell strips the protective quotes before the executable observes them. Operator-free shipped vectors such as `cargo clippy` keep direct argv execution per REQ-903. Access complexity is O(1).
+ * @satisfies REQ-250, REQ-251, REQ-340, REQ-699, REQ-853, REQ-855, REQ-857, REQ-858, REQ-859, REQ-900, REQ-901, REQ-904, REQ-905, REQ-906, REQ-907, REQ-908, REQ-909, REQ-913, REQ-914, REQ-915, REQ-916, REQ-917, REQ-918, REQ-919, REQ-920, REQ-921, REQ-922, REQ-923, REQ-924, REQ-925, REQ-926
  */
 const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
   C: [
@@ -209,15 +209,15 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
         "--enable=warning,style,performance,portability",
         "--std=c11",
         "--quiet",
-        "--template=\"{file}:{line}:{column}: {severity}: {message} [{id}]\"",
-        "--template-location=\"{file}:{line}:{column}: note: {info}\"",
+        "--template='{file}:{line}:{column}: {severity}: {message} [{id}]'",
+        "--template-location='{file}:{line}:{column}: note: {info}'",
       ],
       "scan-by-dir": true,
     },
     {
       module: "Command",
       cmd: "clang-format",
-      params: ["--dry-run", "--Werror", "--fno-color-diagnostics"],
+      params: ["--dry-run", "--Werror", "--fno-color-diagnostics", "--ferror-limit=0", "--fail-on-incomplete-format"],
     },
     {
       module: "Command",
@@ -227,7 +227,7 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
     {
       module: "Command",
       cmd: "flawfinder",
-      params: ["--minlevel=3", "--error-level=3", "--csv", "--quiet", "--omittime"],
+      params: ["--minlevel=3", "--error-level=3", "--singleline", "--columns", "--quiet", "--dataonly", "--omittime"],
     },
   ],
   "C++": [
@@ -239,15 +239,15 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
         "--enable=warning,style,performance,portability",
         "--std=c++20",
         "--quiet",
-        "--template=\"{file}:{line}:{column}: {severity}: {message} [{id}]\"",
-        "--template-location=\"{file}:{line}:{column}: note: {info}\"",
+        "--template='{file}:{line}:{column}: {severity}: {message} [{id}]'",
+        "--template-location='{file}:{line}:{column}: note: {info}'",
       ],
       "scan-by-dir": true,
     },
     {
       module: "Command",
       cmd: "clang-format",
-      params: ["--dry-run", "--Werror", "--fno-color-diagnostics"],
+      params: ["--dry-run", "--Werror", "--fno-color-diagnostics", "--ferror-limit=0", "--fail-on-incomplete-format"],
     },
     {
       module: "Command",
@@ -257,7 +257,7 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
     {
       module: "Command",
       cmd: "flawfinder",
-      params: ["--minlevel=3", "--error-level=3", "--csv", "--quiet", "--omittime"],
+      params: ["--minlevel=3", "--error-level=3", "--singleline", "--columns", "--quiet", "--dataonly", "--omittime"],
     },
   ],
   Python: [
@@ -275,7 +275,7 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
     {
       module: "Command",
       cmd: "bandit",
-      params: ["-q", "-f", "custom", "--msg-template", "\"{abspath}:{line}:{col}: {severity} [{test_id}] {msg}\"", "--tests", "B602,B605,B606,B506"],
+      params: ["-q", "-r", "-f", "custom", "--msg-template", "\"{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}\""],
     },
   ],
   JavaScript: [
@@ -287,7 +287,7 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
     {
       module: "Command",
       cmd: "eslint",
-      params: ["--format", "compact", "--no-color"],
+      params: ["--format", "stylish", "--no-color"],
       "scan-by-dir": true,
     },
   ],
@@ -295,7 +295,7 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
     {
       module: "Command",
       cmd: "eslint",
-      params: ["--format", "compact", "--no-color"],
+      params: ["--format", "stylish", "--no-color"],
       "scan-by-dir": true,
     },
     {
@@ -317,6 +317,115 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
       cmd: "cargo",
       params: ["geiger", "--locked", "--quiet", "--output-format", "GitHubMarkdown", "--color", "never"],
       "scan-by-crate": true,
+    },
+  ],
+  "C#": [
+    {
+      module: "Command",
+      cmd: "dotnet",
+      params: [
+        "build",
+        "--no-restore",
+        "--nologo",
+        "--verbosity",
+        "quiet",
+        "--tl:off",
+        "-p:RunAnalyzers=true",
+        "-p:GenerateFullPaths=true",
+        "-clp:NoSummary",
+      ],
+      "scan-by-crate": true,
+    },
+  ],
+  Elixir: [
+    {
+      module: "Command",
+      cmd: "mix",
+      params: ["credo", "suggest", "--strict", "--format", "flycheck"],
+    },
+  ],
+  Go: [
+    {
+      module: "Command",
+      cmd: "staticcheck",
+      params: ["-f", "text"],
+    },
+  ],
+  Haskell: [
+    {
+      module: "Command",
+      cmd: "hlint",
+      params: ["--no-summary"],
+    },
+  ],
+  Java: [
+    {
+      module: "Command",
+      cmd: "pmd",
+      params: ["check", "--format", "text", "--no-progress", "--rulesets", "rulesets/java/quickstart.xml", "--dir"],
+    },
+  ],
+  Kotlin: [
+    {
+      module: "Command",
+      cmd: "detekt",
+      params: ["--input"],
+    },
+  ],
+  Lua: [
+    {
+      module: "Command",
+      cmd: "luacheck",
+      params: ["--formatter", "plain", "--no-color", "--codes", "--no-cache"],
+    },
+  ],
+  Perl: [
+    {
+      module: "Command",
+      cmd: "perlcritic",
+      params: ["--verbose", "%f:%l:%c: severity=%s [%p] %m\\n"],
+    },
+  ],
+  PHP: [
+    {
+      module: "Command",
+      cmd: "phpstan",
+      params: ["analyse", "--level=5", "--error-format=raw", "--no-progress", "--no-ansi"],
+    },
+  ],
+  Ruby: [
+    {
+      module: "Command",
+      cmd: "rubocop",
+      params: ["--format", "simple", "--no-color"],
+    },
+  ],
+  Scala: [
+    {
+      module: "Command",
+      cmd: "scala-cli",
+      params: ["compile", "--server=false", "-O", "-deprecation", "-O", "-unchecked", "-O", "-color", "-O", "never"],
+    },
+  ],
+  Shell: [
+    {
+      module: "Command",
+      cmd: "shellcheck",
+      params: ["--format=gcc", "--color=never"],
+    },
+  ],
+  Swift: [
+    {
+      module: "Command",
+      cmd: "swiftlint",
+      params: ["lint", "--quiet", "--reporter", "xcode"],
+    },
+  ],
+  Zig: [
+    {
+      module: "Command",
+      cmd: "zig",
+      params: ["ast-check"],
     },
   ],
 };
@@ -363,7 +472,7 @@ export function createStaticCheckLanguageConfig(
  * @brief Returns the documented default static-check configuration.
  * @details Emits one per-language object for every supported language, coupling the documented Command checker entries with the derived enable flag (`enable` when the checker list is non-empty, otherwise `disable`) so defaults, persisted normalization, and reset actions share one source. Runtime is O(l + c). No external state is mutated.
  * @return {Record<string, StaticCheckLanguageConfig>} Fresh default per-language static-check config.
- * @satisfies REQ-249, REQ-250, REQ-251, REQ-252, REQ-316, REQ-853
+ * @satisfies REQ-249, REQ-250, REQ-251, REQ-316, REQ-853
  */
 export function getDefaultStaticCheckConfig(): Record<string, StaticCheckLanguageConfig> {
   return Object.fromEntries(DEFAULT_STATIC_CHECK_LANGUAGES.map((language) => [
@@ -586,7 +695,7 @@ function normalizeGlobalConfigPayload(data: Record<string, unknown>): UseReqConf
  * @details Normalizes an empty payload, so every field resolves to its documented default including `docs-dir=usereq/docs`, `tests-dir=tests`, `src-dir=["src"]`, and the derived static-check enable flags. Time complexity is O(l + c). No filesystem side effects occur.
  * @param[in] _projectBase {string} Unused; the global configuration is project-independent and the parameter is retained for call-site shape.
  * @return {UseReqConfig} Fresh default effective configuration object.
- * @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-066, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-250, REQ-251, REQ-252, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-853
+ * @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-066, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-250, REQ-251, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-853
  */
 export function getDefaultConfig(_projectBase: string): UseReqConfig {
   return normalizeGlobalConfigPayload({});
@@ -594,7 +703,7 @@ export function getDefaultConfig(_projectBase: string): UseReqConfig {
 
 /**
  * @brief Normalizes one raw checker-entry array from persisted config.
- * @details Accepts only object entries with a non-empty module string, trims optional command text, filters blank params, preserves explicit persisted `scan-by-dir`, `scan-by-crate`, and `scan-by-config` booleans, defaults absent `scan-by-dir` flags to `true` for directory-scan-capable commands (`cppcheck`, `ruff`, `eslint`, `gosec`), defaults absent `scan-by-crate` flags to `true` for the crate-level-capable command (`cargo`), defaults absent `scan-by-config` flags to `true` for the config-file-scan-capable command (`tsc`), defaults all three to FALSE otherwise, and drops malformed records without applying any legacy schema migrations. Runtime is O(c + p). No external state is mutated.
+ * @details Accepts only object entries with a non-empty module string, trims optional command text, filters blank params, preserves explicit persisted `scan-by-dir`, `scan-by-crate`, and `scan-by-config` booleans, defaults absent `scan-by-dir` flags to `true` for directory-scan-capable commands (`cppcheck`, `ruff`, `eslint`, `gosec`), defaults absent `scan-by-crate` flags to `true` for the crate-level-capable commands (`cargo`, `dotnet`), defaults absent `scan-by-config` flags to `true` for the config-file-scan-capable command (`tsc`), defaults all three to FALSE otherwise, and drops malformed records without applying any legacy schema migrations. Runtime is O(c + p). No external state is mutated.
  * @param[in] value {unknown} Candidate persisted checker array.
  * @return {StaticCheckEntry[]} Normalized checker-entry vector.
  * @satisfies REQ-694, REQ-695, REQ-849, REQ-850, REQ-869, REQ-870
@@ -666,7 +775,7 @@ export function readConfigPayload(configPath: string): Record<string, unknown> |
  * @details Starts from documented defaults for every supported language, accepts only object-valued language entries, replaces the checker list only when a `checkers` array is persisted, and normalizes the enable flag with the checker-derived default (`enable` when the resulting checker list is non-empty, otherwise `disable`) when the flag is absent or invalid. Runtime is O(l + c + p). No external state is mutated.
  * @param[in] value {unknown} Candidate persisted static-check payload.
  * @return {Record<string, StaticCheckLanguageConfig>} Normalized per-language static-check map.
- * @satisfies REQ-249, REQ-250, REQ-251, REQ-252, REQ-316
+ * @satisfies REQ-249, REQ-250, REQ-251, REQ-316
  */
 function normalizeStaticCheckConfig(value: unknown): Record<string, StaticCheckLanguageConfig> {
   const config = getDefaultStaticCheckConfig();

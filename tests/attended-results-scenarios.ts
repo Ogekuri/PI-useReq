@@ -353,16 +353,30 @@ function getFailingStaticCheckConfig(): UseReqConfig["static-check"] {
  *          `node --check`, `eslint`, `cargo clippy`, `cargo geiger`) being resolvable in the
  *          verification toolchain. Runtime is O(1). No side effects occur.
  * @return {UseReqConfig["static-check"]} Static-check configuration payload isolating the failing checker.
- * @satisfies REQ-019, REQ-043, REQ-250, REQ-251, REQ-252, REQ-316, REQ-853, TST-016
+ * @satisfies REQ-019, REQ-043, REQ-250, REQ-251, REQ-316, REQ-853, TST-016
  */
 function getIsolatedFailingStaticCheckConfig(): UseReqConfig["static-check"] {
   return {
     Python: createStaticCheckLanguageConfig([{ module: "Command", cmd: "false" }], "enable"),
     C: createStaticCheckLanguageConfig([], "disable"),
     "C++": createStaticCheckLanguageConfig([], "disable"),
+    "C#": createStaticCheckLanguageConfig([], "disable"),
+    Elixir: createStaticCheckLanguageConfig([], "disable"),
+    Go: createStaticCheckLanguageConfig([], "disable"),
+    Haskell: createStaticCheckLanguageConfig([], "disable"),
     JavaScript: createStaticCheckLanguageConfig([], "disable"),
-    TypeScript: createStaticCheckLanguageConfig([], "disable"),
+    Java: createStaticCheckLanguageConfig([], "disable"),
+    Kotlin: createStaticCheckLanguageConfig([], "disable"),
+    Lua: createStaticCheckLanguageConfig([], "disable"),
+    Perl: createStaticCheckLanguageConfig([], "disable"),
+    PHP: createStaticCheckLanguageConfig([], "disable"),
+    Ruby: createStaticCheckLanguageConfig([], "disable"),
     Rust: createStaticCheckLanguageConfig([], "disable"),
+    Scala: createStaticCheckLanguageConfig([], "disable"),
+    Shell: createStaticCheckLanguageConfig([], "disable"),
+    Swift: createStaticCheckLanguageConfig([], "disable"),
+    TypeScript: createStaticCheckLanguageConfig([], "disable"),
+    Zig: createStaticCheckLanguageConfig([], "disable"),
   };
 }
 

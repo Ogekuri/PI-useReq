@@ -433,7 +433,7 @@ export function supportsStaticCheckDirScan(cmd: string | undefined): boolean {
 
 /**
  * @brief Tests whether one Command checker supports crate-level execution.
- * @details Accepts exactly the checkers whose normalized command basename equals `cargo`: cargo subcommand invocations such as `cargo clippy` and `cargo geiger` analyze the whole crate from the manifest directory and accept neither file nor directory targets. Runtime is O(p) in command length. No side effects occur.
+ * @details Accepts exactly the checkers whose normalized command basename equals `cargo` or `dotnet`: `cargo` subcommand invocations such as `cargo clippy` and `cargo geiger` analyze the whole crate from the manifest directory, and `dotnet build` analyzes the whole project from the project base; neither accepts file or directory targets. Runtime is O(p) in command length. No side effects occur.
  * @param[in] cmd {string} Configured checker executable name, explicit path, or `%%INSTALLATION_PATH%%`-anchored path.
  * @return {boolean} `true` when the command is crate-level capable.
  * @satisfies REQ-850
@@ -442,7 +442,8 @@ export function supportsStaticCheckCrateScan(cmd: string | undefined): boolean {
   if (typeof cmd !== "string" || cmd.trim() === "") {
     return false;
   }
-  return normalizeStaticCheckDirScanCommand(cmd) === "cargo";
+  const normalized = normalizeStaticCheckDirScanCommand(cmd);
+  return normalized === "cargo" || normalized === "dotnet";
 }
 
 /**
@@ -641,16 +642,16 @@ function staticCheckArgumentsRequireShell(args: string[]): boolean {
 
 /**
  * @brief Renders one shell-mode static-check command line from the executable and its argument vector.
- * @details Emits every double-quote-bearing token verbatim because the stored token already carries its own shell-balanced protective quoting, wraps every other whitespace-bearing token in double quotes so appended targets and exclusion roots survive shell word splitting, leaves plain tokens unchanged, and joins all rendered tokens with single spaces. Runtime is O(n) in total token length. No side effects occur.
+ * @details Emits every double-quote-bearing and single-quote-bearing token verbatim because the stored token already carries its own shell-balanced protective quoting, wraps every other whitespace-bearing token in double quotes so appended targets and exclusion roots survive shell word splitting, leaves plain tokens unchanged, and joins all rendered tokens with single spaces. Runtime is O(n) in total token length. No side effects occur.
  * @param[in] command {string} Resolved or configured executable name or path.
  * @param[in] args {string[]} Complete argument vector rendered into the shell command line.
  * @return {string} Single-space-joined shell command line safe for `shell: true` spawn execution.
- * @warning Double-quote-bearing tokens MUST be shell-balanced in the configuration; the renderer forwards them without validation and the shell strips the protective quotes before the executable observes the arguments.
+ * @warning Double-quote-bearing and single-quote-bearing tokens MUST be shell-balanced in the configuration; the renderer forwards them without validation and the shell strips the protective quotes before the executable observes the arguments.
  * @satisfies REQ-902, REQ-910
  */
 function renderStaticCheckShellCommandLine(command: string, args: string[]): string {
   const renderedTokens = [command, ...args].map((token) => {
-    if (token.includes('"')) {
+    if (token.includes('"') || token.includes("'")) {
       return token;
     }
     return /\s/.test(token) ? `"${token}"` : token;
@@ -665,7 +666,7 @@ function renderStaticCheckShellCommandLine(command: string, args: string[]): str
  * @param[in] args {string[]} Complete argument vector passed to the executable or the shell line.
  * @param[in] options {{ cwd?: string }} Optional execution controls carrying the working directory.
  * @return {SpawnSyncReturns<string>} Spawn result carrying `error`, `status`, `stdout`, and `stderr`.
- * @warning Shell mode forwards double-quote-bearing tokens verbatim per REQ-910; such tokens MUST already be shell-balanced in the configuration.
+ * @warning Shell mode forwards double-quote-bearing and single-quote-bearing tokens verbatim per REQ-910; such tokens MUST already be shell-balanced in the configuration.
  * @satisfies REQ-902, REQ-903, REQ-910
  */
 function spawnStaticCheckProcess(

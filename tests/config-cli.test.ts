@@ -407,20 +407,20 @@ test("configuration CLI mutates typed values and rejects invalid operations with
   assert.equal(runSuccessful(projectBase, ["--get", "Global:src-dir"]), "[\"src\"]\n");
   runSuccessful(projectBase, ["--set", "Global:static-check:Go:checkers:+", "{\"module\":\"Command\",\"cmd\":\"gofmt\"}"]);
   assert.equal(
-    runSuccessful(projectBase, ["--get", "Global:static-check:Go:checkers:0:cmd"]),
+    runSuccessful(projectBase, ["--get", "Global:static-check:Go:checkers:1:cmd"]),
     "\"gofmt\"\n",
   );
-  runSuccessful(projectBase, ["--set", "Global:static-check:Go:checkers:0:cmd", "goimports"]);
+  runSuccessful(projectBase, ["--set", "Global:static-check:Go:checkers:1:cmd", "goimports"]);
   assert.equal(
-    runSuccessful(projectBase, ["--get", "Global:static-check:Go:checkers:0:cmd"]),
+    runSuccessful(projectBase, ["--get", "Global:static-check:Go:checkers:1:cmd"]),
     "\"goimports\"\n",
   );
-  runSuccessful(projectBase, ["--unset", "Global:static-check:Go:checkers:0:cmd"]);
+  runSuccessful(projectBase, ["--unset", "Global:static-check:Go:checkers:1:cmd"]);
   assert.equal(
-    runSuccessful(projectBase, ["--get", "Global:static-check:Go:checkers:0:cmd"]),
+    runSuccessful(projectBase, ["--get", "Global:static-check:Go:checkers:1:cmd"]),
     "null\n",
   );
-  const rejectedRequiredReset = runConfigCli(projectBase, ["--unset", "Global:static-check:Go:checkers:0:module"]);
+  const rejectedRequiredReset = runConfigCli(projectBase, ["--unset", "Global:static-check:Go:checkers:1:module"]);
   assert.equal(rejectedRequiredReset.status, 1);
   assert.match(rejectedRequiredReset.stderr, /required field/);
   const rejectedIndex = runConfigCli(projectBase, ["--set", "Global:src-dir:5", "x"]);
@@ -507,6 +507,6 @@ test("configuration CLI schema exposes the single Global scope and rejects Local
   assert.equal(rejectedLocal.status, 1);
   assert.match(rejectedLocal.stderr, /Local:docs-dir/);
   assert.equal(runSuccessful(projectBase, ["--get", "Global:static-check:Python:enabled"]), "\"enable\"\n");
-  assert.equal(runSuccessful(projectBase, ["--get", "Global:static-check:Ruby:enabled"]), "\"disable\"\n");
+  assert.equal(runSuccessful(projectBase, ["--get", "Global:static-check:Ruby:enabled"]), "\"enable\"\n");
   assert.equal(fs.existsSync(path.join(projectBase, ".pi-usereq.json")), false);
 });

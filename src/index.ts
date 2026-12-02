@@ -5167,7 +5167,7 @@ function countEnabledStaticCheckLanguages(config: UseReqConfig): number {
  * @details Replaces the mutable config subtree with a fresh clone of the documented per-language defaults so menu reset actions restore both enable flags and checker lists in one step. Runtime is O(l + c). Side effect: mutates `config`.
  * @param[in,out] config {UseReqConfig} Mutable configuration object.
  * @return {void} No return value.
- * @satisfies REQ-250, REQ-251, REQ-252
+ * @satisfies REQ-250, REQ-251
  */
 function resetStaticCheckConfig(config: UseReqConfig): void {
   config["static-check"] = getDefaultStaticCheckConfig();

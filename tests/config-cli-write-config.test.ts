@@ -66,7 +66,7 @@ test("write-config materializes only absent defaults and preserves persisted val
   assert.equal(Object.hasOwn(globalPayload, "DEBUG_LOG_FILE"), false);
   const staticCheck = globalPayload["static-check"] as Record<string, Record<string, unknown>>;
   assert.equal(staticCheck.C.enabled, "enable");
-  assert.equal(staticCheck.Lua.enabled, "disable");
+  assert.equal(staticCheck.Lua.enabled, "enable");
   assert.ok(Array.isArray(staticCheck.C.checkers));
   assert.equal(fs.existsSync(path.join(projectBase, ".pi-usereq.json")), false);
 });
