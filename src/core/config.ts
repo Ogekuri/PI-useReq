@@ -47,6 +47,7 @@ import {
   normalizeDebugStatusChanges,
   normalizeDebugToolCommandsEnabled,
   normalizeDebugWorkflowEvents,
+  type DebugLogOnStatus,
   type DebugPromptsEnabled,
   type DebugToolCommandsEnabled,
 } from "./debug-runtime.js";
@@ -106,7 +107,7 @@ export interface UseReqConfig {
   DEBUG_STATUS_CHANGES: "enable" | "disable";
   DEBUG_WORKFLOW_EVENTS: "enable" | "disable";
   DEBUG_TOOL_COMMANDS_ENABLED: DebugToolCommandsEnabled;
-  DEBUG_LOG_ON_STATUS: "any" | "idle" | "checking" | "running" | "merging" | "done" | "warning" | "error";
+  DEBUG_LOG_ON_STATUS: DebugLogOnStatus;
   DEBUG_ENABLED_TOOLS: string[];
   DEBUG_ENABLED_PROMPTS: string[];
   "notify-enabled": boolean;

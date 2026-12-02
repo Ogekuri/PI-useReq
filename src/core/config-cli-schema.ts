@@ -130,13 +130,6 @@ export interface ConfigScopeState {
 const ENABLE_DISABLE_VALUES = ["enable", "disable"] as const;
 
 /**
- * @brief Defines the canonical debug workflow-status filter domain.
- * @details Combines the `any` pass-through token with every documented workflow state. Access complexity is O(1).
- * @satisfies REQ-562
- */
-const DEBUG_LOG_ON_STATUS_VALUES = ["any", ...DEBUG_WORKFLOW_STATES] as const;
-
-/**
  * @brief Defines English meanings for the `enable|disable` selection domain.
  * @details Reused by the `--info` allowed-values tables. Access complexity is O(1).
  * @satisfies REQ-554
@@ -144,21 +137,6 @@ const DEBUG_LOG_ON_STATUS_VALUES = ["any", ...DEBUG_WORKFLOW_STATES] as const;
 const ENABLE_DISABLE_MEANINGS: Record<string, string> = {
   enable: "Enables the setting.",
   disable: "Disables the setting.",
-};
-
-/**
- * @brief Defines English meanings for the debug workflow-status filter domain.
- * @details Reused by the `--info` allowed-values tables. Access complexity is O(1).
- * @satisfies REQ-554
- */
-const DEBUG_LOG_ON_STATUS_MEANINGS: Record<string, string> = {
-  any: "Logs entries for every workflow state.",
-  idle: "Logs entries only while idle.",
-  checking: "Logs entries only while checking.",
-  running: "Logs entries only while running.",
-  merging: "Logs entries only while merging.",
-  warning: "Logs entries only on warning.",
-  error: "Logs entries only on error.",
 };
 
 /**
@@ -653,13 +631,12 @@ export function getConfigSchema(): ConfigSchemaSection[] {
       scope: "global",
       token: "DEBUG_LOG_ON_STATUS",
       access: ["DEBUG_LOG_ON_STATUS"],
-      description: "Workflow state that permits debug logging.",
-      valueKind: "selection",
-      constraints: "Selection: any|idle|checking|running|merging|error",
-      fallbackDefault: "running",
-      enumValues: DEBUG_LOG_ON_STATUS_VALUES,
-      enumMeanings: DEBUG_LOG_ON_STATUS_MEANINGS,
-      example: "any",
+      description: "Workflow states that permit status-filtered debug logging.",
+      valueKind: "string-array",
+      constraints: "Array[String]: idle|checking|running|merging|done|warning|error",
+      fallbackDefault: [...DEBUG_WORKFLOW_STATES],
+      itemEnum: DEBUG_WORKFLOW_STATES,
+      example: "running",
     }),
     createParameter({
       scope: "global",

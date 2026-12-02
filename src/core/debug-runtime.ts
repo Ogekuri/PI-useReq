@@ -169,13 +169,6 @@ export const DEFAULT_DEBUG_PROMPTS_ENABLED = "enable" as const;
 export const DEFAULT_DEBUG_PROMPTS_LOG_PATH = "/tmp/PI-useReq";
 
 /**
- * @brief Defines the default workflow-status filter used by debug logging.
- * @details New configs log only entries whose workflow state equals `running` until the user selects a broader or different workflow-state filter. Access complexity is O(1).
- * @satisfies CTN-013, REQ-238
- */
-export const DEFAULT_DEBUG_LOG_ON_STATUS = "running" as const;
-
-/**
  * @brief Represents one valid debug-enabled tool selector.
  * @details Combines extension-owned tool names and supported embedded builtin tool names into one compile-time selector domain. The alias introduces no runtime cost.
  */
@@ -204,12 +197,24 @@ export const DEBUG_WORKFLOW_STATES = [
 ] as const;
 
 /**
+ * @brief Represents one canonical workflow-state name accepted by debug filters.
+ * @details Narrows arbitrary strings to the seven documented prompt-orchestration states listed by `DEBUG_WORKFLOW_STATES`; the alias excludes the `unknown` placeholder so persisted selections and menu toggles carry only selectable states. The alias is compile-time only and introduces no runtime cost.
+ * @satisfies REQ-238
+ */
+export type DebugWorkflowStateName = (typeof DEBUG_WORKFLOW_STATES)[number];
+
+/**
+ * @brief Defines the default workflow-state selection used by debug logging.
+ * @details Holds a copy of every `DEBUG_WORKFLOW_STATES` entry so new configs log status-filtered debug entries in all seven workflow states until the user narrows the selection; the readonly shape forces every assignment into the mutable config field to copy the inventory. Access complexity is O(1).
+ * @satisfies CTN-013, REQ-238
+ */
+export const DEFAULT_DEBUG_LOG_ON_STATUS: readonly DebugWorkflowStateName[] = [...DEBUG_WORKFLOW_STATES];
+
+/**
  * @brief Represents one workflow-state value used by debug gating and payloads.
  * @details Extends the documented prompt workflow states with `unknown` for callers that cannot recover a concrete state. The alias is compile-time only and introduces no runtime cost.
  */
-export type DebugWorkflowState =
-  | (typeof DEBUG_WORKFLOW_STATES)[number]
-  | "unknown";
+export type DebugWorkflowState = DebugWorkflowStateName | "unknown";
 
 /**
  * @brief Represents one persisted workflow-transition logging flag.
@@ -236,10 +241,11 @@ export type DebugToolCommandsEnabled = "enable" | "disable";
 export type DebugPromptsEnabled = "enable" | "disable";
 
 /**
- * @brief Represents one persisted workflow-status filter value.
- * @details Restricts debug log filtering to `any` or one explicit documented workflow state. The alias is compile-time only and introduces no runtime cost.
+ * @brief Represents the persisted multi-state workflow-status filter selection.
+ * @details Array of unique `DebugWorkflowStateName` values in `DEBUG_WORKFLOW_STATES` order; an empty array selects no state so status-filtered debug logging writes nothing. The alias is compile-time only and introduces no runtime cost.
+ * @satisfies REQ-238
  */
-export type DebugLogOnStatus = "any" | (typeof DEBUG_WORKFLOW_STATES)[number];
+export type DebugLogOnStatus = DebugWorkflowStateName[];
 
 /**
  * @brief Describes one append-only JSON debug log entry.
@@ -351,19 +357,70 @@ export function normalizeDebugPromptsLogPath(value: unknown): string {
 }
 
 /**
- * @brief Normalizes one persisted debug workflow-status filter.
- * @details Accepts only the documented `any` token or one explicit workflow state and falls back to `DEFAULT_DEBUG_LOG_ON_STATUS` for all other payloads. Runtime is O(1). No external state is mutated.
- * @param[in] value {unknown} Candidate persisted debug workflow-status filter.
- * @return {DebugLogOnStatus} Canonical debug workflow-status filter.
- * @satisfies REQ-238
+ * @brief Tests whether one candidate value is a selectable workflow-state name.
+ * @details Accepts exactly the string members of `DEBUG_WORKFLOW_STATES`; the `unknown` placeholder and every other value are rejected. Runtime is O(1) over the seven-entry inventory. No external state is mutated.
+ * @param[in] value {unknown} Candidate persisted or menu-supplied workflow-state token.
+ * @return {boolean} `true` when `value` is one selectable workflow-state name.
+ * @satisfies REQ-238, REQ-896
+ */
+export function isDebugWorkflowStateName(value: unknown): value is DebugWorkflowStateName {
+  return typeof value === "string" && (DEBUG_WORKFLOW_STATES as readonly string[]).includes(value);
+}
+
+/**
+ * @brief Normalizes one persisted debug workflow-state selection.
+ * @details Resolves every non-array payload (absent, `null`, string, object) to a fresh copy of `DEFAULT_DEBUG_LOG_ON_STATUS`; filters array payloads to unique `DEBUG_WORKFLOW_STATES` members and emits them in canonical inventory order, so duplicates, unknown tokens, and ordering noise never reach gating, menu rendering, or persistence. An array holding no valid state normalizes to the empty selection. Runtime is O(n) in payload length. No external state is mutated.
+ * @param[in] value {unknown} Candidate persisted debug workflow-state selection.
+ * @return {DebugLogOnStatus} Canonical debug workflow-state selection.
+ * @satisfies REQ-238, REQ-896
  */
 export function normalizeDebugLogOnStatus(value: unknown): DebugLogOnStatus {
-  if (value === "any") {
-    return "any";
+  if (!Array.isArray(value)) {
+    return [...DEFAULT_DEBUG_LOG_ON_STATUS];
   }
-  return typeof value === "string" && DEBUG_WORKFLOW_STATES.includes(value as (typeof DEBUG_WORKFLOW_STATES)[number])
-    ? value as DebugLogOnStatus
-    : DEFAULT_DEBUG_LOG_ON_STATUS;
+  const selectedStates = new Set(value.filter(isDebugWorkflowStateName));
+  return DEBUG_WORKFLOW_STATES.filter((workflowState) => selectedStates.has(workflowState));
+}
+
+/**
+ * @brief Sets the membership of one workflow state in a debug workflow-state selection.
+ * @details Normalizes the input selection, adds or removes the supplied state according to `enabled`, and re-emits the result in canonical `DEBUG_WORKFLOW_STATES` order without mutating the input array. Runtime is O(n) in inventory size. No external state is mutated.
+ * @param[in] logOnStatus {readonly DebugWorkflowStateName[]} Current debug workflow-state selection.
+ * @param[in] workflowState {DebugWorkflowStateName} Workflow state whose membership is set.
+ * @param[in] enabled {boolean} `true` adds the state; `false` removes it.
+ * @return {DebugLogOnStatus} New selection in canonical order.
+ * @satisfies REQ-897
+ */
+export function setDebugLogOnStatusState(
+  logOnStatus: readonly DebugWorkflowStateName[],
+  workflowState: DebugWorkflowStateName,
+  enabled: boolean,
+): DebugLogOnStatus {
+  const selectedStates = new Set(normalizeDebugLogOnStatus(logOnStatus));
+  if (enabled) {
+    selectedStates.add(workflowState);
+  } else {
+    selectedStates.delete(workflowState);
+  }
+  return DEBUG_WORKFLOW_STATES.filter((candidate) => selectedStates.has(candidate));
+}
+
+/**
+ * @brief Formats one debug workflow-state selection as the compact `Log on status` menu value.
+ * @details Normalizes the selection, renders `all` when every `DEBUG_WORKFLOW_STATES` entry is selected, `none` when the selection is empty, and otherwise the selected states joined by `|` in canonical order. Runtime is O(n) in selection length. No external state is mutated.
+ * @param[in] logOnStatus {readonly DebugWorkflowStateName[]} Debug workflow-state selection to render.
+ * @return {string} `all`, `none`, or the `|`-joined canonical selection.
+ * @satisfies REQ-899
+ */
+export function formatDebugLogOnStatusSummary(logOnStatus: readonly DebugWorkflowStateName[]): string {
+  const normalized = normalizeDebugLogOnStatus(logOnStatus);
+  if (normalized.length === 0) {
+    return "none";
+  }
+  if (normalized.length === DEBUG_WORKFLOW_STATES.length) {
+    return "all";
+  }
+  return normalized.join("|");
 }
 
 /**
@@ -411,18 +468,18 @@ export function getDebugPromptName(promptName: PromptCommandName): DebugPromptNa
 }
 
 /**
- * @brief Tests whether one debug workflow-state filter matches the current state.
- * @details Treats `any` as an unconditional pass-through and otherwise requires `workflowState` to equal the configured explicit workflow state. Runtime is O(1). No external state is mutated.
- * @param[in] logOnStatus {DebugLogOnStatus} Persisted debug workflow-state filter.
+ * @brief Tests whether one debug workflow-state selection permits logging in the current state.
+ * @details Requires the current workflow state to be a member of the normalized selection; the `unknown` placeholder state is never a member, so entries whose state is unknown are never status-filtered into the log, and an empty selection emits nothing. Runtime is O(n) in selection length. No external state is mutated.
+ * @param[in] logOnStatus {readonly DebugWorkflowStateName[]} Persisted debug workflow-state selection.
  * @param[in] workflowState {DebugWorkflowState} Current workflow state.
  * @return {boolean} `true` when the entry should be emitted for the supplied state.
  * @satisfies REQ-247
  */
 export function matchesDebugWorkflowState(
-  logOnStatus: DebugLogOnStatus,
+  logOnStatus: readonly DebugWorkflowStateName[],
   workflowState: DebugWorkflowState,
 ): boolean {
-  return logOnStatus === "any" || workflowState === logOnStatus;
+  return (normalizeDebugLogOnStatus(logOnStatus) as readonly string[]).includes(workflowState);
 }
 
 /**
@@ -484,7 +541,7 @@ export function resolveDebugJsonLogFilePath(
 
 /**
  * @brief Tests whether one tool execution should be appended to the debug log.
- * @details Requires global debug enablement, membership in `DEBUG_ENABLED_TOOLS`, and a matching workflow-state filter before any filesystem work occurs. Runtime is O(n) in configured selector count. No external state is mutated.
+ * @details Requires global debug enablement, membership in `DEBUG_ENABLED_TOOLS`, and membership of the current workflow state in the `DEBUG_LOG_ON_STATUS` selection before any filesystem work occurs. Runtime is O(n) in configured selector count. No external state is mutated.
  * @param[in] config {UseReqConfig} Effective project configuration.
  * @param[in] workflowState {DebugWorkflowState} Current workflow state.
  * @param[in] toolName {string} Executed tool name.
@@ -503,7 +560,7 @@ export function shouldLogDebugTool(
 
 /**
  * @brief Tests whether one prompt event should be appended to the debug log.
- * @details Requires global debug enablement, membership in `DEBUG_ENABLED_PROMPTS`, and a matching workflow-state filter before any filesystem work occurs. Runtime is O(n) in configured selector count. No external state is mutated.
+ * @details Requires global debug enablement, membership in `DEBUG_ENABLED_PROMPTS`, and membership of the current workflow state in the `DEBUG_LOG_ON_STATUS` selection before any filesystem work occurs. Runtime is O(n) in configured selector count. No external state is mutated.
  * @param[in] config {UseReqConfig} Effective project configuration.
  * @param[in] workflowState {DebugWorkflowState} Current workflow state.
  * @param[in] promptName {PromptCommandName} Bundled prompt name.
@@ -522,7 +579,7 @@ export function shouldLogDebugPrompt(
 
 /**
  * @brief Tests whether one prompt workflow-state transition should be appended to the debug log.
- * @details Requires global debug enablement, prompt-selector membership, explicit `DEBUG_STATUS_CHANGES=enable`, and a matching post-transition workflow-state filter before any filesystem work occurs. Runtime is O(n) in configured selector count. No external state is mutated.
+ * @details Requires global debug enablement, prompt-selector membership, explicit `DEBUG_STATUS_CHANGES=enable`, and membership of the post-transition workflow state in the `DEBUG_LOG_ON_STATUS` selection before any filesystem work occurs. Runtime is O(n) in configured selector count. No external state is mutated.
  * @param[in] config {UseReqConfig} Effective project configuration.
  * @param[in] workflowState {DebugWorkflowState} Post-transition workflow state.
  * @param[in] promptName {PromptCommandName} Bundled prompt name.
@@ -540,7 +597,7 @@ export function shouldLogDebugPromptWorkflowState(
 
 /**
  * @brief Tests whether one dedicated prompt workflow event should be appended to the debug log.
- * @details Requires global debug enablement, prompt-selector membership, explicit `DEBUG_WORKFLOW_EVENTS=enable`, and a matching workflow-state filter before any filesystem work occurs. Runtime is O(n) in configured selector count. No external state is mutated.
+ * @details Requires global debug enablement, prompt-selector membership, explicit `DEBUG_WORKFLOW_EVENTS=enable`, and membership of the current workflow state in the `DEBUG_LOG_ON_STATUS` selection before any filesystem work occurs. Runtime is O(n) in configured selector count. No external state is mutated.
  * @param[in] config {UseReqConfig} Effective project configuration.
  * @param[in] workflowState {DebugWorkflowState} Current workflow state.
  * @param[in] promptName {PromptCommandName} Bundled prompt name.

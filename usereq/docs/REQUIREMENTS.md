@@ -1,7 +1,7 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.199"
+version: "0.0.200"
 date: "2026-12-02"
 author: "OpenAI Codex"
 scope:
@@ -66,7 +66,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **CTN-010**: MUST execute offline harness flows without requiring pi.dev services or `docs/pi.dev/agent-document-manifest.json`.
 - **CTN-011**: MUST store bundled prompt, instruction, template, and guideline resources under `src/resources/{prompts,instructions,templates,guidelines}` and install them under `<installation-path>/resources/{prompts,instructions,templates,guidelines}`.
 - **CTN-012**: MUST NOT persist derived `base-path`, `git-path`, `parent-path`, `base-dir`, `context-path`, `worktree-dir`, or `worktree-path` in the global configuration file.
-- **CTN-013**: MUST default persisted global `DEBUG_ENABLED=disable`, `DEBUG_PROMPTS_ENABLED=enable`, `DEBUG_PROMPTS_LOG_PATH=/tmp/PI-useReq`, `DEBUG_STATUS_CHANGES=enable`, `DEBUG_WORKFLOW_EVENTS=enable`, `DEBUG_LOG_ON_STATUS=running`, `DEBUG_ENABLED_TOOLS=[]`, and `DEBUG_ENABLED_PROMPTS=[]`, and MUST NOT persist any configurable debug JSON log filename.
+- **CTN-013**: MUST default persisted global `DEBUG_ENABLED=disable`, `DEBUG_PROMPTS_ENABLED=enable`, `DEBUG_PROMPTS_LOG_PATH=/tmp/PI-useReq`, `DEBUG_STATUS_CHANGES=enable`, `DEBUG_WORKFLOW_EVENTS=enable`, `DEBUG_LOG_ON_STATUS=["idle","checking","running","merging","done","warning","error"]`, `DEBUG_ENABLED_TOOLS=[]`, and `DEBUG_ENABLED_PROMPTS=[]`, and MUST NOT persist any configurable debug JSON log filename.
 - **CTN-014**: MUST serialize every configured or derived path without a trailing `/`.
 - **CTN-015**: MUST reserve `*-path` names for absolute paths and `*-dir` names for relative paths.
 - **CTN-016**: MUST NOT modify any path under `docs/` during analysis, implementation, verification, or bug fixing.
@@ -177,7 +177,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-236**: MUST persist global `DEBUG_ENABLED` with allowed values `enable` and `disable`, defaulting to `disable`, so toggled debug enablement survives pi CLI process restarts.
 - **REQ-426**: MUST persist `DEBUG_ENABLED` in global configuration.
 - **REQ-237**: MUST write JSON debug entries into one `<run-prefix>-<command>-debug.json` file inside the resolved `DEBUG_PROMPTS_LOG_PATH` directory without any user-configurable debug log filename.
-- **REQ-238**: MUST persist `DEBUG_LOG_ON_STATUS` with allowed values `any`, `idle`, `checking`, `running`, `merging`, and `error`, defaulting to `running`.
+- **REQ-238**: MUST persist `DEBUG_LOG_ON_STATUS` as an array of unique workflow states `idle`, `checking`, `running`, `merging`, `done`, `warning`, and `error`, defaulting to all seven.
 - **REQ-239**: MUST persist enabled debug-tool names and enabled debug-prompt names as normalized arrays defaulting to empty.
 - **REQ-254**: MUST persist `DEBUG_STATUS_CHANGES` with allowed values `enable` and `disable`, defaulting to `enable`.
 - **REQ-277**: MUST persist `DEBUG_WORKFLOW_EVENTS` with allowed values `enable` and `disable`, defaulting to `enable`.
@@ -195,7 +195,11 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-281**: MUST record and persist the `running` workflow transition immediately after prompt-session handoff begins, and MUST NOT delay that transition until an async replacement-session `sendUserMessage(...)` helper resolves after the full prompt run completes.
 - **REQ-282**: MUST finalize successful worktree-backed closure from restored `base-path` using persisted execution-session header metadata and verified worktree artifacts even when pi CLI end-of-session processing has already moved the live runtime away from `worktree-path` before prompt-end handling.
 - **REQ-246**: MUST suppress all debug logging whenever `DEBUG_ENABLED=disable`.
-- **REQ-247**: MUST log selected debug entries only when `DEBUG_LOG_ON_STATUS` equals the current workflow state, or when `DEBUG_LOG_ON_STATUS=any`.
+- **REQ-247**: MUST log selected debug entries only when the `DEBUG_LOG_ON_STATUS` array contains the current workflow state, and MUST log none when the array is empty.
+- **REQ-896**: MUST normalize a non-array `DEBUG_LOG_ON_STATUS` payload to the default and an array payload to its unique valid workflow states in `DEBUG_WORKFLOW_STATES` order.
+- **REQ-897**: MUST expose a `Log on status` submenu with rows `Select all`, `Select none`, one `on|off` toggle row per workflow state in canonical order, and `Reset defaults`.
+- **REQ-898**: MUST set `DEBUG_LOG_ON_STATUS` to all seven workflow states on `Select all` and to `[]` on `Select none`, persisting immediately.
+- **REQ-899**: MUST render the `Log on status` row value as `all` for all seven states, `none` for an empty selection, and otherwise the selected states joined by `|` in canonical order.
 - **REQ-007**: MUST provide an `Enable tools` submenu with enable-all, disable-all, reset-defaults, and grouped per-tool toggles ordered as custom tools first and embedded pi CLI tools second.
 - **REQ-315**: MUST persist every `Enable tools` menu flag only in global configuration.
 - **REQ-231**: MUST order non-`req-files-*` custom-tool toggles alphabetically, append `req-files-*` custom-tool toggles alphabetically, and place default-disabled custom-tool toggles after default-enabled custom-tool toggles inside each custom subgroup.
@@ -1086,6 +1090,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-115**: MUST verify extension activation registers `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` only when `DEBUG_TOOL_COMMANDS_ENABLED=enable`.
 - **TST-116**: MUST verify `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, and `debug-tokens` notify the same `content[0].text` as `req-compress`, `req-references`, `req-static-check`, `req-summarize`, and `req-tokens` through the UI-notification channel without writing to the editor, and reject execution when disabled.
 - **TST-301**: MUST verify each debug tool wrapper command registers the pinned main-window description and notifies a failing wrapped tool with severity `error`.
+- **TST-302**: MUST verify the `Log on status` submenu toggles each workflow state, applies `Select all` and `Select none`, and persists the selection immediately in global configuration.
+- **TST-303**: MUST verify status-gated debug entries are appended only when the `DEBUG_LOG_ON_STATUS` array contains the current workflow state and never when it is empty.
 - **TST-117**: MUST verify the `pi-usereq` menu renders `Context Files` between `Unit tests directory` and `Auto git commit`.
 - **TST-118**: MUST verify the `Context Files` submenu persists the three context-file flags in global configuration with immediate-save, reset, and focus-preserving re-render behavior.
 - **TST-119**: MUST verify `%%CONTEXT_FILES%%` replacement emits one section per enabled existing file in the documented order and omits disabled or missing files.
@@ -1465,7 +1471,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-006 | `src/index.ts` :: `buildPiUsereqMenuChoices` and `configurePiUsereq` :: expose directories, git automation, static-check, tools, notifications, debug settings, reset, save, and `Show configuration`. |
 | REQ-236 | `src/core/config.ts` :: `getDefaultConfig`, `loadConfig`, and `buildPersistedGlobalConfig` :: persist global `DEBUG_ENABLED` with default `disable`. |
 | REQ-237 | `src/core/debug-runtime.ts` :: `appendDebugLogEntry` and `resolveDebugPromptsLogPath` :: derive the per-run `<run-prefix>-<command>-debug.json` JSON debug log file inside the prompt log directory. |
-| REQ-238 | `src/core/config.ts` :: `getDefaultConfig`, `loadConfig`, and `buildPersistedConfig`; `src/index.ts` :: `configureDebugMenu` :: persist and edit `DEBUG_LOG_ON_STATUS`. |
+| REQ-238 | `src/core/debug-runtime.ts` :: `DEFAULT_DEBUG_LOG_ON_STATUS` and `normalizeDebugLogOnStatus`; `src/core/config.ts` :: `getDefaultConfig`, `loadConfig`, and `buildPersistedGlobalConfig` :: persist the canonical seven-state array; `src/index.ts` :: `configureDebugLogOnStatusMenu` :: edit `DEBUG_LOG_ON_STATUS`. |
 | REQ-239 | `src/core/config.ts` :: `getDefaultConfig`, `loadConfig`, and `buildPersistedConfig`; `src/core/debug-runtime.ts` :: `normalizeDebugEnabledTools`, `normalizeDebugEnabledPrompts` :: persist normalized debug selector arrays. |
 | REQ-240 | `src/index.ts` :: `buildDebugMenuChoices` and `configureDebugMenu` :: render `Debug`, `Generated log files`, `Log on status`, `Status changes`, `Workflow events`, tool toggles, prompt toggles, and terminal rows. |
 | REQ-241 | `src/index.ts` :: `buildDebugMenuChoice` :: dims and disables non-`Debug` submenu rows while global debug is off. |
@@ -1481,7 +1487,11 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-280 | `src/core/extension-status.ts` :: stale-context-safe `renderPiUsereqStatus`; `src/index.ts` :: `notifyContextSafely` :: suppress stale replacement-context errors during closure-facing renders and notifications. |
 | REQ-281 | `src/index.ts` :: `deliverPromptCommand` and `registerPromptCommands` :: transition to `running` immediately after prompt handoff starts instead of waiting for async prompt completion. |
 | REQ-282 | `src/core/prompt-command-runtime.ts` :: `verifyPromptCommandClosureArtifacts` and `finalizePromptCommandExecution` :: merge from restored `base-path` using persisted execution metadata plus worktree artifacts without requiring worktree-session reactivation at prompt end. |
-| REQ-247 | `src/core/debug-runtime.ts` :: `matchesDebugWorkflowState`, `shouldLogDebugTool`, and `shouldLogDebugPrompt` :: gate debug writes by `DEBUG_LOG_ON_STATUS`. |
+| REQ-247 | `src/core/debug-runtime.ts` :: `matchesDebugWorkflowState` array-membership test consumed by `shouldLogDebugTool`, `shouldLogDebugPrompt`, `shouldLogDebugPromptWorkflowState`, and `shouldLogDebugPromptWorkflowEvent` :: gate every status-filtered debug write by `DEBUG_LOG_ON_STATUS` array membership. |
+| REQ-896 | `src/core/debug-runtime.ts` :: `normalizeDebugLogOnStatus` :: non-array payloads resolve to `DEFAULT_DEBUG_LOG_ON_STATUS`; array payloads deduplicate, drop unknown tokens, and order by `DEBUG_WORKFLOW_STATES`. |
+| REQ-897 | `src/index.ts` :: `buildDebugLogOnStatusMenuChoices` and `configureDebugLogOnStatusMenu` :: render `Select all`, `Select none`, the seven canonical toggle rows, and `Reset defaults`. |
+| REQ-898 | `src/index.ts` :: `configureDebugLogOnStatusMenu` :: `debug-log-on-status-all` and `debug-log-on-status-none` actions assign the full inventory or `[]` and persist immediately. |
+| REQ-899 | `src/core/debug-runtime.ts` :: `formatDebugLogOnStatusSummary`; `src/index.ts` :: `buildDebugMenuChoices` :: render `all`, `none`, or the `|`-joined canonical selection. |
 | REQ-007 | `src/index.ts` :: `configurePiUsereqToolsMenu` :: choices include `Enable tools`, `Enable all`, `Disable all`, and `Reset defaults`. |
 | REQ-008 | `src/index.ts` :: `configureStaticCheckMenu` :: supports Command-only guided addition, configured-language removal, and reset-only static-check management. |
 | REQ-160 | `src/index.ts` :: `buildStaticCheckMenuChoices` and `configureStaticCheckMenu` :: omit user-facing module selection and hardcode `Command` for guided additions. |
@@ -1853,6 +1863,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-277 | `tests/extension-registration.test.ts` :: `default configuration applies the documented static-check, debug, notify, sound, and pushover defaults` :: `flawfinder`, `bandit`, and JavaScript `eslint` default entry assertions. |
 | TST-116 | `tests/extension-registration.test.ts` :: `debug tool wrapper commands mirror tool content and reject when disabled` :: one `info` notification per wrapper carrying the exact tool `content[0].text`, empty editor text, and rejection when disabled. |
 | TST-301 | `tests/extension-registration.test.ts` :: `debug tool commands register main-window descriptions and notify failures at error severity` :: pinned descriptions plus `error` severity for a failing wrapped checker. |
+| TST-302 | `tests/extension-registration.test.ts` :: `debug menu log-on-status submenu toggles states and applies select-all and select-none` :: per-state toggles, `Select all`, `Select none`, summary rendering, and immediate global persistence. |
+| TST-303 | `tests/extension-registration.test.ts` :: `status-gated debug entries honor the log-on-status state array` :: entries appended only for states present in the `DEBUG_LOG_ON_STATUS` array and never for an empty array. |
 | TST-280 | `tests/static-check-config-scan.test.ts` :: config-file invocation assertions :: one project-base invocation with configured params plus `-p tsconfig.json` and no per-file dispatch. |
 | TST-281 | `tests/static-check-config-scan.test.ts` :: missing-config fallback assertions :: one stderr warning plus one batched invocation with configured params plus fallback arguments over the collected `.ts` files. |
 | TST-282 | `tests/extension-registration.test.ts` :: `default configuration applies the documented static-check, debug, notify, sound, and pushover defaults` :: TypeScript `tsc` entry with `["--noEmit"]` params and `scan-by-config: true`. |

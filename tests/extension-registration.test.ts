@@ -31,23 +31,29 @@ import {
 } from "../src/core/config.js";
 import {
   DEBUG_PROMPT_NAMES,
+  DEBUG_WORKFLOW_STATES,
   DEFAULT_DEBUG_LOG_ON_STATUS,
   DEFAULT_DEBUG_PROMPTS_ENABLED,
   DEFAULT_DEBUG_PROMPTS_LOG_PATH,
   DEFAULT_DEBUG_STATUS_CHANGES,
   DEFAULT_DEBUG_TOOL_COMMANDS_ENABLED,
   DEFAULT_DEBUG_WORKFLOW_EVENTS,
+  formatDebugLogOnStatusSummary,
   formatPromptDebugErrorFileName,
   formatPromptDebugErrorReplayFileName,
   formatPromptDebugErrorResponseFileName,
   formatPromptDebugErrorSessionFileName,
   formatPromptDebugFileName,
   logDebugPromptContent,
+  matchesDebugWorkflowState,
+  normalizeDebugLogOnStatus,
   normalizeDebugPromptsLogPath,
   clearActivePromptDebugRunIdentity,
   discardCapturedPromptErrorPayload,
   getActivePromptDebugRunIdentity,
+  setDebugLogOnStatusState,
   shouldLogDebugPromptContent,
+  type DebugLogOnStatus,
 } from "../src/core/debug-runtime.js";
 import { PROMPT_COMMAND_NAMES } from "../src/core/prompt-command-catalog.js";
 import {
@@ -2291,7 +2297,7 @@ test("descendant configuration menus end with Reset defaults only", async () => 
   assert.doesNotMatch(getRenderedMenu("Enable sound (boot value)", "high"), /Reset defaults.*none/);
   assert.doesNotMatch(getRenderedMenu("Pushover priority", "High"), /Reset defaults.*Normal/);
   assert.doesNotMatch(getRenderedMenu("Enable tools", "req-static-check"), /Reset defaults.*defaults/);
-  assert.doesNotMatch(getRenderedMenu("Debug", "Log on status"), /Reset defaults.*running/);
+  assert.doesNotMatch(getRenderedMenu("Debug", "Log on status"), /Reset defaults.*\ball\b/);
   assert.doesNotMatch(getRenderedMenu("Remove source-code directory", "src"), /Reset defaults.*src/);
 });
 
@@ -2309,7 +2315,8 @@ test("debug menu dims locked rows and persists debug settings with focus-preserv
       "Enable debug commands for tools",
       "Enable debug commands for tools",
       "Log on status",
-      "any",
+      "Select none",
+      "Save and close",
       "Status changes",
       "Status changes",
       "Workflow events",
@@ -2340,7 +2347,7 @@ test("debug menu dims locked rows and persists debug settings with focus-preserv
   assert.equal(persistedConfig.DEBUG_TOOL_COMMANDS_ENABLED, "enable");
   assert.equal(persistedConfig.DEBUG_STATUS_CHANGES, "enable");
   assert.equal(persistedConfig.DEBUG_WORKFLOW_EVENTS, "enable");
-  assert.equal(persistedConfig.DEBUG_LOG_ON_STATUS, "any");
+  assert.deepEqual(persistedConfig.DEBUG_LOG_ON_STATUS, []);
   assert.ok(pi.commands.get("debug-compress"));
   assert.ok(pi.commands.get("debug-references"));
   assert.ok(pi.commands.get("debug-static-check"));
@@ -2369,7 +2376,7 @@ test("debug menu dims locked rows and persists debug settings with focus-preserv
   assert.equal(resetConfig.DEBUG_TOOL_COMMANDS_ENABLED, DEFAULT_DEBUG_TOOL_COMMANDS_ENABLED);
   assert.equal(resetConfig.DEBUG_STATUS_CHANGES, DEFAULT_DEBUG_STATUS_CHANGES);
   assert.equal(resetConfig.DEBUG_WORKFLOW_EVENTS, DEFAULT_DEBUG_WORKFLOW_EVENTS);
-  assert.equal(resetConfig.DEBUG_LOG_ON_STATUS, DEFAULT_DEBUG_LOG_ON_STATUS);
+  assert.deepEqual(resetConfig.DEBUG_LOG_ON_STATUS, [...DEFAULT_DEBUG_LOG_ON_STATUS]);
   assert.deepEqual(resetConfig.DEBUG_ENABLED_TOOLS, []);
   assert.deepEqual(resetConfig.DEBUG_ENABLED_PROMPTS, []);
 });
@@ -2431,7 +2438,7 @@ test("tool debug logging honors global enablement and workflow-status filters", 
     ...getDefaultConfig(idleBase),
     DEBUG_ENABLED: "enable",
     DEBUG_PROMPTS_LOG_PATH: "debug-logs",
-    DEBUG_LOG_ON_STATUS: "any",
+    DEBUG_LOG_ON_STATUS: [...DEBUG_WORKFLOW_STATES],
     DEBUG_ENABLED_TOOLS: ["bash"],
   });
   const idlePi = createFakePi();
@@ -2466,7 +2473,7 @@ test("tool debug logging honors global enablement and workflow-status filters", 
     GIT_WORKTREE_ENABLED: "disable",
     DEBUG_ENABLED: "enable",
     DEBUG_PROMPTS_LOG_PATH: "debug-logs",
-    DEBUG_LOG_ON_STATUS: "running",
+    DEBUG_LOG_ON_STATUS: ["running"],
     DEBUG_ENABLED_TOOLS: ["req-files-tokens"],
   });
   const runningPi = createFakePi();
@@ -2505,7 +2512,7 @@ test("tool debug logging honors global enablement and workflow-status filters", 
   saveFixtureConfigs(disabledBase, {
     ...getDefaultConfig(disabledBase),
     DEBUG_PROMPTS_LOG_PATH: "debug-logs",
-    DEBUG_LOG_ON_STATUS: "any",
+    DEBUG_LOG_ON_STATUS: [...DEBUG_WORKFLOW_STATES],
     DEBUG_ENABLED_TOOLS: ["bash"],
   });
   const disabledPi = createFakePi();
@@ -2522,6 +2529,135 @@ test("tool debug logging honors global enablement and workflow-status filters", 
   assert.equal(fs.existsSync(path.join(disabledBase, "debug-logs")), false);
 });
 
+/**
+ * @brief Verifies the `Log on status` submenu of the Debug menu.
+ * @details Covers the REQ-897 row inventory and canonical ordering, REQ-898 `Select all` and `Select none` immediate global persistence, per-state toggle persistence with canonical ordering and focus preservation, the REQ-899 `all`/`none`/`|`-joined summary on the Debug row, and the REQ-195 subtree reset confirmation restoring every workflow state. Level 1 composed test over the extension command handlers and the shared settings-menu bridge.
+ * @satisfies TST-302
+ */
+test("debug menu log-on-status submenu toggles states and applies select-all and select-none", async () => {
+  const runMenuFlow = async (dirPrefix: string, selects: string[], persistedConfig: Record<string, unknown> = {}) => {
+    const cwd = createTempDir(dirPrefix);
+    fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
+    saveFixtureConfigs(cwd, { ...getDefaultConfig(cwd), DEBUG_ENABLED: "enable", ...persistedConfig } as ReturnType<typeof getDefaultConfig>);
+    const pi = createFakePi();
+    piUsereqExtension(pi);
+    const command = pi.commands.get("pi-usereq");
+    assert.ok(command);
+    const ctx = createFakeCtx(cwd, { selects });
+    await command!.handler("", ctx);
+    return ctx;
+  };
+  const callsTitled = (ctx: ReturnType<typeof createFakeCtx>, title: string) =>
+    ctx.__state.selectCalls.filter((call: { title: string }) => call.title === title);
+  const renderOf = (ctx: ReturnType<typeof createFakeCtx>, call: unknown): string =>
+    (ctx.__state.customRenderLines[ctx.__state.selectCalls.indexOf(call)] ?? []).join("\n");
+
+  const toggleCtx = await runMenuFlow("pi-usereq-menu-log-on-status-toggle-", [
+    "Debug", "Log on status", "running", "Save and close", "Save and close",
+  ]);
+  assert.deepEqual(readGlobalConfigJson().DEBUG_LOG_ON_STATUS, ["idle", "checking", "merging", "done", "warning", "error"]);
+  const toggleSubmenuCalls = callsTitled(toggleCtx, "Log on status");
+  assert.equal(toggleSubmenuCalls.length, 2);
+  assert.deepEqual(toggleSubmenuCalls[0]?.items, ["Select all", "Select none", ...DEBUG_WORKFLOW_STATES, "Reset defaults"]);
+  assert.equal(toggleSubmenuCalls[1]?.selectedChoiceId, "debug-log-on-status-state:running");
+  assert.equal(
+    toggleSubmenuCalls[0]?.choices?.find((choice: { id?: string; label?: string }) => choice.label === "running"),
+    toggleSubmenuCalls[0]?.choices?.find((choice: { id?: string }) => choice.id === "debug-log-on-status-state:running"),
+  );
+  assert.deepEqual(
+    toggleSubmenuCalls[1]?.choices?.filter((choice: { value?: string }) => choice.value === "off").map((choice: { label?: string }) => choice.label),
+    ["running"],
+  );
+  assert.ok(toggleCtx.__state.notifications.some((notification: { message: string; level: string }) => notification.message === "Debug workflow-state logging disabled for running"));
+  assert.equal(callsTitled(toggleCtx, "Debug").at(-1)?.selectedChoiceId, "debug-log-on-status");
+  assert.match(
+    renderOf(toggleCtx, callsTitled(toggleCtx, "Debug").at(-1)),
+    /Log on status.*idle\|checking\|merging\|done\|warning\|error/,
+  );
+
+  const resetCtx = await runMenuFlow("pi-usereq-menu-log-on-status-reset-", [
+    "Debug", "Log on status", "Select none", "Reset defaults", "Approve reset", "Save and close", "Save and close",
+  ]);
+  assert.deepEqual(readGlobalConfigJson().DEBUG_LOG_ON_STATUS, [...DEBUG_WORKFLOW_STATES]);
+  assert.equal(callsTitled(resetCtx, "Log on status").at(-1)?.selectedChoiceId, "reset-defaults");
+  const confirmCalls = callsTitled(resetCtx, "Confirm Log on status reset");
+  assert.equal(confirmCalls.length, 1);
+  assert.ok(confirmCalls[0]?.items.includes("Log on status"));
+  assert.match(renderOf(resetCtx, confirmCalls[0]), /none -> all/);
+  assert.ok(resetCtx.__state.notifications.some((notification: { message: string; level: string }) => notification.message === "Debug workflow-state logging set to no workflow state"));
+  assert.ok(resetCtx.__state.notifications.some((notification: { message: string; level: string }) => notification.message === "Restored default Log on status selection"));
+
+  const allCtx = await runMenuFlow("pi-usereq-menu-log-on-status-all-", [
+    "Debug", "Log on status", "Select all", "Save and close", "Save and close",
+  ], { DEBUG_ENABLED: "enable", DEBUG_LOG_ON_STATUS: ["idle"] });
+  assert.deepEqual(readGlobalConfigJson().DEBUG_LOG_ON_STATUS, [...DEBUG_WORKFLOW_STATES]);
+  const allDebugCalls = callsTitled(allCtx, "Debug");
+  assert.match(renderOf(allCtx, allDebugCalls[0]), /Log on status.*\bidle\b/);
+  assert.equal(callsTitled(allCtx, "Log on status").at(-1)?.selectedChoiceId, "debug-log-on-status-all");
+  assert.match(renderOf(allCtx, allDebugCalls.at(-1)), /Log on status.*\ball\b/);
+  assert.ok(allCtx.__state.notifications.some((notification: { message: string; level: string }) => notification.message === "Debug workflow-state logging set to all workflow states"));
+
+  await runMenuFlow("pi-usereq-menu-log-on-status-cleanup-", ["Debug", "Reset defaults", "Approve reset", "Save and close", "Save and close"]);
+  assert.equal(readGlobalConfigJson().DEBUG_ENABLED, "disable");
+  assert.deepEqual(readGlobalConfigJson().DEBUG_LOG_ON_STATUS, [...DEBUG_WORKFLOW_STATES]);
+});
+
+/**
+ * @brief Verifies status-filtered debug gating against the `DEBUG_LOG_ON_STATUS` state array.
+ * @details Level 0: `normalizeDebugLogOnStatus`, `setDebugLogOnStatusState`, `formatDebugLogOnStatusSummary`, and `matchesDebugWorkflowState` normalize, set, summarize, and gate by array membership. Level 1: tool-result debug logging through the registered `tool_result` hook writes the per-run JSON entry only when the idle workflow state is a member of the persisted array.
+ * @satisfies TST-303
+ */
+test("status-gated debug entries honor the log-on-status state array", async () => {
+  assert.deepEqual(normalizeDebugLogOnStatus(undefined), [...DEBUG_WORKFLOW_STATES]);
+  assert.deepEqual(normalizeDebugLogOnStatus("running"), [...DEBUG_WORKFLOW_STATES]);
+  assert.deepEqual(normalizeDebugLogOnStatus(["error", "idle", "error", "bogus", 7]), ["idle", "error"]);
+  assert.deepEqual(normalizeDebugLogOnStatus([]), []);
+  assert.deepEqual(setDebugLogOnStatusState(["idle"], "running", true), ["idle", "running"]);
+  assert.deepEqual(setDebugLogOnStatusState(["idle", "running"], "idle", false), ["running"]);
+  assert.equal(formatDebugLogOnStatusSummary([...DEBUG_WORKFLOW_STATES]), "all");
+  assert.equal(formatDebugLogOnStatusSummary([]), "none");
+  assert.equal(formatDebugLogOnStatusSummary(["error", "idle"]), "idle|error");
+  assert.equal(matchesDebugWorkflowState(["idle", "running"], "idle"), true);
+  assert.equal(matchesDebugWorkflowState(["idle", "running"], "merging"), false);
+  assert.equal(matchesDebugWorkflowState([], "idle"), false);
+  assert.equal(matchesDebugWorkflowState([...DEBUG_WORKFLOW_STATES], "unknown"), false);
+
+  const collectIdleToolEntries = async (dirPrefix: string, logOnStatus: DebugLogOnStatus): Promise<Array<{ workflow_state: string }>> => {
+    const base = createTempDir(dirPrefix);
+    fs.mkdirSync(path.dirname(path.join(base, ".pi-usereq.json")), { recursive: true });
+    saveFixtureConfigs(base, {
+      ...getDefaultConfig(base),
+      DEBUG_ENABLED: "enable",
+      DEBUG_PROMPTS_LOG_PATH: "debug-logs",
+      DEBUG_LOG_ON_STATUS: logOnStatus,
+      DEBUG_ENABLED_TOOLS: ["bash"],
+    });
+    const pi = createFakePi();
+    piUsereqExtension(pi);
+    const ctx = createFakeCtx(base);
+    await pi.emit("session_start", { reason: "startup" }, ctx);
+    await pi.emit("tool_result", {
+      toolName: "bash",
+      input: { command: "echo idle" },
+      content: [{ type: "text", text: "idle" }],
+      details: { stdout: "idle" },
+      isError: false,
+    }, ctx);
+    const logDir = path.join(base, "debug-logs");
+    if (!fs.existsSync(logDir)) {
+      return [];
+    }
+    return fs.readdirSync(logDir)
+      .filter((fileName) => fileName.endsWith("-bash-debug.json"))
+      .flatMap((fileName) => JSON.parse(fs.readFileSync(path.join(logDir, fileName), "utf8")) as Array<{ workflow_state: string }>);
+  };
+  assert.deepEqual(await collectIdleToolEntries("pi-usereq-log-on-status-empty-", []), []);
+  assert.deepEqual(await collectIdleToolEntries("pi-usereq-log-on-status-running-", ["running"]), []);
+  const idleEntries = await collectIdleToolEntries("pi-usereq-log-on-status-idle-", ["idle", "warning"]);
+  assert.equal(idleEntries.length, 1);
+  assert.equal(idleEntries[0]?.workflow_state, "idle");
+});
+
 test("prompt debug logging captures failing and successful prompt orchestration entries", async () => {
   const failingFixture = initFixtureRepo();
   fs.rmSync(path.join(failingFixture.projectBase, DEFAULT_DOCS_DIR, "WORKFLOW.md"), { force: true });
@@ -2535,7 +2671,7 @@ test("prompt debug logging captures failing and successful prompt orchestration 
     DEBUG_PROMPTS_LOG_PATH: "debug-logs",
     DEBUG_STATUS_CHANGES: "enable",
     DEBUG_WORKFLOW_EVENTS: "enable",
-    DEBUG_LOG_ON_STATUS: "any",
+    DEBUG_LOG_ON_STATUS: [...DEBUG_WORKFLOW_STATES],
     DEBUG_ENABLED_PROMPTS: ["req-change"],
   });
   const failingPi = createFakePi();
@@ -2559,7 +2695,7 @@ test("prompt debug logging captures failing and successful prompt orchestration 
     DEBUG_PROMPTS_LOG_PATH: "debug-logs",
     DEBUG_STATUS_CHANGES: "enable",
     DEBUG_WORKFLOW_EVENTS: "enable",
-    DEBUG_LOG_ON_STATUS: "any",
+    DEBUG_LOG_ON_STATUS: [...DEBUG_WORKFLOW_STATES],
     DEBUG_ENABLED_PROMPTS: ["req-implement"],
   });
   const successPi = createFakePi();
@@ -2659,6 +2795,7 @@ test("prompt content debug logging saves dispatched prompts gated by debug enabl
     DEBUG_STATUS_CHANGES: "disable",
     DEBUG_WORKFLOW_EVENTS: "disable",
     DEBUG_PROMPTS_LOG_PATH: "logs/saved-prompts/",
+    DEBUG_LOG_ON_STATUS: [],
     DEBUG_ENABLED_PROMPTS: ["req-implement"],
   });
   const activePi = createFakePi();
@@ -2706,6 +2843,7 @@ test("prompt content debug logging saves dispatched prompts gated by debug enabl
   writeProjectConfigOverrides(disabledFixture.projectBase, {
     DEBUG_PROMPTS_ENABLED: "enable",
     DEBUG_PROMPTS_LOG_PATH: "logs/saved-prompts/",
+    DEBUG_LOG_ON_STATUS: [],
     DEBUG_ENABLED_PROMPTS: ["req-implement"],
   });
   const disabledPi = createFakePi();
@@ -2774,6 +2912,7 @@ test("provider error payload debug logging saves failing request payload beside 
     DEBUG_STATUS_CHANGES: "disable",
     DEBUG_WORKFLOW_EVENTS: "disable",
     DEBUG_PROMPTS_LOG_PATH: "logs/saved-prompts/",
+    DEBUG_LOG_ON_STATUS: [],
     DEBUG_ENABLED_PROMPTS: ["req-implement"],
   });
   const pi = createFakePi();
@@ -2843,6 +2982,7 @@ test("provider error debug logging writes response text and replay sidecar besid
     DEBUG_STATUS_CHANGES: "disable",
     DEBUG_WORKFLOW_EVENTS: "disable",
     DEBUG_PROMPTS_LOG_PATH: "logs/saved-prompts/",
+    DEBUG_LOG_ON_STATUS: [],
     DEBUG_ENABLED_PROMPTS: ["req-implement"],
   });
   const pi = createFakePi();
@@ -2946,6 +3086,7 @@ test("provider error debug logging snapshots the execution session for log-local
     DEBUG_STATUS_CHANGES: "disable",
     DEBUG_WORKFLOW_EVENTS: "disable",
     DEBUG_PROMPTS_LOG_PATH: "logs/saved-prompts/",
+    DEBUG_LOG_ON_STATUS: [],
     DEBUG_ENABLED_PROMPTS: ["req-implement"],
   });
   const pi = createFakePi();
@@ -3029,6 +3170,7 @@ test("provider error debug logging appends response text after an after_provider
     DEBUG_STATUS_CHANGES: "disable",
     DEBUG_WORKFLOW_EVENTS: "disable",
     DEBUG_PROMPTS_LOG_PATH: "logs/saved-prompts/",
+    DEBUG_LOG_ON_STATUS: [],
     DEBUG_ENABLED_PROMPTS: ["req-implement"],
   });
   const pi = createFakePi();
@@ -3091,6 +3233,7 @@ test("provider error payload debug logging stays silent when disabled or status 
   writeProjectConfigOverrides(disabledFixture.projectBase, {
     DEBUG_PROMPTS_ENABLED: "enable",
     DEBUG_PROMPTS_LOG_PATH: "logs/saved-prompts/",
+    DEBUG_LOG_ON_STATUS: [],
     DEBUG_ENABLED_PROMPTS: ["req-implement"],
   });
   const disabledPi = createFakePi();
@@ -3116,6 +3259,7 @@ test("provider error payload debug logging stays silent when disabled or status 
     DEBUG_STATUS_CHANGES: "disable",
     DEBUG_WORKFLOW_EVENTS: "disable",
     DEBUG_PROMPTS_LOG_PATH: "logs/saved-prompts/",
+    DEBUG_LOG_ON_STATUS: [],
     DEBUG_ENABLED_PROMPTS: ["req-implement"],
   });
   const belowPi = createFakePi();
@@ -3152,6 +3296,7 @@ test("provider error payload debug logging survives the switchSession extension 
       DEBUG_ENABLED: "enable",
       DEBUG_PROMPTS_ENABLED: "enable",
       DEBUG_PROMPTS_LOG_PATH: "logs/saved-prompts",
+      DEBUG_LOG_ON_STATUS: [],
       DEBUG_ENABLED_PROMPTS: ["req-implement"],
     });
     const firstPi = createFakePi();
@@ -3255,6 +3400,7 @@ test("provider error payload debug logging survives the host compact-and-retry a
       DEBUG_ENABLED: "enable",
       DEBUG_PROMPTS_ENABLED: "enable",
       DEBUG_PROMPTS_LOG_PATH: "logs/saved-prompts",
+      DEBUG_LOG_ON_STATUS: [],
       DEBUG_ENABLED_PROMPTS: ["req-implement"],
     });
     const firstPi = createFakePi();
@@ -3368,6 +3514,7 @@ test("provider error payload capture follows the original base configuration dur
     globalConfigPayload.DEBUG_ENABLED = "enable";
     globalConfigPayload.DEBUG_PROMPTS_ENABLED = "enable";
     globalConfigPayload.DEBUG_PROMPTS_LOG_PATH = "logs/saved-prompts";
+    globalConfigPayload.DEBUG_LOG_ON_STATUS = [];
     globalConfigPayload.DEBUG_ENABLED_PROMPTS = ["req-implement"];
     fs.writeFileSync(globalConfigPath, `${JSON.stringify(globalConfigPayload, null, 2)}\n`, "utf8");
 
@@ -7359,7 +7506,7 @@ test("switch-triggered session_shutdown preserves prompt state for same-runtime 
       DEBUG_PROMPTS_LOG_PATH: "debug-logs",
       DEBUG_STATUS_CHANGES: "enable",
       DEBUG_WORKFLOW_EVENTS: "enable",
-      DEBUG_LOG_ON_STATUS: "any",
+      DEBUG_LOG_ON_STATUS: [...DEBUG_WORKFLOW_STATES],
       DEBUG_ENABLED_PROMPTS: ["req-change"],
     });
     const pi = createFakePi();
@@ -7442,7 +7589,7 @@ test("replacement-session runtime resynchronizes persisted running state before 
       DEBUG_PROMPTS_LOG_PATH: "debug-logs",
       DEBUG_STATUS_CHANGES: "enable",
       DEBUG_WORKFLOW_EVENTS: "enable",
-      DEBUG_LOG_ON_STATUS: "any",
+      DEBUG_LOG_ON_STATUS: [...DEBUG_WORKFLOW_STATES],
       DEBUG_ENABLED_PROMPTS: ["req-change"],
     });
     const firstPi = createFakePi();
@@ -7533,7 +7680,7 @@ test("replacement-session prompt delivery persists running before async sendUser
       DEBUG_PROMPTS_LOG_PATH: "debug-logs",
       DEBUG_STATUS_CHANGES: "enable",
       DEBUG_WORKFLOW_EVENTS: "enable",
-      DEBUG_LOG_ON_STATUS: "any",
+      DEBUG_LOG_ON_STATUS: [...DEBUG_WORKFLOW_STATES],
       DEBUG_ENABLED_PROMPTS: ["req-change"],
     });
     const firstPi = createFakePi();
@@ -7684,7 +7831,7 @@ test("replacement-session prompt delivery persists running before async sendUser
       DEBUG_PROMPTS_LOG_PATH: "debug-logs",
       DEBUG_STATUS_CHANGES: "enable",
       DEBUG_WORKFLOW_EVENTS: "enable",
-      DEBUG_LOG_ON_STATUS: "any",
+      DEBUG_LOG_ON_STATUS: [...DEBUG_WORKFLOW_STATES],
       DEBUG_ENABLED_PROMPTS: ["req-change"],
     });
     const firstPi = createFakePi();
@@ -8101,7 +8248,7 @@ test("worktree-backed closure merges from base-path when end-of-session timing a
       DEBUG_PROMPTS_LOG_PATH: "debug-logs",
       DEBUG_STATUS_CHANGES: "enable",
       DEBUG_WORKFLOW_EVENTS: "enable",
-      DEBUG_LOG_ON_STATUS: "any",
+      DEBUG_LOG_ON_STATUS: [...DEBUG_WORKFLOW_STATES],
       DEBUG_ENABLED_PROMPTS: ["req-change"],
     });
     const pi = createFakePi();
@@ -8193,7 +8340,7 @@ test("worktree-backed closure merges from base-path when end-of-session timing a
       DEBUG_PROMPTS_LOG_PATH: "debug-logs",
       DEBUG_STATUS_CHANGES: "enable",
       DEBUG_WORKFLOW_EVENTS: "enable",
-      DEBUG_LOG_ON_STATUS: "any",
+      DEBUG_LOG_ON_STATUS: [...DEBUG_WORKFLOW_STATES],
       DEBUG_ENABLED_PROMPTS: ["req-change"],
     });
     const pi = createFakePi();
@@ -9437,7 +9584,8 @@ test("default configuration applies the documented static-check, debug, notify, 
   assert.equal(Object.hasOwn(config, "DEBUG_LOG_FILE"), false);
   assert.equal(config.DEBUG_TOOL_COMMANDS_ENABLED, DEFAULT_DEBUG_TOOL_COMMANDS_ENABLED);
   assert.equal(config.DEBUG_WORKFLOW_EVENTS, DEFAULT_DEBUG_WORKFLOW_EVENTS);
-  assert.equal(config.DEBUG_LOG_ON_STATUS, DEFAULT_DEBUG_LOG_ON_STATUS);
+  assert.deepEqual(config.DEBUG_LOG_ON_STATUS, [...DEBUG_WORKFLOW_STATES]);
+  assert.deepEqual([...DEFAULT_DEBUG_LOG_ON_STATUS], [...DEBUG_WORKFLOW_STATES]);
   assert.deepEqual(config.DEBUG_ENABLED_TOOLS, []);
   assert.deepEqual(config.DEBUG_ENABLED_PROMPTS, []);
   assert.equal(config["notify-enabled"], false);

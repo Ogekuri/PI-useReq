@@ -182,6 +182,8 @@ import {
   clearActivePromptDebugRunIdentity,
   discardCapturedPromptErrorPayload,
   flushCapturedPromptErrorPayload,
+  formatDebugLogOnStatusSummary,
+  isDebugWorkflowStateName,
   logDebugPromptContent,
   logDebugPromptEvent,
   logDebugPromptRequest,
@@ -196,6 +198,7 @@ import {
   normalizeDebugToolCommandsEnabled,
   normalizeDebugWorkflowEvents,
   resolveProviderErrorFlushStatusFromMessage,
+  setDebugLogOnStatusState,
   shouldLogDebugPromptWorkflowState,
   writeFlushedPromptProviderErrorResponse,
   type DebugLogOnStatus,
@@ -2437,7 +2440,7 @@ function getDebugToolToggleNames(): PiUsereqStartupToolName[] {
 
 /**
  * @brief Restores the debug configuration subtree to its documented defaults.
- * @details Resets the persisted debug enablement plus log path, prompt-content debug enablement plus prompt log path, tool-wrapper command registration, workflow-state filter, dedicated workflow-event logging, and selected tool plus prompt debug toggles without mutating unrelated settings. Runtime is O(1). Side effect: mutates `config`.
+ * @details Resets the persisted debug enablement plus log path, prompt-content debug enablement plus prompt log path, tool-wrapper command registration, workflow-state selection, dedicated workflow-event logging, and selected tool plus prompt debug toggles without mutating unrelated settings. Runtime is O(1). Side effect: mutates `config`.
  * @param[in,out] config {UseReqConfig} Mutable configuration object.
  * @return {void} No return value.
  * @satisfies REQ-236, REQ-238, REQ-239, REQ-195, REQ-277, REQ-322, REQ-413, REQ-414, REQ-420
@@ -2449,7 +2452,7 @@ function resetDebugConfigToDefaults(config: UseReqConfig): void {
   config.DEBUG_STATUS_CHANGES = DEFAULT_DEBUG_STATUS_CHANGES;
   config.DEBUG_WORKFLOW_EVENTS = DEFAULT_DEBUG_WORKFLOW_EVENTS;
   config.DEBUG_TOOL_COMMANDS_ENABLED = DEFAULT_DEBUG_TOOL_COMMANDS_ENABLED;
-  config.DEBUG_LOG_ON_STATUS = DEFAULT_DEBUG_LOG_ON_STATUS;
+  config.DEBUG_LOG_ON_STATUS = [...DEFAULT_DEBUG_LOG_ON_STATUS];
   config.DEBUG_ENABLED_TOOLS = [];
   config.DEBUG_ENABLED_PROMPTS = [];
 }
@@ -2492,48 +2495,145 @@ function buildDebugMenuChoice(
 }
 
 /**
- * @brief Opens the workflow-state filter selector used by the Debug submenu.
- * @details Exposes `any` plus each canonical workflow state through the shared settings-menu renderer and returns the selected normalized filter or `undefined` when the user cancels the submenu. Runtime depends on user interaction count. Side effects are limited to transient custom-UI rendering.
- * @param[in] ctx {ExtensionCommandContext} Active command context.
- * @param[in] currentValue {DebugLogOnStatus} Current persisted workflow-state filter.
- * @return {Promise<DebugLogOnStatus | undefined>} Selected workflow-state filter or `undefined` when cancelled.
+ * @brief Defines the settings-menu title shared by every `Log on status` submenu render.
+ * @details Reused by the submenu loop and the offline settings-menu bridge so tests and harnesses address the submenu by one stable title. Access complexity is O(1).
  */
-async function selectDebugLogOnStatus(
-  ctx: ExtensionCommandContext,
-  currentValue: DebugLogOnStatus,
-): Promise<DebugLogOnStatus | undefined> {
-  const choice = await showPiUsereqSettingsMenu(ctx, "Log on status", [
+const DEBUG_LOG_ON_STATUS_MENU_TITLE = "Log on status";
+
+/**
+ * @brief Defines the choice-identifier prefix of the per-state `Log on status` toggle rows.
+ * @details The workflow-state name is appended after the prefix, so `debug-log-on-status-state:running` addresses the `running` membership toggle. Access complexity is O(1).
+ */
+const DEBUG_LOG_ON_STATUS_STATE_CHOICE_PREFIX = "debug-log-on-status-state:";
+
+/**
+ * @brief Builds the shared settings-menu choices for the `Log on status` workflow-state selection submenu.
+ * @details Emits the `Select all` and `Select none` shortcut rows, one `on|off` inline-cycle row per `DEBUG_WORKFLOW_STATES` entry in canonical order whose value reports membership in the normalized `DEBUG_LOG_ON_STATUS` selection, and the value-less terminal `Reset defaults` row. Runtime is O(s) in workflow-state count. No external state is mutated.
+ * @param[in] config {UseReqConfig} Effective project configuration supplying `DEBUG_LOG_ON_STATUS`.
+ * @return {PiUsereqSettingsMenuChoice[]} Ordered `Log on status` submenu choices.
+ * @satisfies REQ-897, REQ-193
+ */
+function buildDebugLogOnStatusMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[] {
+  const selectedStates = new Set(normalizeDebugLogOnStatus(config.DEBUG_LOG_ON_STATUS));
+  return [
     {
-      id: "any",
-      label: "any",
-      value: currentValue === "any" ? "selected" : "",
-      description: "Write matching debug entries regardless of the current workflow state.",
+      id: "debug-log-on-status-all",
+      label: "Select all",
+      value: `${DEBUG_WORKFLOW_STATES.length} states`,
+      description: "Log matching debug entries in every workflow state.",
+    },
+    {
+      id: "debug-log-on-status-none",
+      label: "Select none",
+      value: `${DEBUG_WORKFLOW_STATES.length} states`,
+      description: "Log no status-filtered debug entry in any workflow state.",
     },
     ...DEBUG_WORKFLOW_STATES.map((workflowState) => ({
-      id: workflowState,
+      id: `${DEBUG_LOG_ON_STATUS_STATE_CHOICE_PREFIX}${workflowState}`,
       label: workflowState,
-      value: currentValue === workflowState ? "selected" : "",
-      description: `Write matching debug entries only while workflow state is ${workflowState}.`,
+      value: selectedStates.has(workflowState) ? "on" : "off",
+      values: ["on", "off"],
+      description: `Log matching debug entries while the workflow state is ${workflowState}.`,
     })),
     ...buildTerminalSettingsMenuChoices({
-      resetDefaultsDescription: "Restore the documented default workflow-state filter.",
+      resetDefaultsDescription: "Restore the documented default selection of every workflow state.",
     }),
-  ], { initialSelectedId: currentValue });
-  if (!choice) {
-    return undefined;
+  ];
+}
+
+/**
+ * @brief Runs the interactive `Log on status` workflow-state selection submenu.
+ * @details Loops the shared settings-menu renderer over the `Select all`, `Select none`, per-state toggle, and `Reset defaults` rows. Inline `on|off` cycles apply the cycled membership through `setDebugLogOnStatusState(...)` from the `onChange` callback; the resolved-choice branch applies the flipped membership for the offline settings-menu bridge, assigns the full `DEBUG_WORKFLOW_STATES` inventory on `debug-log-on-status-all`, assigns the empty selection on `debug-log-on-status-none`, and restores the default selection after explicit reset confirmation. Every mutation persists immediately through `onConfigChange(...)`, emits one info notification, and re-renders with the acted-on row focused. Runtime depends on user interaction count. Side effects include UI updates, config mutation, config persistence, and notifications.
+ * @param[in] ctx {ExtensionCommandContext} Active command context.
+ * @param[in,out] config {UseReqConfig} Mutable configuration object.
+ * @param[in] onConfigChange {() => void} Persistence-plus-status callback invoked after every selection mutation.
+ * @return {Promise<void>} Promise resolved when the submenu closes.
+ * @satisfies REQ-192, REQ-193, REQ-195, REQ-238, REQ-897, REQ-898
+ */
+async function configureDebugLogOnStatusMenu(
+  ctx: ExtensionCommandContext,
+  config: UseReqConfig,
+  onConfigChange: () => void,
+): Promise<void> {
+  const applySelection = (nextSelection: DebugLogOnStatus, message: string): void => {
+    config.DEBUG_LOG_ON_STATUS = nextSelection;
+    onConfigChange();
+    ctx.ui.notify(message, "info");
+  };
+  const applyStateMembership = (choiceId: string, enabled: boolean | undefined): boolean => {
+    if (!choiceId.startsWith(DEBUG_LOG_ON_STATUS_STATE_CHOICE_PREFIX)) {
+      return false;
+    }
+    const workflowState = choiceId.slice(DEBUG_LOG_ON_STATUS_STATE_CHOICE_PREFIX.length);
+    if (!isDebugWorkflowStateName(workflowState)) {
+      return false;
+    }
+    const nextEnabled = enabled
+      ?? !normalizeDebugLogOnStatus(config.DEBUG_LOG_ON_STATUS).includes(workflowState);
+    applySelection(
+      setDebugLogOnStatusState(config.DEBUG_LOG_ON_STATUS, workflowState, nextEnabled),
+      `Debug workflow-state logging ${nextEnabled ? "enabled" : "disabled"} for ${workflowState}`,
+    );
+    return true;
+  };
+  let focusedChoiceId: string | undefined;
+  while (true) {
+    const choice = await showPiUsereqSettingsMenu(
+      ctx,
+      DEBUG_LOG_ON_STATUS_MENU_TITLE,
+      buildDebugLogOnStatusMenuChoices(config),
+      {
+        initialSelectedId: focusedChoiceId,
+        getChoices: () => buildDebugLogOnStatusMenuChoices(config),
+        onChange: (choiceId, newValue) => {
+          applyStateMembership(choiceId, newValue === "on");
+        },
+      },
+    );
+    if (!choice) {
+      return;
+    }
+    focusedChoiceId = choice;
+    if (choice === "reset-defaults") {
+      const resetPreview: ResetConfirmationChange[] = [
+        {
+          label: "Log on status",
+          previousValue: formatDebugLogOnStatusSummary(config.DEBUG_LOG_ON_STATUS),
+          nextValue: formatDebugLogOnStatusSummary(DEFAULT_DEBUG_LOG_ON_STATUS),
+        },
+      ].filter((change) => change.previousValue !== change.nextValue);
+      const approved = await confirmResetChanges(
+        ctx,
+        "Confirm Log on status reset",
+        resetPreview,
+        "Approve restoring the documented default selection of every workflow state.",
+        "Abort the Log on status reset and keep the current selection.",
+      );
+      if (!approved) {
+        ctx.ui.notify("Aborted Log on status reset", "info");
+        continue;
+      }
+      applySelection([...DEFAULT_DEBUG_LOG_ON_STATUS], "Restored default Log on status selection");
+      continue;
+    }
+    if (choice === "debug-log-on-status-all") {
+      applySelection([...DEBUG_WORKFLOW_STATES], "Debug workflow-state logging set to all workflow states");
+      continue;
+    }
+    if (choice === "debug-log-on-status-none") {
+      applySelection([], "Debug workflow-state logging set to no workflow state");
+      continue;
+    }
+    applyStateMembership(choice, undefined);
   }
-  if (choice === "reset-defaults") {
-    return DEFAULT_DEBUG_LOG_ON_STATUS;
-  }
-  return normalizeDebugLogOnStatus(choice);
 }
 
 /**
  * @brief Builds the shared settings-menu choices for debug logging configuration.
- * @details Serializes global debug controls plus prompt-content debug controls, tool-wrapper command registration, workflow-state, dedicated workflow-event, per-tool, and per-prompt toggles into one submenu, deriving inventories from the canonical tool and prompt lists, dimming locked rows while debug is disabled, and appending the permanently disabled read-only `Generated log files` description row. Runtime is O(t + p). No external state is mutated.
+ * @details Serializes global debug controls plus prompt-content debug controls, tool-wrapper command registration, the workflow-state selection summary, dedicated workflow-event, per-tool, and per-prompt toggles into one submenu, deriving inventories from the canonical tool and prompt lists, dimming locked rows while debug is disabled, and appending the permanently disabled read-only `Generated log files` description row. Runtime is O(t + p). No external state is mutated.
  * @param[in] config {UseReqConfig} Effective project configuration.
  * @return {PiUsereqSettingsMenuChoice[]} Ordered debug-menu choices.
- * @satisfies REQ-240, REQ-241, REQ-242, REQ-243, REQ-193, REQ-277, REQ-321, REQ-322, REQ-415, REQ-801
+ * @satisfies REQ-240, REQ-241, REQ-242, REQ-243, REQ-193, REQ-277, REQ-321, REQ-322, REQ-415, REQ-801, REQ-899
  */
 function buildDebugMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[] {
   const debugEnabled = config.DEBUG_ENABLED === "enable";
@@ -2598,8 +2698,8 @@ function buildDebugMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice
       {
         id: "debug-log-on-status",
         label: "Log on status",
-        value: config.DEBUG_LOG_ON_STATUS,
-        description: "Select whether matching debug entries are written for one explicit workflow state or for any workflow state.",
+        value: formatDebugLogOnStatusSummary(config.DEBUG_LOG_ON_STATUS),
+        description: "Open the workflow-state selection controlling when matching debug entries are written.",
       },
       debugEnabled,
     ),
@@ -2761,7 +2861,7 @@ async function configureDebugMenu(
         { label: "Enable debug commands for tools", previousValue: normalizeDebugToolCommandsEnabled(config.DEBUG_TOOL_COMMANDS_ENABLED), nextValue: DEFAULT_DEBUG_TOOL_COMMANDS_ENABLED },
         { label: "Status changes", previousValue: normalizeDebugStatusChanges(config.DEBUG_STATUS_CHANGES), nextValue: DEFAULT_DEBUG_STATUS_CHANGES },
         { label: "Workflow events", previousValue: normalizeDebugWorkflowEvents(config.DEBUG_WORKFLOW_EVENTS), nextValue: DEFAULT_DEBUG_WORKFLOW_EVENTS },
-        { label: "Log on status", previousValue: config.DEBUG_LOG_ON_STATUS, nextValue: DEFAULT_DEBUG_LOG_ON_STATUS },
+        { label: "Log on status", previousValue: formatDebugLogOnStatusSummary(config.DEBUG_LOG_ON_STATUS), nextValue: formatDebugLogOnStatusSummary(DEFAULT_DEBUG_LOG_ON_STATUS) },
         { label: "Enabled debug tools", previousValue: String(normalizeDebugEnabledTools(config.DEBUG_ENABLED_TOOLS).length), nextValue: "0" },
         { label: "Enabled debug prompts", previousValue: String(normalizeDebugEnabledPrompts(config.DEBUG_ENABLED_PROMPTS).length), nextValue: "0" },
       ].filter((change) => change.previousValue !== change.nextValue);
@@ -2825,12 +2925,7 @@ async function configureDebugMenu(
       continue;
     }
     if (choice === "debug-log-on-status") {
-      const selectedStatus = await selectDebugLogOnStatus(ctx, config.DEBUG_LOG_ON_STATUS);
-      if (selectedStatus !== undefined) {
-        config.DEBUG_LOG_ON_STATUS = selectedStatus;
-        onConfigChange();
-        ctx.ui.notify(`Debug workflow filter set to ${config.DEBUG_LOG_ON_STATUS}`, "info");
-      }
+      await configureDebugLogOnStatusMenu(ctx, config, onConfigChange);
       continue;
     }
     if (choice.startsWith("debug-tool:")) {
