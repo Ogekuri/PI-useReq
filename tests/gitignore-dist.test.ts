@@ -42,7 +42,7 @@ test("pre-release gate provisions npm ci only under --install before the invento
   const mainBody = script.slice(script.indexOf("main() {"));
   const provisioningIndex = mainBody.indexOf("provision_toolchain");
   const snapshotIndex = mainBody.indexOf("capture_pre_run_inventory");
-  const stageOneIndex = mainBody.indexOf("stage 1/5");
+  const stageOneIndex = mainBody.indexOf("stage 1/6");
 
   // Assert
   assert.equal(help.status, 0, help.stderr);

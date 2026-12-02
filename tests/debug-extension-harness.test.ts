@@ -246,7 +246,7 @@ test("replaySessionStart captures active tools, statuses, and cwd semantics", as
     assert.match(status, /<accent>status:<\/accent><warning>idle<\/warning>/);
     assert.match(status, new RegExp(`<accent>branch:<\\/accent><warning>⎇ ${escapedBranch}<\\/warning>`));
     assert.doesNotMatch(status, /<accent>current-path:<\/accent>/);
-    assert.match(status, /<accent>usage:<\/accent><warning>▕_▏<\/warning>/);
+    assert.match(status, /<accent>usage:<\/accent>\u001b\[92m▕_▏\u001b\[0m/);
     assert.match(status, /<accent>time:<\/accent><warning>⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00<\/warning>/);
     assert.match(status, /<accent>sound:<\/accent><warning>none<\/warning>/);
     assert.doesNotMatch(status, /<accent>beep:<\/accent>/);

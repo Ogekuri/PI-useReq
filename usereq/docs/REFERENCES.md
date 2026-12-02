@@ -3117,7 +3117,7 @@ import { getInstallationPath } from "./path-context.js";
 
 ---
 
-# extension-status.ts | TypeScript | 1476L | 68 symbols | 10 imports | 144 comments
+# extension-status.ts | TypeScript | 1479L | 68 symbols | 10 imports | 144 comments
 > Path: `src/core/extension-status.ts`
 - @brief Tracks pi-usereq extension status state and renders status-bar telemetry.
 - @details Centralizes hook interception, context-usage snapshots, active-branch lookup, run timing, and deterministic status-bar formatting for the pi-usereq extension. Runtime
@@ -3425,24 +3425,24 @@ runtime. Runtime is O(1). Side effect: mutates `state.contextUsage`.
 - @return {string} Fixed-width gauge icon text.
 - @satisfies REQ-122, REQ-284
 
-### fn `function formatContextUsageBar(` (L759-771)
+### fn `function formatContextUsageBar(` (L759-774)
 - @brief Formats one icon-based context-usage gauge rendered as the `usage` status-bar field value.
-- @details Renders the documented gauge icon with the same non-error status-value theme token used by `status` below `90%`, switches to theme `error` for `>=90%`, and enables terminal blink only for `>=100%`. Runtime is O(1). No external state is mutated.
+- @details Renders the documented gauge icon with the same non-error status-value theme token used by `status` for the `>0-<90` percent range, renders the `0` percent and unavailable snapshot as the bright-green ANSI `▕_▏` icon through the raw SGR `92` foreground escape with trailing reset, switches to theme `error` for `>=90%`, and enables terminal blink only for `>=100%`. Runtime is O(1). No external state is mutated.
 - @param[in] theme {StatusThemeAdapter} Normalized status theme.
 - @param[in] contextUsage {ContextUsage | undefined} Normalized context snapshot.
 - @return {string} Rendered fixed-width gauge icon.
-- @satisfies REQ-122, REQ-126, REQ-127, REQ-128, REQ-233, REQ-284
+- @satisfies REQ-122, REQ-126, REQ-127, REQ-128, REQ-233, REQ-284, REQ-936
 
-### fn `function formatStatusDuration(durationMs: number): string` (L780-792)
+### fn `function formatStatusDuration(durationMs: number): string` (L783-795)
 - @brief Formats one elapsed-duration value as `M:SS` below 60 minutes and as `HH:MM:SS` at 60 minutes or above.
 - @details Floors the input to whole seconds. Below 3600 seconds renders minutes unpadded and unbounded plus two-digit zero-padded seconds (`M:SS`); at 3600 seconds or above renders zero-padded hour, minute, and second fields of at least two digits each (`HH:MM:SS`). Runtime is O(1). No external state is mutated.
 - @param[in] durationMs {number} Duration in milliseconds.
 - @return {string} Duration rendered as `M:SS` below 60 minutes or as `HH:MM:SS` at 60 minutes or above.
 - @satisfies REQ-124, REQ-125
 
-### fn `const twoDigit = (value: number): string => String(value).padStart(2, "0")` (L786-787)
+### fn `const twoDigit = (value: number): string => String(value).padStart(2, "0")` (L789-790)
 
-### fn `function resolveElapsedTimerSnapshot(` (L802-820)
+### fn `function resolveElapsedTimerSnapshot(` (L805-823)
 - @brief Resolves the three elapsed-timer values for one status render.
 - @details Computes the shared in-flight orchestration elapsed once, derives `running_timer` from the in-flight elapsed or the frozen final value, and adds the same in-flight elapsed to the `context_timer` and `session_timer` accumulated bases so all three timers advance concurrently while an orchestration runs and hold `running_timer <= context_timer <= session_timer`. A terminal workflow state marks the orchestration ended per REQ-803, so an in-flight start record that was not yet healed — restored from the process-scoped store before the terminal park, or left by a terminal park whose source state was not in-flight — is treated as closed and can never advance the rendered timers past the orchestration end. Runtime is O(1). No external state is mutated.
 - @param[in] state {PiUsereqStatusState} Mutable status state snapshot.
@@ -3450,7 +3450,7 @@ runtime. Runtime is O(1). Side effect: mutates `state.contextUsage`.
 - @return {{ runningMs: number; contextMs: number; sessionMs: number }} Resolved elapsed-timer durations in milliseconds.
 - @satisfies REQ-803, REQ-804, REQ-808, REQ-810
 
-### fn `function formatElapsedStatusValue(` (L834-840)
+### fn `function formatElapsedStatusValue(` (L837-843)
 - @brief Formats the consolidated `time` status-bar value.
 - @details Emits the running-orchestration segment `⏱︎ <running_timer>`, the
 current-context segment `⌚︎<context_timer>`, and the process-lifetime
@@ -3462,21 +3462,21 @@ without unset placeholders. Runtime is O(1). No external state is mutated.
 - @return {string} Consolidated `time` field value.
 - @satisfies REQ-123, REQ-124, REQ-125, REQ-803, REQ-810
 
-### fn `function formatToolStatusValue(config: UseReqConfig): string` (L849-851)
+### fn `function formatToolStatusValue(config: UseReqConfig): string` (L852-854)
 - @brief Formats the `tool` status-bar value as the enabled/total tool pair.
 - @details Counts the effective `enabled-tools` array against the canonical configurable tool inventory `PI_USEREQ_STARTUP_TOOL_NAMES` and emits `<enabled-tool-count>/<total-tool-count>` so the enabled-versus-total configurable-tool fact stays visible in one compact numeric field. Runtime is O(1). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {string} `tool` field value carrying the enabled/total tool pair.
 - @satisfies REQ-840, TST-272
 
-### fn `function formatCheckStatusValue(config: UseReqConfig): string` (L860-865)
+### fn `function formatCheckStatusValue(config: UseReqConfig): string` (L863-868)
 - @brief Formats the `check` status-bar value as the enabled/total static-check language pair.
 - @details Counts the static-check languages whose effective `enabled` flag equals `enable` in canonical `DEFAULT_STATIC_CHECK_LANGUAGES` order against the canonical static-check language inventory and emits `<enabled-static-check-language-count>/<total-static-check-language-count>` so the enabled-versus-total static-checker fact stays visible in one compact numeric field. Runtime is O(l) where l is the canonical static-check language count. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {string} `check` field value carrying the enabled/total static-check language pair.
 - @satisfies REQ-860, TST-278
 
-### fn `function formatStatusField(` (L876-882)
+### fn `function formatStatusField(` (L879-885)
 - @brief Formats one standard status-bar field.
 - @details Renders the field label in accent color and the value in warning
 color. Runtime is O(n) in combined text length. No external state is mutated.
@@ -3485,7 +3485,7 @@ color. Runtime is O(n) in combined text length. No external state is mutated.
 - @param[in] value {string} Unstyled field value.
 - @return {string} Rendered status-field fragment.
 
-### fn `function formatRenderedStatusField(` (L894-900)
+### fn `function formatRenderedStatusField(` (L897-903)
 - @brief Formats one pre-rendered status-bar field value.
 - @details Preserves the accent-colored field label while allowing callers to
 provide a custom styled value such as the context-usage bar. Runtime is O(n)
@@ -3495,7 +3495,7 @@ in combined text length. No external state is mutated.
 - @param[in] renderedValue {string} Pre-rendered field value.
 - @return {string} Rendered status-field fragment.
 
-### fn `function formatWorkflowStateValue(` (L918-930)
+### fn `function formatWorkflowStateValue(` (L921-933)
 - @brief Formats the rendered workflow-state value for the `status` field.
 - @details Uses the standard warning-colored value renderer for neutral states, emits a blinking `error`-colored value for `status:error`, and emits the identical blinking `error`-colored value for `status:warning` so orchestration warnings match the documented error styling. When an active orchestration request token exists, the value renders as `<request> ➔ <state>` joined by `PI_USEREQ_STATUS_REQUEST_STATE_SEPARATOR`, which carries one space before and after the arrow; otherwise it renders the bare `<state>`, so the bootstrap `idle` state stays request-less while `done` renders through the non-error value convention. Runtime is O(n) in text length. No external state is mutated.
 - @param[in] theme {StatusThemeAdapter} Normalized status theme.
@@ -3504,7 +3504,7 @@ in combined text length. No external state is mutated.
 - @return {string} Rendered workflow-state value.
 - @satisfies REQ-112, REQ-223, REQ-590, REQ-632, REQ-633, REQ-638
 
-### fn `function resolvePiUsereqRuntimeSoundLevel(` (L940-945)
+### fn `function resolvePiUsereqRuntimeSoundLevel(` (L943-948)
 - @brief Resolves the active runtime sound level used by status and notify flows.
 - @details Prefers the mutable runtime sound state, then falls back to the cached persisted boot value, and finally defaults to `none` before `session_start` loads configuration. Runtime is O(1). No external state is mutated.
 - @param[in] state {PiUsereqStatusState} Mutable status state snapshot.
@@ -3512,14 +3512,14 @@ in combined text length. No external state is mutated.
 - @return {PiNotifySoundLevel} Active runtime sound level.
 - @satisfies REQ-180, REQ-285
 
-### fn `function formatExtensionIdentityStatusField(` (L954-959)
+### fn `function formatExtensionIdentityStatusField(` (L957-962)
 - @brief Formats the runtime extension identity prefix for the status bar.
 - @details Reads cached installation package metadata and renders the package name plus `v<version>` using the same accent-label and warning-value token split used by standard non-error status fields. Runtime is O(n) in rendered text length. No external state is mutated.
 - @param[in] theme {StatusThemeAdapter} Normalized status theme.
 - @return {string} Rendered extension identity prefix.
 - @satisfies REQ-112, REQ-120
 
-### fn `function buildPiUsereqStatusText(` (L972-999)
+### fn `function buildPiUsereqStatusText(` (L975-1002)
 - @brief Builds the full single-line pi-usereq status-bar payload.
 - @details Renders the runtime extension identity prefix before status, then renders status, branch, usage, tool, check, time, and sound fields with dim bullet separators, workflow-state highlighting, the `⎇ `-prefixed branch value, the documented icon-based usage gauge, the effective running-configuration tool and static-checker counts, and the active runtime sound level instead of the persisted boot value. Runtime is O(1). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
@@ -3530,7 +3530,7 @@ in combined text length. No external state is mutated.
 - @return {string} Single-line status-bar text.
 - @satisfies REQ-109, REQ-112, REQ-120, REQ-121, REQ-123, REQ-124, REQ-125, REQ-126, REQ-127, REQ-128, REQ-156, REQ-159, REQ-180, REQ-222, REQ-223, REQ-233, REQ-283, REQ-284, REQ-840, REQ-860
 
-### fn `function stopStatusTicker(controller: PiUsereqStatusController): void` (L1009-1014)
+### fn `function stopStatusTicker(controller: PiUsereqStatusController): void` (L1012-1017)
 - @brief Stops the live elapsed-time ticker when it is active.
 - @details Clears the interval handle and resets the stored timer reference so
 subsequent runs can reinitialize live status refreshes deterministically.
@@ -3538,7 +3538,7 @@ Runtime is O(1). Side effect: mutates `controller.tickHandle`.
 - @param[in,out] controller {PiUsereqStatusController} Mutable status controller.
 - @return {void} No return value.
 
-### fn `function syncPiUsereqStatusTicker(` (L1036-1065)
+### fn `function syncPiUsereqStatusTicker(` (L1039-1068)
 - @brief Synchronizes the live elapsed-time ticker with the in-flight orchestration.
 - @details Starts a 1-second render ticker while an orchestration is in flight
 so `running_timer`, `context_timer`, and `session_timer` advance concurrently,
@@ -3558,13 +3558,13 @@ footer-status mutation on timer ticks.
 - @return {void} No return value.
 - @satisfies REQ-123, REQ-803, REQ-808, REQ-837, REQ-839
 
-### fn `export function createPiUsereqStatusController(): PiUsereqStatusController` (L1073-1100)
+### fn `export function createPiUsereqStatusController(): PiUsereqStatusController` (L1076-1103)
 - @brief Creates an empty pi-usereq status controller.
 - @details Initializes the mutable status snapshot, including empty prompt-request tracking, an undefined active orchestration request token for the request-less bootstrap `idle` state, and an unset runtime sound level that later loads from persisted config during `session_start`, and starts with no config, no context, and no live ticker. Runtime is O(1). No external state is mutated.
 - @return {PiUsereqStatusController} New status controller.
 - @satisfies DES-010
 
-### fn `export function setPiUsereqStatusConfig(` (L1113-1118)
+### fn `export function setPiUsereqStatusConfig(` (L1116-1121)
 - @brief Stores the effective project configuration used by status rendering.
 - @details Replaces the controller's cached configuration so later status
 renders reuse the latest docs, tests, source-path, and persisted pi-notify
@@ -3575,14 +3575,14 @@ mutates `controller.config`.
 - @param[in,out] controller {PiUsereqStatusController} Mutable status controller.
 - @return {void} No return value.
 
-### fn `export function getPiUsereqRuntimeSoundLevel(` (L1127-1131)
+### fn `export function getPiUsereqRuntimeSoundLevel(` (L1130-1134)
 - @brief Returns the active runtime sound level tracked by the status controller.
 - @details Exposes the in-memory runtime sound state so shortcut handlers and prompt-end notification dispatch can stay decoupled from the persisted boot value stored in global configuration. Runtime is O(1). No external state is mutated.
 - @param[in] controller {PiUsereqStatusController} Mutable status controller.
 - @return {PiNotifySoundLevel} Active runtime sound level.
 - @satisfies REQ-180, REQ-285
 
-### fn `export function setPiUsereqRuntimeSoundLevel(` (L1142-1152)
+### fn `export function setPiUsereqRuntimeSoundLevel(` (L1145-1155)
 - @brief Stores one new runtime sound level and refreshes the status bar.
 - @details Mutates only the in-memory runtime sound state so shortcut-driven sound changes do not update persisted local or global configuration, then re-renders the footer when an active extension context is available. Runtime is O(1). Side effect: mutates `controller.state.runtimeSoundLevel` and may update `ctx.ui` status.
 - @param[in] runtimeSoundLevel {PiNotifySoundLevel} Next active runtime sound level.
@@ -3591,7 +3591,7 @@ mutates `controller.config`.
 - @return {void} No return value.
 - @satisfies REQ-180, REQ-286, REQ-287
 
-### fn `export function renderPiUsereqStatus(` (L1162-1193)
+### fn `export function renderPiUsereqStatus(` (L1165-1196)
 - @brief Renders the current pi-usereq status bar into the active UI context.
 - @details Updates the controller's latest context pointer, refreshes the live `getContextUsage()` snapshot for direct render call sites that do not pass through `updateExtensionStatus(...)`, and writes the single-line status text only when configuration is available, including the runtime extension identity prefix, active branch field, documented icon-based context gauge, and active runtime sound level. When pi has already invalidated the supplied context after session replacement or reload, the helper clears the stale cached context and returns without surfacing the stale-instance exception. Runtime is O(1) plus git execution for branch refresh. Side effect: mutates `controller.state.contextUsage` and `ctx.ui` status when the context is still active.
 - @param[in] ctx {ExtensionContext} Active extension context.
@@ -3599,7 +3599,7 @@ mutates `controller.config`.
 - @return {void} No return value.
 - @satisfies REQ-118, REQ-119, REQ-120, REQ-121, REQ-123, REQ-124, REQ-125, REQ-126, REQ-127, REQ-128, REQ-159, REQ-180, REQ-233, REQ-280, REQ-283, REQ-284
 
-### fn `export function setPiUsereqWorkflowState(` (L1204-1228)
+### fn `export function setPiUsereqWorkflowState(` (L1207-1231)
 - @brief Transitions the prompt-orchestration workflow state and refreshes the status bar.
 - @details Mutates the tracked workflow state after driving the elapsed-timer lifecycle across the transition (orchestration start restarts `running_timer` from zero and applies the empty-context `context_timer` reset; orchestration end freezes `running_timer` and accumulates the executed duration into `context_timer` plus `session_timer`), then enforces the REQ-803/REQ-804 terminal-freeze invariant by freezing any stale in-flight elapsed record that survives a terminal transition whose source state was not in-flight — for example a rebound runtime that restored the in-flight record from the process-scoped store and then parks the already-terminal `result` "error" closure — so every terminal workflow state ends with frozen timers, a stopped ticker, and frozen process-scoped persistence. Finally synchronizes the live ticker with the resulting in-flight state, preserves the latest extension context when available, and re-renders the single-line footer immediately so internal command transitions and pi lifecycle transitions stay visible to the user. Runtime is O(1). Side effect: mutates workflow state, elapsed-timer state, and may update `ctx.ui` status.
 - @param[in] controller {PiUsereqStatusController} Mutable status controller.
@@ -3608,7 +3608,7 @@ mutates `controller.config`.
 - @return {void} No return value.
 - @satisfies REQ-159, REQ-221, REQ-222, REQ-223, REQ-803, REQ-804, REQ-805, REQ-806, REQ-808, REQ-809
 
-### fn `export function setPiUsereqWorkflowRequest(` (L1239-1250)
+### fn `export function setPiUsereqWorkflowRequest(` (L1242-1253)
 - @brief Stores the active orchestration request token and refreshes the status bar.
 - @details Records the processed slash-command name without the `req-` prefix in the process-scoped runtime state before the orchestration enters `checking` or `running`, then re-renders the single-line footer so the `<request> ➔ <state>` status value becomes visible immediately. Runtime is O(1). Side effect: mutates workflow request state and may update `ctx.ui` status.
 - @param[in] workflowRequest {string} Active request token without the `req-` prefix.
@@ -3617,7 +3617,7 @@ mutates `controller.config`.
 - @return {void} No return value.
 - @satisfies REQ-630, REQ-631, REQ-637
 
-### fn `export function resynchronizePersistedTerminalWorkflowState(` (L1261-1280)
+### fn `export function resynchronizePersistedTerminalWorkflowState(` (L1264-1283)
 - @brief Resynchronizes one stale idle controller from the persisted terminal workflow state.
 - @details Extension runtimes are rebound by every pi session replacement (`switchSession`, `/new`, `/resume`, `/fork`, `/reload`), and the replacement instance receives `session_start` synchronously during the switch. When the switch happens inside prompt-orchestration closure, the process-scoped persistence still holds the non-terminal in-flight state of the initiating instance, so the replacement controller skips both restore branches (the session-scoped plan restore and the terminal-state restore) and stays parked on the bootstrap `idle` state even after the initiating instance persists its terminal `done`, `warning`, or `error` transition. This helper adopts that authoritative persisted terminal state into a controller that still reports `idle`, updating the request token and refreshing the status bar, so command-side gates observe the completed agentic flow that exists in context. Terminal adoption additionally freezes a stale in-flight elapsed record through `freezeAdoptedTerminalOrchestrationElapsed(...)` so the adopted controller renders frozen timers and never keeps a live ticker. Every legitimate idle boundary keeps the persisted store non-terminal (fresh bootstrap default, `clearPersistedPromptCommandRuntimeState` after REQ-224 auto-recovery or `/req-wtd` recovery, and the `session_start` `startup|reload` reset whose hook-end persist overwrites the store), so the adoption can never resurrect a reset state. The mutation is intentionally persist-free because the process-scoped store already holds exactly the adopted facts; the next intercepted hook mirrors the healed controller back unchanged. Runtime is O(1) plus one optional status render. No external state is mutated.
 - @param[in] ctx {ExtensionContext | undefined} Optional active extension context used for the status-bar refresh; defaults to the controller's latest cached context.
@@ -3626,7 +3626,7 @@ mutates `controller.config`.
 - @note Complexity: O(1) plus one optional status render.
 - @satisfies REQ-222, REQ-279, REQ-629, REQ-633, REQ-656, REQ-663
 
-### fn `export function updateExtensionStatus(` (L1292-1461)
+### fn `export function updateExtensionStatus(` (L1295-1464)
 - @brief Updates mutable status state for one intercepted lifecycle hook.
 - @details Refreshes stored context usage on every hook, restores persisted elapsed-timer facts during `session_start`, records the one-shot `/new` empty-context reset fact consumed by the next orchestration-start `context_timer` decision, and closes an in-flight orchestration for `startup|reload` by freezing `running_timer` and absorbing its duration into `context_timer` plus `session_timer`, loads the active runtime sound level from persisted config during `session_start`, restores persisted prompt-command metadata when the active session matches a forked execution session, restores the persisted terminal workflow state plus active request for non-reset `session_start` reasons and resets workflow state to `idle` only for `startup|reload`, resynchronizes a stale idle replacement controller from the persisted terminal transition on every non-`session_start` hook so terminal transitions persisted by the initiating instance after the replacement bound stay visible, reconciles that rebound controller's stale in-flight elapsed timers by adopting the persisted frozen timer facts whenever the process-scoped store reports the orchestration closed so live ticking stops at the orchestration end and the accumulated durations stay intact for the next orchestration, and freezes a rebound controller's stale in-flight elapsed record whenever its per-hook prompt-state restore adopted a persisted terminal transition such as a `result` "error" park without driving the elapsed lifecycle so the rendered timers stop at the orchestration end and the hook-end persist stores frozen facts, and freezes a terminal-adopted controller's stale in-flight elapsed record at the `session_start` terminal restore so adopted terminal states never keep ticking, clears the deferred terminal finalization outcome whenever session resets clear prompt-request metadata, records whether the in-flight run belongs to the active prompt request, and promotes the pending prompt-request metadata into the active run on `agent_start` while preserving an already-promoted active request across pi-host agent-run restarts such as overflow compact-and-retry recovery, persists the in-flight agent-run ownership into the process-scoped store, captures the orchestration elapsed at `agent_end` or `agent_settled` (recovering the orchestration start and prompt association from the process-scoped store when the in-memory timer was cleared mid-run) for `%%TIME%%` substitution, closes an unpreserved in-flight orchestration at `session_shutdown` before resetting in-flight workflow states to `idle`, preserves in-memory prompt-command state plus process-scoped persistence across switch-triggered `session_shutdown`, keeps terminal `done|warning|error` states across shutdown, tolerates stale post-replacement render contexts, synchronizes the live ticker with the in-flight orchestration, and re-renders the status bar with the runtime extension identity prefix when configuration is available. Runtime is O(1). Side effects include in-memory state mutation, interval scheduling, process-scoped persistence mutation, and footer-status updates.
 - @param[in] hookName {PiUsereqStatusHookName} Intercepted hook name.
@@ -3636,7 +3636,7 @@ mutates `controller.config`.
 - @return {void} No return value.
 - @satisfies REQ-009, REQ-117, REQ-118, REQ-119, REQ-123, REQ-124, REQ-125, REQ-159, REQ-169, REQ-187, REQ-217, REQ-221, REQ-278, REQ-279, REQ-280, REQ-285, REQ-421, REQ-461, REQ-803, REQ-804, REQ-807, REQ-808, REQ-809
 
-### fn `export function disposePiUsereqStatusController(` (L1470-1476)
+### fn `export function disposePiUsereqStatusController(` (L1473-1479)
 - @brief Disposes the pi-usereq status controller.
 - @details Stops the live ticker, clears the cached context pointer, and latches `disposed` so no later transition can restart the live ticker on this controller. pi delivers every post-`session_shutdown` lifecycle hook to the replacement-session controller, which owns live ticking; a switch-triggered shutdown therefore must leave the initiating controller without a ticker even when the still-running command handler records the post-handoff `running` transition through the valid replacement-session context, while one-shot renders and process-scoped persistence driven by that handler stay allowed. The last captured status snapshot stays available for inspection until the controller object itself is discarded. Runtime is O(1). Side effects are limited to interval disposal and in-memory state mutation.
 - @param[in,out] controller {PiUsereqStatusController} Mutable status controller.
@@ -3689,31 +3689,31 @@ mutates `controller.config`.
 |`resolveModelContextWindowTokens`|fn||699-706|export function resolveModelContextWindowTokens(|
 |`refreshContextUsage`|fn||718-723|function refreshContextUsage(|
 |`resolveContextUsageIconText`|fn||732-749|function resolveContextUsageIconText(|
-|`formatContextUsageBar`|fn||759-771|function formatContextUsageBar(|
-|`formatStatusDuration`|fn||780-792|function formatStatusDuration(durationMs: number): string|
-|`twoDigit`|fn||786-787|const twoDigit = (value: number): string => String(value)...|
-|`resolveElapsedTimerSnapshot`|fn||802-820|function resolveElapsedTimerSnapshot(|
-|`formatElapsedStatusValue`|fn||834-840|function formatElapsedStatusValue(|
-|`formatToolStatusValue`|fn||849-851|function formatToolStatusValue(config: UseReqConfig): string|
-|`formatCheckStatusValue`|fn||860-865|function formatCheckStatusValue(config: UseReqConfig): st...|
-|`formatStatusField`|fn||876-882|function formatStatusField(|
-|`formatRenderedStatusField`|fn||894-900|function formatRenderedStatusField(|
-|`formatWorkflowStateValue`|fn||918-930|function formatWorkflowStateValue(|
-|`resolvePiUsereqRuntimeSoundLevel`|fn||940-945|function resolvePiUsereqRuntimeSoundLevel(|
-|`formatExtensionIdentityStatusField`|fn||954-959|function formatExtensionIdentityStatusField(|
-|`buildPiUsereqStatusText`|fn||972-999|function buildPiUsereqStatusText(|
-|`stopStatusTicker`|fn||1009-1014|function stopStatusTicker(controller: PiUsereqStatusContr...|
-|`syncPiUsereqStatusTicker`|fn||1036-1065|function syncPiUsereqStatusTicker(|
-|`createPiUsereqStatusController`|fn||1073-1100|export function createPiUsereqStatusController(): PiUsere...|
-|`setPiUsereqStatusConfig`|fn||1113-1118|export function setPiUsereqStatusConfig(|
-|`getPiUsereqRuntimeSoundLevel`|fn||1127-1131|export function getPiUsereqRuntimeSoundLevel(|
-|`setPiUsereqRuntimeSoundLevel`|fn||1142-1152|export function setPiUsereqRuntimeSoundLevel(|
-|`renderPiUsereqStatus`|fn||1162-1193|export function renderPiUsereqStatus(|
-|`setPiUsereqWorkflowState`|fn||1204-1228|export function setPiUsereqWorkflowState(|
-|`setPiUsereqWorkflowRequest`|fn||1239-1250|export function setPiUsereqWorkflowRequest(|
-|`resynchronizePersistedTerminalWorkflowState`|fn||1261-1280|export function resynchronizePersistedTerminalWorkflowState(|
-|`updateExtensionStatus`|fn||1292-1461|export function updateExtensionStatus(|
-|`disposePiUsereqStatusController`|fn||1470-1476|export function disposePiUsereqStatusController(|
+|`formatContextUsageBar`|fn||759-774|function formatContextUsageBar(|
+|`formatStatusDuration`|fn||783-795|function formatStatusDuration(durationMs: number): string|
+|`twoDigit`|fn||789-790|const twoDigit = (value: number): string => String(value)...|
+|`resolveElapsedTimerSnapshot`|fn||805-823|function resolveElapsedTimerSnapshot(|
+|`formatElapsedStatusValue`|fn||837-843|function formatElapsedStatusValue(|
+|`formatToolStatusValue`|fn||852-854|function formatToolStatusValue(config: UseReqConfig): string|
+|`formatCheckStatusValue`|fn||863-868|function formatCheckStatusValue(config: UseReqConfig): st...|
+|`formatStatusField`|fn||879-885|function formatStatusField(|
+|`formatRenderedStatusField`|fn||897-903|function formatRenderedStatusField(|
+|`formatWorkflowStateValue`|fn||921-933|function formatWorkflowStateValue(|
+|`resolvePiUsereqRuntimeSoundLevel`|fn||943-948|function resolvePiUsereqRuntimeSoundLevel(|
+|`formatExtensionIdentityStatusField`|fn||957-962|function formatExtensionIdentityStatusField(|
+|`buildPiUsereqStatusText`|fn||975-1002|function buildPiUsereqStatusText(|
+|`stopStatusTicker`|fn||1012-1017|function stopStatusTicker(controller: PiUsereqStatusContr...|
+|`syncPiUsereqStatusTicker`|fn||1039-1068|function syncPiUsereqStatusTicker(|
+|`createPiUsereqStatusController`|fn||1076-1103|export function createPiUsereqStatusController(): PiUsere...|
+|`setPiUsereqStatusConfig`|fn||1116-1121|export function setPiUsereqStatusConfig(|
+|`getPiUsereqRuntimeSoundLevel`|fn||1130-1134|export function getPiUsereqRuntimeSoundLevel(|
+|`setPiUsereqRuntimeSoundLevel`|fn||1145-1155|export function setPiUsereqRuntimeSoundLevel(|
+|`renderPiUsereqStatus`|fn||1165-1196|export function renderPiUsereqStatus(|
+|`setPiUsereqWorkflowState`|fn||1207-1231|export function setPiUsereqWorkflowState(|
+|`setPiUsereqWorkflowRequest`|fn||1242-1253|export function setPiUsereqWorkflowRequest(|
+|`resynchronizePersistedTerminalWorkflowState`|fn||1264-1283|export function resynchronizePersistedTerminalWorkflowState(|
+|`updateExtensionStatus`|fn||1295-1464|export function updateExtensionStatus(|
+|`disposePiUsereqStatusController`|fn||1473-1479|export function disposePiUsereqStatusController(|
 
 
 ---

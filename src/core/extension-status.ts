@@ -750,11 +750,11 @@ function resolveContextUsageIconText(
 
 /**
  * @brief Formats one icon-based context-usage gauge rendered as the `usage` status-bar field value.
- * @details Renders the documented gauge icon with the same non-error status-value theme token used by `status` below `90%`, switches to theme `error` for `>=90%`, and enables terminal blink only for `>=100%`. Runtime is O(1). No external state is mutated.
+ * @details Renders the documented gauge icon with the same non-error status-value theme token used by `status` for the `>0-<90` percent range, renders the `0` percent and unavailable snapshot as the bright-green ANSI `▕_▏` icon through the raw SGR `92` foreground escape with trailing reset, switches to theme `error` for `>=90%`, and enables terminal blink only for `>=100%`. Runtime is O(1). No external state is mutated.
  * @param[in] theme {StatusThemeAdapter} Normalized status theme.
  * @param[in] contextUsage {ContextUsage | undefined} Normalized context snapshot.
  * @return {string} Rendered fixed-width gauge icon.
- * @satisfies REQ-122, REQ-126, REQ-127, REQ-128, REQ-233, REQ-284
+ * @satisfies REQ-122, REQ-126, REQ-127, REQ-128, REQ-233, REQ-284, REQ-936
  */
 function formatContextUsageBar(
   theme: StatusThemeAdapter,
@@ -766,6 +766,9 @@ function formatContextUsageBar(
   }
   if (percent >= 90) {
     return theme.colorize("error", "▕█▏");
+  }
+  if (percent <= 0) {
+    return "\u001b[92m▕_▏\u001b[0m";
   }
   return theme.value(resolveContextUsageIconText(contextUsage));
 }

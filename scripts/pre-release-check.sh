@@ -2,8 +2,8 @@
 ##
 # @file scripts/pre-release-check.sh
 # @brief Executes the official pi-usereq pre-release verification gate.
-# @details Resolves the repository root from this script's own location and runs the mandatory pre-release stages in fixed order: environment preflight (`git`, `node`, `npm` presence plus the Node.js major-version `>= 24` engine gate), strict TypeScript type-check (`node_modules/.bin/tsc --noEmit`), the full test suite (`npm test`), release packaging into one `TMPDIR` temporary build directory through `npm pack --pack-destination <temporary-directory>`, and validation of that temporary tarball. The gate stops at the first failing stage, prints one status banner per stage, exits `0` only after every stage succeeds, and exits non-zero otherwise. Toolchain provisioning is opt-in: `--install` runs one `npm ci` pass before stage 1 and before the pre-run inventory snapshot, while the default reuses the existing `node_modules` tree, so provisioning never alters the snapshot diff baseline; `--help` prints usage and unknown options exit with code `2`. Artifact validation verifies the temporary `pi-usereq-<version>.tgz` tarball for existence, non-zero size, and the required `package.json`, `LICENSE`, `README.md`, `src/index.ts`, and `scripts/pi-usereq.js` entries. The gate performs no operation on `dist/` and never creates, reads, verifies, or deletes any `dist/` entry, so its behavior is independent from `dist/` content. After the stages finish, the gate removes every repository entry its stages created — build outputs and intermediate files included, `dist/` entries excluded — by diffing the pre-run and post-run `git status --porcelain --untracked-files=normal --ignored` inventories and deletes the temporary build directory with its generated tarball on every exit path, keeping `node_modules`, every `dist/` entry, and every pre-existing or tracked-status entry untouched. Cleanup runs on success, failure, and signal-induced exits while preserving the first failing stage exit code. Runtime is dominated by `npm test`, `npm pack`, and the optional `npm ci`. Side effects include optional `node_modules` replacement, npm lifecycle scripts, child process spawning, temporary build directory creation and removal, and deletion of run-created repository entries.
-# @satisfies DES-029, REQ-491, REQ-492, REQ-493, REQ-494, REQ-495, REQ-496, REQ-497, REQ-498, REQ-572, REQ-573, REQ-574, REQ-604, REQ-605, REQ-606, REQ-642, REQ-643
+# @details Resolves the repository root from this script's own location and runs the mandatory pre-release stages in fixed order: environment preflight (`git`, `node`, `npm` presence plus the Node.js major-version `>= 24` engine gate), the static source check (`cli-usereq static-check --prj-base <repository root>`), strict TypeScript type-check (`node_modules/.bin/tsc --noEmit`), the full test suite (`npm test`), release packaging into one `TMPDIR` temporary build directory through `npm pack --pack-destination <temporary-directory>`, and validation of that temporary tarball. The gate stops at the first failing stage, prints one status banner per stage, exits `0` only after every stage succeeds, and exits non-zero otherwise. The static source check runs in the gate initial part before every build verification stage and fails the gate when `cli-usereq` is not found on `PATH`. Toolchain provisioning is opt-in: `--install` runs one `npm ci` pass before stage 1 and before the pre-run inventory snapshot, while the default reuses the existing `node_modules` tree, so provisioning never alters the snapshot diff baseline; `--help` prints usage and unknown options exit with code `2`. Artifact validation verifies the temporary `pi-usereq-<version>.tgz` tarball for existence, non-zero size, and the required `package.json`, `LICENSE`, `README.md`, `src/index.ts`, and `scripts/pi-usereq.js` entries. The gate performs no operation on `dist/` and never creates, reads, verifies, or deletes any `dist/` entry, so its behavior is independent from `dist/` content. After the stages finish, the gate removes every repository entry its stages created — build outputs and intermediate files included, `dist/` entries excluded — by diffing the pre-run and post-run `git status --porcelain --untracked-files=normal --ignored` inventories and deletes the temporary build directory with its generated tarball on every exit path, keeping `node_modules`, every `dist/` entry, and every pre-existing or tracked-status entry untouched. Cleanup runs on success, failure, and signal-induced exits while preserving the first failing stage exit code. Runtime is dominated by `npm test`, `npm pack`, and the optional `npm ci`. Side effects include optional `node_modules` replacement, npm lifecycle scripts, child process spawning, temporary build directory creation and removal, and deletion of run-created repository entries.
+# @satisfies DES-029, REQ-491, REQ-492, REQ-493, REQ-494, REQ-495, REQ-496, REQ-497, REQ-498, REQ-572, REQ-573, REQ-574, REQ-604, REQ-605, REQ-606, REQ-642, REQ-643, REQ-937, REQ-938
 ##
 
 set -euo pipefail
@@ -143,10 +143,11 @@ Usage: scripts/pre-release-check.sh [--install]
 
 Runs the official pre-release verification gate from the repository root:
   1. Environment preflight: git, node (major >= 24), npm availability
-  2. Strict type-check: node_modules/.bin/tsc --noEmit
-  3. Full test suite: npm test
-  4. Release packaging: npm pack into one TMPDIR temporary build directory
-  5. Release artifact validation: temporary pi-usereq-<version>.tgz structure
+  2. Static source check: cli-usereq static-check --prj-base <repository-root>
+  3. Strict type-check: node_modules/.bin/tsc --noEmit
+  4. Full test suite: npm test
+  5. Release packaging: npm pack into one TMPDIR temporary build directory
+  6. Release artifact validation: temporary pi-usereq-<version>.tgz structure
 
 Options:
   --install       Provision the toolchain with npm ci before stage 1
@@ -217,6 +218,20 @@ check_environment() {
     die "Node.js major >= 24 required (engines.node >=24.0.0), detected major: ${node_major}"
   fi
   printf 'node %s detected; Node major %s satisfies engines.node >=24.0.0\n' "$(node --version)" "${node_major}"
+}
+
+##
+# @brief Runs the static source check pre-flight stage through `cli-usereq`.
+# @details Probes `cli-usereq` on `PATH` first and fails the gate when the program is unavailable, then executes `cli-usereq static-check --prj-base "${REPO_ROOT}"` from the repository root so the static source verification covers the configured project surface before any build verification stage runs. Runtime is dominated by the `cli-usereq` analysis pass. Side effects are limited to child process spawning and read-only repository probing.
+# @return {void} No return value on success.
+# @retval {never} Exits `1` through `die(...)` when `cli-usereq` is missing from `PATH`; exits through `run_stage(...)` with `1` when the static check reports issues.
+# @satisfies REQ-937, REQ-938
+##
+run_static_source_check() {
+  if ! command -v cli-usereq >/dev/null 2>&1; then
+    die "required command not found on PATH: cli-usereq"
+  fi
+  cli-usereq static-check --prj-base "${REPO_ROOT}"
 }
 
 ##
@@ -299,10 +314,10 @@ run_test_suite() {
 
 ##
 # @brief Parses gate options and executes every stage in the documented order.
-# @details Accepts exactly `--install`, `-h`, and `--help`; rejects every other option with the usage document on stderr and exit code `2`; changes the working directory to the resolved repository root, runs the optional `--install` provisioning pass before the pre-run repository inventory snapshot and before stage 1, creates the `TMPDIR` temporary build directory, dispatches the five stages in order, prints the final success summary, and lets the exit trap remove the temporary build directory plus repository entries created by the stages before the process returns the gate exit code. Provisioning precedes the snapshot, so `npm ci` cannot alter the snapshot diff baseline. Never creates, reads, verifies, or deletes any `dist/` entry. Runtime is the aggregate of all stages. Side effects are those of the dispatched stages plus temporary-directory and run-created artifact removal at exit.
+# @details Accepts exactly `--install`, `-h`, and `--help`; rejects every other option with the usage document on stderr and exit code `2`; changes the working directory to the resolved repository root, runs the optional `--install` provisioning pass before the pre-run repository inventory snapshot and before stage 1, creates the `TMPDIR` temporary build directory, dispatches the six stages in order, prints the final success summary, and lets the exit trap remove the temporary build directory plus repository entries created by the stages before the process returns the gate exit code. Provisioning precedes the snapshot, so `npm ci` cannot alter the snapshot diff baseline. Never creates, reads, verifies, or deletes any `dist/` entry. Runtime is the aggregate of all stages. Side effects are those of the dispatched stages plus temporary-directory and run-created artifact removal at exit.
 # @param[in] arguments {string...} Raw command-line arguments passed to the script.
 # @return {void} No return value on success; exits non-zero on any failure.
-# @satisfies REQ-491, REQ-492, REQ-493, REQ-494, REQ-495, REQ-496, REQ-497, REQ-498, REQ-572, REQ-573, REQ-574, REQ-604, REQ-605, REQ-606, REQ-642, REQ-643
+# @satisfies REQ-491, REQ-492, REQ-493, REQ-494, REQ-495, REQ-496, REQ-497, REQ-498, REQ-572, REQ-573, REQ-574, REQ-604, REQ-605, REQ-606, REQ-642, REQ-643, REQ-937, REQ-938
 ##
 main() {
   while [[ $# -gt 0 ]]; do
@@ -334,11 +349,12 @@ main() {
     provisioning_label='disabled (default, reusing node_modules)'
   fi
   printf 'temporary build directory: %s\ntoolchain provisioning: %s\nartifact cleanup: enabled (removes entries created by this run; keeps node_modules and every dist/ entry)\n' "${PRC_TEMP_BUILD_DIR}" "${provisioning_label}"
-  run_stage 'stage 1/5: environment preflight (git, node >=24, npm)' check_environment
-  run_stage 'stage 2/5: strict type-check (tsc --noEmit)' run_type_check
-  run_stage 'stage 3/5: full test suite (npm test)' run_test_suite
-  run_stage 'stage 4/5: release packaging (npm pack into the temporary build directory)' run_release_pack
-  run_stage 'stage 5/5: release artifact validation (temporary pi-usereq-<version>.tgz)' validate_release_artifacts
+  run_stage 'stage 1/6: environment preflight (git, node >=24, npm)' check_environment
+  run_stage 'stage 2/6: static source check (cli-usereq static-check --prj-base)' run_static_source_check
+  run_stage 'stage 3/6: strict type-check (tsc --noEmit)' run_type_check
+  run_stage 'stage 4/6: full test suite (npm test)' run_test_suite
+  run_stage 'stage 5/6: release packaging (npm pack into the temporary build directory)' run_release_pack
+  run_stage 'stage 6/6: release artifact validation (temporary pi-usereq-<version>.tgz)' validate_release_artifacts
   printf '\npre-release check: all stages passed.\n'
 }
 

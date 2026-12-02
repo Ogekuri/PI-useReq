@@ -1,7 +1,7 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.200"
+version: "0.0.201"
 date: "2026-12-02"
 author: "OpenAI Codex"
 scope:
@@ -115,7 +115,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **DES-026**: MUST implement `--help`, `--ver|--version`, `--upgrade [--dev|--develop] [--force]`, and `--uninstall` handlers in `src/core/package-manager.ts` with injectable fetch, spawn, logger, and stdout dependencies.
 - **DES-027**: MUST dispatch management commands from `src/cli.ts` `main(...)` before standard flag parsing, scheduling the async handler and assigning its exit code to `process.exitCode` on completion.
 - **DES-028**: MUST declare `package.json` `bin` entry `pi-usereq` pointing to the shebang `scripts/pi-usereq.js` launcher that registers the bundled tsx ESM loader and invokes `main` from `src/cli.ts`.
-- **DES-029**: MUST implement the official pre-release verification gate in `scripts/pre-release-check.sh` as a standalone bash process using `git`, `npm`, `node`, and core shell utilities only.
+- **DES-029**: MUST implement the official pre-release verification gate in `scripts/pre-release-check.sh` as a standalone bash process using `git`, `npm`, `node`, `cli-usereq`, and core shell utilities only.
 - **DES-030**: MUST implement pi-usereq launcher deployment plus removal helpers in one dedicated `src/core/bin-deploy.ts` module outside `src/index.ts` business logic.
 - **DES-031**: MUST implement `~/bin` launcher deployment plus removal helpers in the same dedicated `src/core/bin-deploy.ts` module outside `src/index.ts` business logic.
 - **DES-032**: MUST implement the configuration CLI schema, path resolution, typed validation, schema projection, and atomic persistence in `src/core/config-cli-schema.ts` and `src/core/config-cli.ts`.
@@ -296,7 +296,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-808**: MUST update `running_timer`, `context_timer`, and `session_timer` concurrently through one shared live update logic while an orchestration is in flight.
 - **REQ-809**: MUST preserve elapsed-timer accumulators and the in-flight orchestration record across session replacement within the same pi process.
 - **REQ-810**: MUST NOT render `running_timer` above `context_timer` nor `context_timer` above `session_timer`.
-- **REQ-126**: MUST render `usage` gauge icons below 90 percent with the same non-error theme token used by `status`, and theme `error` at 90 percent or above.
+- **REQ-126**: MUST render `usage` gauge icons `▕▂▏`, `▕▄▏`, and `▕▆▏` below 90 percent with the same non-error theme token used by `status`, and theme `error` at 90 percent or above.
+- **REQ-936**: MUST render `usage` as bright-green ANSI `▕_▏` when normalized usage is `0` percent or unavailable.
 - **REQ-127**: MUST render `usage` as non-blinking theme `error` `▕█▏` when normalized usage is `>=90-<100` percent.
 - **REQ-233**: MUST render `usage` as blinking theme `error` `▕█▏` when normalized usage is `>=100` percent and terminal blink control is supported.
 - **REQ-128**: MUST render `usage` as theme `error` `▕█▏` when normalized usage is `>=100` percent and terminal blink control is unavailable.
@@ -696,8 +697,10 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-489**: MUST resolve the npmjs latest version from the manifest `dist-tags.latest` field, falling back to the highest semver-ordered manifest `versions` entry, and MUST NOT resolve any version when the manifest exposes neither.
 
 - **REQ-490**: MUST execute analysis commands using installation-owned TypeScript implementations and declared dependencies independently of the external req application and its source checkout.
-- **REQ-491**: MUST make `scripts/pre-release-check.sh` execute, in order, environment preflight with the Node 24 engine gate, strict `tsc --noEmit`, full `npm test`, and temporary-directory release packaging plus validation.
+- **REQ-491**: MUST make `scripts/pre-release-check.sh` execute, in order, environment preflight with the Node 24 engine gate, the `cli-usereq` static source check, strict `tsc --noEmit`, full `npm test`, and temporary-directory release packaging plus validation.
 - **REQ-492**: MUST make `scripts/pre-release-check.sh` stop at the first failing stage, print one status banner per stage, exit `0` only after every stage succeeds, and exit non-zero otherwise.
+- **REQ-937**: MUST make `scripts/pre-release-check.sh` run `cli-usereq static-check --prj-base <repository root>` in the gate initial part before every build verification stage.
+- **REQ-938**: MUST make `scripts/pre-release-check.sh` fail when `cli-usereq` is not found on `PATH`.
 - **REQ-493**: MUST make `scripts/pre-release-check.sh` accept `--install`, print usage for `--help`, and reject unknown options with non-zero exit.
 - **REQ-494**: MUST make `scripts/pre-release-check.sh` resolve the repository root from its own script location and execute every stage from that root regardless of the caller working directory.
 - **REQ-495**: MUST make `scripts/pre-release-check.sh` capture the repository `git status --porcelain --ignored` inventory after optional toolchain provisioning and before executing any stage.
@@ -1038,7 +1041,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-063**: MUST verify elapsed timers survive `session_start` reason `new`, reset to zero on `session_start` reason `startup`, and close an in-flight orchestration on `session_start` reason `reload`.
 - **TST-045**: MUST verify default configuration enables auto git commit, disables debug, notify, and Pushover globally, initializes sound to `none`, and persists the documented notify and Pushover templates.
 - **TST-051**: MUST verify sound routing honors the active runtime sound state and completed/interrupted/failed sound toggles.
-- **TST-035**: MUST verify unavailable or 0-percent context usage renders `▕_▏` with the same non-error theme token used by `status`.
+- **TST-035**: MUST verify unavailable or 0-percent context usage renders `▕_▏` in bright-green ANSI color.
 - **TST-096**: MUST verify context usage `>0-<25`, `>=25-<50`, `>=50-<75`, and `>=75-<90` render `▕▂▏`, `▕▄▏`, `▕▆▏`, and `▕█▏` with the same non-error theme token used by `status`.
 - **TST-036**: MUST verify context usage `>=90-<100` renders non-blinking error `▕█▏`, and `>=100` renders blinking error `▕█▏` or non-blinking error `▕█▏` when blink control is unavailable.
 - **TST-095**: MUST verify status-bar `branch` renders the active branch prefixed with `⎇ `, resolves from current `context-path` git HEAD, and refreshes across worktree switches plus base-path restoration.
