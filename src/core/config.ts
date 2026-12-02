@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ReqError } from "./errors.js";
+import { getStaticCheckDefaultConfig } from "./static-check-default-config.js";
 import {
   buildRuntimePathContext,
   buildRuntimePathFacts,
@@ -168,267 +169,25 @@ export function normalizeContextFilesFlag(value: unknown): boolean {
   return typeof value === "boolean" ? value : DEFAULT_CONTEXT_FILES_FLAG;
 }
 /**
- * @brief Defines the canonical supported static-check language order used by default config serialization.
- * @details The array lists every supported user-configurable language exactly once so default config builders and config serializers can emit deterministic per-language records. Access complexity is O(1).
+ * @brief Holds the static-check default configuration loaded from the bundled external resource at module bootstrap.
+ * @details Binds once to the shared `static-check-default-config.json` payload loaded during module bootstrap from `<installation-path>/resources`; the module stores the documented default static-check language inventory and every default per-language checker entry in that distributed external JSON file and derives all default-config management logic from it. Runtime is O(1). No external state is mutated.
+ * @satisfies REQ-927, REQ-928
  */
-export const DEFAULT_STATIC_CHECK_LANGUAGES = [
-  "C",
-  "C#",
-  "C++",
-  "Elixir",
-  "Go",
-  "Haskell",
-  "Java",
-  "JavaScript",
-  "Kotlin",
-  "Lua",
-  "Perl",
-  "PHP",
-  "Python",
-  "Ruby",
-  "Rust",
-  "Scala",
-  "Shell",
-  "Swift",
-  "TypeScript",
-  "Zig",
-] as const;
+const STATIC_CHECK_DEFAULT_CONFIG = getStaticCheckDefaultConfig();
 
 /**
- * @brief Defines the default static-check entries per language.
- * @details Seeds the documented default Command checker lists for every canonical supported language while languages omitted from the map default to empty checker lists. Directory-scan-capable shipped checkers (`cppcheck`, `ruff`, `eslint`) default to `scan-by-dir: true`; crate-level shipped checkers (`cargo clippy`, `cargo geiger`, `dotnet build`) default to `scan-by-crate: true`; the shipped `ruff` entry carries `check --output-format concise --no-fix` so persisted fix settings can neither mutate the source nor mask the concise one-line violations, and the shipped `cargo geiger` entry carries `geiger --locked --quiet --output-format GitHubMarkdown --color never` with no shell operator so the original process exit status stays observable; the config-file-scan-capable shipped `tsc` compiler checker defaults to `scan-by-config: true` with the common `["--noEmit", "--pretty", "false"]` params shared by its config-file execution and its batched per-file fallback; every other shipped entry, including the PATH-resolved security checkers `clang-tidy`, `flawfinder`, and `bandit`, defaults to `false`. The shipped checker parameters are fixed: the C and C++ `cppcheck` entries carry `--quiet` plus the single-quoted atomic `--template='{file}:{line}:{column}: {severity}: {message} [{id}]'` and `--template-location='{file}:{line}:{column}: note: {info}'` diagnostic templates, the C and C++ `clang-tidy` entries carry the quoted `--checks="-*,clang-analyzer-*,cert-*"` filter plus `--quiet --use-color=false`, the C and C++ `clang-format` entries carry `--dry-run --Werror --fno-color-diagnostics --ferror-limit=0 --fail-on-incomplete-format`, `flawfinder` carries `--minlevel=3 --error-level=3 --singleline --columns --quiet --dataonly --omittime`, `bandit` carries `-q -r -f custom --msg-template "{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}"`, and the `JavaScript` and `TypeScript` `eslint` entries carry `--format stylish --no-color` while the `JavaScript` language seeds `node --check`. The C# `dotnet` entry carries `build --no-restore --nologo --verbosity quiet --tl:off -p:RunAnalyzers=true -p:GenerateFullPaths=true -clp:NoSummary`, the Java `pmd` entry carries `check --format text --no-progress --rulesets rulesets/java/quickstart.xml --dir`, the Go `staticcheck` entry carries `-f text`, the Ruby `rubocop` entry carries `--format simple --no-color`, the PHP `phpstan` entry carries `analyse --level=5 --error-format=raw --no-progress --no-ansi`, the Swift `swiftlint` entry carries `lint --quiet --reporter xcode`, the Kotlin `detekt` entry carries `--input`, the Scala `scala-cli` entry carries `compile --server=false -O -deprecation -O -unchecked -O -color -O never`, the Lua `luacheck` entry carries `--formatter plain --no-color --codes --no-cache`, the Shell `shellcheck` entry carries `--format=gcc --color=never`, the Perl `perlcritic` entry carries `--verbose "%f:%l:%c: severity=%s [%p] %m\n"`, the Haskell `hlint` entry carries `--no-summary`, the Zig `zig` entry carries `ast-check`, and the Elixir `mix` entry carries `credo suggest --strict --format flycheck`. The new-language entries `pmd`, `staticcheck`, `rubocop`, `phpstan`, `swiftlint`, `detekt`, `scala-cli`, `luacheck`, `shellcheck`, `perlcritic`, `hlint`, `zig`, and `mix` carry no scan flag so REQ-696 dispatches them once per collected file path. Quote-bearing shipped tokens stay shell-balanced: REQ-902 routes vectors whose tokens carry shell control operators, double quotes, or whitespace through system-shell mode, and REQ-910 renders double-quote-bearing and single-quote-bearing tokens verbatim per stored token so the shell strips the protective quotes before the executable observes them. Operator-free shipped vectors such as `cargo clippy` keep direct argv execution per REQ-903. Access complexity is O(1).
- * @satisfies REQ-250, REQ-251, REQ-340, REQ-699, REQ-853, REQ-855, REQ-857, REQ-858, REQ-859, REQ-900, REQ-901, REQ-904, REQ-905, REQ-906, REQ-907, REQ-908, REQ-909, REQ-913, REQ-914, REQ-915, REQ-916, REQ-917, REQ-918, REQ-919, REQ-920, REQ-921, REQ-922, REQ-923, REQ-924, REQ-925, REQ-926
+ * @brief Defines the canonical supported static-check language order loaded at bootstrap from the bundled external resource.
+ * @details The array lists every supported user-configurable language exactly once in the order persisted by the distributed `static-check-default-config.json` payload so default config builders and config serializers can emit deterministic per-language records. Access complexity is O(1).
+ * @satisfies REQ-927, REQ-928
  */
-const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
-  C: [
-    {
-      module: "Command",
-      cmd: "cppcheck",
-      params: [
-        "--error-exitcode=1",
-        "--enable=warning,style,performance,portability",
-        "--std=c11",
-        "--quiet",
-        "--template='{file}:{line}:{column}: {severity}: {message} [{id}]'",
-        "--template-location='{file}:{line}:{column}: note: {info}'",
-      ],
-      "scan-by-dir": true,
-    },
-    {
-      module: "Command",
-      cmd: "clang-format",
-      params: ["--dry-run", "--Werror", "--fno-color-diagnostics", "--ferror-limit=0", "--fail-on-incomplete-format"],
-    },
-    {
-      module: "Command",
-      cmd: "clang-tidy",
-      params: ["--checks=\"-*,clang-analyzer-*,cert-*\"", "--quiet", "--use-color=false"],
-    },
-    {
-      module: "Command",
-      cmd: "flawfinder",
-      params: ["--minlevel=3", "--error-level=3", "--singleline", "--columns", "--quiet", "--dataonly", "--omittime"],
-    },
-  ],
-  "C++": [
-    {
-      module: "Command",
-      cmd: "cppcheck",
-      params: [
-        "--error-exitcode=1",
-        "--enable=warning,style,performance,portability",
-        "--std=c++20",
-        "--quiet",
-        "--template='{file}:{line}:{column}: {severity}: {message} [{id}]'",
-        "--template-location='{file}:{line}:{column}: note: {info}'",
-      ],
-      "scan-by-dir": true,
-    },
-    {
-      module: "Command",
-      cmd: "clang-format",
-      params: ["--dry-run", "--Werror", "--fno-color-diagnostics", "--ferror-limit=0", "--fail-on-incomplete-format"],
-    },
-    {
-      module: "Command",
-      cmd: "clang-tidy",
-      params: ["--checks=\"-*,clang-analyzer-*,cert-*\"", "--quiet", "--use-color=false"],
-    },
-    {
-      module: "Command",
-      cmd: "flawfinder",
-      params: ["--minlevel=3", "--error-level=3", "--singleline", "--columns", "--quiet", "--dataonly", "--omittime"],
-    },
-  ],
-  Python: [
-    {
-      module: "Command",
-      cmd: "pyright",
-      params: ["--outputjson"],
-    },
-    {
-      module: "Command",
-      cmd: "ruff",
-      params: ["check", "--output-format", "concise", "--no-fix"],
-      "scan-by-dir": true,
-    },
-    {
-      module: "Command",
-      cmd: "bandit",
-      params: ["-q", "-r", "-f", "custom", "--msg-template", "\"{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}\""],
-    },
-  ],
-  JavaScript: [
-    {
-      module: "Command",
-      cmd: "node",
-      params: ["--check"],
-    },
-    {
-      module: "Command",
-      cmd: "eslint",
-      params: ["--format", "stylish", "--no-color"],
-      "scan-by-dir": true,
-    },
-  ],
-  TypeScript: [
-    {
-      module: "Command",
-      cmd: "eslint",
-      params: ["--format", "stylish", "--no-color"],
-      "scan-by-dir": true,
-    },
-    {
-      module: "Command",
-      cmd: "tsc",
-      params: ["--noEmit", "--pretty", "false"],
-      "scan-by-config": true,
-    },
-  ],
-  Rust: [
-    {
-      module: "Command",
-      cmd: "cargo",
-      params: ["clippy", "--quiet", "--color", "never", "--message-format=short", "--", "-D", "warnings"],
-      "scan-by-crate": true,
-    },
-    {
-      module: "Command",
-      cmd: "cargo",
-      params: ["geiger", "--locked", "--quiet", "--output-format", "GitHubMarkdown", "--color", "never"],
-      "scan-by-crate": true,
-    },
-  ],
-  "C#": [
-    {
-      module: "Command",
-      cmd: "dotnet",
-      params: [
-        "build",
-        "--no-restore",
-        "--nologo",
-        "--verbosity",
-        "quiet",
-        "--tl:off",
-        "-p:RunAnalyzers=true",
-        "-p:GenerateFullPaths=true",
-        "-clp:NoSummary",
-      ],
-      "scan-by-crate": true,
-    },
-  ],
-  Elixir: [
-    {
-      module: "Command",
-      cmd: "mix",
-      params: ["credo", "suggest", "--strict", "--format", "flycheck"],
-    },
-  ],
-  Go: [
-    {
-      module: "Command",
-      cmd: "staticcheck",
-      params: ["-f", "text"],
-    },
-  ],
-  Haskell: [
-    {
-      module: "Command",
-      cmd: "hlint",
-      params: ["--no-summary"],
-    },
-  ],
-  Java: [
-    {
-      module: "Command",
-      cmd: "pmd",
-      params: ["check", "--format", "text", "--no-progress", "--rulesets", "rulesets/java/quickstart.xml", "--dir"],
-    },
-  ],
-  Kotlin: [
-    {
-      module: "Command",
-      cmd: "detekt",
-      params: ["--input"],
-    },
-  ],
-  Lua: [
-    {
-      module: "Command",
-      cmd: "luacheck",
-      params: ["--formatter", "plain", "--no-color", "--codes", "--no-cache"],
-    },
-  ],
-  Perl: [
-    {
-      module: "Command",
-      cmd: "perlcritic",
-      params: ["--verbose", "%f:%l:%c: severity=%s [%p] %m\\n"],
-    },
-  ],
-  PHP: [
-    {
-      module: "Command",
-      cmd: "phpstan",
-      params: ["analyse", "--level=5", "--error-format=raw", "--no-progress", "--no-ansi"],
-    },
-  ],
-  Ruby: [
-    {
-      module: "Command",
-      cmd: "rubocop",
-      params: ["--format", "simple", "--no-color"],
-    },
-  ],
-  Scala: [
-    {
-      module: "Command",
-      cmd: "scala-cli",
-      params: ["compile", "--server=false", "-O", "-deprecation", "-O", "-unchecked", "-O", "-color", "-O", "never"],
-    },
-  ],
-  Shell: [
-    {
-      module: "Command",
-      cmd: "shellcheck",
-      params: ["--format=gcc", "--color=never"],
-    },
-  ],
-  Swift: [
-    {
-      module: "Command",
-      cmd: "swiftlint",
-      params: ["lint", "--quiet", "--reporter", "xcode"],
-    },
-  ],
-  Zig: [
-    {
-      module: "Command",
-      cmd: "zig",
-      params: ["ast-check"],
-    },
-  ],
-};
+export const DEFAULT_STATIC_CHECK_LANGUAGES: readonly string[] = STATIC_CHECK_DEFAULT_CONFIG.languages;
+
+/**
+ * @brief Holds the default static-check entries per language loaded at bootstrap from the bundled external resource.
+ * @details Binds the documented default Command checker lists distributed in `static-check-default-config.json` for every canonical supported language while languages omitted from the map default to empty checker lists. Directory-scan-capable shipped checkers (`cppcheck`, `ruff`, `eslint`) carry `scan-by-dir: true`; crate-level shipped checkers (`cargo clippy`, `cargo geiger`, `dotnet build`) carry `scan-by-crate: true`; the config-file-scan-capable shipped `tsc` compiler checker carries `scan-by-config: true`; every other shipped entry defaults to `false`. Access complexity is O(1).
+ * @satisfies REQ-250, REQ-251, REQ-340, REQ-699, REQ-853, REQ-855, REQ-857, REQ-858, REQ-859, REQ-900, REQ-901, REQ-904, REQ-905, REQ-906, REQ-907, REQ-908, REQ-909, REQ-913, REQ-914, REQ-915, REQ-916, REQ-917, REQ-918, REQ-919, REQ-920, REQ-921, REQ-922, REQ-923, REQ-924, REQ-925, REQ-926, REQ-927, REQ-928
+ */
+const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = STATIC_CHECK_DEFAULT_CONFIG.checkers;
 
 /**
  * @brief Clones one static-check entry into its persisted shape.
@@ -469,10 +228,10 @@ export function createStaticCheckLanguageConfig(
 }
 
 /**
- * @brief Returns the documented default static-check configuration.
- * @details Emits one per-language object for every supported language, coupling the documented Command checker entries with the derived enable flag (`enable` when the checker list is non-empty, otherwise `disable`) so defaults, persisted normalization, and reset actions share one source. Runtime is O(l + c). No external state is mutated.
+ * @brief Returns the documented default static-check configuration derived from the bundled external resource.
+ * @details Emits one per-language object for every language of the bootstrap-loaded `static-check-default-config.json` payload, coupling the distributed Command checker entries with the derived enable flag (`enable` when the checker list is non-empty, otherwise `disable`) so defaults, persisted normalization, and reset actions share the single external-file source. Runtime is O(l + c). No external state is mutated.
  * @return {Record<string, StaticCheckLanguageConfig>} Fresh default per-language static-check config.
- * @satisfies REQ-249, REQ-250, REQ-251, REQ-316, REQ-853
+ * @satisfies REQ-249, REQ-250, REQ-251, REQ-316, REQ-853, REQ-927, REQ-928
  */
 export function getDefaultStaticCheckConfig(): Record<string, StaticCheckLanguageConfig> {
   return Object.fromEntries(DEFAULT_STATIC_CHECK_LANGUAGES.map((language) => [

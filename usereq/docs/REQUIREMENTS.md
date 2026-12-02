@@ -257,6 +257,9 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-924**: MUST default the shipped Haskell static-check entry to `cmd: "hlint"` with params `["--no-summary"]` dispatched per REQ-696.
 - **REQ-925**: MUST default the shipped Zig static-check entry to `cmd: "zig"` with params `["ast-check"]` completed by the per-file target path per REQ-696.
 - **REQ-926**: MUST default the shipped Elixir static-check entry to `cmd: "mix"` with params `["credo", "suggest", "--strict", "--format", "flycheck"]` dispatched per REQ-696.
+- **REQ-927**: MUST store the documented default static-check language inventory and every default per-language checker entry in the bundled external JSON file `static-check-default-config.json` distributed with the application sources under `src/resources/`.
+- **REQ-928**: MUST load `static-check-default-config.json` from `<installation-path>/resources` at extension bootstrap and derive `DEFAULT_STATIC_CHECK_LANGUAGES` plus every default per-language checker entry from its parsed payload.
+- **REQ-929**: MUST fail with a deterministic `ReqError` diagnostic naming the exact file path when `static-check-default-config.json` is missing, unreadable, invalid JSON, or structurally invalid.
 - **REQ-316**: MUST default `static-check.<language>.enabled` to `enable` when its `checkers` array is non-empty, otherwise `disable`.
 - **REQ-009**: MUST refresh shared runtime path context, apply configured startup tools, reset workflow state to `idle` and clear the active request for `session_start` reasons `startup|reload`, and publish single-line `pi-usereq` status text.
 - **REQ-109**: MUST omit `current-path`, `base`, `docs`, `src`, and `tests` path fields from the single-line status bar.
@@ -1265,6 +1268,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-277**: MUST verify the shipped default inventory sets `flawfinder --minlevel=3 --error-level=3 --singleline --columns --quiet --dataonly --omittime`, `bandit -q -r -f custom --msg-template "{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}"`, and the JavaScript `scan-by-dir` TRUE `eslint --format stylish --no-color` entry.
 - **TST-290**: MUST verify `package.json` declares `eslint` and `typescript` only as dev dependencies and omits the removed checker installer from `scripts` and `files`.
 - **TST-305**: MUST verify the shipped default inventory defines the documented checker entries for `C#`, `Java`, `Go`, `Ruby`, `PHP`, `Swift`, `Kotlin`, `Scala`, `Lua`, `Shell`, `Perl`, `Haskell`, `Zig`, and `Elixir`, with the C# entry `scan-by-crate` TRUE and the remaining new entries per-file dispatched.
+- **TST-306**: MUST verify the bundled `static-check-default-config.json` drives `DEFAULT_STATIC_CHECK_LANGUAGES` and `getDefaultStaticCheckConfig()` with the twenty canonical languages and the documented per-language checker entries.
+- **TST-307**: MUST verify default-config payload validation rejects non-object payloads, non-string or duplicate languages, non-object checker maps, and invalid checker entries with diagnostics naming the exact file path.
 - **TST-291**: MUST verify project and explicit-file static-check print one `# Static-Check(...)` header naming the executed command and its complete argument vector for every executed checker, including successful invocations.
 - **TST-292**: MUST verify every executed checker block prints its captured command output, when non-empty, fenced between one ```` ``` ```` line and one ```` ``` ```` line, between the header and the `Result: OK` or `Result: ERROR` line, and terminates with exactly one trailing empty line.
 - **TST-295**: MUST verify the configuration CLI schema exposes the single `Global` section holding directory, static-check enablement, and context-file parameters and exposes no `Local` section.
@@ -1349,11 +1354,13 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 │   │   ├── source-presence.ts
 │   │   ├── resources.ts
 │   │   ├── source-analyzer.ts
+│   │   ├── static-check-default-config.ts
 │   │   ├── static-check.ts
 │   │   ├── token-counter.ts
 │   │   ├── tool-runner.ts
 │   │   └── utils.ts
 │   └── resources/
+│       ├── static-check-default-config.json
 │       ├── templates/{Requirements_Template.md,HDT_Test_Authoring_Guide.md,Document_Source_Code_in_Doxygen_Style.md}
 │       ├── guidelines/{Google_Python_Style_Guide.md,Google_C++_Style_Guide.md}
 │       └── prompts/{analyze.md,change.md,check.md,cover.md,create.md,fix.md,flowchart.md,implement.md,new.md,readme.md,recreate.md,refactor.md,renumber.md,workflow.md,write.md}
@@ -1933,6 +1940,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-123 | `tests/static-check-executable.test.ts` :: PATH-only `resolveCheckerExecutable` tests :: bare names resolve through `PATH`, installation-owned `node_modules/.bin` candidates are ignored, and explicit paths plus `%%INSTALLATION_PATH%%` still resolve. |
 | TST-290 | `tests/static-check-executable.test.ts` :: manifest tests :: `package.json` declares `eslint` and `typescript` only as dev dependencies and omits the removed checker installer from `scripts` and `files`. |
 | TST-305 | `tests/extension-registration.test.ts` :: `default configuration applies the documented static-check, debug, notify, sound, and pushover defaults` :: new-language default entry assertions. |
+| TST-306 | `tests/static-check-default-config.test.ts` :: bundled-payload assertions :: `static-check-default-config.json` drives `DEFAULT_STATIC_CHECK_LANGUAGES` and `getDefaultStaticCheckConfig()` with the twenty canonical languages and documented checker entries. |
+| TST-307 | `tests/static-check-default-config.test.ts` :: validation assertions :: malformed payloads, duplicate or non-string languages, and invalid checker entries raise `ReqError` diagnostics naming the exact file path. |
 | TST-291 | `tests/static-check-config-scan.test.ts` and `tests/static-check-output.test.ts` :: executed-command header assertions :: every executed checker prints one `# Static-Check(...)` header naming the command and its complete argument vector, including successful invocations. |
 | TST-292 | `tests/static-check-output.test.ts` and `tests/static-check-config-scan.test.ts` :: block-shape assertions :: captured command output fenced between ```` ``` ```` lines between the header and the `Result: OK` or `Result: ERROR` line, fence-free empty-evidence blocks, one trailing empty line per block, and execution-order block sequencing. |
 | TST-295 | `tests/config-cli.test.ts` :: schema and path assertions expose the single `Global` section and reject `Local:` paths. |
