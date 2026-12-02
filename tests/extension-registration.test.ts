@@ -9517,25 +9517,25 @@ test("default configuration applies the documented static-check, debug, notify, 
         "--enable=warning,style,performance,portability",
         "--std=c11",
         "--quiet",
-        "--template={file}:{line}:{column}: {severity}: {message} [{id}]",
-        "--template-location={file}:{line}:{column}: note: {info}",
+        "--template=\"{file}:{line}:{column}: {severity}: {message} [{id}]\"",
+        "--template-location=\"{file}:{line}:{column}: note: {info}\"",
       ],
       "scan-by-dir": true,
     },
     {
       module: "Command",
       cmd: "clang-format",
-      params: ["--dry-run", "--Werror"],
+      params: ["--dry-run", "--Werror", "--fno-color-diagnostics"],
     },
     {
       module: "Command",
       cmd: "clang-tidy",
-      params: ["-checks=-*,clang-analyzer-*,cert-*", "--quiet", "--use-color=false"],
+      params: ["--checks=\"-*,clang-analyzer-*,cert-*\"", "--quiet", "--use-color=false"],
     },
     {
       module: "Command",
       cmd: "flawfinder",
-      params: ["--minlevel=3", "--error-level=3", "--csv"],
+      params: ["--minlevel=3", "--error-level=3", "--csv", "--quiet", "--omittime"],
     },
   ], "enable"));
   assert.deepEqual(config["static-check"]["C++"], createStaticCheckLanguageConfig([
@@ -9547,43 +9547,43 @@ test("default configuration applies the documented static-check, debug, notify, 
         "--enable=warning,style,performance,portability",
         "--std=c++20",
         "--quiet",
-        "--template={file}:{line}:{column}: {severity}: {message} [{id}]",
-        "--template-location={file}:{line}:{column}: note: {info}",
+        "--template=\"{file}:{line}:{column}: {severity}: {message} [{id}]\"",
+        "--template-location=\"{file}:{line}:{column}: note: {info}\"",
       ],
       "scan-by-dir": true,
     },
     {
       module: "Command",
       cmd: "clang-format",
-      params: ["--dry-run", "--Werror"],
+      params: ["--dry-run", "--Werror", "--fno-color-diagnostics"],
     },
     {
       module: "Command",
       cmd: "clang-tidy",
-      params: ["-checks=-*,clang-analyzer-*,cert-*", "--quiet", "--use-color=false"],
+      params: ["--checks=\"-*,clang-analyzer-*,cert-*\"", "--quiet", "--use-color=false"],
     },
     {
       module: "Command",
       cmd: "flawfinder",
-      params: ["--minlevel=3", "--error-level=3", "--csv"],
+      params: ["--minlevel=3", "--error-level=3", "--csv", "--quiet", "--omittime"],
     },
   ], "enable"));
   assert.deepEqual(config["static-check"].Python, createStaticCheckLanguageConfig([
     { module: "Command", cmd: "pyright", params: ["--outputjson"] },
-    { module: "Command", cmd: "ruff", params: ["check", "--output-format", "json-lines", "--no-fix", "--no-fix-only"], "scan-by-dir": true },
-    { module: "Command", cmd: "bandit", params: ["-f", "json", "--tests", "B602,B605,B606,B506"] },
+    { module: "Command", cmd: "ruff", params: ["check", "--output-format", "concise", "--no-fix"], "scan-by-dir": true },
+    { module: "Command", cmd: "bandit", params: ["-q", "-f", "custom", "--msg-template", "\"{abspath}:{line}:{col}: {severity} [{test_id}] {msg}\"", "--tests", "B602,B605,B606,B506"] },
   ], "enable"));
   assert.deepEqual(config["static-check"].JavaScript, createStaticCheckLanguageConfig([
     { module: "Command", cmd: "node", params: ["--check"] },
-    { module: "Command", cmd: "eslint", params: ["--format", "stylish", "--no-color"], "scan-by-dir": true },
+    { module: "Command", cmd: "eslint", params: ["--format", "compact", "--no-color"], "scan-by-dir": true },
   ], "enable"));
   assert.deepEqual(config["static-check"].TypeScript, createStaticCheckLanguageConfig([
-    { module: "Command", cmd: "eslint", params: ["--format", "stylish", "--no-color"], "scan-by-dir": true },
+    { module: "Command", cmd: "eslint", params: ["--format", "compact", "--no-color"], "scan-by-dir": true },
     { module: "Command", cmd: "tsc", params: ["--noEmit", "--pretty", "false"], "scan-by-config": true },
   ], "enable"));
   assert.deepEqual(config["static-check"].Rust, createStaticCheckLanguageConfig([
-    { module: "Command", cmd: "cargo", params: ["clippy", "--quiet", "--color", "never", "--", "-D", "warnings"], "scan-by-crate": true },
-    { module: "Command", cmd: "cargo", params: ["geiger", "--locked", "--quiet", "--output-format", "Json", "--color", "never"], "scan-by-crate": true },
+    { module: "Command", cmd: "cargo", params: ["clippy", "--quiet", "--color", "never", "--message-format=short", "--", "-D", "warnings"], "scan-by-crate": true },
+    { module: "Command", cmd: "cargo", params: ["geiger", "--locked", "--quiet", "--output-format", "GitHubMarkdown", "--color", "never"], "scan-by-crate": true },
   ], "enable"));
   assert.deepEqual(config["static-check"].Ruby, createStaticCheckLanguageConfig([], "disable"));
   assert.equal(config.DEBUG_ENABLED, "disable");
@@ -9619,16 +9619,16 @@ test("default configuration applies the documented static-check, debug, notify, 
   assert.equal(globalConfig.DEBUG_TOOL_COMMANDS_ENABLED, DEFAULT_DEBUG_TOOL_COMMANDS_ENABLED);
   assert.deepEqual((globalConfig["static-check"] as Record<string, any>).Python.checkers, [
     { module: "Command", cmd: "pyright", params: ["--outputjson"] },
-    { module: "Command", cmd: "ruff", params: ["check", "--output-format", "json-lines", "--no-fix", "--no-fix-only"], "scan-by-dir": true },
-    { module: "Command", cmd: "bandit", params: ["-f", "json", "--tests", "B602,B605,B606,B506"] },
+    { module: "Command", cmd: "ruff", params: ["check", "--output-format", "concise", "--no-fix"], "scan-by-dir": true },
+    { module: "Command", cmd: "bandit", params: ["-q", "-f", "custom", "--msg-template", "\"{abspath}:{line}:{col}: {severity} [{test_id}] {msg}\"", "--tests", "B602,B605,B606,B506"] },
   ]);
   assert.deepEqual((globalConfig["static-check"] as Record<string, any>).JavaScript.checkers, [
     { module: "Command", cmd: "node", params: ["--check"] },
-    { module: "Command", cmd: "eslint", params: ["--format", "stylish", "--no-color"], "scan-by-dir": true },
+    { module: "Command", cmd: "eslint", params: ["--format", "compact", "--no-color"], "scan-by-dir": true },
   ]);
   assert.deepEqual((globalConfig["static-check"] as Record<string, any>).Rust.checkers, [
-    { module: "Command", cmd: "cargo", params: ["clippy", "--quiet", "--color", "never", "--", "-D", "warnings"], "scan-by-crate": true },
-    { module: "Command", cmd: "cargo", params: ["geiger", "--locked", "--quiet", "--output-format", "Json", "--color", "never"], "scan-by-crate": true },
+    { module: "Command", cmd: "cargo", params: ["clippy", "--quiet", "--color", "never", "--message-format=short", "--", "-D", "warnings"], "scan-by-crate": true },
+    { module: "Command", cmd: "cargo", params: ["geiger", "--locked", "--quiet", "--output-format", "GitHubMarkdown", "--color", "never"], "scan-by-crate": true },
   ]);
   assert.deepEqual((globalConfig["static-check"] as Record<string, any>).Ruby.checkers, []);
   assert.equal(globalConfig.AUTO_GIT_COMMIT, "enable");
