@@ -1813,7 +1813,7 @@ import { ReqError } from "./errors.js";
 
 ---
 
-# config.ts | TypeScript | 959L | 33 symbols | 9 imports | 43 comments
+# config.ts | TypeScript | 965L | 33 symbols | 9 imports | 43 comments
 > Path: `src/core/config.ts`
 - @brief Loads, normalizes, and persists the single global pi-usereq configuration.
 - @details Defines the effective configuration schema, the single global-file persistence contract, JSON serialization helpers, and prompt placeholder expansion paths. Runtime is dominated by filesystem reads and writes plus linear normalization over configured entries. Side effects include config-file persistence under `~/.config/pi-usereq/config.json`.
@@ -1857,26 +1857,26 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 - @return {boolean} Normalized context-file injection flag.
 - @satisfies REQ-328
 
-### fn `function cloneStaticCheckEntry(entry: StaticCheckEntry): StaticCheckEntry` (L324-336)
+### fn `function cloneStaticCheckEntry(entry: StaticCheckEntry): StaticCheckEntry` (L330-342)
 - @brief Clones one static-check entry into its persisted shape.
 - @details Copies only the stable module, cmd, params, `scan-by-dir`, `scan-by-crate`, and `scan-by-config` fields so runtime-only or unknown metadata never leaks into persisted configuration payloads. Runtime is O(p) in parameter count. No external state is mutated.
 - @param[in] entry {StaticCheckEntry} Source static-check entry.
 - @return {StaticCheckEntry} Persistable static-check entry clone.
 
-### fn `export function createStaticCheckLanguageConfig(` (L345-354)
+### fn `export function createStaticCheckLanguageConfig(` (L351-360)
 - @brief Builds one per-language static-check configuration object.
 - @details Clones the supplied checker entries, derives `enabled` from the explicit argument or checker-list emptiness, and preserves checker order for menu and dispatch determinism. Runtime is O(c + p). No external state is mutated.
 - @param[in] checkers {StaticCheckEntry[]} Ordered checker entries.
 - @param[in] enabled {StaticCheckEnabled | undefined} Optional explicit enable flag.
 - @return {StaticCheckLanguageConfig} Normalized per-language config object.
 
-### fn `export function getDefaultStaticCheckConfig(): Record<string, StaticCheckLanguageConfig>` (L362-367)
+### fn `export function getDefaultStaticCheckConfig(): Record<string, StaticCheckLanguageConfig>` (L368-373)
 - @brief Returns the documented default static-check configuration.
 - @details Emits one per-language object for every supported language, coupling the documented Command checker entries with the derived enable flag (`enable` when the checker list is non-empty, otherwise `disable`) so defaults, persisted normalization, and reset actions share one source. Runtime is O(l + c). No external state is mutated.
 - @return {Record<string, StaticCheckLanguageConfig>} Fresh default per-language static-check config.
 - @satisfies REQ-249, REQ-250, REQ-251, REQ-252, REQ-316, REQ-853
 
-### fn `export function normalizeStaticCheckEnabled(` (L377-382)
+### fn `export function normalizeStaticCheckEnabled(` (L383-388)
 - @brief Normalizes one persisted per-language static-check enable flag.
 - @details Accepts only the documented `enable|disable` values and falls back to the supplied default when the candidate is absent or invalid. Runtime is O(1). No external state is mutated.
 - @param[in] value {unknown} Candidate persisted enable flag.
@@ -1884,7 +1884,7 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 - @return {StaticCheckEnabled} Canonical per-language enable flag.
 - @satisfies REQ-249
 
-### fn `export function getActiveStaticCheckEntries(` (L392-401)
+### fn `export function getActiveStaticCheckEntries(` (L398-407)
 - @brief Resolves the active checker list for one language.
 - @details Returns the persisted checker list only when the language is enabled; disabled or missing languages yield an empty list without mutating the source config. Runtime is O(c). No external state is mutated.
 - @param[in] staticCheckConfig {Record<string, StaticCheckLanguageConfig>} Effective static-check config.
@@ -1892,21 +1892,21 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 - @return {StaticCheckEntry[]} Active checker list for the language.
 - @satisfies REQ-019
 
-### fn `export function normalizeAutoGitCommit(value: unknown): "enable" | "disable"` (L416-418)
+### fn `export function normalizeAutoGitCommit(value: unknown): "enable" | "disable"` (L422-424)
 - @brief Normalizes one persisted automatic git-commit mode value.
 - @details Accepts only the documented `enable|disable` values and falls back to `DEFAULT_AUTO_GIT_COMMIT` for all other payloads. Runtime is O(1). No side effects occur.
 - @param[in] value {unknown} Candidate persisted automatic git-commit payload.
 - @return {"enable" | "disable"} Canonical automatic git-commit mode.
 - @satisfies REQ-212
 
-### fn `export function normalizeGitWorktreeEnabled(value: unknown): "enable" | "disable"` (L432-434)
+### fn `export function normalizeGitWorktreeEnabled(value: unknown): "enable" | "disable"` (L438-440)
 - @brief Normalizes one persisted worktree-enable flag value.
 - @details Accepts only the documented `enable|disable` values and falls back to `DEFAULT_GIT_WORKTREE_ENABLED` for all other payloads. Runtime is O(1). No side effects occur.
 - @param[in] value {unknown} Candidate persisted worktree-enable payload.
 - @return {"enable" | "disable"} Canonical persisted worktree-enable mode.
 - @satisfies REQ-204
 
-### fn `export function resolveEffectiveGitWorktreeEnabled(` (L443-448)
+### fn `export function resolveEffectiveGitWorktreeEnabled(` (L449-454)
 - @brief Resolves the effective worktree mode after automatic-commit policy is applied.
 - @details Forces `disable` whenever `AUTO_GIT_COMMIT` is disabled; otherwise preserves the normalized persisted worktree flag. Runtime is O(1). No side effects occur.
 - @param[in] autoGitCommit {"enable" | "disable"} Effective automatic git-commit mode.
@@ -1914,75 +1914,75 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 - @return {"enable" | "disable"} Effective worktree mode used by menus, persistence, and prompt execution.
 - @satisfies REQ-204, REQ-215
 
-### fn `export function normalizeGitWorktreePrefix(value: unknown): string` (L462-468)
+### fn `export function normalizeGitWorktreePrefix(value: unknown): string` (L468-474)
 - @brief Normalizes one persisted worktree-name prefix value.
 - @details Accepts only non-empty strings, trims surrounding whitespace, and falls back to `DEFAULT_GIT_WORKTREE_PREFIX` when the candidate is absent or blank. Runtime is O(n) in prefix length. No side effects occur.
 - @param[in] value {unknown} Candidate persisted prefix payload.
 - @return {string} Canonical worktree-name prefix.
 - @satisfies REQ-205
 
-### fn `export function getGlobalConfigPath(): string` (L474-476)
+### fn `export function getGlobalConfigPath(): string` (L480-482)
 - @brief Computes the cross-project global config file path.
 - @details Resolves `~/.config/pi-usereq/config.json` through the shared runtime path helper so CLI and extension code use one canonical global persistence location. Time complexity is O(1). No I/O side effects occur.
 - @return {string} Absolute global config file path.
 
-### fn `function normalizePersistedDir(value: unknown): string` (L485-487)
+### fn `function normalizePersistedDir(value: unknown): string` (L491-493)
 - @brief Normalizes one persisted relative-directory string.
 - @details Returns the trailing-slash-free relative form for non-empty string input and the empty string otherwise so callers can substitute the documented default. Runtime is O(p) in path length. No external state is mutated.
 - @param[in] value {unknown} Candidate persisted directory value.
 - @return {string} Normalized relative directory, or the empty string.
 - @satisfies REQ-104, CTN-014
 
-### fn `function normalizePersistedDirArray(value: unknown): string[]` (L496-504)
+### fn `function normalizePersistedDirArray(value: unknown): string[]` (L502-510)
 - @brief Normalizes one persisted string-array directory list.
 - @details Keeps only string entries, normalizes every entry into trailing-slash-free relative form, and drops empty results while preserving persisted order. Runtime is O(s * p) in entry count and path length. No external state is mutated.
 - @param[in] value {unknown} Candidate persisted directory array.
 - @return {string[]} Normalized relative directory list; empty for non-array payloads.
 - @satisfies REQ-104, CTN-014
 
-### fn `function normalizeGlobalConfigPayload(data: Record<string, unknown>): UseReqConfig` (L513-576)
+### fn `function normalizeGlobalConfigPayload(data: Record<string, unknown>): UseReqConfig` (L519-582)
 - @brief Normalizes one raw persisted global configuration payload into the effective configuration.
 - @details Normalizes directory, context-file, static-check, tool, git, debug, and notification fields from the supplied payload, resolves effective worktree disablement when automatic git commit is off, and disables Pushover until both credentials are populated; every absent or invalid field resolves to its documented default, so an empty payload yields the default configuration. Runtime is O(l + c + p). No external state is mutated.
 - @param[in] data {Record<string, unknown>} Raw persisted global configuration payload.
 - @return {UseReqConfig} Normalized effective configuration.
 - @satisfies CTN-013, CTN-019, REQ-066, REQ-104, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-215, REQ-234, REQ-235, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-254, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-426
 
-### fn `export function getDefaultConfig(_projectBase: string): UseReqConfig` (L585-587)
+### fn `export function getDefaultConfig(_projectBase: string): UseReqConfig` (L591-593)
 - @brief Builds the default effective configuration.
 - @details Normalizes an empty payload, so every field resolves to its documented default including `docs-dir=usereq/docs`, `tests-dir=tests`, `src-dir=["src"]`, and the derived static-check enable flags. Time complexity is O(l + c). No filesystem side effects occur.
 - @param[in] _projectBase {string} Unused; the global configuration is project-independent and the parameter is retained for call-site shape.
 - @return {UseReqConfig} Fresh default effective configuration object.
 - @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-066, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-250, REQ-251, REQ-252, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-853
 
-### fn `function normalizeStaticCheckEntries(value: unknown): StaticCheckEntry[]` (L596-631)
+### fn `function normalizeStaticCheckEntries(value: unknown): StaticCheckEntry[]` (L602-637)
 - @brief Normalizes one raw checker-entry array from persisted config.
 - @details Accepts only object entries with a non-empty module string, trims optional command text, filters blank params, preserves explicit persisted `scan-by-dir`, `scan-by-crate`, and `scan-by-config` booleans, defaults absent `scan-by-dir` flags to `true` for directory-scan-capable commands (`cppcheck`, `ruff`, `eslint`, `gosec`), defaults absent `scan-by-crate` flags to `true` for the crate-level-capable command (`cargo`), defaults absent `scan-by-config` flags to `true` for the config-file-scan-capable command (`tsc`), defaults all three to FALSE otherwise, and drops malformed records without applying any legacy schema migrations. Runtime is O(c + p). No external state is mutated.
 - @param[in] value {unknown} Candidate persisted checker array.
 - @return {StaticCheckEntry[]} Normalized checker-entry vector.
 - @satisfies REQ-694, REQ-695, REQ-849, REQ-850, REQ-869, REQ-870
 
-### fn `export function readConfigPayload(configPath: string): Record<string, unknown> | undefined` (L640-656)
+### fn `export function readConfigPayload(configPath: string): Record<string, unknown> | undefined` (L646-662)
 - @brief Reads and validates one persisted config payload.
 - @details Returns `undefined` when the target file does not exist. Otherwise parses UTF-8 JSON, rejects array or primitive payloads, and surfaces deterministic `ReqError` diagnostics keyed by the exact path. Exported for configuration CLI raw-payload readers that must distinguish persisted keys from effective defaults. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
 - @param[in] configPath {string} Absolute config file path.
 - @return {Record<string, unknown> | undefined} Parsed object payload or `undefined` when the file is absent.
 - @throws {ReqError} Throws with exit code `11` when the config file contains invalid JSON or a non-object payload.
 
-### fn `function normalizeStaticCheckConfig(value: unknown): Record<string, StaticCheckLanguageConfig>` (L665-684)
+### fn `function normalizeStaticCheckConfig(value: unknown): Record<string, StaticCheckLanguageConfig>` (L671-690)
 - @brief Normalizes the persisted static-check map.
 - @details Starts from documented defaults for every supported language, accepts only object-valued language entries, replaces the checker list only when a `checkers` array is persisted, and normalizes the enable flag with the checker-derived default (`enable` when the resulting checker list is non-empty, otherwise `disable`) when the flag is absent or invalid. Runtime is O(l + c + p). No external state is mutated.
 - @param[in] value {unknown} Candidate persisted static-check payload.
 - @return {Record<string, StaticCheckLanguageConfig>} Normalized per-language static-check map.
 - @satisfies REQ-249, REQ-250, REQ-251, REQ-252, REQ-316
 
-### fn `function loadGlobalConfig(): UseReqConfig` (L693-695)
+### fn `function loadGlobalConfig(): UseReqConfig` (L699-701)
 - @brief Loads and sanitizes the persisted global configuration.
 - @details Returns defaults when `~/.config/pi-usereq/config.json` is absent. Otherwise parses the global JSON payload and normalizes directory, context-file, static-check, tool, git, debug, and notification fields. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
 - @return {UseReqConfig} Sanitized global configuration.
 - @throws {ReqError} Throws with exit code `11` when the global file contains invalid JSON or a non-object payload.
 - @satisfies CTN-001, CTN-013, CTN-018, CTN-019, REQ-104, REQ-249, REQ-254, REQ-277, REQ-328, REQ-413, REQ-414, REQ-426
 
-### fn `export function loadConfig(_projectBase: string): UseReqConfig` (L705-707)
+### fn `export function loadConfig(_projectBase: string): UseReqConfig` (L711-713)
 - @brief Loads and sanitizes the effective global configuration.
 - @details Loads the global configuration from `~/.config/pi-usereq/config.json` and returns its sanitized payload; no project-local configuration source is consulted. Runtime is O(n) in config size. Side effects are limited to filesystem reads.
 - @param[in] _projectBase {string} Unused; the global configuration is project-independent and the parameter is retained for call-site shape.
@@ -1990,42 +1990,42 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 - @throws {ReqError} Throws with exit code `11` when the global file contains invalid JSON or a non-object payload.
 - @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019
 
-### fn `function buildPersistedGlobalConfig(config: UseReqConfig): UseReqConfig` (L716-779)
+### fn `function buildPersistedGlobalConfig(config: UseReqConfig): UseReqConfig` (L722-785)
 - @brief Builds the persisted global configuration payload.
 - @details Copies every schema key into a fresh object in persisted-key order, normalizes directory fields into trailing-slash-free relative form, persists each static-check language with both its normalized enable flag and its checker list, forces persisted worktree disablement when automatic git commit is disabled, and forces persisted Pushover disablement until both credentials are populated. Runtime is O(n) in config size. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective configuration object.
 - @return {UseReqConfig} Persistable global configuration payload.
 - @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-104, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-196, REQ-204, REQ-205, REQ-212, REQ-234, REQ-236, REQ-238, REQ-239, REQ-249, REQ-254, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-426
 
-### fn `function writeConfigFile(configPath: string, payload: object): void` (L788-791)
+### fn `function writeConfigFile(configPath: string, payload: object): void` (L794-797)
 - @brief Writes one normalized config payload to disk.
 - @details Creates the parent directory when required, formats JSON with two-space indentation, and terminates the file with a newline. Runtime is O(n) in serialized payload size. Side effects include directory creation and file overwrite.
 - @param[in] configPath {string} Absolute destination config path.
 - @param[in] payload {object} Persistable config payload.
 - @return {void} No return value.
 
-### fn `export function getPersistedGlobalConfigPayload(config: UseReqConfig): Record<string, unknown>` (L800-802)
+### fn `export function getPersistedGlobalConfigPayload(config: UseReqConfig): Record<string, unknown>` (L806-808)
 - @brief Builds the persisted global configuration payload for external writers.
 - @details Exposes the same complete projection used by `saveGlobalConfig(...)` so additive CLI persistence layers can write an identical global JSON payload through their own atomic-write path without duplicating the schema mapping. Runtime is O(n) in config size. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective configuration object.
 - @return {Record<string, unknown>} Persistable global configuration payload.
 - @satisfies CTN-001, REQ-533, REQ-561
 
-### fn `export function saveGlobalConfig(config: UseReqConfig): void` (L811-813)
+### fn `export function saveGlobalConfig(config: UseReqConfig): void` (L817-819)
 - @brief Persists the configuration to the global config file.
 - @details Serializes every schema field into `~/.config/pi-usereq/config.json` with normalized JSON formatting; no project-local configuration file is ever written. Runtime is O(n) in serialized config size. Side effects include directory creation and file overwrite.
 - @param[in] config {UseReqConfig} Effective configuration object to persist.
 - @return {void} No return value.
 - @satisfies CTN-001, CTN-012, CTN-018, REQ-104, REQ-137, REQ-146, REQ-315
 
-### fn `function isSamePersistedConfigValue(left: unknown, right: unknown): boolean` (L822-824)
+### fn `function isSamePersistedConfigValue(left: unknown, right: unknown): boolean` (L828-830)
 - @brief Tests whether two JSON-compatible configuration values render identical JSON text.
 - @details Compares `JSON.stringify(...)` renderings so arrays and objects compare structurally while `undefined` equals only `undefined`. Runtime is O(n) in serialized size. No external state is mutated.
 - @param[in] left {unknown} First persisted configuration value.
 - @param[in] right {unknown} Second persisted configuration value.
 - @return {boolean} `true` when both values render identical JSON text.
 
-### fn `function pruneStaticCheckDefaultsFromPayload(payload: Record<string, unknown>, defaultPayload: Record<string, unknown>): void` (L834-860)
+### fn `function pruneStaticCheckDefaultsFromPayload(payload: Record<string, unknown>, defaultPayload: Record<string, unknown>): void` (L840-866)
 - @brief Deletes every `static-check` entry equal to its documented default from one persisted payload.
 - @details Removes per-language `static-check` entries whose projected value deep-equals the documented default, deletes the whole `static-check` container when it already equals the default subtree or becomes empty, and preserves every other payload key. Runtime is O(n) in static-check entry size. Side effects include in-place payload mutation.
 - @param[in] defaultPayload {Record<string, unknown>} Schema-projected default payload supplying the documented default subtree.
@@ -2033,21 +2033,21 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 - @return {void} No return value.
 - @satisfies REQ-835, REQ-836
 
-### fn `export function saveConfigWithDefaultPruning(config: UseReqConfig): void` (L869-880)
+### fn `export function saveConfigWithDefaultPruning(config: UseReqConfig): void` (L875-886)
 - @brief Persists the global configuration while pruning default-equal tool and static-check entries.
 - @details Projects the effective configuration into the global payload, deletes the `enabled-tools` entry when the normalized effective enabled-tool set equals the default-enabled set, deletes every `static-check` entry equal to its documented default, and writes the global file with the pruning result so absence re-selects the documented defaults on later loads while every other persisted key is preserved. Runtime is O(n) in config size. Side effects include one global configuration write.
 - @param[in] config {UseReqConfig} Effective configuration object to persist.
 - @return {void} No return value.
 - @satisfies CTN-001, REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836
 
-### fn `export function normalizeConfigPaths(projectBase: string, config: UseReqConfig): UseReqConfig` (L889-907)
+### fn `export function normalizeConfigPaths(projectBase: string, config: UseReqConfig): UseReqConfig` (L895-913)
 - @brief Normalizes persisted directory fields to project-relative forms.
 - @details Rewrites docs, tests, and source directories using project containment heuristics, strips trailing separators, and restores defaults for empty results. Runtime is O(n) in configured path count plus path-length processing. No filesystem writes occur.
 - @param[in] projectBase {string} Absolute project root path.
 - @param[in] config {UseReqConfig} Configuration object to normalize.
 - @return {UseReqConfig} Normalized configuration copy.
 
-### fn `export function buildPromptReplacementPaths(` (L917-959)
+### fn `export function buildPromptReplacementPaths(` (L923-965)
 - @brief Builds placeholder replacements for bundled prompt rendering.
 - @details Computes runtime path context from the execution path, derives installation-owned template and guideline paths, enumerates visible guideline files from the installed resource tree, and returns the token map consumed by prompt templates. Runtime is O(g log g + s) where g is guideline count and s is source-directory count. Side effects are limited to filesystem reads.
 - @param[in] projectBase {string} Absolute project root path.
@@ -2063,34 +2063,34 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 |`StaticCheckLanguageConfig`|iface||82-85|export interface StaticCheckLanguageConfig|
 |`UseReqConfig`|iface||92-135|export interface UseReqConfig|
 |`normalizeContextFilesFlag`|fn||167-169|export function normalizeContextFilesFlag(value: unknown)...|
-|`cloneStaticCheckEntry`|fn||324-336|function cloneStaticCheckEntry(entry: StaticCheckEntry): ...|
-|`createStaticCheckLanguageConfig`|fn||345-354|export function createStaticCheckLanguageConfig(|
-|`getDefaultStaticCheckConfig`|fn||362-367|export function getDefaultStaticCheckConfig(): Record<str...|
-|`normalizeStaticCheckEnabled`|fn||377-382|export function normalizeStaticCheckEnabled(|
-|`getActiveStaticCheckEntries`|fn||392-401|export function getActiveStaticCheckEntries(|
-|`normalizeAutoGitCommit`|fn||416-418|export function normalizeAutoGitCommit(value: unknown): "...|
-|`normalizeGitWorktreeEnabled`|fn||432-434|export function normalizeGitWorktreeEnabled(value: unknow...|
-|`resolveEffectiveGitWorktreeEnabled`|fn||443-448|export function resolveEffectiveGitWorktreeEnabled(|
-|`normalizeGitWorktreePrefix`|fn||462-468|export function normalizeGitWorktreePrefix(value: unknown...|
-|`getGlobalConfigPath`|fn||474-476|export function getGlobalConfigPath(): string|
-|`normalizePersistedDir`|fn||485-487|function normalizePersistedDir(value: unknown): string|
-|`normalizePersistedDirArray`|fn||496-504|function normalizePersistedDirArray(value: unknown): stri...|
-|`normalizeGlobalConfigPayload`|fn||513-576|function normalizeGlobalConfigPayload(data: Record<string...|
-|`getDefaultConfig`|fn||585-587|export function getDefaultConfig(_projectBase: string): U...|
-|`normalizeStaticCheckEntries`|fn||596-631|function normalizeStaticCheckEntries(value: unknown): Sta...|
-|`readConfigPayload`|fn||640-656|export function readConfigPayload(configPath: string): Re...|
-|`normalizeStaticCheckConfig`|fn||665-684|function normalizeStaticCheckConfig(value: unknown): Reco...|
-|`loadGlobalConfig`|fn||693-695|function loadGlobalConfig(): UseReqConfig|
-|`loadConfig`|fn||705-707|export function loadConfig(_projectBase: string): UseReqC...|
-|`buildPersistedGlobalConfig`|fn||716-779|function buildPersistedGlobalConfig(config: UseReqConfig)...|
-|`writeConfigFile`|fn||788-791|function writeConfigFile(configPath: string, payload: obj...|
-|`getPersistedGlobalConfigPayload`|fn||800-802|export function getPersistedGlobalConfigPayload(config: U...|
-|`saveGlobalConfig`|fn||811-813|export function saveGlobalConfig(config: UseReqConfig): void|
-|`isSamePersistedConfigValue`|fn||822-824|function isSamePersistedConfigValue(left: unknown, right:...|
-|`pruneStaticCheckDefaultsFromPayload`|fn||834-860|function pruneStaticCheckDefaultsFromPayload(payload: Rec...|
-|`saveConfigWithDefaultPruning`|fn||869-880|export function saveConfigWithDefaultPruning(config: UseR...|
-|`normalizeConfigPaths`|fn||889-907|export function normalizeConfigPaths(projectBase: string,...|
-|`buildPromptReplacementPaths`|fn||917-959|export function buildPromptReplacementPaths(|
+|`cloneStaticCheckEntry`|fn||330-342|function cloneStaticCheckEntry(entry: StaticCheckEntry): ...|
+|`createStaticCheckLanguageConfig`|fn||351-360|export function createStaticCheckLanguageConfig(|
+|`getDefaultStaticCheckConfig`|fn||368-373|export function getDefaultStaticCheckConfig(): Record<str...|
+|`normalizeStaticCheckEnabled`|fn||383-388|export function normalizeStaticCheckEnabled(|
+|`getActiveStaticCheckEntries`|fn||398-407|export function getActiveStaticCheckEntries(|
+|`normalizeAutoGitCommit`|fn||422-424|export function normalizeAutoGitCommit(value: unknown): "...|
+|`normalizeGitWorktreeEnabled`|fn||438-440|export function normalizeGitWorktreeEnabled(value: unknow...|
+|`resolveEffectiveGitWorktreeEnabled`|fn||449-454|export function resolveEffectiveGitWorktreeEnabled(|
+|`normalizeGitWorktreePrefix`|fn||468-474|export function normalizeGitWorktreePrefix(value: unknown...|
+|`getGlobalConfigPath`|fn||480-482|export function getGlobalConfigPath(): string|
+|`normalizePersistedDir`|fn||491-493|function normalizePersistedDir(value: unknown): string|
+|`normalizePersistedDirArray`|fn||502-510|function normalizePersistedDirArray(value: unknown): stri...|
+|`normalizeGlobalConfigPayload`|fn||519-582|function normalizeGlobalConfigPayload(data: Record<string...|
+|`getDefaultConfig`|fn||591-593|export function getDefaultConfig(_projectBase: string): U...|
+|`normalizeStaticCheckEntries`|fn||602-637|function normalizeStaticCheckEntries(value: unknown): Sta...|
+|`readConfigPayload`|fn||646-662|export function readConfigPayload(configPath: string): Re...|
+|`normalizeStaticCheckConfig`|fn||671-690|function normalizeStaticCheckConfig(value: unknown): Reco...|
+|`loadGlobalConfig`|fn||699-701|function loadGlobalConfig(): UseReqConfig|
+|`loadConfig`|fn||711-713|export function loadConfig(_projectBase: string): UseReqC...|
+|`buildPersistedGlobalConfig`|fn||722-785|function buildPersistedGlobalConfig(config: UseReqConfig)...|
+|`writeConfigFile`|fn||794-797|function writeConfigFile(configPath: string, payload: obj...|
+|`getPersistedGlobalConfigPayload`|fn||806-808|export function getPersistedGlobalConfigPayload(config: U...|
+|`saveGlobalConfig`|fn||817-819|export function saveGlobalConfig(config: UseReqConfig): void|
+|`isSamePersistedConfigValue`|fn||828-830|function isSamePersistedConfigValue(left: unknown, right:...|
+|`pruneStaticCheckDefaultsFromPayload`|fn||840-866|function pruneStaticCheckDefaultsFromPayload(payload: Rec...|
+|`saveConfigWithDefaultPruning`|fn||875-886|export function saveConfigWithDefaultPruning(config: UseR...|
+|`normalizeConfigPaths`|fn||895-913|export function normalizeConfigPaths(projectBase: string,...|
+|`buildPromptReplacementPaths`|fn||923-965|export function buildPromptReplacementPaths(|
 
 
 ---

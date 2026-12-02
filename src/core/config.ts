@@ -196,8 +196,8 @@ export const DEFAULT_STATIC_CHECK_LANGUAGES = [
 
 /**
  * @brief Defines the default static-check entries per language.
- * @details Seeds the documented default Command checker lists for enabled-by-default languages while languages omitted from the map default to empty checker lists. Directory-scan-capable shipped checkers (`cppcheck`, `ruff`, `eslint`) default to `scan-by-dir: true`; crate-level shipped checkers (`cargo clippy`, `cargo geiger`) default to `scan-by-crate: true`; the shipped `ruff` entry carries `check --output-format concise` and the shipped `cargo geiger` entry carries `geiger --locked --quiet || true`, whose `||` shell operator forces a zero exit status under REQ-902 shell-mode execution; the config-file-scan-capable shipped `tsc` compiler checker defaults to `scan-by-config: true` with the common `["--noEmit"]` params shared by its config-file execution and its batched per-file fallback; every other shipped entry, including the PATH-resolved security checkers `clang-tidy`, `flawfinder`, and `bandit`, defaults to `false`. The security checker parameters are fixed: `flawfinder` carries `--minlevel=3 --error-level=3`, `bandit` carries `-f json --tests B602,B605,B606,B506`, and the `JavaScript` language seeds `node --check` plus a `scan-by-dir` TRUE empty-param `eslint` entry. Access complexity is O(1).
- * @satisfies REQ-250, REQ-251, REQ-252, REQ-699, REQ-853, REQ-855, REQ-857, REQ-858, REQ-859, REQ-900, REQ-901
+ * @details Seeds the documented default Command checker lists for enabled-by-default languages while languages omitted from the map default to empty checker lists. Directory-scan-capable shipped checkers (`cppcheck`, `ruff`, `eslint`) default to `scan-by-dir: true`; crate-level shipped checkers (`cargo clippy`, `cargo geiger`) default to `scan-by-crate: true`; the shipped `ruff` entry carries `check --output-format json-lines --no-fix --no-fix-only` so persisted fix or fix-only settings can neither mutate the source nor suppress residual violations, and the shipped `cargo geiger` entry carries `geiger --locked --quiet --output-format Json --color never` with no shell operator so the original process exit status stays observable; the config-file-scan-capable shipped `tsc` compiler checker defaults to `scan-by-config: true` with the common `["--noEmit", "--pretty", "false"]` params shared by its config-file execution and its batched per-file fallback; every other shipped entry, including the PATH-resolved security checkers `clang-tidy`, `flawfinder`, and `bandit`, defaults to `false`. The shipped checker parameters are fixed: the C and C++ `cppcheck` entries carry `--quiet` plus the compact `--template={file}:{line}:{column}: {severity}: {message} [{id}]` and `--template-location={file}:{line}:{column}: note: {info}` diagnostic templates, the C and C++ `clang-tidy` entries carry `-checks=-*,clang-analyzer-*,cert-* --quiet --use-color=false`, `flawfinder` carries `--minlevel=3 --error-level=3 --csv`, `bandit` carries `-f json --tests B602,B605,B606,B506`, and the `JavaScript` and `TypeScript` `eslint` entries carry `--format stylish --no-color` while the `JavaScript` language seeds `node --check`. No shipped default token stores shell-quoting characters: argument vectors run as direct argv tokens per REQ-903, and REQ-902 shell-mode execution activates only when a configured token contains a shell control operator. Access complexity is O(1).
+ * @satisfies REQ-250, REQ-251, REQ-252, REQ-340, REQ-699, REQ-853, REQ-855, REQ-857, REQ-858, REQ-859, REQ-900, REQ-901, REQ-904, REQ-905, REQ-906, REQ-907, REQ-908
  */
 const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
   C: [
@@ -208,6 +208,9 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
         "--error-exitcode=1",
         "--enable=warning,style,performance,portability",
         "--std=c11",
+        "--quiet",
+        "--template={file}:{line}:{column}: {severity}: {message} [{id}]",
+        "--template-location={file}:{line}:{column}: note: {info}",
       ],
       "scan-by-dir": true,
     },
@@ -219,12 +222,12 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
     {
       module: "Command",
       cmd: "clang-tidy",
-      params: ["-checks=-*,clang-analyzer-*,cert-*"],
+      params: ["-checks=-*,clang-analyzer-*,cert-*", "--quiet", "--use-color=false"],
     },
     {
       module: "Command",
       cmd: "flawfinder",
-      params: ["--minlevel=3", "--error-level=3"],
+      params: ["--minlevel=3", "--error-level=3", "--csv"],
     },
   ],
   "C++": [
@@ -235,6 +238,9 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
         "--error-exitcode=1",
         "--enable=warning,style,performance,portability",
         "--std=c++20",
+        "--quiet",
+        "--template={file}:{line}:{column}: {severity}: {message} [{id}]",
+        "--template-location={file}:{line}:{column}: note: {info}",
       ],
       "scan-by-dir": true,
     },
@@ -246,12 +252,12 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
     {
       module: "Command",
       cmd: "clang-tidy",
-      params: ["-checks=-*,clang-analyzer-*,cert-*"],
+      params: ["-checks=-*,clang-analyzer-*,cert-*", "--quiet", "--use-color=false"],
     },
     {
       module: "Command",
       cmd: "flawfinder",
-      params: ["--minlevel=3", "--error-level=3"],
+      params: ["--minlevel=3", "--error-level=3", "--csv"],
     },
   ],
   Python: [
@@ -263,7 +269,7 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
     {
       module: "Command",
       cmd: "ruff",
-      params: ["check", "--output-format", "concise"],
+      params: ["check", "--output-format", "json-lines", "--no-fix", "--no-fix-only"],
       "scan-by-dir": true,
     },
     {
@@ -281,7 +287,7 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
     {
       module: "Command",
       cmd: "eslint",
-      params: [],
+      params: ["--format", "stylish", "--no-color"],
       "scan-by-dir": true,
     },
   ],
@@ -289,13 +295,13 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
     {
       module: "Command",
       cmd: "eslint",
-      params: [],
+      params: ["--format", "stylish", "--no-color"],
       "scan-by-dir": true,
     },
     {
       module: "Command",
       cmd: "tsc",
-      params: ["--noEmit"],
+      params: ["--noEmit", "--pretty", "false"],
       "scan-by-config": true,
     },
   ],
@@ -303,13 +309,13 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = {
     {
       module: "Command",
       cmd: "cargo",
-      params: ["clippy", "--", "-D", "warnings"],
+      params: ["clippy", "--quiet", "--color", "never", "--", "-D", "warnings"],
       "scan-by-crate": true,
     },
     {
       module: "Command",
       cmd: "cargo",
-      params: ["geiger", "--locked", "--quiet", "||", "true"],
+      params: ["geiger", "--locked", "--quiet", "--output-format", "Json", "--color", "never"],
       "scan-by-crate": true,
     },
   ],
