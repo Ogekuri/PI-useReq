@@ -63,12 +63,12 @@ function readStaticCheckDefaultConfigPayload(filePath: string): unknown {
 
 /**
  * @brief Validates one shipped static-check checker entry record.
- * @details Accepts only non-array object records with a non-empty string `module`, an optional non-empty string `cmd`, an optional string-array `params`, and optional boolean `scan-by-dir`, `scan-by-crate`, and `scan-by-config` flags; unknown keys are ignored and known optional fields are copied verbatim into a fresh `StaticCheckEntry`. Runtime is O(p) in parameter count. No external state is mutated.
+ * @details Accepts only non-array object records with a non-empty string `module`, an optional non-empty string `cmd`, an optional string-array `params`, optional string-array `config-scan-args` and `config-fallback-args`, and optional boolean `scan-by-dir`, `scan-by-crate`, and `scan-by-config` flags; unknown keys are ignored and known optional fields are copied verbatim into a fresh `StaticCheckEntry`. Runtime is O(p) in parameter count. No external state is mutated.
  * @param[in] entry {unknown} Candidate checker entry record.
  * @param[in] filePath {string} Bundled configuration file path used in failure diagnostics.
  * @return {StaticCheckEntry} Validated checker entry clone.
  * @throws {ReqError} Throws with exit code `11` and message `Error: invalid <filePath>` when the record shape violates the accepted schema.
- * @satisfies REQ-929
+ * @satisfies REQ-929, REQ-930, REQ-933
  */
 function parseStaticCheckDefaultEntry(entry: unknown, filePath: string): StaticCheckEntry {
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
@@ -87,6 +87,20 @@ function parseStaticCheckDefaultEntry(entry: unknown, filePath: string): StaticC
   if (params !== undefined && (!Array.isArray(params) || params.some((value) => typeof value !== "string"))) {
     throw new ReqError(`Error: invalid ${filePath}`, 11);
   }
+  const configScanArgs = record["config-scan-args"];
+  if (
+    configScanArgs !== undefined
+    && (!Array.isArray(configScanArgs) || configScanArgs.some((value) => typeof value !== "string"))
+  ) {
+    throw new ReqError(`Error: invalid ${filePath}`, 11);
+  }
+  const configFallbackArgs = record["config-fallback-args"];
+  if (
+    configFallbackArgs !== undefined
+    && (!Array.isArray(configFallbackArgs) || configFallbackArgs.some((value) => typeof value !== "string"))
+  ) {
+    throw new ReqError(`Error: invalid ${filePath}`, 11);
+  }
   for (const flagName of ["scan-by-dir", "scan-by-crate", "scan-by-config"] as const) {
     if (record[flagName] !== undefined && typeof record[flagName] !== "boolean") {
       throw new ReqError(`Error: invalid ${filePath}`, 11);
@@ -96,6 +110,8 @@ function parseStaticCheckDefaultEntry(entry: unknown, filePath: string): StaticC
     module,
     ...(cmd !== undefined ? { cmd } : {}),
     ...(params !== undefined ? { params: [...params as string[]] } : {}),
+    ...(configScanArgs !== undefined ? { "config-scan-args": [...configScanArgs as string[]] } : {}),
+    ...(configFallbackArgs !== undefined ? { "config-fallback-args": [...configFallbackArgs as string[]] } : {}),
     ...(typeof record["scan-by-dir"] === "boolean" ? { "scan-by-dir": record["scan-by-dir"] } : {}),
     ...(typeof record["scan-by-crate"] === "boolean" ? { "scan-by-crate": record["scan-by-crate"] } : {}),
     ...(typeof record["scan-by-config"] === "boolean" ? { "scan-by-config": record["scan-by-config"] } : {}),

@@ -58,8 +58,8 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 
 /**
  * @brief Describes one static-check module configuration entry.
- * @details Each record identifies the checker module, optional command or parameter list, the optional `scan-by-dir` flag selecting recursive directory-scan execution over per-file execution, the optional `scan-by-crate` flag selecting single crate-level execution over per-file execution, and the optional `scan-by-config` flag selecting project config-file scan execution over every other dispatch mode used during per-language static analysis dispatch. The interface is type-only and has no runtime cost.
- * @satisfies REQ-694, REQ-849, REQ-869
+ * @details Each record identifies the checker module, optional command or parameter list, the optional `scan-by-dir` flag selecting recursive directory-scan execution over per-file execution, the optional `scan-by-crate` flag selecting single crate-level execution over per-file execution, the optional `scan-by-config` flag selecting project config-file scan execution over every other dispatch mode used during per-language static analysis dispatch, and the optional `config-scan-args` plus `config-fallback-args` string arrays overriding the command contract default config-file scan and batched fallback arguments. The interface is type-only and has no runtime cost.
+ * @satisfies REQ-694, REQ-849, REQ-869, REQ-931
  */
 export interface StaticCheckEntry {
   module: string;
@@ -68,6 +68,10 @@ export interface StaticCheckEntry {
   "scan-by-dir"?: boolean;
   "scan-by-crate"?: boolean;
   "scan-by-config"?: boolean;
+  /** Config-file scan arguments appended after params during scan-by-config execution; overrides the command contract defaults. */
+  "config-scan-args"?: string[];
+  /** Fallback arguments appended after params during batched fallback execution when the command config file is missing; overrides the command contract defaults. */
+  "config-fallback-args"?: string[];
 }
 
 /**
@@ -191,13 +195,20 @@ const DEFAULT_STATIC_CHECK_CHECKERS: Record<string, StaticCheckEntry[]> = STATIC
 
 /**
  * @brief Clones one static-check entry into its persisted shape.
- * @details Copies only the stable module, cmd, params, `scan-by-dir`, `scan-by-crate`, and `scan-by-config` fields so runtime-only or unknown metadata never leaks into persisted configuration payloads. Runtime is O(p) in parameter count. No external state is mutated.
+ * @details Copies only the stable module, cmd, params, `scan-by-dir`, `scan-by-crate`, `scan-by-config`, `config-scan-args`, and `config-fallback-args` fields, trimming blank parameter and scan-argument tokens, so runtime-only or unknown metadata never leaks into persisted configuration payloads. Runtime is O(p) in parameter count. No external state is mutated.
  * @param[in] entry {StaticCheckEntry} Source static-check entry.
  * @return {StaticCheckEntry} Persistable static-check entry clone.
+ * @satisfies REQ-933
  */
 function cloneStaticCheckEntry(entry: StaticCheckEntry): StaticCheckEntry {
   const params = Array.isArray(entry.params)
     ? entry.params.map((value) => String(value)).filter((value) => value.trim().length > 0)
+    : [];
+  const configScanArgs = Array.isArray(entry["config-scan-args"])
+    ? entry["config-scan-args"].map((value) => String(value)).filter((value) => value.trim().length > 0)
+    : [];
+  const configFallbackArgs = Array.isArray(entry["config-fallback-args"])
+    ? entry["config-fallback-args"].map((value) => String(value)).filter((value) => value.trim().length > 0)
     : [];
   return {
     module: String(entry.module ?? ""),
@@ -206,6 +217,8 @@ function cloneStaticCheckEntry(entry: StaticCheckEntry): StaticCheckEntry {
     ...(typeof entry["scan-by-dir"] === "boolean" ? { "scan-by-dir": entry["scan-by-dir"] } : {}),
     ...(typeof entry["scan-by-crate"] === "boolean" ? { "scan-by-crate": entry["scan-by-crate"] } : {}),
     ...(typeof entry["scan-by-config"] === "boolean" ? { "scan-by-config": entry["scan-by-config"] } : {}),
+    ...(configScanArgs.length > 0 ? { "config-scan-args": configScanArgs } : {}),
+    ...(configFallbackArgs.length > 0 ? { "config-fallback-args": configFallbackArgs } : {}),
   };
 }
 
@@ -462,10 +475,10 @@ export function getDefaultConfig(_projectBase: string): UseReqConfig {
 
 /**
  * @brief Normalizes one raw checker-entry array from persisted config.
- * @details Accepts only object entries with a non-empty module string, trims optional command text, filters blank params, preserves explicit persisted `scan-by-dir`, `scan-by-crate`, and `scan-by-config` booleans, defaults absent `scan-by-dir` flags to `true` for directory-scan-capable commands (`cppcheck`, `ruff`, `eslint`, `gosec`), defaults absent `scan-by-crate` flags to `true` for the crate-level-capable commands (`cargo`, `dotnet`), defaults absent `scan-by-config` flags to `true` for the config-file-scan-capable command (`tsc`), defaults all three to FALSE otherwise, and drops malformed records without applying any legacy schema migrations. Runtime is O(c + p). No external state is mutated.
+ * @details Accepts only object entries with a non-empty module string, trims optional command text, filters blank params, preserves explicit persisted `scan-by-dir`, `scan-by-crate`, and `scan-by-config` booleans, preserves persisted `config-scan-args` and `config-fallback-args` string arrays, defaults absent `scan-by-dir` flags to `true` for directory-scan-capable commands (`cppcheck`, `ruff`, `eslint`, `gosec`), defaults absent `scan-by-crate` flags to `true` for the crate-level-capable commands (`cargo`, `dotnet`), defaults absent `scan-by-config` flags to `true` for the config-file-scan-capable command (`tsc`), defaults all three to FALSE otherwise, and drops malformed records without applying any legacy schema migrations. Runtime is O(c + p). No external state is mutated.
  * @param[in] value {unknown} Candidate persisted checker array.
  * @return {StaticCheckEntry[]} Normalized checker-entry vector.
- * @satisfies REQ-694, REQ-695, REQ-849, REQ-850, REQ-869, REQ-870
+ * @satisfies REQ-694, REQ-695, REQ-849, REQ-850, REQ-869, REQ-870, REQ-933
  */
 function normalizeStaticCheckEntries(value: unknown): StaticCheckEntry[] {
   if (!Array.isArray(value)) {
@@ -499,6 +512,8 @@ function normalizeStaticCheckEntries(value: unknown): StaticCheckEntry[] {
         : (supportsStaticCheckConfigScan(typeof entry.cmd === "string" ? entry.cmd : undefined)
           ? { "scan-by-config": true }
           : {})),
+      ...(Array.isArray(entry["config-scan-args"]) ? { "config-scan-args": entry["config-scan-args"].map(String) } : {}),
+      ...(Array.isArray(entry["config-fallback-args"]) ? { "config-fallback-args": entry["config-fallback-args"].map(String) } : {}),
     }));
   }
   return entries;

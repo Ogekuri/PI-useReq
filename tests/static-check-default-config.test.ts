@@ -326,7 +326,14 @@ test("level 2 default config exposes documented C, C++, Python, and TypeScript c
   ]);
   assert.deepEqual(defaults.TypeScript?.checkers, [
     entryOf({ module: "Command", cmd: "eslint", params: ["--format", "stylish", "--no-color"], "scan-by-dir": true }),
-    entryOf({ module: "Command", cmd: "tsc", params: ["--noEmit", "--pretty", "false"], "scan-by-config": true }),
+    entryOf({
+      module: "Command",
+      cmd: "tsc",
+      params: ["--noEmit", "--pretty", "false"],
+      "config-scan-args": ["-p", "tsconfig.json"],
+      "config-fallback-args": ["--ignoreConfig", "--types", "node", "--module", "nodenext", "--moduleResolution", "nodenext", "--target", "es2022", "--skipLibCheck"],
+      "scan-by-config": true,
+    }),
   ]);
 });
 

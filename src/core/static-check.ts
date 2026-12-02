@@ -330,7 +330,7 @@ function isStaticCheckTscCommand(cmd: string): boolean {
 
 /**
  * @brief Describes the project config-file scan contract of one config-scan-capable command.
- * @details Each contract names the project-managed configuration file, the config-file scan arguments appended to configured params for the primary project invocation, and the fallback arguments appended to configured params for the batched per-file fallback used when the configuration file is absent. The interface is compile-time only and introduces no runtime cost.
+ * @details Each contract names the project-managed configuration file, the default config-file scan arguments appended to configured params for the primary project invocation, and the default fallback arguments appended to configured params for the batched per-file fallback used when the configuration file is absent; contract values apply only when checker entries omit entry-defined `config-scan-args` and `config-fallback-args`. The interface is compile-time only and introduces no runtime cost.
  */
 interface StaticCheckConfigScanContract {
   configFile: string;
@@ -340,8 +340,8 @@ interface StaticCheckConfigScanContract {
 
 /**
  * @brief Maps config-scan-capable command basenames to their project config-file scan contracts.
- * @details The map keys define the config-file-scan-capable command set. `tsc` scans the project through the project-managed `tsconfig.json` with primary arguments `-p tsconfig.json` and falls back to batched per-file invocation with `--ignoreConfig --types node --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck` where `--ignoreConfig` is the recognized pseudo-parameter consumed before execution. Access complexity is O(1).
- * @satisfies REQ-873
+ * @details The map keys define the config-file-scan-capable command set. `tsc` scans the project through the project-managed `tsconfig.json` with default primary arguments `-p tsconfig.json` and falls back to batched per-file invocation with default arguments `--ignoreConfig --types node --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck` where `--ignoreConfig` is the recognized pseudo-parameter consumed before execution; contract values are defaults applied only when checker entries omit entry-defined `config-scan-args` and `config-fallback-args`, and the shipped `static-check-default-config.json` `tsc` entry carries its own arguments per REQ-930. Access complexity is O(1).
+ * @satisfies REQ-873, REQ-930, REQ-932
  */
 const STATIC_CHECK_CONFIG_SCAN_COMMANDS: Record<string, StaticCheckConfigScanContract> = {
   tsc: {
@@ -371,6 +371,36 @@ const STATIC_CHECK_CONFIG_SCAN_COMMANDS: Record<string, StaticCheckConfigScanCon
  */
 export function getStaticCheckConfigScanFileName(cmd: string): string | undefined {
   return STATIC_CHECK_CONFIG_SCAN_COMMANDS[normalizeStaticCheckDirScanCommand(cmd)]?.configFile;
+}
+
+/**
+ * @brief Resolves the effective config-file scan arguments of one static-check entry.
+ * @details Returns the entry-defined `config-scan-args` array when present so shipped defaults live in `static-check-default-config.json`, otherwise the command contract's default `configScanArgs`; entry-defined arguments always win while contract defaults preserve behavior for entries that omit the field. Runtime is O(a) in argument count. No side effects occur.
+ * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying optional `config-scan-args`.
+ * @param[in] cmd {string} Configured checker executable name or installation-anchored path.
+ * @return {string[]} Effective config-file scan arguments appended after configured params.
+ * @satisfies REQ-931, REQ-932
+ */
+function resolveStaticCheckEntryConfigScanArgs(langConfig: StaticCheckEntry, cmd: string): string[] {
+  if (Array.isArray(langConfig["config-scan-args"])) {
+    return langConfig["config-scan-args"].map(String);
+  }
+  return [...(STATIC_CHECK_CONFIG_SCAN_COMMANDS[normalizeStaticCheckDirScanCommand(cmd)]?.configScanArgs ?? [])];
+}
+
+/**
+ * @brief Resolves the effective batched fallback arguments of one static-check entry.
+ * @details Returns the entry-defined `config-fallback-args` array when present so shipped defaults live in `static-check-default-config.json`, otherwise the command contract's default `fallbackArgs`; entry-defined arguments always win while contract defaults preserve behavior for entries that omit the field. Runtime is O(a) in argument count. No side effects occur.
+ * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying optional `config-fallback-args`.
+ * @param[in] cmd {string} Configured checker executable name or installation-anchored path.
+ * @return {string[]} Effective fallback arguments appended after configured params during batched per-file fallback execution.
+ * @satisfies REQ-931, REQ-932
+ */
+function resolveStaticCheckEntryConfigFallbackArgs(langConfig: StaticCheckEntry, cmd: string): string[] {
+  if (Array.isArray(langConfig["config-fallback-args"])) {
+    return langConfig["config-fallback-args"].map(String);
+  }
+  return [...(STATIC_CHECK_CONFIG_SCAN_COMMANDS[normalizeStaticCheckDirScanCommand(cmd)]?.fallbackArgs ?? [])];
 }
 
 /**
@@ -751,13 +781,13 @@ export function dispatchStaticCheckForDirectories(
 
 /**
  * @brief Dispatches one configured static checker as a single project config-file scan invocation.
- * @details Resolves the Command executable, appends the command contract's config-file scan arguments to the configured params, executes one process from the project base so the project-managed configuration file drives checker-native project discovery, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-config))` header naming the configured command followed by the complete executed argument vector, the captured stdout plus stderr when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
+ * @details Resolves the Command executable, appends the effective config-file scan arguments resolved from entry-defined `config-scan-args` or the command contract defaults to the configured params, executes one process from the project base so the project-managed configuration file drives checker-native project discovery, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-config))` header naming the configured command followed by the complete executed argument vector, the captured stdout plus stderr when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
  * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying effective `scan-by-config` TRUE.
  * @param[in] options {{ projectBase?: string }} Optional execution controls.
  * @return {number} Checker exit status where `0` means success and non-zero means failure.
  * @throws {ReqError} Throws for non-Command modules, missing `cmd`, non-config-scan-capable commands, or unresolvable executables.
  * @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote character, or whitespace.
- * @satisfies REQ-872, REQ-873, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
+ * @satisfies REQ-872, REQ-873, REQ-930, REQ-931, REQ-932, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
  */
 export function dispatchStaticCheckForConfig(
   langConfig: StaticCheckEntry,
@@ -780,9 +810,10 @@ export function dispatchStaticCheckForConfig(
     throw new ReqError(`Error: external command '${cmd}' not found on PATH.`, 1);
   }
   const params = Array.isArray(langConfig.params) ? langConfig.params.map(String) : [];
+  const scanArgs = resolveStaticCheckEntryConfigScanArgs(langConfig, cmd);
   const projectBase = options.projectBase ?? process.cwd();
-  const header = `# Static-Check(Command[${cmd}] (scan-by-config)): ${[cmd, ...params, ...contract.configScanArgs].join(" ")}`;
-  const result = spawnStaticCheckProcess(resolvedCmd, [...params, ...contract.configScanArgs], { cwd: projectBase });
+  const header = `# Static-Check(Command[${cmd}] (scan-by-config)): ${[cmd, ...params, ...scanArgs].join(" ")}`;
+  const result = spawnStaticCheckProcess(resolvedCmd, [...params, ...scanArgs], { cwd: projectBase });
   if (result.error) {
     emitStaticCheckCommandBlock(header, true, `  command '${cmd}' not found on PATH`);
     return 1;
@@ -797,14 +828,14 @@ export function dispatchStaticCheckForConfig(
 
 /**
  * @brief Dispatches one configured static checker as one batched per-file invocation over explicit file targets.
- * @details Resolves the Command executable, strips the recognized `tsc` `--ignoreConfig` pseudo-parameter, appends the command contract's fallback arguments to the configured params, executes one process carrying every supplied file path from the project base so the batched `{} +`-style fallback invocation replaces one-process-per-file dispatch when the project-managed configuration file is absent, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-file))` header naming the configured command followed by the complete executed argument vector, the captured stdout plus stderr when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
+ * @details Resolves the Command executable, strips the recognized `tsc` `--ignoreConfig` pseudo-parameter, appends the effective fallback arguments resolved from entry-defined `config-fallback-args` or the command contract defaults to the configured params, executes one process carrying every supplied file path from the project base so the batched `{} +`-style fallback invocation replaces one-process-per-file dispatch when the project-managed configuration file is absent, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-file))` header naming the configured command followed by the complete executed argument vector, the captured stdout plus stderr when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
  * @param[in] filePaths {string[]} Absolute file targets collected for the checker language.
  * @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying effective `scan-by-config` TRUE with an absent command config file.
  * @param[in] options {{ projectBase?: string }} Optional execution controls.
  * @return {number} Checker exit status where `0` means success and non-zero means failure.
  * @throws {ReqError} Throws for non-Command modules, missing `cmd`, empty file targets, non-config-scan-capable commands, or unresolvable executables.
  * @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote character, or whitespace.
- * @satisfies REQ-864, REQ-875, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
+ * @satisfies REQ-864, REQ-875, REQ-931, REQ-932, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
  */
 export function dispatchStaticCheckForFiles(
   filePaths: string[],
@@ -831,9 +862,10 @@ export function dispatchStaticCheckForFiles(
     throw new ReqError(`Error: external command '${cmd}' not found on PATH.`, 1);
   }
   const params = Array.isArray(langConfig.params) ? langConfig.params.map(String) : [];
+  const fallbackArgs = resolveStaticCheckEntryConfigFallbackArgs(langConfig, cmd);
   const projectBase = options.projectBase ?? process.cwd();
   const args = [
-    ...filterStaticCheckTscIgnoreConfigArgs(cmd, [...params, ...contract.fallbackArgs]),
+    ...filterStaticCheckTscIgnoreConfigArgs(cmd, [...params, ...fallbackArgs]),
     ...filePaths,
   ];
   const header = `# Static-Check(Command[${cmd}] (scan-by-file)): ${[cmd, ...args].join(" ")}`;

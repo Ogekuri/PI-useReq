@@ -260,6 +260,10 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-927**: MUST store the documented default static-check language inventory and every default per-language checker entry in the bundled external JSON file `static-check-default-config.json` distributed with the application sources under `src/resources/`.
 - **REQ-928**: MUST load `static-check-default-config.json` from `<installation-path>/resources` at extension bootstrap and derive `DEFAULT_STATIC_CHECK_LANGUAGES` plus every default per-language checker entry from its parsed payload.
 - **REQ-929**: MUST fail with a deterministic `ReqError` diagnostic naming the exact file path when `static-check-default-config.json` is missing, unreadable, invalid JSON, or structurally invalid.
+- **REQ-930**: MUST store the shipped default `tsc` entry config-file arguments `["-p", "tsconfig.json"]` and fallback arguments `["--ignoreConfig", "--types", "node", "--module", "nodenext", "--moduleResolution", "nodenext", "--target", "es2022", "--skipLibCheck"]` in `static-check-default-config.json` fields `config-scan-args` and `config-fallback-args`.
+- **REQ-931**: MUST expose optional string-array `config-scan-args` and `config-fallback-args` on every static-check `Command` entry overriding the contract defaults for config-file scan and batched fallback execution.
+- **REQ-932**: MUST apply contract default config-file and fallback arguments only when the checker entry omits entry-defined `config-scan-args` and `config-fallback-args`.
+- **REQ-933**: MUST preserve entry-defined `config-scan-args` and `config-fallback-args` during default-config validation, entry normalization, cloning, and persisted serialization.
 - **REQ-316**: MUST default `static-check.<language>.enabled` to `enable` when its `checkers` array is non-empty, otherwise `disable`.
 - **REQ-009**: MUST refresh shared runtime path context, apply configured startup tools, reset workflow state to `idle` and clear the active request for `session_start` reasons `startup|reload`, and publish single-line `pi-usereq` status text.
 - **REQ-109**: MUST omit `current-path`, `base`, `docs`, `src`, and `tests` path fields from the single-line status bar.
@@ -849,7 +853,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-869**: MUST expose optional boolean `scan-by-config` on every static-check `Command` entry selecting project config-file scan execution over directory-scan and per-file execution.
 - **REQ-870**: MUST resolve effective `scan-by-config` from the persisted boolean, defaulting TRUE only for the config-file-scan-capable command `tsc`, FALSE otherwise.
 - **REQ-871**: MUST apply the project static-check dispatch-mode priority `scan-by-config`, then `scan-by-crate`, then `scan-by-dir`, then per-file algorithmic scan to every available `Command` entry.
-- **REQ-872**: When effective `scan-by-config` is TRUE and the command config file exists at the project base, MUST execute the `Command` entry exactly once from the project base appending its config-file arguments to configured params.
+- **REQ-872**: When effective `scan-by-config` is TRUE and the command config file exists at the project base, MUST execute the `Command` entry exactly once from the project base appending its effective config-file scan arguments to configured params.
 - **REQ-849**: MUST expose optional boolean `scan-by-crate` on every static-check Command entry selecting single crate-level execution over per-file execution.
 - **REQ-850**: MUST resolve effective `scan-by-crate` from the persisted boolean, defaulting TRUE only for the crate-level-capable commands `cargo` and `dotnet`, FALSE otherwise.
 - **REQ-851**: When effective `scan-by-crate` is TRUE, MUST execute the Command checker entry exactly once from the project base with configured params and no file or directory targets.
@@ -860,9 +864,9 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-910**: MUST render shell-mode static-check command lines by emitting double-quote-bearing and single-quote-bearing tokens verbatim, wrapping all other whitespace-bearing tokens in double quotes, and joining tokens with single spaces.
 - **REQ-855**: MUST default the TypeScript static-check `Command` entry `tsc` to `cmd: "tsc"` with common params `["--noEmit", "--pretty", "false"]` and `scan-by-config` TRUE shared by the config-file execution and its fallback.
 - **REQ-864**: MUST consume `--ignoreConfig` as a recognized static-check `Command` pseudo-parameter on `tsc` checkers for explicit per-file and batched fallback invocations that ignore the project `tsconfig.json`, and MUST NOT forward `--ignoreConfig` to the executable.
-- **REQ-873**: MUST define the `tsc` config-file scan contract as config file `tsconfig.json`, config-file arguments `-p tsconfig.json`, and fallback arguments `--ignoreConfig --types node --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck`.
+- **REQ-873**: MUST define the `tsc` config-file scan capability contract: config file `tsconfig.json`, default config-file arguments `-p tsconfig.json`, default fallback arguments `--ignoreConfig --types node --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck`.
 - **REQ-874**: When effective `scan-by-config` is TRUE and the command config file is missing, MUST emit one deterministic stderr warning naming the missing config file and the fallback checker command.
-- **REQ-875**: When effective `scan-by-config` is TRUE and the command config file is missing, MUST run one batched per-file fallback invocation appending configured params plus command fallback arguments to the collected language file paths.
+- **REQ-875**: When effective `scan-by-config` is TRUE and the command config file is missing, MUST run one batched per-file fallback invocation appending configured params plus effective fallback arguments to the collected language file paths.
 - **REQ-700**: MUST keep `req-files-static-check` per-file dispatch independent of `scan-by-dir`.
 - **REQ-876**: MUST keep `req-files-static-check` per-file dispatch independent of `scan-by-config`.
 - **REQ-885**: MUST print one `# Static-Check(...)` header naming the configured command and its complete argument vector for every executed checker invocation of `req-static-check` and `req-files-static-check`, regardless of exit status.
@@ -1739,10 +1743,14 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-869 | `src/core/config.ts` :: `StaticCheckEntry` :: optional `scan-by-config` boolean field on every Command entry. |
 | REQ-870 | `src/core/config.ts` :: `normalizeStaticCheckEntries`; `src/core/static-check.ts` :: `supportsStaticCheckConfigScan` :: persisted boolean wins, capability default TRUE for `tsc`. |
 | REQ-871 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` dispatch-mode selection :: config-file scan, then crate-level, then directory-scan, then per-file branch order. |
-| REQ-872 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` config-scan loop; `src/core/static-check.ts` :: `dispatchStaticCheckForConfig` :: one invocation from the project base appending config-file arguments. |
-| REQ-873 | `src/core/static-check.ts` :: `STATIC_CHECK_CONFIG_SCAN_COMMANDS` :: `tsc` contract with config file `tsconfig.json`, config arguments `-p tsconfig.json`, and the documented fallback arguments. |
+| REQ-872 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` config-scan loop; `src/core/static-check.ts` :: `dispatchStaticCheckForConfig` :: one invocation from the project base appending effective config-file scan arguments. |
+| REQ-873 | `src/core/static-check.ts` :: `STATIC_CHECK_CONFIG_SCAN_COMMANDS` :: `tsc` capability contract with config file `tsconfig.json` and contract default config-file plus fallback arguments. |
 | REQ-874 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` fallback warning :: one deterministic stderr diagnostic naming the missing config file and command. |
-| REQ-875 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` fallback loop; `src/core/static-check.ts` :: `dispatchStaticCheckForFiles` :: one batched invocation with params plus fallback arguments over collected language files. |
+| REQ-875 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` fallback loop; `src/core/static-check.ts` :: `dispatchStaticCheckForFiles` :: one batched invocation with params plus effective fallback arguments over collected language files. |
+| REQ-930 | `src/resources/static-check-default-config.json` :: TypeScript `tsc` entry :: `config-scan-args` `["-p", "tsconfig.json"]` and `config-fallback-args` with the documented fallback compiler options. |
+| REQ-931 | `src/core/config.ts` :: `StaticCheckEntry` :: optional `config-scan-args` and `config-fallback-args` string-array fields; `src/core/config-cli-schema.ts` :: `STATIC_CHECK_FIELDS` schema exposure. |
+| REQ-932 | `src/core/static-check.ts` :: `resolveStaticCheckEntryConfigScanArgs` and `resolveStaticCheckEntryConfigFallbackArgs` :: entry-defined arguments win; contract defaults apply when omitted. |
+| REQ-933 | `src/core/static-check-default-config.ts` :: `parseStaticCheckDefaultEntry`; `src/core/config.ts` :: `normalizeStaticCheckEntries`, `cloneStaticCheckEntry` :: validation, normalization, cloning, and serialization preservation. |
 | REQ-876 | `src/core/tool-runner.ts` :: `runFilesStaticCheck` :: explicit-file dispatch without config-file-scan branching. |
 | REQ-830 | `src/core/static-check.ts` :: `STATIC_CHECK_DIR_SCAN_EXCLUSION_ARG_BUILDERS` :: `gosec -exclude-dir` fixture-root exclusion builder. |
 | REQ-768 | `src/index.ts` :: `formatContextFilesSummary` :: appends the shared-helper occupancy suffix so the top-level `Context Files` summary value wraps the suffix in intense-red ANSI styling exactly above 80 displayed percent. |

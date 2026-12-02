@@ -9579,7 +9579,14 @@ test("default configuration applies the documented static-check, debug, notify, 
   ], "enable"));
   assert.deepEqual(config["static-check"].TypeScript, createStaticCheckLanguageConfig([
     { module: "Command", cmd: "eslint", params: ["--format", "stylish", "--no-color"], "scan-by-dir": true },
-    { module: "Command", cmd: "tsc", params: ["--noEmit", "--pretty", "false"], "scan-by-config": true },
+    {
+      module: "Command",
+      cmd: "tsc",
+      params: ["--noEmit", "--pretty", "false"],
+      "config-scan-args": ["-p", "tsconfig.json"],
+      "config-fallback-args": ["--ignoreConfig", "--types", "node", "--module", "nodenext", "--moduleResolution", "nodenext", "--target", "es2022", "--skipLibCheck"],
+      "scan-by-config": true,
+    },
   ], "enable"));
   assert.deepEqual(config["static-check"].Rust, createStaticCheckLanguageConfig([
     { module: "Command", cmd: "cargo", params: ["clippy", "--quiet", "--color", "never", "--message-format=short", "--", "-D", "warnings"], "scan-by-crate": true },

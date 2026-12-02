@@ -163,8 +163,8 @@ const PUSHOVER_PRIORITY_MEANINGS: Record<string, string> = {
 
 /**
  * @brief Defines the fixed object-array fields of one static-check checker entry.
- * @details `module` is required, while `cmd`, `params`, `scan-by-dir`, `scan-by-crate`, and `scan-by-config` stay optional removable keys because persisted entries may omit them. Access complexity is O(1).
- * @satisfies REQ-555, REQ-556, REQ-869
+ * @details `module` is required, while `cmd`, `params`, `config-scan-args`, `config-fallback-args`, `scan-by-dir`, `scan-by-crate`, and `scan-by-config` stay optional removable keys because persisted entries may omit them. Access complexity is O(1).
+ * @satisfies REQ-555, REQ-556, REQ-869, REQ-931
  */
 const STATIC_CHECK_FIELDS: ConfigSchemaField[] = [
   {
@@ -226,6 +226,26 @@ const STATIC_CHECK_FIELDS: ConfigSchemaField[] = [
     nonEmpty: false,
     itemNonEmpty: false,
     example: true,
+  },
+  {
+    token: "config-scan-args",
+    type: "string-array",
+    description: "Config-file scan arguments appended after params during scan-by-config execution; overrides the command contract defaults.",
+    constraints: "Array[String]",
+    required: false,
+    nonEmpty: false,
+    itemNonEmpty: false,
+    example: ["-p", "tsconfig.json"],
+  },
+  {
+    token: "config-fallback-args",
+    type: "string-array",
+    description: "Fallback arguments appended after params during batched fallback execution when the command config file is missing; overrides the command contract defaults.",
+    constraints: "Array[String]",
+    required: false,
+    nonEmpty: false,
+    itemNonEmpty: false,
+    example: ["--skipLibCheck"],
   },
 ];
 

@@ -380,6 +380,22 @@
           "--pretty",
           "false"
         ],
+        "config-scan-args": [
+          "-p",
+          "tsconfig.json"
+        ],
+        "config-fallback-args": [
+          "--ignoreConfig",
+          "--types",
+          "node",
+          "--module",
+          "nodenext",
+          "--moduleResolution",
+          "nodenext",
+          "--target",
+          "es2022",
+          "--skipLibCheck"
+        ],
         "scan-by-config": true
       }
     ],
