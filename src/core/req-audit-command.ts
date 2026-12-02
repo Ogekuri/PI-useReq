@@ -1,8 +1,8 @@
 /**
  * @file
  * @brief Implements the specialized non-agentic `req-audit` slash-command workflow.
- * @details Audits the operating-system installation of the executables used by the configured static checkers that delegate execution to the command line (`Command` module entries invoked as external commands). The workflow resolves the audited project base from an optional `--prj-base <path>` command argument falling back to the live bootstrap cwd, loads the effective static-check configuration of that project base from the existing local and global configuration scopes without mutating persisted configuration, resolves every configured `Command` checker executable through the shared static-check executable resolution used by static-check execution, and renders one terminal-width-bounded rounded table of every configured static checker grouped by language with columns `language`, `static-check`, and `installed`, framing it with the rounded `╭┬╮`/`╰┴╯` corners and the double-line `╞╪╡` header separator and wrapping over-wide static-check cells into border-aligned continuation rows so the borders render correctly inside the pi CLI main-window notification payload. The workflow performs no LLM-session initialization, dispatches no prompt message, and creates no worktree. Runtime is dominated by executable resolution probing (explicit path plus PATH scans). Side effects are limited to filesystem reads and subprocess-free existence/access probes.
- * @satisfies DES-049, REQ-843, REQ-844, REQ-845, REQ-846, REQ-847, REQ-848
+ * @details Audits the operating-system installation of the executables used by the configured static checkers that delegate execution to the command line (`Command` module entries invoked as external commands). The workflow resolves the audited project base from an optional `--prj-base <path>` command argument falling back to the live bootstrap cwd, loads the effective static-check configuration of that project base from the existing local and global configuration scopes without mutating persisted configuration, resolves every configured `Command` checker executable through the shared static-check executable resolution used by static-check execution, and renders one rounded table of every configured static checker grouped by language with columns `language`, `static-check`, and `installed`, framing it with the rounded `╭┬╮`/`╰┴╯` corners and the double-line `╞╪╡` header separator, capping the static-check column at the fixed 120 display-column wrap target that is further bounded by the detected terminal width, and wrapping over-wide static-check cells into border-aligned continuation rows so very long checker command lines split across two or more physical rows with aligned borders inside the pi CLI main-window notification payload. The workflow performs no LLM-session initialization, dispatches no prompt message, and creates no worktree. Runtime is dominated by executable resolution probing (explicit path plus PATH scans). Side effects are limited to filesystem reads and subprocess-free existence/access probes.
+ * @satisfies DES-049, REQ-843, REQ-844, REQ-845, REQ-846, REQ-847, REQ-848, REQ-934, REQ-935
  */
 
 import path from "node:path";
@@ -48,12 +48,19 @@ export const REQ_AUDIT_TABLE_ROW_CHROME_WIDTH = 10;
 export const REQ_AUDIT_TEXT_COLUMN_MIN_WIDTH = 35;
 
 /**
+ * @brief Stores the fixed display-column cap applied to the wrapped static-check column.
+ * @details Bounds the `req-audit` static-check column wrap target so every checker command line longer than 120 display columns splits across two or more border-aligned continuation rows even on wide or unknown terminals, while checker summaries at or below the cap keep the established natural single-line rendering. Access complexity is O(1).
+ * @satisfies REQ-934
+ */
+export const REQ_AUDIT_TEXT_COLUMN_WRAP_WIDTH = 120;
+
+/**
  * @brief Describes the optional execution controls of one `req-audit` command execution.
- * @details Carries the pi CLI terminal column count used to bound the rendered audit table width; an absent or non-positive value keeps the natural single-line table layout so offline harnesses and wide terminals preserve the established rendering byte-for-byte. The interface is compile-time only and introduces no runtime cost.
+ * @details Carries the pi CLI terminal column count used to further bound the rendered audit table width below the fixed 120 display-column static-check wrap cap; an absent or non-positive value keeps the fixed-cap natural layout so offline harnesses and wide terminals render deterministically. The interface is compile-time only and introduces no runtime cost.
  * @satisfies REQ-846, REQ-847
  */
 export interface ReqAuditExecuteOptions {
-  /** pi CLI terminal column count bounding the rendered table width; `undefined` keeps the natural layout. */
+  /** pi CLI terminal column count further bounding the table below the fixed static-check wrap cap; `undefined` keeps the fixed-cap natural layout. */
   terminalColumns?: number | undefined;
 }
 
@@ -191,29 +198,30 @@ function readReqAuditTerminalColumns(): number | undefined {
 
 /**
  * @brief Resolves the effective static-check column wrap target for one audit table rendering.
- * @details Returns the natural longest checker width when the terminal column count is unavailable or when the natural table still fits within the terminal, so wide and unknown-terminal renderings stay byte-identical to the established single-line layout; otherwise returns the terminal-derived budget `terminalColumns - fixedColumnsWidth` floored at `REQ_AUDIT_TEXT_COLUMN_MIN_WIDTH` so every wrapped physical row keeps the table borders aligned on screen. Runtime is O(1). No external state is mutated.
- * @param[in] terminalColumns {number | undefined} pi CLI terminal column count; `undefined` or invalid selects the natural width.
+ * @details Returns the natural longest checker width capped at the fixed 120 display-column wrap target whenever the terminal column count is unavailable or when the capped table still fits within the terminal, so wide and unknown terminals keep the deterministic fixed-cap layout; otherwise returns the minimum of that capped target and the terminal-derived budget `terminalColumns - fixedColumnsWidth` floored at `REQ_AUDIT_TEXT_COLUMN_MIN_WIDTH` so every wrapped physical row keeps the table borders aligned on screen. Runtime is O(1). No external state is mutated.
+ * @param[in] terminalColumns {number | undefined} pi CLI terminal column count; `undefined` or invalid selects the fixed-cap natural width.
  * @param[in] fixedColumnsWidth {number} Summed display width of the language column, the installed column, and the per-row chrome.
  * @param[in] longestCheckerWidth {number} Natural display width of the widest static-check cell.
- * @return {number} Effective static-check column wrap target in display columns; never above `longestCheckerWidth`.
+ * @return {number} Effective static-check column wrap target in display columns; never above `longestCheckerWidth` and never above `REQ_AUDIT_TEXT_COLUMN_WRAP_WIDTH`.
  * @note Complexity: O(1). Pure; no side effects.
- * @satisfies REQ-846
+ * @satisfies REQ-934
  */
 function resolveReqAuditTextColumnTargetWidth(
   terminalColumns: number | undefined,
   fixedColumnsWidth: number,
   longestCheckerWidth: number,
 ): number {
+  const cappedTargetWidth = Math.min(longestCheckerWidth, REQ_AUDIT_TEXT_COLUMN_WRAP_WIDTH);
   if (
     typeof terminalColumns !== "number" ||
     !Number.isInteger(terminalColumns) ||
     terminalColumns <= 0 ||
-    fixedColumnsWidth + longestCheckerWidth <= terminalColumns
+    fixedColumnsWidth + cappedTargetWidth <= terminalColumns
   ) {
-    return longestCheckerWidth;
+    return cappedTargetWidth;
   }
   return Math.min(
-    longestCheckerWidth,
+    cappedTargetWidth,
     Math.max(REQ_AUDIT_TEXT_COLUMN_MIN_WIDTH, terminalColumns - fixedColumnsWidth),
   );
 }
@@ -225,7 +233,7 @@ function resolveReqAuditTextColumnTargetWidth(
  * @param[in] textColumnWidth {number} Maximum display width per wrapped static-check cell line.
  * @return {string[][]} Physical row cells consumed by the shared table formatter.
  * @note Complexity: O(n) in aggregate checker length. Pure; no side effects.
- * @satisfies REQ-846, REQ-847
+ * @satisfies REQ-846, REQ-847, REQ-935
  */
 function buildReqAuditTableRows(
   rows: readonly ReqAuditCheckerRow[],
@@ -244,13 +252,13 @@ function buildReqAuditTableRows(
 
 /**
  * @brief Executes the specialized `req-audit` direct workflow and returns the rendered audit report.
- * @details Iterates the canonical supported static-check language order so table rows stay grouped by language, collects every configured checker entry of the effective static-check configuration regardless of the per-language enable flag, resolves the executable verification outcome of every configured entry, bounds the rendered table width to the supplied terminal column count or the process-detected pi CLI terminal column count by wrapping the static-check column into border-aligned continuation rows while keeping the natural single-line layout on wide and unknown terminals, renders one display-width-aligned rounded table with the `language`, `static-check`, and `installed` columns through the shared table formatter with the rounded `╭┬╮`/`╰┴╯` corner frame and the double-line `╞╪╡` header separator, and prepends one context line naming the audited project base; a configuration holding no checker entry renders the documented no-configured-checker line instead of a table. The audit reads configuration and probes executables only, never mutating persisted configuration. Runtime is O(l * c * p) where l is language count, c is configured checker count, and p is PATH entry count. Side effects are limited to filesystem reads.
+ * @details Iterates the canonical supported static-check language order so table rows stay grouped by language, collects every configured checker entry of the effective static-check configuration regardless of the per-language enable flag, resolves the executable verification outcome of every configured entry, caps the static-check column at the fixed 120 display-column wrap target while further bounding it to the supplied terminal column count or the process-detected pi CLI terminal column count by wrapping the static-check column into border-aligned continuation rows, renders one display-width-aligned rounded table with the `language`, `static-check`, and `installed` columns through the shared table formatter with the rounded `╭┬╮`/`╰┴╯` corner frame and the double-line `╞╪╡` header separator, and prepends one context line naming the audited project base; a configuration holding no checker entry renders the documented no-configured-checker line instead of a table. The audit reads configuration and probes executables only, never mutating persisted configuration. Runtime is O(l * c * p) where l is language count, c is configured checker count, and p is PATH entry count. Side effects are limited to filesystem reads.
  * @param[in] projectBase {string} Absolute audited project base path whose effective configuration is audited.
  * @param[in] config {UseReqConfig} Effective configuration of the audited project base loaded from the existing local and global scopes.
  * @param[in] options {ReqAuditExecuteOptions} Optional terminal-column execution controls; an absent value selects the process-detected terminal column count.
  * @return {ReqAuditResult} Audit outcome facts including the rendered report payload.
  * @note Complexity: O(l * c * p). No configuration mutation occurs.
- * @satisfies REQ-844, REQ-845, REQ-846, REQ-847, REQ-848
+ * @satisfies REQ-844, REQ-845, REQ-846, REQ-847, REQ-848, REQ-934, REQ-935
  */
 export function executeReqAuditCommand(
   projectBase: string,
@@ -285,13 +293,13 @@ export function executeReqAuditCommand(
 }
 
 /**
- * @brief Renders the audit table with rounded borders, a double-line header separator, and the static-check column bounded to the terminal width.
- * @details Measures the language, installed, and natural static-check column widths, resolves the effective static-check wrap target through `resolveReqAuditTextColumnTargetWidth(...)` against the supplied terminal column count or the process-detected fallback, builds the wrapped physical rows through `buildReqAuditTableRows(...)`, and renders the display-width-aligned table through the shared table formatter with the rounded frame `╭┬╮`/`╰┴╯` and the double-line `╞╪╡` header separator, so the frame glyphs match the documented rounded table framing. Runtime is O(n) in aggregate checker length. No external state is mutated.
+ * @brief Renders the audit table with rounded borders, a double-line header separator, and the static-check column bounded to the fixed 120 display-column cap and the terminal width.
+ * @details Measures the language, installed, and natural static-check column widths, resolves the effective static-check wrap target through `resolveReqAuditTextColumnTargetWidth(...)` against the supplied terminal column count or the process-detected fallback under the fixed 120 display-column cap, builds the wrapped physical rows through `buildReqAuditTableRows(...)`, and renders the display-width-aligned table through the shared table formatter with the rounded frame `╭┬╮`/`╰┴╯` and the double-line `╞╪╡` header separator, so the frame glyphs match the documented rounded table framing. Runtime is O(n) in aggregate checker length. No external state is mutated.
  * @param[in] rows {ReqAuditCheckerRow[]} Audit rows in canonical language order.
- * @param[in] terminalColumns {number | undefined} pi CLI terminal column count bounding the rendered table width; `undefined` keeps the natural layout.
+ * @param[in] terminalColumns {number | undefined} pi CLI terminal column count further bounding the rendered table width below the fixed cap; `undefined` keeps the fixed-cap natural layout.
  * @return {string} Complete rendered rounded table text with one aligned border per physical row.
  * @note Complexity: O(n) in aggregate checker length. Pure aside from the process stdout metadata read performed by the default width source.
- * @satisfies REQ-846, REQ-847
+ * @satisfies REQ-846, REQ-847, REQ-934, REQ-935
  */
 function renderReqAuditTable(rows: readonly ReqAuditCheckerRow[], terminalColumns: number | undefined): string {
   const languageWidth = Math.max(

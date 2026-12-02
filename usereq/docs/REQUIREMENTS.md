@@ -214,6 +214,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-846**: MUST make `req-audit` render one table of every configured static checker grouped by language with columns `language`, `static-check`, and `installed` reporting the per-entry executable verification outcome.
 - **REQ-847**: MUST make `req-audit` deliver the rendered table through the stale-context-safe UI-notification channel and MUST NOT start an LLM session, dispatch a prompt message, or create a worktree.
 - **REQ-848**: MUST make `req-audit` render the documented no-configured-checker line instead of a table when no static checker entry is configured.
+- **REQ-934**: MUST derive the `req-audit` `static-check` column wrap target as the minimum of the natural longest checker width, the fixed 120 display-column cap, and the terminal-derived budget when the terminal column count is known.
+- **REQ-935**: MUST render every wrapped `req-audit` `static-check` cell line as one physical table row carrying empty `language` and `installed` cells so table borders stay aligned.
 - **REQ-066**: MUST omit `reset-context` and `context-reset` fields from the persisted global configuration.
 - **REQ-067**: MUST send every bundled prompt-backed `req-<prompt>` payload into the current active session.
 - **REQ-068**: MUST use one prompt-delivery path that sends bundled prompt-backed `req-<prompt>` payloads through the forked execution session by using only the replacement-session context for post-switch session-bound operations.
@@ -1821,6 +1823,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-903 | `src/core/static-check.ts` :: `spawnStaticCheckProcess` and `staticCheckArgumentsRequireShell` :: direct argv execution without shell interpretation for operator-free, quote-free, and whitespace-free argument vectors. |
 | REQ-911 | `src/index.ts` :: `registerReqAuditCommand` plus `registerReqContinueCommand` :: the former `/req-audit` and parameter-less `/req-continue` editor writes are replaced by `notifyContextSafely(...)`; no `ctx.ui.setEditorText` call remains under any `/req-*` or `/debug-*` handler. |
 | REQ-912 | `src/index.ts` :: `notifyDebugToolCommandResult`, the `auditCommandHandler` report notification, and the `continueCommandHandler` parameter-less notification :: every `/req-*` and `/debug-*` command output is delivered through `notifyContextSafely(...)`. |
+| REQ-934 | `src/core/req-audit-command.ts` :: `REQ_AUDIT_TEXT_COLUMN_WRAP_WIDTH` and `resolveReqAuditTextColumnTargetWidth` :: wrap target resolves the minimum of the natural longest checker width, the fixed 120 cap, and the terminal-derived budget. |
+| REQ-935 | `src/core/req-audit-command.ts` :: `buildReqAuditTableRows` :: every wrapped static-check cell line renders one physical row with empty `language` and `installed` cells. |
 
 ### 8.4 TST Evidence
 | ID | Evidence |
