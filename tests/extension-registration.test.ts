@@ -9564,7 +9564,7 @@ test("default configuration applies the documented static-check, debug, notify, 
   ], "enable"));
   assert.deepEqual(config["static-check"].Python, createStaticCheckLanguageConfig([
     { module: "Command", cmd: "pyright", params: ["--outputjson"] },
-    { module: "Command", cmd: "ruff", params: ["check"], "scan-by-dir": true },
+    { module: "Command", cmd: "ruff", params: ["check", "--output-format", "concise"], "scan-by-dir": true },
     { module: "Command", cmd: "bandit", params: ["-f", "json", "--tests", "B602,B605,B606,B506"] },
   ], "enable"));
   assert.deepEqual(config["static-check"].JavaScript, createStaticCheckLanguageConfig([
@@ -9577,7 +9577,7 @@ test("default configuration applies the documented static-check, debug, notify, 
   ], "enable"));
   assert.deepEqual(config["static-check"].Rust, createStaticCheckLanguageConfig([
     { module: "Command", cmd: "cargo", params: ["clippy", "--", "-D", "warnings"], "scan-by-crate": true },
-    { module: "Command", cmd: "cargo", params: ["geiger"], "scan-by-crate": true },
+    { module: "Command", cmd: "cargo", params: ["geiger", "--locked", "--quiet", "||", "true"], "scan-by-crate": true },
   ], "enable"));
   assert.deepEqual(config["static-check"].Ruby, createStaticCheckLanguageConfig([], "disable"));
   assert.equal(config.DEBUG_ENABLED, "disable");
@@ -9613,7 +9613,7 @@ test("default configuration applies the documented static-check, debug, notify, 
   assert.equal(globalConfig.DEBUG_TOOL_COMMANDS_ENABLED, DEFAULT_DEBUG_TOOL_COMMANDS_ENABLED);
   assert.deepEqual((globalConfig["static-check"] as Record<string, any>).Python.checkers, [
     { module: "Command", cmd: "pyright", params: ["--outputjson"] },
-    { module: "Command", cmd: "ruff", params: ["check"], "scan-by-dir": true },
+    { module: "Command", cmd: "ruff", params: ["check", "--output-format", "concise"], "scan-by-dir": true },
     { module: "Command", cmd: "bandit", params: ["-f", "json", "--tests", "B602,B605,B606,B506"] },
   ]);
   assert.deepEqual((globalConfig["static-check"] as Record<string, any>).JavaScript.checkers, [
@@ -9622,7 +9622,7 @@ test("default configuration applies the documented static-check, debug, notify, 
   ]);
   assert.deepEqual((globalConfig["static-check"] as Record<string, any>).Rust.checkers, [
     { module: "Command", cmd: "cargo", params: ["clippy", "--", "-D", "warnings"], "scan-by-crate": true },
-    { module: "Command", cmd: "cargo", params: ["geiger"], "scan-by-crate": true },
+    { module: "Command", cmd: "cargo", params: ["geiger", "--locked", "--quiet", "||", "true"], "scan-by-crate": true },
   ]);
   assert.deepEqual((globalConfig["static-check"] as Record<string, any>).Ruby.checkers, []);
   assert.equal(globalConfig.AUTO_GIT_COMMIT, "enable");

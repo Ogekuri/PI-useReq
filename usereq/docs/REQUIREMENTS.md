@@ -236,6 +236,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-857**: MUST default the `flawfinder` shipped static-check entry to `cmd: "flawfinder"` with params `["--minlevel=3", "--error-level=3"]`.
 - **REQ-858**: MUST default the `bandit` shipped static-check entry to `cmd: "bandit"` with params `["-f", "json", "--tests", "B602,B605,B606,B506"]`.
 - **REQ-859**: MUST default the `JavaScript` checker array to `node --check` plus a `scan-by-dir` TRUE `eslint` Command entry with empty params.
+- **REQ-900**: MUST default the shipped `ruff` static-check entry to `cmd: "ruff"` with params `["check", "--output-format", "concise"]` and `scan-by-dir` TRUE.
+- **REQ-901**: MUST default the shipped `cargo geiger` static-check entry to `cmd: "cargo"` with params `["geiger", "--locked", "--quiet", "||", "true"]` and `scan-by-crate` TRUE.
 - **REQ-316**: MUST default `static-check.<language>.enabled` to `enable` when its `checkers` array is non-empty, otherwise `disable`.
 - **REQ-009**: MUST refresh shared runtime path context, apply configured startup tools, reset workflow state to `idle` and clear the active request for `session_start` reasons `startup|reload`, and publish single-line `pi-usereq` status text.
 - **REQ-109**: MUST omit `current-path`, `base`, `docs`, `src`, and `tests` path fields from the single-line status bar.
@@ -829,6 +831,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-851**: When effective `scan-by-crate` is TRUE, MUST execute the Command checker entry exactly once from the project base with configured params and no file or directory targets.
 - **REQ-852**: MUST filter captured crate-level checker evidence lines that reference an excluded fixture root by absolute or project-relative path, because crate-level commands expose no native exclusion flags.
 - **REQ-854**: MUST dispatch crate-level Command entries without appending the target file path during explicit-file static-check execution.
+- **REQ-902**: MUST execute a static-check `Command` invocation through the system shell, joining command and arguments with single spaces, when any configured argument token contains a shell control operator `|`, `&`, `;`, `<`, or `>`.
+- **REQ-903**: MUST pass static-check `Command` argument vectors containing no shell control operator directly to the executable without shell interpretation.
 - **REQ-855**: MUST default the TypeScript static-check `Command` entry `tsc` to `cmd: "tsc"` with common params `["--noEmit"]` and `scan-by-config` TRUE shared by the config-file execution and its fallback.
 - **REQ-864**: MUST consume `--ignoreConfig` as a recognized static-check `Command` pseudo-parameter on `tsc` checkers for explicit per-file and batched fallback invocations that ignore the project `tsconfig.json`, and MUST NOT forward `--ignoreConfig` to the executable.
 - **REQ-873**: MUST define the `tsc` config-file scan contract as config file `tsconfig.json`, config-file arguments `-p tsconfig.json`, and fallback arguments `--ignoreConfig --types node --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck`.
@@ -1671,6 +1675,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-851 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` crate-scan loop; `src/core/static-check.ts` :: `dispatchStaticCheckForCrate` :: one invocation from the project base with no file or directory targets. |
 | REQ-852 | `src/core/static-check.ts` :: `filterCrateEvidenceLines` :: drops captured crate-level evidence lines referencing excluded fixture roots by absolute or project-relative path. |
 | REQ-853 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: `cargo clippy` and `cargo geiger` Rust defaults with `scan-by-crate: true`. |
+| REQ-900 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Python `ruff` default entry with `["check", "--output-format", "concise"]` params and `scan-by-dir: true`. |
+| REQ-901 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Rust `cargo geiger` default entry with `["geiger", "--locked", "--quiet", "||", "true"]` params and `scan-by-crate: true`. |
 | REQ-854 | `src/core/static-check.ts` :: `dispatchStaticCheckForFile` :: crate-level branch dispatches without appending the target file path. |
 | REQ-855 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: TypeScript `tsc` default entry with `cmd: "tsc"` and `["--noEmit"]` params. |
 | REQ-864 | `src/core/static-check.ts` :: `StaticCheckCommand` constructor plus `isStaticCheckTscCommand` :: consume the recognized `--ignoreConfig` pseudo-parameter from `tsc` Command params before invocation; explicit per-file targets keep the project `tsconfig.json` ignored. |
@@ -1751,6 +1757,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-891 | `src/core/static-check.ts` :: `emitStaticCheckCommandBlock` and `StaticCheckCommand.checkFile` :: `Result: OK` for checker exit status zero and `Result: ERROR` otherwise as the result line of every executed checker block. |
 | REQ-887 | `src/core/static-check.ts` :: `StaticCheckBase.run` and each mode dispatch :: exactly one empty line terminates every executed checker block. |
 | REQ-888 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` and `runFilesStaticCheck` :: blocks append in execution order with directory, crate, and config-file targets as paths and per-file or batched fallback targets as files. |
+| REQ-902 | `src/core/static-check.ts` :: `spawnStaticCheckProcess` and `staticCheckArgumentsRequireShell` :: shell-mode execution joining command and arguments with single spaces when any argument token contains a shell control operator. |
+| REQ-903 | `src/core/static-check.ts` :: `spawnStaticCheckProcess` and `staticCheckArgumentsRequireShell` :: direct argv execution without shell interpretation for operator-free argument vectors. |
 
 ### 8.4 TST Evidence
 | ID | Evidence |

@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { spawnSync } from "node:child_process";
+import type { SpawnSyncReturns } from "node:child_process";
 import fg from "fast-glob";
 import type { StaticCheckEntry, UseReqConfig } from "./config.js";
 import { ReqError } from "./errors.js";
@@ -567,10 +568,11 @@ export class StaticCheckCommand extends StaticCheckBase {
    * @details Executes the command with extra arguments followed by the target file, emits the executed-command header, then the captured stdout plus stderr when non-empty rendered by `formatStaticCheckEvidence` as one Markdown fenced code block delimited by three-backtick fence lines, then `Result: OK` on a zero exit status or `Result: ERROR` otherwise, covering both non-zero statuses and spawn failures. Runtime is dominated by external command execution. Side effects include process spawning and console output.
    * @param[in] filePath {string} File to analyze.
    * @return {number} `0` on success; `1` on execution or analysis failure.
-   * @satisfies REQ-885, REQ-886, REQ-891, REQ-893
+   * @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator.
+   * @satisfies REQ-885, REQ-886, REQ-891, REQ-893, REQ-902, REQ-903
    */
   protected override checkFile(filePath: string): number {
-    const result = spawnSync(this.cmd, [...this.extraArgs, filePath], { encoding: "utf8" });
+    const result = spawnStaticCheckProcess(this.cmd, [...this.extraArgs, filePath]);
     this.emitLine(this.headerLine(filePath));
     if (result.error) {
       this.emitLine(`  command '${this.cmd}' not found on PATH`);
@@ -618,6 +620,46 @@ function formatStaticCheckEvidence(evidence: string): string {
 }
 
 /**
+ * @brief Recognized shell control operator characters triggering shell-mode static-check execution.
+ * @details Matches any configured argument token containing a shell control operator `|`, `&`, `;`, `<`, or `>` so operator-bearing command lines such as `cargo geiger --locked --quiet || true` execute under the system shell instead of being forwarded as literal argv tokens. Access complexity is O(1).
+ * @satisfies REQ-902
+ */
+const STATIC_CHECK_SHELL_CONTROL_OPERATOR_PATTERN = /[|;&<>]/;
+
+/**
+ * @brief Tests whether one static-check argument vector requires system-shell execution.
+ * @details Returns `true` when at least one argument token matches `STATIC_CHECK_SHELL_CONTROL_OPERATOR_PATTERN`, otherwise `false` so operator-free vectors keep direct argv execution without shell interpretation. Runtime is O(a) in argument count. No side effects occur.
+ * @param[in] args {string[]} Candidate argument vector carrying the configured parameters plus appended targets.
+ * @return {boolean} `true` when shell-mode execution is required.
+ * @satisfies REQ-902, REQ-903
+ */
+function staticCheckArgumentsRequireShell(args: string[]): boolean {
+  return args.some((token) => STATIC_CHECK_SHELL_CONTROL_OPERATOR_PATTERN.test(token));
+}
+
+/**
+ * @brief Spawns one static-check external command selecting direct argv or system-shell execution.
+ * @details Delegates operator-free vectors to `spawnSync` as direct argv with `encoding "utf8"` and the optional working directory; operator-bearing vectors are joined with single spaces into one command-line string passed with `shell: true` so shell operators such as `||` take effect without the deprecated argv-plus-shell spawn form. Runtime is dominated by external command execution. Side effects include process spawning.
+ * @param[in] command {string} Resolved or configured executable name or path.
+ * @param[in] args {string[]} Complete argument vector passed to the executable or the shell line.
+ * @param[in] options {{ cwd?: string }} Optional execution controls carrying the working directory.
+ * @return {SpawnSyncReturns<string>} Spawn result carrying `error`, `status`, `stdout`, and `stderr`.
+ * @warning Shell mode joins tokens with single spaces without quoting; operator-bearing configurations MUST reference executable paths and arguments free of spaces.
+ * @satisfies REQ-902, REQ-903
+ */
+function spawnStaticCheckProcess(
+  command: string,
+  args: string[],
+  options: { cwd?: string } = {},
+): SpawnSyncReturns<string> {
+  const spawnOptions = { encoding: "utf8" as const, ...(options.cwd ? { cwd: options.cwd } : {}) };
+  if (staticCheckArgumentsRequireShell(args)) {
+    return spawnSync([command, ...args].join(" "), { ...spawnOptions, shell: true });
+  }
+  return spawnSync(command, args, spawnOptions);
+}
+
+/**
  * @brief Emits one executed checker command block for a completed external command invocation.
  * @details Prints the header naming the executed command, then the supplied captured evidence text when non-empty rendered by `formatStaticCheckEvidence` as one Markdown fenced code block delimited by three-backtick fence lines, then the `Result: OK` or `Result: ERROR` result line, and terminates the block with exactly one empty line so every executed checker invocation produces one self-delimiting block regardless of exit status. Runtime is O(n) in emitted text length. Side effect: writes to stdout.
  * @param[in] header {string} Pre-rendered `# Static-Check(...)` header line naming the configured command and its complete executed argument vector.
@@ -644,7 +686,8 @@ function emitStaticCheckCommandBlock(header: string, failed: boolean, evidence: 
  * @param[in] options {{ projectBase?: string; excludedDirectoryPaths?: string[] }} Optional execution controls.
  * @return {number} Checker exit status where `0` means success and non-zero means failure.
  * @throws {ReqError} Throws for non-Command modules, missing `cmd`, missing directories, or unresolvable executables.
- * @satisfies REQ-697, REQ-698, REQ-885, REQ-886, REQ-887, REQ-891
+ * @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator.
+ * @satisfies REQ-697, REQ-698, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
  */
 export function dispatchStaticCheckForDirectories(
   directoryPaths: string[],
@@ -671,7 +714,7 @@ export function dispatchStaticCheckForDirectories(
   const excludedDirectoryPaths = (options.excludedDirectoryPaths ?? []).filter((value) => value.trim().length > 0);
   const args = [...params, ...buildStaticCheckDirScanExclusionArgs(cmd, excludedDirectoryPaths), ...targets];
   const header = `# Static-Check(Command[${cmd}] (scan-by-dir)): ${[cmd, ...args].join(" ")}`;
-  const result = spawnSync(resolvedCmd, args, { encoding: "utf8", cwd: options.projectBase });
+  const result = spawnStaticCheckProcess(resolvedCmd, args, { cwd: options.projectBase });
   if (result.error) {
     emitStaticCheckCommandBlock(header, true, `  command '${cmd}' not found on PATH`);
     return 1;
@@ -691,7 +734,8 @@ export function dispatchStaticCheckForDirectories(
  * @param[in] options {{ projectBase?: string }} Optional execution controls.
  * @return {number} Checker exit status where `0` means success and non-zero means failure.
  * @throws {ReqError} Throws for non-Command modules, missing `cmd`, non-config-scan-capable commands, or unresolvable executables.
- * @satisfies REQ-872, REQ-873, REQ-885, REQ-886, REQ-887, REQ-891
+ * @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator.
+ * @satisfies REQ-872, REQ-873, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
  */
 export function dispatchStaticCheckForConfig(
   langConfig: StaticCheckEntry,
@@ -716,7 +760,7 @@ export function dispatchStaticCheckForConfig(
   const params = Array.isArray(langConfig.params) ? langConfig.params.map(String) : [];
   const projectBase = options.projectBase ?? process.cwd();
   const header = `# Static-Check(Command[${cmd}] (scan-by-config)): ${[cmd, ...params, ...contract.configScanArgs].join(" ")}`;
-  const result = spawnSync(resolvedCmd, [...params, ...contract.configScanArgs], { encoding: "utf8", cwd: projectBase });
+  const result = spawnStaticCheckProcess(resolvedCmd, [...params, ...contract.configScanArgs], { cwd: projectBase });
   if (result.error) {
     emitStaticCheckCommandBlock(header, true, `  command '${cmd}' not found on PATH`);
     return 1;
@@ -737,7 +781,8 @@ export function dispatchStaticCheckForConfig(
  * @param[in] options {{ projectBase?: string }} Optional execution controls.
  * @return {number} Checker exit status where `0` means success and non-zero means failure.
  * @throws {ReqError} Throws for non-Command modules, missing `cmd`, empty file targets, non-config-scan-capable commands, or unresolvable executables.
- * @satisfies REQ-864, REQ-875, REQ-885, REQ-886, REQ-887, REQ-891
+ * @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator.
+ * @satisfies REQ-864, REQ-875, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
  */
 export function dispatchStaticCheckForFiles(
   filePaths: string[],
@@ -770,7 +815,7 @@ export function dispatchStaticCheckForFiles(
     ...filePaths,
   ];
   const header = `# Static-Check(Command[${cmd}] (scan-by-file)): ${[cmd, ...args].join(" ")}`;
-  const result = spawnSync(resolvedCmd, args, { encoding: "utf8", cwd: projectBase });
+  const result = spawnStaticCheckProcess(resolvedCmd, args, { cwd: projectBase });
   if (result.error) {
     emitStaticCheckCommandBlock(header, true, `  command '${cmd}' not found on PATH`);
     return 1;
@@ -825,7 +870,8 @@ function filterCrateEvidenceLines(
  * @param[in] options {{ projectBase?: string; excludedDirectoryPaths?: string[] }} Optional execution controls.
  * @return {number} Checker exit status where `0` means success and non-zero means failure.
  * @throws {ReqError} Throws for non-Command modules, missing `cmd`, or unresolvable executables.
- * @satisfies REQ-851, REQ-852, REQ-885, REQ-886, REQ-887, REQ-891
+ * @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator.
+ * @satisfies REQ-851, REQ-852, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
  */
 export function dispatchStaticCheckForCrate(
   langConfig: StaticCheckEntry,
@@ -846,7 +892,7 @@ export function dispatchStaticCheckForCrate(
   const params = Array.isArray(langConfig.params) ? langConfig.params.map(String) : [];
   const projectBase = options.projectBase ?? process.cwd();
   const header = `# Static-Check(Command[${cmd}] (scan-by-crate)): ${[cmd, ...params].join(" ")}`;
-  const result = spawnSync(resolvedCmd, params, { encoding: "utf8", cwd: projectBase });
+  const result = spawnStaticCheckProcess(resolvedCmd, params, { cwd: projectBase });
   if (result.error) {
     emitStaticCheckCommandBlock(header, true, `  command '${cmd}' not found on PATH`);
     return 1;
