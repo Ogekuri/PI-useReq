@@ -198,7 +198,7 @@ import { measureDisplayWidth } from "./config-cli-render.js";
 - @return {AgentFinalOutputCommandEntry[]} Normalized command entries in payload order.
 - @satisfies REQ-688
 
-### fn `function extractFinalOutputJsonObject(agentOutputText: string): string` (L167-466)
+### fn `function extractFinalOutputJsonObject(agentOutputText: string): string` (L167-245)
 - @brief Extracts the single embedded final-output JSON object from one terminal agent output.
 - @details Scans the trimmed text for every balanced top-level brace pair using string-literal-aware matching, validates each candidate through the native JSON parser plus `isPlainJsonObject`, and returns the sole candidate when exactly one valid JSON object exists; every other outcome returns the original trimmed text unchanged so `JSON.parse` fails with the existing JSON-contract diagnostic. The scan strips surrounding non-JSON prose and optional markdown code fences around the first balanced top-level JSON object without mutating the source text. Runtime is O(n) in output length. No external state is mutated.
 - @param[in] agentOutputText {string} Concatenated text content blocks of the final assistant message.
@@ -337,7 +337,7 @@ import { measureDisplayWidth } from "./config-cli-render.js";
 |`AgentFinalOutputReportField`|iface||92-97|interface AgentFinalOutputReportField|
 |`isPlainJsonObject`|fn||129-131|function isPlainJsonObject(value: unknown): value is Reco...|
 |`normalizeAgentFinalOutputCommands`|fn||140-158|function normalizeAgentFinalOutputCommands(value: unknown...|
-|`extractFinalOutputJsonObject`|fn||167-466|function extractFinalOutputJsonObject(agentOutputText: st...|
+|`extractFinalOutputJsonObject`|fn||167-245|function extractFinalOutputJsonObject(agentOutputText: st...|
 |`parseAgentFinalOutput`|fn||254-296|export function parseAgentFinalOutput(agentOutputText: st...|
 |`renderAgentFinalOutputMarkdownReport`|fn||305-317|export function renderAgentFinalOutputMarkdownReport(repo...|
 |`replaceAgentFinalOutputAnsiInline`|fn||349-363|function replaceAgentFinalOutputAnsiInline(match: string)...|
@@ -991,9 +991,9 @@ import { buildLanguageSpecs } from "./source-analyzer.js";
 - @warning Generated-table call sites MUST pass `"rounded"`; the default exists solely for legacy direct-format callers and MUST NOT be relied on by program output paths per REQ-861, REQ-862, and REQ-863.
 - @satisfies REQ-547, REQ-551, REQ-861, REQ-862, REQ-863
 
-### fn `const borderLine = (left: string, fill: string, middle: string, right: string): string =>` (L232-233)
+### fn `const borderLine = (left: string, fill: string, middle: string, right: string): string =>` (L232-236)
 
-### fn `const contentLine = (cells: string[]): string =>` (L234-237)
+### fn `const contentLine = (cells: string[]): string =>` (L234-236)
 
 ## Symbol Index
 |Symbol|Kind|Vis|Lines|Sig|
@@ -1009,8 +1009,8 @@ import { buildLanguageSpecs } from "./source-analyzer.js";
 |`escapeTableCellText`|fn||192-198|function escapeTableCellText(text: string): string|
 |`ConfigTableFrame`|type||206||
 |`formatConfigTable`|fn||218-249|export function formatConfigTable(|
-|`borderLine`|fn||232-233|const borderLine = (left: string, fill: string, middle: s...|
-|`contentLine`|fn||234-237|const contentLine = (cells: string[]): string =>|
+|`borderLine`|fn||232-236|const borderLine = (left: string, fill: string, middle: s...|
+|`contentLine`|fn||234-236|const contentLine = (cells: string[]): string =>|
 
 
 ---
@@ -2344,7 +2344,7 @@ import {
 - @return {string} `YYYYMMDDHHMMSS` timestamp component.
 - @satisfies REQ-800
 
-### fn `const pad = (value: number, length = 2): string => String(value).padStart(length, "0")` (L102-116)
+### fn `const pad = (value: number, length = 2): string => String(value).padStart(length, "0")` (L102-121)
 
 ### fn `export function resolveFallbackPromptDebugRunPrefix(projectBase: string, date = new Date()): string` (L121-123)
 - @brief Builds the fallback debug filename prefix for entries written without an active run identity.
@@ -2847,7 +2847,7 @@ import {
 |`getActivePromptDebugRunIdentity`|fn||80-82|export function getActivePromptDebugRunIdentity(): Prompt...|
 |`clearActivePromptDebugRunIdentity`|fn||90-92|export function clearActivePromptDebugRunIdentity(): void|
 |`formatPromptDebugRunTimestamp`|fn||101-111|export function formatPromptDebugRunTimestamp(date: Date)...|
-|`pad`|fn||102-116|const pad = (value: number, length = 2): string => String...|
+|`pad`|fn||102-121|const pad = (value: number, length = 2): string => String...|
 |`resolveFallbackPromptDebugRunPrefix`|fn||121-123|export function resolveFallbackPromptDebugRunPrefix(proje...|
 |`resolveActivePromptDebugRunPrefix`|fn||132-134|function resolveActivePromptDebugRunPrefix(projectBase: s...|
 |`DebugToolName`|type||175||
@@ -2971,7 +2971,7 @@ import {
 - @param[in] doxygenFields {DoxygenFieldMap} Parsed Doxygen fields.
 - @return {number} Total stored Doxygen value count.
 
-### fn `function structureDoxygenParameterValue(value: string, direction: StructuredDoxygenParamDirection): StructuredDoxygenParameterEntry` (L226-228)
+### fn `function structureDoxygenParameterValue(value: string, direction: StructuredDoxygenParamDirection): StructuredDoxygenParameterEntry` (L226-256)
 - @brief Parses one raw Doxygen parameter value into structured fields.
 - @details Supports the repository-preferred `name {type} description` form, the alternate `{type} name description` form, and a residual-text fallback when no safe split is possible. Runtime is O(n) in value length. No side effects occur.
 - @param[in] value {string} Raw Doxygen parameter value.
@@ -3013,7 +3013,7 @@ import {
 |`normalizeWhitespace`|fn||174-190|export function normalizeWhitespace(text: string): string|
 |`formatDoxygenFieldsAsMarkdown`|fn||198-207|export function formatDoxygenFieldsAsMarkdown(doxygenFiel...|
 |`countDoxygenFieldValues`|fn||215-217|export function countDoxygenFieldValues(doxygenFields: Do...|
-|`structureDoxygenParameterValue`|fn||226-228|function structureDoxygenParameterValue(value: string, di...|
+|`structureDoxygenParameterValue`|fn||226-256|function structureDoxygenParameterValue(value: string, di...|
 |`splitCommaSeparatedDoxygenValues`|fn||264-269|function splitCommaSeparatedDoxygenValues(values: string[...|
 |`extractSatisfiedRequirementIds`|fn||277-280|function extractSatisfiedRequirementIds(values: string[] ...|
 |`structureDoxygenFields`|fn||289-318|export function structureDoxygenFields(doxygenFields: Dox...|
@@ -4010,9 +4010,9 @@ import { PROMPT_COMMAND_NAMES } from "./prompt-command-catalog.js";
 - @note Complexity: O(n) in aggregate cell line length. Pure; no side effects.
 - @satisfies REQ-725, REQ-730, REQ-731
 
-### fn `const border = (left: string, fill: string, middle: string, right: string): string =>` (L369-372)
+### fn `const border = (left: string, fill: string, middle: string, right: string): string =>` (L369-389)
 
-### fn `const dataRow = (cells: readonly string[]): string =>` (L371-372)
+### fn `const dataRow = (cells: readonly string[]): string =>` (L371-389)
 
 ### fn `export function formatNextWorkflowCommandTable(` (L403-424)
 - @brief Renders the captured Next-Workflow commands as the dynamically sized full-text rounded table printout.
@@ -4068,8 +4068,8 @@ import { PROMPT_COMMAND_NAMES } from "./prompt-command-catalog.js";
 |`wrapNextWorkflowTableCellText`|fn||303-333|export function wrapNextWorkflowTableCellText(inputText: ...|
 |`condenseNextWorkflowTableInputText`|fn||343-351|export function condenseNextWorkflowTableInputText(inputT...|
 |`renderNextWorkflowRoundedTable`|fn||362-392|function renderNextWorkflowRoundedTable(headers: readonly...|
-|`border`|fn||369-372|const border = (left: string, fill: string, middle: strin...|
-|`dataRow`|fn||371-372|const dataRow = (cells: readonly string[]): string =>|
+|`border`|fn||369-389|const border = (left: string, fill: string, middle: strin...|
+|`dataRow`|fn||371-389|const dataRow = (cells: readonly string[]): string =>|
 |`formatNextWorkflowCommandTable`|fn||403-424|export function formatNextWorkflowCommandTable(|
 |`formatNextWorkflowContinueCommandTable`|fn||434-445|export function formatNextWorkflowContinueCommandTable(en...|
 |`resolveNextWorkflowEntryIndex`|fn||464-486|export function resolveNextWorkflowEntryIndex(rawArgs: st...|
@@ -4201,7 +4201,13 @@ import {
 
 ### iface `export interface PackageManagerCommandDeps` (L202-231)
 
-### fn `const defaultPackageManagerSpawn: PackageManagerSpawn = (file, args, options) =>` (L251-257)
+### fn `const defaultPackageManagerSpawn: PackageManagerSpawn = (file, args, options) =>` (L251-285)
+- @brief Compares two dotted numeric version strings for strict-newness.
+- @details Splits both inputs on `.` into integer segments, right-pads the shorter sequence with zeroes, and returns on the first differing segment. Any non-integer segment (including prerelease suffixes such as `3-beta.1`) forces `false`, so unparseable or prerelease candidates never trigger an upgrade.
+- @param[in] candidate {string} Version reported as available (latest).
+- @param[in] current {string} Version currently installed.
+- @return {boolean} `true` only when `candidate` is strictly newer than `current`.
+- @note Complexity: O(k) in the number of dotted segments. Pure; no side effects.
 
 ### fn `export function isNewerPackageManagerVersion(candidate: string, current: string): boolean` (L262-285)
 - @brief Compares two dotted numeric version strings for strict-newness.
@@ -4626,7 +4632,7 @@ import {
 |`PackageManagerGitHubProbeDeps`|iface||180-187|export interface PackageManagerGitHubProbeDeps|
 |`PackageManagerCommandOptions`|iface||190-199|export interface PackageManagerCommandOptions|
 |`PackageManagerCommandDeps`|iface||202-231|export interface PackageManagerCommandDeps|
-|`defaultPackageManagerSpawn`|fn||251-257|const defaultPackageManagerSpawn: PackageManagerSpawn = (...|
+|`defaultPackageManagerSpawn`|fn||251-285|const defaultPackageManagerSpawn: PackageManagerSpawn = (...|
 |`isNewerPackageManagerVersion`|fn||262-285|export function isNewerPackageManagerVersion(candidate: s...|
 |`toSegments`|fn||263-275|const toSegments = (version: string): number[] =>|
 |`isParseablePackageManagerVersion`|fn||294-297|function isParseablePackageManagerVersion(version: string...|
@@ -5158,7 +5164,7 @@ import { parseAgentFinalOutput } from "./agent-final-output.js";
 - @return {{ "%%PROMT%%": string; "%%BASE%%": string; "%%TIME%%": string; "%%ARGS%%": string; "%%OUTPUT%%": string; "%%RESULT%%": string }} Raw placeholder-value map.
 - @satisfies REQ-169, REQ-186, REQ-443, REQ-444, REQ-469, REQ-470, REQ-471, REQ-472
 
-### fn `function quotePiNotifyInstallPath(installationPath: string): string` (L563-568)
+### fn `function quotePiNotifyInstallPath(installationPath: string): string` (L563-585)
 - @brief Quotes one installation path for shell substitution.
 - @details Emits POSIX single-quoted literals for `sh -lc` execution and CMD double-quoted literals for `cmd.exe /c` execution so `%%INSTALLATION_PATH%%` substitutions preserve whitespace safely. Runtime is O(n) in path length. No external state is mutated.
 - @param[in] installationPath {string} Absolute extension installation path.
@@ -5356,7 +5362,7 @@ import { parseAgentFinalOutput } from "./agent-final-output.js";
 |`formatPiNotifyResult`|fn||504-513|function formatPiNotifyResult(outcome: PiNotifyOutcome): ...|
 |`resolvePiNotifyAgentOutput`|fn||523-533|function resolvePiNotifyAgentOutput(|
 |`buildPiNotifyRuntimeTemplateValues`|fn||543-555|function buildPiNotifyRuntimeTemplateValues(|
-|`quotePiNotifyInstallPath`|fn||563-568|function quotePiNotifyInstallPath(installationPath: strin...|
+|`quotePiNotifyInstallPath`|fn||563-585|function quotePiNotifyInstallPath(installationPath: strin...|
 |`escapePiNotifyShellTemplateValue`|fn||576-585|function escapePiNotifyShellTemplateValue(value: string):...|
 |`substitutePiNotifyInstallPath`|fn||595-600|export function substitutePiNotifyInstallPath(command: st...|
 |`substitutePiNotifyShellTemplate`|fn||612-624|function substitutePiNotifyShellTemplate(|
@@ -7657,7 +7663,7 @@ Runtime is O(n) in title length. No external state is mutated.
 
 ---
 
-# source-analyzer.ts | TypeScript | 1741L | 19 symbols | 4 imports | 39 comments
+# source-analyzer.ts | TypeScript | 1889L | 23 symbols | 4 imports | 45 comments
 > Path: `src/core/source-analyzer.ts`
 - @brief Analyzes source files into language-agnostic structural elements and markdown references.
 - @details Defines the language-spec registry, source-element model, structural analyzer, Doxygen association logic, and markdown rendering helpers used by compression, reference generation, and construct search tools. Runtime is generally linear in source size plus language-pattern count. Side effects are limited to filesystem reads.
@@ -7690,78 +7696,105 @@ import { formatDoxygenFieldsAsMarkdown, parseDoxygenComment } from "./doxygen-pa
 - @param[in] pattern {string} Raw regular-expression pattern.
 - @return {RegExp} Constructed regular expression.
 
-### fn `export function buildLanguageSpecs(): Record<string, LanguageSpec>` (L125-424)
+### fn `function normalizeSourceLines(lines: string[]): string[]` (L127-132)
+- @brief Normalizes split file content to the physical line count.
+- @details Removes the phantom trailing empty entry produced by `String.prototype.split` when the content ends with a line terminator, so `lines.length` equals the physical line count with or without a trailing newline while a wholly empty document keeps its single empty entry. Downstream block-span computation can therefore never report an end line beyond the document. Runtime is O(1). Side effect: mutates the supplied array by popping one trailing entry.
+- @param[in,out] lines {string[]} Raw `split(/\r?\n/)` result; mutated in place when a trailing phantom entry exists.
+- @return {string[]} Normalized line array whose length equals the physical line count.
+- @satisfies DES-003
+
+### fn `function isRegexLiteralStart(recentCode: string): boolean` (L146-152)
+- @brief Tests whether a `/` at the current scan position starts a regex literal.
+- @details Applies the division-disambiguation heuristic over the recent code-state character tail: a scan start, a trailing punctuation character from `REGEX_START_PRECEDING_CHARACTERS`, or a trailing expression-keyword token (`return`, `typeof`, `instanceof`, `in`, `of`, `new`, `delete`, `void`, `throw`, `case`, `do`, `else`, `yield`, `await`) preceded by a non-word character classifies the slash as a regex start; every other tail classifies it as division. Runtime is O(t) in the bounded tail length. No side effects occur.
+- @param[in] recentCode {string} Recent code-state non-whitespace character tail, bounded to the last 24 characters.
+- @return {boolean} `true` when the slash should be scanned as a regex literal.
+
+### fn `function skipRegexLiteral(line: string, startIndex: number): number` (L161-180)
+- @brief Skips one regex literal body and returns the index after its closing delimiter.
+- @details Walks the line from the opening `/`, suppressing escaped characters and tracking the character-class state (`[` opens, `]` closes), and stops at the first unescaped `/` outside a character class; an unterminated literal consumes the rest of the line because JavaScript regex literals are single-line. Runtime is O(n) in the remaining line length. No side effects occur.
+- @param[in] line {string} Source line holding the regex literal.
+- @param[in] startIndex {number} Zero-based index of the opening `/`.
+- @return {number} Zero-based index just after the closing `/`, or `line.length` when the literal is unterminated on this line.
+
+### fn `function matchCharLiteralLength(line: string, startIndex: number): number` (L189-192)
+- @brief Measures one single-character literal starting at an apostrophe.
+- @details Matches the `'x'`, `'\n'`, and `'\\'` character-literal spellings and returns their full length; every other apostrophe spelling returns 0 so lifetime tokens such as `<'a>` and `Formatter<'_>` are never classified as string delimiters. Runtime is O(1). No side effects occur.
+- @param[in] line {string} Source line holding the candidate character literal.
+- @param[in] startIndex {number} Zero-based index of the opening apostrophe.
+- @return {number} Character-literal length including both delimiters, or 0 when the apostrophe is not a character literal.
+
+### fn `export function buildLanguageSpecs(): Record<string, LanguageSpec>` (L199-498)
 - @brief Builds the analyzer language-spec registry.
 - @details Materializes comment syntax, string delimiters, and ordered construct-detection regexes for all supported languages and aliases. Runtime is O(l) in the number of language definitions. No side effects occur.
 - @return {Record<string, LanguageSpec>} Language-spec map keyed by canonical names and aliases.
 
-### class `export class SourceAnalyzer` (L491-790)
+### class `export class SourceAnalyzer` (L565-864)
 - @brief Performs language-aware structural analysis and metadata enrichment on source files.
 - @brief Matches explicit early-exit statements inside analyzed bodies.
 - @details Parses files into `SourceElement` records, derives signatures, hierarchy, visibility, inheritance, body annotations, and Doxygen fields, then exposes the enriched element list to higher-level renderers. Runtime is generally O(n * p) where n is line count and p is pattern count for the selected language. Side effects are limited to filesystem reads.
 - @details The regex captures return-like constructs that downstream markdown renderers should surface as exit annotations. Evaluation cost is linear in line length.
 
-### fn `const isFileLevelComment = (comment: SourceElement): boolean =>` (L983-986)
+### fn `const isFileLevelComment = (comment: SourceElement): boolean =>` (L1057-1060)
 - @brief Associates parsed Doxygen comments with analyzed elements.
 - @details Searches inline postfix comments, nearby preceding comments, and selected following postfix comments while excluding file-level comments, then stores the parsed Doxygen field map on each element. Runtime is O(n^2) in the worst case due to proximity scans across comments and elements. Side effect: mutates `element.doxygenFields`.
 - @param[in,out] elements {SourceElement[]} Elements to enrich.
 - @return {void} No return value.
 
-### fn `const hasBlockingElement = (comment: SourceElement): boolean =>` (L1007-1027)
+### fn `const hasBlockingElement = (comment: SourceElement): boolean =>` (L1081-1101)
 
-### fn `function mdLoc(element: SourceElement): string` (L1260-1262)
+### fn `function mdLoc(element: SourceElement): string` (L1408-1410)
 - @brief Formats one element location for markdown output.
 - @details Returns either a single-line `Lx` token or an inclusive line-range token `Lx-y`. Runtime is O(1). No side effects occur.
 - @param[in] element {SourceElement} Source element.
 - @return {string} Markdown location token.
 
-### fn `function mdKind(element: SourceElement): string` (L1270-1299)
+### fn `function mdKind(element: SourceElement): string` (L1418-1447)
 - @brief Maps an element type to its compact markdown kind code.
 - @details Converts `ElementType` values into the abbreviated tokens used by reference markdown and symbol indexes. Runtime is O(1). No side effects occur.
 - @param[in] element {SourceElement} Source element.
 - @return {string} Compact kind code.
 
-### fn `function extractCommentText(commentElement: SourceElement, maxLength = 0): string` (L1308-1329)
+### fn `function extractCommentText(commentElement: SourceElement, maxLength = 0): string` (L1456-1477)
 - @brief Extracts normalized plain text from a comment element.
 - @details Removes comment markers, drops language-specific block delimiters, joins lines with spaces, and optionally truncates the result. Runtime is O(n) in comment length. No side effects occur.
 - @param[in] commentElement {SourceElement} Comment element.
 - @param[in] maxLength {number} Optional maximum output length, where `0` disables truncation.
 - @return {string} Cleaned comment text.
 
-### fn `function extractCommentLines(commentElement: SourceElement): string[]` (L1337-1352)
+### fn `function extractCommentLines(commentElement: SourceElement): string[]` (L1485-1500)
 - @brief Extracts cleaned individual lines from a comment element.
 - @details Removes comment markers and delimiter-only lines while preserving line granularity for markdown rendering. Runtime is O(n) in comment length. No side effects occur.
 - @param[in] commentElement {SourceElement} Comment element.
 - @return {string[]} Cleaned comment lines.
 
-### fn `function buildCommentMaps(elements: SourceElement[]): [Record<number, SourceElement[]>, SourceElement[], string]` (L1360-1400)
+### fn `function buildCommentMaps(elements: SourceElement[]): [Record<number, SourceElement[]>, SourceElement[], string]` (L1508-1548)
 - @brief Builds lookup structures linking comments to definitions and file descriptions.
 - @details Sorts elements, associates nearby non-inline comments with following definitions, collects standalone comments, and derives a compact file description from early comment text. Runtime is O(n log n). No side effects occur.
 - @param[in] elements {SourceElement[]} Analyzed source elements.
 - @return {[Record<number, SourceElement[]>, SourceElement[], string]} Attached-comment map, standalone comments, and file description.
 
-### fn `function mergeDoxygenFields(baseFields: Record<string, string[]>, extraFields: Record<string, string[]>): Record<string, string[]>` (L1409-1415)
+### fn `function mergeDoxygenFields(baseFields: Record<string, string[]>, extraFields: Record<string, string[]>): Record<string, string[]>` (L1557-1563)
 - @brief Merges Doxygen field values into one accumulator map.
 - @details Appends values for matching tags without deduplication so relative source order is preserved. Runtime is O(v) in appended value count. Side effect: mutates `baseFields`.
 - @param[in] extraFields {Record<string, string[]>} Source field map.
 - @param[in,out] baseFields {Record<string, string[]>} Mutable destination field map.
 - @return {Record<string, string[]>} The mutated destination map.
 
-### fn `export function collectElementDoxygenFields(element: SourceElement): Record<string, string[]>` (L1423-1437)
+### fn `export function collectElementDoxygenFields(element: SourceElement): Record<string, string[]>` (L1571-1585)
 - @brief Aggregates all Doxygen fields associated with one element.
 - @details Starts with directly attached fields and then merges early body comments from the first three body lines when they parse as Doxygen. Runtime is O(c) in considered comment count. No external state is mutated.
 - @param[in] element {SourceElement} Source element.
 - @return {Record<string, string[]>} Aggregated Doxygen field map.
 
-### fn `export function collectFileLevelDoxygenFields(elements: SourceElement[]): Record<string, string[]>` (L1445-1456)
+### fn `export function collectFileLevelDoxygenFields(elements: SourceElement[]): Record<string, string[]>` (L1593-1604)
 
-### fn `function normalizeSourceLineForExtraction(line: string): string` (L1464-1476)
+### fn `function normalizeSourceLineForExtraction(line: string): string` (L1612-1624)
 - @brief Normalizes one source-derived line for markdown extraction output.
 - @details Preserves the full leading whitespace prefix when the line indentation contains at least one tab and otherwise trims leading whitespace while always trimming trailing whitespace. Runtime is O(n) in line length. No external state is mutated.
 - @param[in] line {string} Source-derived line candidate.
 - @return {string} Normalized line for markdown output.
 
-### fn `export function formatMarkdown(` (L1489-1741)
+### fn `export function formatMarkdown(` (L1637-1852)
 - @brief Renders analyzed source elements as the repository reference-markdown format.
 - @details Builds file metadata, imports, top-level definitions, child elements, comments, and a symbol index while incorporating Doxygen fields, optional legacy annotations, and preserved leading tabs in source-derived lines. Runtime is O(n log n) in element count. No side effects occur.
 - @param[in] elements {SourceElement[]} Enriched source elements.
@@ -7772,7 +7805,7 @@ import { formatDoxygenFieldsAsMarkdown, parseDoxygenComment } from "./doxygen-pa
 - @param[in] includeLegacyAnnotations {boolean} When `true`, include non-Doxygen comment annotations.
 - @return {string} Rendered markdown document for the file.
 
-### fn `function renderBodyAnnotations(` (L1715-1741)
+### fn `function renderBodyAnnotations(` (L1863-1889)
 - @brief Renders body comments and exit-point annotations for one element.
 - @details Merges comment and exit maps, skips excluded line ranges, and emits normalized markdown lines that summarize body-level annotations. Runtime is O(a log a) in annotation count. No side effects occur.
 - @param[in] element {SourceElement} Source element whose body annotations should be rendered.
@@ -7788,21 +7821,25 @@ import { formatDoxygenFieldsAsMarkdown, parseDoxygenComment } from "./doxygen-pa
 |`SourceElement`|class||48-95|export class SourceElement|
 |`LanguageSpec`|iface||101-108|export interface LanguageSpec|
 |`re`|fn||116-118|function re(pattern: string): RegExp|
-|`buildLanguageSpecs`|fn||125-424|export function buildLanguageSpecs(): Record<string, Lang...|
-|`SourceAnalyzer`|class||491-790|export class SourceAnalyzer|
-|`isFileLevelComment`|fn||983-986|const isFileLevelComment = (comment: SourceElement): bool...|
-|`hasBlockingElement`|fn||1007-1027|const hasBlockingElement = (comment: SourceElement): bool...|
-|`mdLoc`|fn||1260-1262|function mdLoc(element: SourceElement): string|
-|`mdKind`|fn||1270-1299|function mdKind(element: SourceElement): string|
-|`extractCommentText`|fn||1308-1329|function extractCommentText(commentElement: SourceElement...|
-|`extractCommentLines`|fn||1337-1352|function extractCommentLines(commentElement: SourceElemen...|
-|`buildCommentMaps`|fn||1360-1400|function buildCommentMaps(elements: SourceElement[]): [Re...|
-|`mergeDoxygenFields`|fn||1409-1415|function mergeDoxygenFields(baseFields: Record<string, st...|
-|`collectElementDoxygenFields`|fn||1423-1437|export function collectElementDoxygenFields(element: Sour...|
-|`collectFileLevelDoxygenFields`|fn||1445-1456|export function collectFileLevelDoxygenFields(elements: S...|
-|`normalizeSourceLineForExtraction`|fn||1464-1476|function normalizeSourceLineForExtraction(line: string): ...|
-|`formatMarkdown`|fn||1489-1741|export function formatMarkdown(|
-|`renderBodyAnnotations`|fn||1715-1741|function renderBodyAnnotations(|
+|`normalizeSourceLines`|fn||127-132|function normalizeSourceLines(lines: string[]): string[]|
+|`isRegexLiteralStart`|fn||146-152|function isRegexLiteralStart(recentCode: string): boolean|
+|`skipRegexLiteral`|fn||161-180|function skipRegexLiteral(line: string, startIndex: numbe...|
+|`matchCharLiteralLength`|fn||189-192|function matchCharLiteralLength(line: string, startIndex:...|
+|`buildLanguageSpecs`|fn||199-498|export function buildLanguageSpecs(): Record<string, Lang...|
+|`SourceAnalyzer`|class||565-864|export class SourceAnalyzer|
+|`isFileLevelComment`|fn||1057-1060|const isFileLevelComment = (comment: SourceElement): bool...|
+|`hasBlockingElement`|fn||1081-1101|const hasBlockingElement = (comment: SourceElement): bool...|
+|`mdLoc`|fn||1408-1410|function mdLoc(element: SourceElement): string|
+|`mdKind`|fn||1418-1447|function mdKind(element: SourceElement): string|
+|`extractCommentText`|fn||1456-1477|function extractCommentText(commentElement: SourceElement...|
+|`extractCommentLines`|fn||1485-1500|function extractCommentLines(commentElement: SourceElemen...|
+|`buildCommentMaps`|fn||1508-1548|function buildCommentMaps(elements: SourceElement[]): [Re...|
+|`mergeDoxygenFields`|fn||1557-1563|function mergeDoxygenFields(baseFields: Record<string, st...|
+|`collectElementDoxygenFields`|fn||1571-1585|export function collectElementDoxygenFields(element: Sour...|
+|`collectFileLevelDoxygenFields`|fn||1593-1604|export function collectFileLevelDoxygenFields(elements: S...|
+|`normalizeSourceLineForExtraction`|fn||1612-1624|function normalizeSourceLineForExtraction(line: string): ...|
+|`formatMarkdown`|fn||1637-1852|export function formatMarkdown(|
+|`renderBodyAnnotations`|fn||1863-1889|function renderBodyAnnotations(|
 
 
 ---

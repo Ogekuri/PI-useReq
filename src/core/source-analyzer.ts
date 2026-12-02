@@ -118,6 +118,80 @@ function re(pattern: string): RegExp {
 }
 
 /**
+ * @brief Normalizes split file content to the physical line count.
+ * @details Removes the phantom trailing empty entry produced by `String.prototype.split` when the content ends with a line terminator, so `lines.length` equals the physical line count with or without a trailing newline while a wholly empty document keeps its single empty entry. Downstream block-span computation can therefore never report an end line beyond the document. Runtime is O(1). Side effect: mutates the supplied array by popping one trailing entry.
+ * @param[in,out] lines {string[]} Raw `split(/\r?\n/)` result; mutated in place when a trailing phantom entry exists.
+ * @return {string[]} Normalized line array whose length equals the physical line count.
+ * @satisfies DES-003
+ */
+function normalizeSourceLines(lines: string[]): string[] {
+  if (lines.length > 1 && lines[lines.length - 1] === "") {
+    lines.pop();
+  }
+  return lines;
+}
+
+/**
+ * @brief Declares the code characters after which a `/` starts a regex literal.
+ * @details Holds the division-disambiguation punctuation set `( , = : [ ! & | ? { } ; ,` used by the regex-literal heuristic; arithmetic operators are deliberately excluded because a following `/` is more commonly a division. Access complexity is O(1).
+ */
+const REGEX_START_PRECEDING_CHARACTERS = new Set(["(", ",", "=", ":", "[", "!", "&", "|", "?", "{", "}", ";"]);
+
+/**
+ * @brief Tests whether a `/` at the current scan position starts a regex literal.
+ * @details Applies the division-disambiguation heuristic over the recent code-state character tail: a scan start, a trailing punctuation character from `REGEX_START_PRECEDING_CHARACTERS`, or a trailing expression-keyword token (`return`, `typeof`, `instanceof`, `in`, `of`, `new`, `delete`, `void`, `throw`, `case`, `do`, `else`, `yield`, `await`) preceded by a non-word character classifies the slash as a regex start; every other tail classifies it as division. Runtime is O(t) in the bounded tail length. No side effects occur.
+ * @param[in] recentCode {string} Recent code-state non-whitespace character tail, bounded to the last 24 characters.
+ * @return {boolean} `true` when the slash should be scanned as a regex literal.
+ */
+function isRegexLiteralStart(recentCode: string): boolean {
+  const trimmed = recentCode.replace(/\s+$/, "");
+  if (trimmed === "") return true;
+  const lastChar = trimmed[trimmed.length - 1];
+  if (REGEX_START_PRECEDING_CHARACTERS.has(lastChar)) return true;
+  return /(^|[^A-Za-z0-9_$])(return|typeof|instanceof|in|of|new|delete|void|throw|case|do|else|yield|await)$/.test(trimmed);
+}
+
+/**
+ * @brief Skips one regex literal body and returns the index after its closing delimiter.
+ * @details Walks the line from the opening `/`, suppressing escaped characters and tracking the character-class state (`[` opens, `]` closes), and stops at the first unescaped `/` outside a character class; an unterminated literal consumes the rest of the line because JavaScript regex literals are single-line. Runtime is O(n) in the remaining line length. No side effects occur.
+ * @param[in] line {string} Source line holding the regex literal.
+ * @param[in] startIndex {number} Zero-based index of the opening `/`.
+ * @return {number} Zero-based index just after the closing `/`, or `line.length` when the literal is unterminated on this line.
+ */
+function skipRegexLiteral(line: string, startIndex: number): number {
+  let index = startIndex + 1;
+  let inCharacterClass = false;
+  while (index < line.length) {
+    const char = line[index];
+    if (char === "\\") {
+      index += 2;
+      continue;
+    }
+    if (char === "[") {
+      inCharacterClass = true;
+    } else if (char === "]") {
+      inCharacterClass = false;
+    } else if (char === "/" && !inCharacterClass) {
+      return index + 1;
+    }
+    index += 1;
+  }
+  return line.length;
+}
+
+/**
+ * @brief Measures one single-character literal starting at an apostrophe.
+ * @details Matches the `'x'`, `'\n'`, and `'\\'` character-literal spellings and returns their full length; every other apostrophe spelling returns 0 so lifetime tokens such as `<'a>` and `Formatter<'_>` are never classified as string delimiters. Runtime is O(1). No side effects occur.
+ * @param[in] line {string} Source line holding the candidate character literal.
+ * @param[in] startIndex {number} Zero-based index of the opening apostrophe.
+ * @return {number} Character-literal length including both delimiters, or 0 when the apostrophe is not a character literal.
+ */
+function matchCharLiteralLength(line: string, startIndex: number): number {
+  const match = /^'(\\.|[^'\\])'/.exec(line.slice(startIndex));
+  return match === null ? 0 : match[0].length;
+}
+
+/**
  * @brief Builds the analyzer language-spec registry.
  * @details Materializes comment syntax, string delimiters, and ordered construct-detection regexes for all supported languages and aliases. Runtime is O(l) in the number of language definitions. No side effects occur.
  * @return {Record<string, LanguageSpec>} Language-spec map keyed by canonical names and aliases.
@@ -511,7 +585,7 @@ export class SourceAnalyzer {
 
   /**
    * @brief Parses a source file into raw source-element records.
-   * @details Loads the file, tokenizes comments and definitions line-by-line using the selected language spec, computes approximate block spans, and returns extracted elements without higher-level enrichment. Runtime is O(n * p) where n is line count and p is pattern count. Side effects are limited to filesystem reads.
+   * @details Loads the file, tokenizes comments and definitions line-by-line using the selected language spec, computes approximate block spans, and returns extracted elements without higher-level enrichment. Trailing-terminator normalization keeps the line array at the physical line count so computed spans never exceed the document. Runtime is O(n * p) where n is line count and p is pattern count. Side effects are limited to filesystem reads.
    * @param[in] filePath {string} Source file path.
    * @param[in] language {string} Canonical language identifier or alias.
    * @return {SourceElement[]} Raw analyzed elements.
@@ -524,7 +598,7 @@ export class SourceAnalyzer {
       throw new Error(`Language '${language}' not supported.`);
     }
 
-    const lines = fs.readFileSync(filePath, "utf8").split(/\r?\n/);
+    const lines = normalizeSourceLines(fs.readFileSync(filePath, "utf8").split(/\r?\n/));
     const elements: SourceElement[] = [];
 
     let inMultilineComment = false;
@@ -884,7 +958,7 @@ export class SourceAnalyzer {
   private extractBodyAnnotations(elements: SourceElement[], language: string, filePath: string): void {
     const spec = this.specs[language];
     if (!spec) return;
-    const allLines = fs.readFileSync(filePath, "utf8").split(/\r?\n/);
+    const allLines = normalizeSourceLines(fs.readFileSync(filePath, "utf8").split(/\r?\n/));
     const singleLineTypes = new Set([
       ElementType.IMPORT,
       ElementType.CONSTANT,
@@ -1174,7 +1248,7 @@ export class SourceAnalyzer {
 
   /**
    * @brief Estimates the inclusive end line for a block-like construct.
-   * @details Uses language-specific indentation, brace, or `end` heuristics to bound multi-line definitions without a full parser. Runtime is O(k) where k is the scanned lookahead window. No side effects occur.
+   * @details Uses language-specific indentation, brace, or `end` heuristics to bound multi-line definitions without a full parser; brace languages delegate to the literal-aware `scanBraceBlockEnd` scanner so braces inside comments, string literals, and regex literals never skew the balance. Runtime is O(k) where k is the scanned lookahead window. No side effects occur.
    * @param[in] lines {string[]} Full file lines.
    * @param[in] startIndex {number} Zero-based starting line index.
    * @param[in] language {string} Canonical language identifier.
@@ -1199,23 +1273,7 @@ export class SourceAnalyzer {
     }
 
     if (["c", "cpp", "cc", "cxx", "h", "hpp", "rust", "rs", "javascript", "js", "typescript", "ts", "java", "go", "csharp", "cs", "swift", "kotlin", "kt", "php", "scala", "zig"].includes(language)) {
-      let braceCount = 0;
-      let foundOpen = false;
-      let end = startIndex;
-      while (end < Math.min(lines.length, startIndex + 300)) {
-        const line = (lines[end] ?? "").replace(/[\r\n]+$/, "");
-        for (const char of line) {
-          if (char === "{") {
-            braceCount += 1;
-            foundOpen = true;
-          } else if (char === "}") {
-            braceCount -= 1;
-          }
-        }
-        if (foundOpen && braceCount <= 0) return end + 1;
-        end += 1;
-      }
-      return foundOpen ? end : startIndex + 1;
+      return this.scanBraceBlockEnd(lines, startIndex, this.specs[language], ["javascript", "js", "typescript", "ts"].includes(language), ["rust", "rs", "scala"].includes(language));
     }
 
     if (["ruby", "rb", "elixir", "ex", "exs", "lua"].includes(language)) {
@@ -1248,6 +1306,96 @@ export class SourceAnalyzer {
     }
 
     return startIndex + 1;
+  }
+
+  /**
+   * @brief Computes the inclusive end line of one brace-delimited block with literal-aware scanning.
+   * @details Walks the lookahead window once while holding a scanner state machine across lines: block comments (`spec.multiCommentStart`/`spec.multiCommentEnd`) suppress every scanned character until the closing delimiter, single-line comments (`spec.singleComment`) suppress the rest of their line, string literals and multi-line template literals (`spec.stringDelimiters`, longest-first) suppress content including escape sequences, and regex-aware languages suppress regex literal bodies until the unescaped closing `/` outside a character class through the `isRegexLiteralStart` division-disambiguation heuristic, resetting at end of line because regex literals are single-line. Only code-state characters modify the brace balance; the first line whose balance reaches zero or less after an opening brace reports that line, and window or document exhaustion reports the last scanned line so the result never exceeds `lines.length`. Runtime is O(k * m) where k is the scanned window and m is the mean line length. No side effects occur.
+   * @param[in] lines {string[]} Full file lines already normalized to the physical line count.
+   * @param[in] startIndex {number} Zero-based starting line index of the construct.
+   * @param[in] spec {LanguageSpec | undefined} Language specification supplying comment and string delimiters; `undefined` returns `startIndex + 1`.
+   * @param[in] regexAware {boolean} `true` enables the JavaScript/TypeScript regex-literal suppression heuristic.
+   * @param[in] apostropheCharLiterals {boolean} `true` classifies apostrophes as single-character literals or lifetime tokens instead of string delimiters, so Rust and Scala lifetime tokens cannot open phantom string regions that swallow braces.
+   * @return {number} One-based inclusive end line; `startIndex + 1` when the window exposes no opening brace.
+   * @satisfies DES-003
+   */
+  private scanBraceBlockEnd(lines: string[], startIndex: number, spec: LanguageSpec | undefined, regexAware: boolean, apostropheCharLiterals: boolean): number {
+    if (!spec) return startIndex + 1;
+    const stringDelimiters = [...spec.stringDelimiters].sort((a, b) => b.length - a.length);
+    let braceCount = 0;
+    let foundOpen = false;
+    let inBlockComment = false;
+    let stringDelimiter: string | undefined;
+    let recentCode = "";
+    let end = startIndex;
+    while (end < Math.min(lines.length, startIndex + 300)) {
+      const line = (lines[end] ?? "").replace(/[\r\n]+$/, "");
+      let index = 0;
+      while (index < line.length) {
+        if (inBlockComment) {
+          if (spec.multiCommentEnd && line.startsWith(spec.multiCommentEnd, index)) {
+            inBlockComment = false;
+            index += spec.multiCommentEnd.length;
+          } else {
+            index += 1;
+          }
+          continue;
+        }
+        if (stringDelimiter !== undefined) {
+          if (line[index] === "\\") {
+            index += 2;
+            continue;
+          }
+          if (line.startsWith(stringDelimiter, index)) {
+            const delimiterLength = stringDelimiter.length;
+            stringDelimiter = undefined;
+            index += delimiterLength;
+            continue;
+          }
+          index += 1;
+          continue;
+        }
+        const char = line[index];
+        if (spec.multiCommentStart && spec.multiCommentEnd && line.startsWith(spec.multiCommentStart, index)) {
+          inBlockComment = true;
+          index += spec.multiCommentStart.length;
+          continue;
+        }
+        if (spec.singleComment && line.startsWith(spec.singleComment, index)) break;
+        if (apostropheCharLiterals && char === "'") {
+          const charLiteralLength = matchCharLiteralLength(line, index);
+          if (charLiteralLength > 0) {
+            index += charLiteralLength;
+            continue;
+          }
+          if (!/\s/.test(char)) recentCode = (recentCode + char).slice(-24);
+          index += 1;
+          continue;
+        }
+        if (regexAware && char === "/" && isRegexLiteralStart(recentCode)) {
+          index = skipRegexLiteral(line, index);
+          recentCode = (recentCode + "/").slice(-24);
+          continue;
+        }
+        const delimiter = stringDelimiters.find((candidate) => line.startsWith(candidate, index));
+        if (delimiter) {
+          stringDelimiter = delimiter;
+          index += delimiter.length;
+          continue;
+        }
+        if (char === "{") {
+          braceCount += 1;
+          foundOpen = true;
+        } else if (char === "}") {
+          braceCount -= 1;
+        }
+        if (!/\s/.test(char)) recentCode = (recentCode + char).slice(-24);
+        index += 1;
+      }
+      if (foundOpen && braceCount <= 0) return end + 1;
+      end += 1;
+    }
+    return foundOpen ? end : startIndex + 1;
   }
 }
 
