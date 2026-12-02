@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.109.45](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.45) - 2026-12-02
+## [0.109.46](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.46) - 2026-12-02
 ### ⛰️  Features
 - copy node_modules into prompt worktrees [useReq] *(prompt-command-runtime)*
   Adds copyPromptWorktreeNodeModules(...) to createPromptWorktree: the new-worktree path now recursively copies <base-path>/node_modules into <worktree-path>/node_modules (REQ-877), skips creation when the source is absent (REQ-878), fails creation with full rollback on copy errors (REQ-879), and never runs on reused worktrees (REQ-880).
@@ -221,6 +221,10 @@
   skip duplicate pi-usereq extension activation when another pi-managed\n  installation already owns registration in the same pi host process,\n  removing the per-tool extension conflict diagnostics\n- allow same-installation re-activation across /new, /resume, /fork, and\n  /reload session rebinds and release the claim on activation failure\n- repair the agent-bin pi-usereq launcher after every successful\n  same-source upgrade child so the management CLI never stays dangling\n- add reproducer tests plus WORKFLOW.md and REFERENCES.md updates
 
 ### 🚜  Changes
+- BREAKING CHANGE: Multi-select Log on status workflow states [useReq] *(debug-log-on-status)*
+  Replace the single-value DEBUG_LOG_ON_STATUS filter (any or one state) with a canonically ordered array of workflow states defaulting to all seven. Status-filtered debug logging now requires array membership, never matches the unknown placeholder state, and writes nothing for an empty selection.
+  Add the Log on status submenu with Select all, Select none, per-state on|off toggles, and Reset defaults; render the Debug row value as all, none, or the |-joined selection; switch the configuration CLI schema parameter to a string array over DEBUG_WORKFLOW_STATES.
+  Requirements: CTN-013, REQ-238, REQ-247 updated; REQ-896..REQ-899 and TST-302..TST-303 added. Tests: new submenu and state-array gating coverage; existing debug logging fixtures pin explicit selections.
 - BREAKING CHANGE: notify tool output in the main window instead of the editor [useReq] *(debug-commands)*
   Deliver /debug-compress, /debug-references, /debug-static-check, /debug-summarize, and /debug-tokens output as one main-window UI notification through the stale-context-safe channel (REQ-324, REQ-894); Remove editor writes and the legacy status notifications from the debug tool wrappers; Pin the main-window command descriptions (REQ-895) and update TST-116 plus TST-301 coverage; Refresh REQUIREMENTS.md, WORKFLOW.md, and REFERENCES.md
 - BREAKING CHANGE: remove legacy project-local config handling [useReq] *(config)*
@@ -2078,7 +2082,7 @@
 - \[0.107.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.107.0
 - \[0.108.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.108.0
 - \[0.109.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.0
-- \[0.109.45\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.45
+- \[0.109.46\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.46
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2187,4 +2191,4 @@
 [0.107.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.106.0..v0.107.0
 [0.108.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.107.0..v0.108.0
 [0.109.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.108.0..v0.109.0
-[0.109.45]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.45
+[0.109.46]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.46
