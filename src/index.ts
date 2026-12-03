@@ -2093,10 +2093,10 @@ async function handleExtensionStatusEvent(
     }
     const missingCheckers = checkDefaultCheckersAvailability(config);
     if (missingCheckers.length > 0) {
-      // REQ-939: the warning leads with the pi-usereq program-name line so the
-      // missing-checker report stays attributable to the extension in the pi CLI output.
+      // REQ-939: the message opens with one empty first line so the pi-rendered
+      // `Warning:` label stands alone above the pi-usereq program-name attribution line.
       ctx.ui.notify(
-        `[pi-usereq]\nMissing static checkers: ${missingCheckers.join(", ")}\nInstall: run 'npm install' or install each missing checker via your system package manager.`,
+        `\n[pi-usereq]\nMissing static checkers: ${missingCheckers.join(", ")}\nInstall each missing checker.`,
         "warning",
       );
     }

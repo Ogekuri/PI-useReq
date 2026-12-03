@@ -1,7 +1,7 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.205"
+version: "0.0.206"
 date: "2026-12-03"
 author: "OpenAI Codex"
 scope:
@@ -701,7 +701,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-492**: MUST make `scripts/pre-release-check.sh` stop at the first failing stage, print one status banner per stage, exit `0` only after every stage succeeds, and exit non-zero otherwise.
 - **REQ-937**: MUST make `scripts/pre-release-check.sh` run `cli-usereq static-check --prj-base <repository root> >/dev/null` in the gate initial part before every build verification stage.
 - **REQ-938**: MUST make `scripts/pre-release-check.sh` fail when `cli-usereq` is not found on `PATH`.
-- **REQ-939**: MUST begin the `session_start` missing-checkers warning message with the `[pi-usereq]` program-name line before the `Missing static checkers:` and `Install:` lines.
+- **REQ-939**: MUST begin the `session_start` missing-checkers warning message with one empty first line, followed by the `[pi-usereq]` program-name line before the `Missing static checkers:` and `Install each missing checker.` lines.
 - **REQ-940**: MUST create the parent directory before every extension-owned session-file write, because pi CLI `1.8.0` creates session directories lazily on first flush.
 - **REQ-941**: MUST restrict `req-wtd` base-session file allocation and materialization to existing session directories without relying on pi CLI `SessionManager.create(...)` directory creation.
 - **REQ-493**: MUST make `scripts/pre-release-check.sh` accept `--install`, print usage for `--help`, and reject unknown options with non-zero exit.
