@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.109.51](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.51) - 2026-12-03
+## [0.109.52](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.52) - 2026-12-03
 ### ⛰️  Features
 - copy node_modules into prompt worktrees [useReq] *(prompt-command-runtime)*
   Adds copyPromptWorktreeNodeModules(...) to createPromptWorktree: the new-worktree path now recursively copies <base-path>/node_modules into <worktree-path>/node_modules (REQ-877), skips creation when the source is absent (REQ-878), fails creation with full rollback on copy errors (REQ-879), and never runs on reused worktrees (REQ-880).
@@ -243,6 +243,13 @@
   skip duplicate pi-usereq extension activation when another pi-managed\n  installation already owns registration in the same pi host process,\n  removing the per-tool extension conflict diagnostics\n- allow same-installation re-activation across /new, /resume, /fork, and\n  /reload session rebinds and release the claim on activation failure\n- repair the agent-bin pi-usereq launcher after every successful\n  same-source upgrade child so the management CLI never stays dangling\n- add reproducer tests plus WORKFLOW.md and REFERENCES.md updates
 
 ### 🚜  Changes
+- Update bundled prompts from v0.12.23 to v0.12.24 [useReq] *(prompts)*
+- Raise minimum pi CLI to 1.8.0 for src/docs update [useReq] *(pi-host-version)*
+  Impact analysis of the pi CLI 1.7.0 -> 1.8.0 update on pi-usereq: the ExtensionAPI change is additive (pi.appendUsage), SessionManager now creates session directories lazily on first flush, and getShellConfig commandTransport=env is unused by the extension. No runtime regression found.
+  Raise MINIMUM_SUPPORTED_PI_HOST_VERSION and the @earendil-works peer ranges to 1.8.0 (REQ-457, REQ-458, REQ-460).
+  Add REQ-940 and REQ-941 pinning lazy session-directory compatibility for extension-owned session-file writers and req-wtd allocation (SRS 0.0.204).
+  Docs: Doxygen @satisfies notes in prompt-command-runtime.ts, req-wtd-command.ts, pi-host-version.ts; regenerated REFERENCES.md.
+- Update bundled read-only PI cli source code and docs from v1.7.0 to v1.8.0 [useReq] *(pi-cli-src-docs-update)*
 - geiger default gates errors via shell pipe; verify 2>&1 and | support [useReq] *(static-check)*
   REQ-901 now ships the cargo geiger default entry as one shell pipeline
   (cargo geiger ... --color never 2>&1 | awk '...') so the Rust scan-by-crate
@@ -2191,7 +2198,7 @@
 - \[0.107.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.107.0
 - \[0.108.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.108.0
 - \[0.109.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.0
-- \[0.109.51\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.51
+- \[0.109.52\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.52
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2300,4 +2307,4 @@
 [0.107.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.106.0..v0.107.0
 [0.108.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.107.0..v0.108.0
 [0.109.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.108.0..v0.109.0
-[0.109.51]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.51
+[0.109.52]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.52
