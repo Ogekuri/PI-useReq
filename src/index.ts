@@ -4222,7 +4222,7 @@ function registerReqReferencesCommand(
 
 /**
  * @brief Registers the specialized non-agentic `req-audit` slash command.
- * @details Registers the dedicated static-checker installation-audit command that auto-recovers terminal `error` or `warning` workflow state to `idle` before the startability gate, rejects in-flight invocation by transitioning workflow state to `error`, otherwise resolves the audited project base from an optional `--prj-base <path>` command argument falling back to the live bootstrap cwd, loads the effective static-check configuration of that project base from the existing local and global configuration scopes without mutating persisted configuration, records `audit` as the active request, transitions workflow state through `checking|running|done`, verifies every configured `Command` checker executable through the shared static-check executable resolution, delivers the audit table grouped by language with `language`, `static-check`, and `installed` columns as one info UI notification through the stale-context-safe deferred-delivery helper without starting an LLM session, dispatching a prompt message, or creating a worktree, emits one info outcome notification counting the audited configured checkers and missing executables through the same helper, dispatches no command-notify, sound, or Pushover prompt-end effect, and returns to `audit ➔ done`. Runtime is dominated by executable resolution probing. Side effects include command registration, status-controller mutation, filesystem reads, and UI notifications.
+ * @details Registers the dedicated static-checker installation-audit command that auto-recovers terminal `error` or `warning` workflow state to `idle` before the startability gate, rejects in-flight invocation by transitioning workflow state to `error`, otherwise resolves the audited project base from an optional `--prj-base <path>` command argument falling back to the live bootstrap cwd, loads the effective static-check configuration of that project base from the existing local and global configuration scopes without mutating persisted configuration, records `audit` as the active request, transitions workflow state through `checking|running|done`, verifies every configured `Command` checker executable through the shared static-check executable resolution, emits the context-retention notification first through the stale-context-safe deferred-delivery helper and then delivers the audit table grouped by language with `language`, `static-check`, and `installed` columns merged with one outcome line counting the audited configured checkers and missing executables as exactly one final info UI notification through the same helper so the pi CLI collapsing status line that keeps only the last back-to-back info notification visible never hides the audit content, without starting an LLM session, dispatching a prompt message, or creating a worktree, dispatches no command-notify, sound, or Pushover prompt-end effect, and returns to `audit ➔ done`. Runtime is dominated by executable resolution probing. Side effects include command registration, status-controller mutation, filesystem reads, and UI notifications.
  * @param[in] pi {ExtensionAPI} Active extension API instance.
  * @param[in,out] statusController {PiUsereqStatusController} Mutable status controller.
  * @return {void} No return value.
@@ -4253,15 +4253,18 @@ function registerReqAuditCommand(
         setPiUsereqWorkflowState(statusController, "running", ctx);
         const auditResult = executeReqAuditCommand(projectBase, config);
         setPiUsereqWorkflowState(statusController, "done", ctx);
-        notifyContextSafely(ctx, auditResult.report, "info");
+        // REQ-292/REQ-712/REQ-719: the pi CLI renders back-to-back info notifications
+        // through one collapsing status line that keeps only the last message visible,
+        // so the retention emission precedes the merged audit notification carrying the
+        // table plus the outcome counts and the REQ-772 auxiliary emission preserves the
+        // retained message so `/req-print-result` keeps reprinting the last agentic-flow
+        // termination.
+        notifyContextRetentionReminder(statusController, ctx, false);
         notifyContextSafely(
           ctx,
-          `req-audit: ${auditResult.configuredCount} configured checker(s) audited; ${auditResult.missingCount} missing executable(s).`,
+          `${auditResult.report}\n\nreq-audit: ${auditResult.configuredCount} configured checker(s) audited; ${auditResult.missingCount} missing executable(s).`,
           "info",
         );
-        // REQ-772: the auxiliary non-agentic emission preserves the retained message so
-        // `/req-print-result` keeps reprinting the last agentic-flow termination.
-        notifyContextRetentionReminder(statusController, ctx, false);
       } catch (error) {
         statusController.state.pendingPromptRequest = undefined;
         statusController.state.activePromptRequest = undefined;

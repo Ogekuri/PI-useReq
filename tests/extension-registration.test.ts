@@ -12888,6 +12888,45 @@ test("req-audit audits configured static checkers via the notification channel w
 });
 
 /**
+ * @brief Verifies `req-audit` leaves the merged audit report as the final info notification.
+ * @details Activates the extension on a fixture repository, dispatches `req-audit` with a `--prj-base` argument targeting a plain temporary directory, and asserts the last info notification carries the audit table (`language`, `static-check`, and `installed` columns naming the audited base) merged with the outcome counts line, because the pi CLI renders back-to-back info notifications through one collapsing status line keeping only the last message visible so earlier audit emissions would never reach the transcript. Runtime is dominated by executable resolution probing. Side effects are limited to temporary filesystem mutation and fake UI state.
+ * @return {Promise<void>} Promise resolved after the handler assertions complete.
+ * @throws {AssertionError} Throws when the final info notification does not carry the audit table plus the outcome counts line.
+ * @satisfies REQ-846, REQ-847, REQ-912
+ */
+test("req-audit leaves the merged audit report as the final info notification for the collapsing status line", async () => {
+  const { projectBase } = initFixtureRepo({ fixtures: [] });
+  const previousCwd = process.cwd();
+  const externalBase = path.join(projectBase, "..", "pi-usereq-audit-external-base");
+  try {
+    const pi = createFakePi();
+    piUsereqExtension(pi);
+    const ctx = createFakeCtx(projectBase);
+    await pi.emit("session_start", { reason: "startup" }, ctx);
+    fs.mkdirSync(externalBase, { recursive: true });
+    await pi.commands.get("req-audit")!.handler(`--prj-base ${externalBase}`, ctx);
+    const finalInfoNotification = ctx.__state.notifications
+      .filter((entry: { level: string }) => entry.level === "info")
+      .at(-1);
+    assert.ok(finalInfoNotification, "missing final info notification");
+    assert.match(finalInfoNotification!.message, /language/, "final info notification renders the language column");
+    assert.match(finalInfoNotification!.message, /installed/, "final info notification renders the installed column");
+    assert.ok(
+      finalInfoNotification!.message.includes(externalBase),
+      "final info notification names the --prj-base audited base",
+    );
+    assert.match(
+      finalInfoNotification!.message,
+      /req-audit: \d+ configured checker\(s\) audited; \d+ missing executable\(s\)\./,
+      "final info notification carries the outcome counts line",
+    );
+  } finally {
+    process.chdir(previousCwd);
+    fs.rmSync(externalBase, { recursive: true, force: true });
+  }
+});
+
+/**
  * @brief Verifies no `/req-*` or `/debug-*` command writes the editor text.
  * @details Activates the extension with debug tool wrapper commands enabled, runs parameter-less `req-continue` on an empty Next-Workflow array, rejects `req-print-result` without retained output, audits the fixture project base through `req-audit`, and invokes `debug-tokens`, asserting each command delivers its generated output exclusively as notifications while the editor text stays empty after every invocation. Runtime is dominated by tool execution plus temporary fixture setup. Side effects are limited to temporary filesystem mutation, notification capture, and process cwd changes.
  * @return {Promise<void>} Promise resolved when the verification completes.
@@ -12921,15 +12960,15 @@ test("no req-* or debug-* command writes the editor text", async () => {
 
     const notificationsBeforeAudit = ctx.__state.notifications.length;
     await pi.commands.get("req-audit")!.handler("", ctx);
-    assert.equal(ctx.__state.notifications.length, notificationsBeforeAudit + 3);
+    assert.equal(ctx.__state.notifications.length, notificationsBeforeAudit + 2);
+    assert.match(
+      ctx.__state.notifications.at(-1)!.message,
+      /req-audit: \d+ configured checker\(s\) audited; \d+ missing executable\(s\)\./,
+    );
     const auditReport = ctx.__state.notifications
       .filter((entry: { message: string }) => entry.message.includes(projectBase))
       .at(-1);
     assert.ok(auditReport, "the audit report notification names the audited project base");
-    assert.match(
-      ctx.__state.notifications.at(-2)!.message,
-      /req-audit: \d+ configured checker\(s\) audited; \d+ missing executable\(s\)\./,
-    );
     assert.equal(ctx.__state.editorText, "");
 
     const tokensToolResult = await executeRegisteredTool(pi, "req-tokens", projectBase, {}) as {
