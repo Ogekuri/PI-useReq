@@ -1,7 +1,7 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.203"
+version: "0.0.204"
 date: "2026-12-03"
 author: "OpenAI Codex"
 scope:
@@ -636,10 +636,10 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-454**: MUST NOT send a Pushover `url` request field whose value exceeds the 512-character Pushover Message API limit.
 - **REQ-455**: MUST NOT send a Pushover `url_title` request field whose value exceeds the 100-character Pushover Message API limit.
 - **REQ-456**: MUST probe the installed pi CLI host version at extension bootstrap by dynamically importing `@earendil-works/pi-coding-agent` and reading its `VERSION` export into process-scoped runtime state.
-- **REQ-457**: MUST emit one warning notification during `session_start` when the probed pi CLI host version is resolvable and lower than `1.7.0`, without aborting activation or transitioning workflow state.
-- **REQ-458**: MUST remain fully functional when the pi CLI host version is unresolvable or below `1.7.0`, emitting the version warning only for a resolvable version below `1.7.0` and never repeating it in the same process.
+- **REQ-457**: MUST emit one warning notification during `session_start` when the probed pi CLI host version is resolvable and lower than `1.8.0`, without aborting activation or transitioning workflow state.
+- **REQ-458**: MUST remain fully functional when the pi CLI host version is unresolvable or below `1.8.0`, emitting the version warning only for a resolvable version below `1.8.0` and never repeating it in the same process.
 - **REQ-459**: MUST pass `deliverAs: "followUp"` on every `sendUserMessage(...)` prompt-delivery fallback so pi sessions busy during run start queue the dispatched prompt.
-- **REQ-460**: MUST declare `@earendil-works/pi-coding-agent`, `@earendil-works/pi-ai`, and `@earendil-works/pi-tui` peer dependencies with `^1.7.0` ranges.
+- **REQ-460**: MUST declare `@earendil-works/pi-coding-agent`, `@earendil-works/pi-ai`, and `@earendil-works/pi-tui` peer dependencies with `^1.8.0` ranges.
 - **REQ-530**: MUST import `Type` tool parameter schema builders from `typebox` rather than `@sinclair/typebox`.
 - **REQ-461**: MUST keep workflow state `running` throughout the agentic-execution window of every prompt orchestration, from the post-handoff `running` transition until the terminal agent event, regardless of worktree backing.
 - **REQ-462**: MUST NOT intercept in-flight pi CLI errors (LLM provider connection failures, shell execution failures, agent-recovered errors) as workflow errors; agent lifecycle handling MUST park `error` only for flow-terminating errors.
@@ -702,6 +702,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-937**: MUST make `scripts/pre-release-check.sh` run `cli-usereq static-check --prj-base <repository root> >/dev/null` in the gate initial part before every build verification stage.
 - **REQ-938**: MUST make `scripts/pre-release-check.sh` fail when `cli-usereq` is not found on `PATH`.
 - **REQ-939**: MUST begin the `session_start` missing-checkers warning message with the `[pi-usereq]` program-name line before the `Missing static checkers:` and `Install:` lines.
+- **REQ-940**: MUST create the parent directory before every extension-owned session-file write, because pi CLI `1.8.0` creates session directories lazily on first flush.
+- **REQ-941**: MUST restrict `req-wtd` base-session file allocation and materialization to existing session directories without relying on pi CLI `SessionManager.create(...)` directory creation.
 - **REQ-493**: MUST make `scripts/pre-release-check.sh` accept `--install`, print usage for `--help`, and reject unknown options with non-zero exit.
 - **REQ-494**: MUST make `scripts/pre-release-check.sh` resolve the repository root from its own script location and execute every stage from that root regardless of the caller working directory.
 - **REQ-495**: MUST make `scripts/pre-release-check.sh` capture the repository `git status --porcelain --ignored` inventory after optional toolchain provisioning and before executing any stage.
@@ -1311,9 +1313,9 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - `scripts/pre-release-check.sh` provides the official pre-release verification gate executing environment preflight, clean dependency install, strict type-check, the full test suite, and release packaging plus validation inside one `TMPDIR` temporary build directory from the repository root, then removes repository entries its stages created, including intermediate files, while keeping `node_modules`, every `dist/` entry, and every pre-existing entry; it performs no `dist/` operation, verifies no `dist/` content, and removes its temporary build directory on every exit path.
 
 ### 5.2 Libraries and Runtime Dependencies
-- `@earendil-works/pi-coding-agent` (>=1.7.0) provides extension APIs, command registration, tool registration, and UI integration evidence in `src/index.ts` and `package.json`.
-- `@earendil-works/pi-ai` (>=1.7.0) is a manifest-declared peer dependency evidenced by `package.json` and `package-lock.json`.
-- `@earendil-works/pi-tui` (>=1.7.0) is a manifest-declared peer dependency evidenced by `package.json` and `package-lock.json`.
+- `@earendil-works/pi-coding-agent` (>=1.8.0) provides extension APIs, command registration, tool registration, and UI integration evidence in `src/index.ts` and `package.json`.
+- `@earendil-works/pi-ai` (>=1.8.0) is a manifest-declared peer dependency evidenced by `package.json` and `package-lock.json`.
+- `@earendil-works/pi-tui` (>=1.8.0) is a manifest-declared peer dependency evidenced by `package.json` and `package-lock.json`.
 - `typebox` provides runtime tool parameter schemas and is declared as a peer dependency evidenced by `src/index.ts`, `package.json`, and `package-lock.json`.
 - `js-tiktoken` provides token counting evidence in `src/core/token-counter.ts`, `package.json`, and `package-lock.json`.
 - `fast-glob` provides wildcard expansion for static-check inputs evidence in `src/core/static-check.ts`, `package.json`, and `package-lock.json`.
@@ -1829,6 +1831,11 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-912 | `src/index.ts` :: `notifyDebugToolCommandResult`, the `auditCommandHandler` report notification, and the `continueCommandHandler` parameter-less notification :: every `/req-*` and `/debug-*` command output is delivered through `notifyContextSafely(...)`. |
 | REQ-934 | `src/core/req-audit-command.ts` :: `REQ_AUDIT_TEXT_COLUMN_WRAP_WIDTH` and `resolveReqAuditTextColumnTargetWidth` :: wrap target resolves the minimum of the natural longest checker width, the fixed 120 cap, and the terminal-derived budget. |
 | REQ-935 | `src/core/req-audit-command.ts` :: `buildReqAuditTableRows` :: every wrapped static-check cell line renders one physical row with empty `language` and `installed` cells. |
+| REQ-457 | `src/core/pi-host-version.ts` :: `MINIMUM_SUPPORTED_PI_HOST_VERSION` and `consumePiHostVersionWarningForSessionStart` :: one `session_start` warning for a resolvable host version below `1.8.0`. |
+| REQ-458 | `src/core/pi-host-version.ts` :: `consumePiHostVersionWarningForSessionStart` :: warning delivered at most once per process; unresolvable probes never warn. |
+| REQ-460 | `package.json` :: `peerDependencies` :: `^1.8.0` ranges for `@earendil-works/pi-coding-agent`, `@earendil-works/pi-ai`, and `@earendil-works/pi-tui`; `package-lock.json` root `peerDependencies` mirror the same ranges. |
+| REQ-940 | `src/core/prompt-command-runtime.ts` :: `writePromptExecutionSessionSnapshot` and `preservePromptCommandExecutionTranscript` :: `fs.mkdirSync(path.dirname(...), { recursive: true })` precedes every extension-owned session-file write. |
+| REQ-941 | `src/core/req-wtd-command.ts` :: `allocateReqWtdBaseSessionFile` and `ensureReqWtdBaseSessionFile` :: allocation and materialization return `undefined`/`false` unless the session directory already exists. |
 
 ### 8.4 TST Evidence
 | ID | Evidence |

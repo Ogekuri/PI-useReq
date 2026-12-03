@@ -404,6 +404,8 @@ function resolveReqWtdParentSessionFile(
  * @param[in] sessionFile {string} Resolved base-path session file path.
  * @param[in] basePath {string} Absolute main repository base path recorded in the materialized header.
  * @return {boolean} `true` when a persisted session file exists or was materialized; `false` when the session directory is missing or the write fails.
+ * @note pi CLI 1.8.0 creates session directories lazily on first flush, so materialization never depends on `SessionManager.create(...)` directory creation (REQ-941).
+ * @satisfies REQ-941
  */
 function ensureReqWtdBaseSessionFile(sessionFile: string, basePath: string): boolean {
   const normalizedSessionFile = path.resolve(sessionFile);
@@ -460,6 +462,8 @@ function readReqWtdContextSessionDir(activeContext: ReqWtdCommandContext | undef
  * @param[in] basePath {string} Absolute main repository base path for the reserved session.
  * @param[in] sessionDir {string | undefined} Live session directory reused for the reserved file.
  * @return {string | undefined} Reserved session file path or `undefined` when allocation is impossible.
+ * @note pi CLI 1.8.0 creates session directories lazily on first flush, so allocation is restricted to an already existing session directory and never depends on `SessionManager.create(...)` directory creation (REQ-941).
+ * @satisfies REQ-941
  */
 function allocateReqWtdBaseSessionFile(
   basePath: string,

@@ -342,7 +342,8 @@ function resolvePromptSessionFile(sessionFile: string | undefined, cwd: string):
  * @param[in] branchEntries {PromptCommandSessionEntry[]} Current session branch entries copied into the new session file.
  * @return {void} No return value.
  * @throws {ReqError} Throws when the execution-session snapshot cannot be written.
- * @satisfies REQ-271
+ * @note pi CLI 1.8.0 creates session directories lazily on first flush, so this writer owns parent-directory creation and MUST NOT rely on `SessionManager.create(...)` eager directory creation (REQ-940).
+ * @satisfies REQ-271, REQ-940
  */
 function writePromptExecutionSessionSnapshot(
   sessionFile: string,
@@ -625,7 +626,8 @@ function readPromptSessionJsonLines(
  * @param[in] plan {PromptCommandExecutionPlan} Prompt execution plan whose original and execution session files must be synchronized.
  * @return {void} No return value.
  * @throws {ReqError} Throws when either session file is unreadable or when appended execution records are not persisted to the original session file.
- * @satisfies REQ-208, REQ-307
+ * @note pi CLI 1.8.0 creates session directories lazily on first flush, so the materialized base-session header write owns parent-directory creation and MUST NOT rely on `SessionManager.create(...)` eager directory creation (REQ-940).
+ * @satisfies REQ-208, REQ-307, REQ-940
  */
 export function preservePromptCommandExecutionTranscript(plan: PromptCommandExecutionPlan): void {
   const normalizedOriginalSessionFile = path.resolve(plan.originalSessionFile);

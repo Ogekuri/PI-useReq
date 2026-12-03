@@ -6,9 +6,10 @@
 
 /**
  * @brief Declares the minimum pi CLI host version supported by the extension.
- * @details Versions below this value keep the extension enabled while `session_start` surfaces one compatibility warning; versions at or above this value are fully supported without warning. Compare with `comparePiHostVersions(...)` using numeric triple semantics.
+ * @details Versions below this value keep the extension enabled while `session_start` surfaces one compatibility warning; versions at or above this value are fully supported without warning. Compare with `comparePiHostVersions(...)` using numeric triple semantics. The value tracks the bundled read-only `pi.dev-src/` release whose `SessionManager` creates session directories lazily on first flush.
+ * @satisfies REQ-457, REQ-458
  */
-export const MINIMUM_SUPPORTED_PI_HOST_VERSION = "1.7.0";
+export const MINIMUM_SUPPORTED_PI_HOST_VERSION = "1.8.0";
 
 /**
  * @brief Describes the process-scoped pi CLI host version probe state.

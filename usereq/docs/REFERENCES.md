@@ -4900,68 +4900,68 @@ import type { UseReqConfig } from "./config.js";
 
 ---
 
-# pi-host-version.ts | TypeScript | 203L | 11 symbols | 0 imports | 18 comments
+# pi-host-version.ts | TypeScript | 204L | 11 symbols | 0 imports | 18 comments
 > Path: `src/core/pi-host-version.ts`
 - @brief Probes the installed pi CLI host version for extension compatibility reporting.
 - @details Resolves the pi CLI host version at extension bootstrap through the `VERSION` export of `@earendil-works/pi-coding-agent`, stores the resolved fact in a process-scoped store so session rebinds reuse one probe per host process, compares the resolved version against the minimum supported pi CLI release, and yields a once-per-process warning payload consumed by `session_start` handling. The probe is best-effort: an unresolvable module or `VERSION` export records `resolved=false` and never warns, so the extension remains fully functional on pi CLI releases older than the supported minimum. Runtime is O(1) per operation plus one deferred module resolution. Side effects include one dynamic module import and process-scoped store mutation.
 
 ## Definitions
 
-### iface `export interface PiHostVersionProbeState` (L17-28)
+### iface `export interface PiHostVersionProbeState` (L18-29)
 - @brief Describes the process-scoped pi CLI host version probe state.
 - @details Tracks probe scheduling, the in-flight probe promise, the resolved version fact, and whether the compatibility warning was already delivered so the warning fires at most once per host process. The interface is compile-time only and introduces no runtime cost.
 
-### iface `interface ProcessScopedPiHostVersionStore` (L34-36)
+### iface `interface ProcessScopedPiHostVersionStore` (L35-37)
 - @brief Describes the process-scoped pi host version store persisted across extension rebinds.
 - @details Lives on `globalThis` because pi rebinds extension modules for `/new`, `/resume`, `/fork`, and `/reload` while the hosting process persists, so the probe executes once per process and the warning cannot repeat across session rebinds. The interface is compile-time only and introduces no runtime cost.
 
-### fn `function getProcessScopedPiHostVersionStore(): ProcessScopedPiHostVersionStore` (L43-62)
+### fn `function getProcessScopedPiHostVersionStore(): ProcessScopedPiHostVersionStore` (L44-63)
 - @brief Returns the process-scoped pi host version probe store.
 - @details Lazily initializes one `globalThis` record so session rebinds reuse the already scheduled probe and never re-deliver the warning. Runtime is O(1). Side effect: initializes process-scoped state on first access.
 - @return {ProcessScopedPiHostVersionStore} Mutable process-scoped probe store.
 
-### fn `function parsePiHostSemanticVersion(value: string): [number, number, number] | undefined` (L70-86)
+### fn `function parsePiHostSemanticVersion(value: string): [number, number, number] | undefined` (L71-87)
 - @brief Parses one version string into its leading numeric semantic triple.
 - @details Splits the input on dot separators, parses at most three leading integer components while ignoring pre-release suffixes and build metadata, and returns `undefined` when the first component is not a non-negative integer. Missing trailing components default to `0`. Runtime is O(n) in version length. No external state is mutated.
 - @param[in] value {string} Candidate version string such as `1.6.0` or `1.6.0-beta.1`.
 - @return {[number, number, number] | undefined} `[major, minor, patch]` triple, or `undefined` when the version carries no numeric leading component.
 
-### fn `export function comparePiHostVersions(left: string, right: string): number` (L95-107)
+### fn `export function comparePiHostVersions(left: string, right: string): number` (L96-108)
 - @brief Compares two version strings using numeric semantic-triple ordering.
 - @details Parses both inputs with `parsePiHostSemanticVersion(...)` and compares major, minor, and patch components numerically; unparseable inputs compare as `-1` so callers can treat them as unresolvable. Runtime is O(n) in combined version length. No external state is mutated.
 - @param[in] left {string} Left-hand version string.
 - @param[in] right {string} Right-hand version string.
 - @return {number} `-1` when `left` sorts before `right`, `1` when it sorts after, `0` when equal or both unparseable.
 
-### fn `export function resolvePiHostVersionFromModule(piHostModule: unknown): string | undefined` (L115-121)
+### fn `export function resolvePiHostVersionFromModule(piHostModule: unknown): string | undefined` (L116-122)
 - @brief Extracts the pi CLI host version from one resolved pi-coding-agent module namespace.
 - @details Accepts the dynamically imported module namespace or virtual-module binding, validates that `VERSION` is a non-empty string, and returns `undefined` for every other shape so degraded hosts record an unresolvable probe instead of throwing. Runtime is O(1). No external state is mutated.
 - @param[in] piHostModule {unknown} Module namespace produced by importing `@earendil-works/pi-coding-agent`.
 - @return {string | undefined} Detected pi CLI host version string, or `undefined` when the module exposes no usable `VERSION` export.
 
-### fn `async function loadPiHostVersionModule(): Promise<unknown>` (L128-130)
+### fn `async function loadPiHostVersionModule(): Promise<unknown>` (L129-131)
 - @brief Loads the pi CLI host module namespace for version probing.
 - @details Dynamically imports `@earendil-works/pi-coding-agent` so the import resolves through the pi extension-loader alias in interactive hosts and through normal Node resolution in offline harnesses, keeping the probe decoupled from static import-time failures on hosts without the export. Runtime is dominated by module resolution. Side effects include one module load.
 - @return {Promise<unknown>} Resolved module namespace promise.
 
-### fn `export function getPiHostVersionProbeState(): PiHostVersionProbeState` (L137-140)
+### fn `export function getPiHostVersionProbeState(): PiHostVersionProbeState` (L138-141)
 - @brief Returns a snapshot of the current pi host version probe state.
 - @details Copies the process-scoped probe facts into one detached object so callers can inspect scheduling, resolution, and warning-delivery state without mutating the store. Runtime is O(1). No external state is mutated.
 - @return {PiHostVersionProbeState} Detached snapshot of the current probe state.
 
-### fn `export function schedulePiHostVersionProbe(): void` (L148-165)
+### fn `export function schedulePiHostVersionProbe(): void` (L149-166)
 - @brief Schedules the once-per-process pi CLI host version probe.
 - @details Records the in-flight probe promise in the process-scoped store, extracts the `VERSION` export on settle, and records the resolved fact without throwing so bootstrap never fails because of the probe. Repeated invocations reuse the already scheduled probe. Runtime is O(1) for scheduling plus one deferred module resolution. Side effects include one dynamic module import and process-scoped store mutation.
 - @return {void} No return value.
 - @satisfies REQ-456
 
-### fn `export function buildPiHostVersionWarningMessage(detectedVersion: string): string` (L173-178)
+### fn `export function buildPiHostVersionWarningMessage(detectedVersion: string): string` (L174-179)
 - @brief Builds the deterministic pi CLI host compatibility warning message.
 - @details Names the detected version, the minimum supported version, and the non-blocking behavior of the extension so the warning is actionable without terminating the session. Runtime is O(n) in version length. No external state is mutated.
 - @param[in] detectedVersion {string} Resolved pi CLI host version below the supported minimum.
 - @return {string} Single warning message delivered through the UI notification channel.
 
-### fn `export async function consumePiHostVersionWarningForSessionStart(): Promise<string | undefined>` (L186-203)
+### fn `export async function consumePiHostVersionWarningForSessionStart(): Promise<string | undefined>` (L187-204)
 - @brief Consumes the below-minimum pi CLI host version warning for one `session_start`.
 - @details Awaits the scheduled probe when still in flight while degrading probe failures to an unresolvable result, returns the deterministic warning message at most once per host process when the resolved version sorts below `MINIMUM_SUPPORTED_PI_HOST_VERSION`, and returns `undefined` for supported versions, unresolvable probes, and repeat deliveries. Runtime is O(1) after probe settlement. Side effect: marks the warning as delivered in the process-scoped store when a warning is returned.
 - @return {Promise<string | undefined>} Warning message when the resolved pi CLI host version is below the supported minimum and not yet reported; otherwise `undefined`.
@@ -4970,17 +4970,17 @@ import type { UseReqConfig } from "./config.js";
 ## Symbol Index
 |Symbol|Kind|Vis|Lines|Sig|
 |---|---|---|---|---|
-|`PiHostVersionProbeState`|iface||17-28|export interface PiHostVersionProbeState|
-|`ProcessScopedPiHostVersionStore`|iface||34-36|interface ProcessScopedPiHostVersionStore|
-|`getProcessScopedPiHostVersionStore`|fn||43-62|function getProcessScopedPiHostVersionStore(): ProcessSco...|
-|`parsePiHostSemanticVersion`|fn||70-86|function parsePiHostSemanticVersion(value: string): [numb...|
-|`comparePiHostVersions`|fn||95-107|export function comparePiHostVersions(left: string, right...|
-|`resolvePiHostVersionFromModule`|fn||115-121|export function resolvePiHostVersionFromModule(piHostModu...|
-|`loadPiHostVersionModule`|fn||128-130|async function loadPiHostVersionModule(): Promise<unknown>|
-|`getPiHostVersionProbeState`|fn||137-140|export function getPiHostVersionProbeState(): PiHostVersi...|
-|`schedulePiHostVersionProbe`|fn||148-165|export function schedulePiHostVersionProbe(): void|
-|`buildPiHostVersionWarningMessage`|fn||173-178|export function buildPiHostVersionWarningMessage(detected...|
-|`consumePiHostVersionWarningForSessionStart`|fn||186-203|export async function consumePiHostVersionWarningForSessi...|
+|`PiHostVersionProbeState`|iface||18-29|export interface PiHostVersionProbeState|
+|`ProcessScopedPiHostVersionStore`|iface||35-37|interface ProcessScopedPiHostVersionStore|
+|`getProcessScopedPiHostVersionStore`|fn||44-63|function getProcessScopedPiHostVersionStore(): ProcessSco...|
+|`parsePiHostSemanticVersion`|fn||71-87|function parsePiHostSemanticVersion(value: string): [numb...|
+|`comparePiHostVersions`|fn||96-108|export function comparePiHostVersions(left: string, right...|
+|`resolvePiHostVersionFromModule`|fn||116-122|export function resolvePiHostVersionFromModule(piHostModu...|
+|`loadPiHostVersionModule`|fn||129-131|async function loadPiHostVersionModule(): Promise<unknown>|
+|`getPiHostVersionProbeState`|fn||138-141|export function getPiHostVersionProbeState(): PiHostVersi...|
+|`schedulePiHostVersionProbe`|fn||149-166|export function schedulePiHostVersionProbe(): void|
+|`buildPiHostVersionWarningMessage`|fn||174-179|export function buildPiHostVersionWarningMessage(detected...|
+|`consumePiHostVersionWarningForSessionStart`|fn||187-204|export async function consumePiHostVersionWarningForSessi...|
 
 
 ---
@@ -5567,7 +5567,7 @@ import type { PromptCommandName } from "./prompt-command-catalog.js";
 
 ---
 
-# prompt-command-runtime.ts | TypeScript | 2601L | 77 symbols | 14 imports | 98 comments
+# prompt-command-runtime.ts | TypeScript | 2603L | 77 symbols | 14 imports | 98 comments
 > Path: `src/core/prompt-command-runtime.ts`
 - @brief Implements bundled prompt-command preflight and worktree orchestration.
 - @details Centralizes prompt-template-backed `req-<prompt>` repository validation, prompt-specific required-document checks, slash-command-owned worktree naming and lifecycle handling, reusable transcript-preservation plus session-restoration helpers, persisted replacement-session context reuse for non-command lifecycle handlers, matched-success stash-assisted fast-forward merge finalization, and command-side abort cleanup. Runtime is dominated by git subprocess execution plus bounded filesystem and session-file metadata checks. Side effects include active-session replacement, worktree creation and deletion, branch merges, stash-stack mutation, and filesystem reads and writes.
@@ -5676,7 +5676,7 @@ import {
 - @return {string} Session file path reserved for prompt orchestration.
 - @throws {ReqError} Throws when a session file path cannot be resolved.
 
-### fn `function writePromptExecutionSessionSnapshot(` (L347-373)
+### fn `function writePromptExecutionSessionSnapshot(` (L348-374)
 - @brief Writes one execution-session snapshot file with the target worktree cwd.
 - @details Persists a version-3 JSONL session header whose `cwd` equals the supplied target worktree path, then appends the supplied current-session branch entries unchanged so pi can reopen the replacement session in the correct cwd even when the origin session file has not been flushed yet. Runtime is O(n) in branch-entry count plus serialized byte size. Side effects include directory creation and file overwrite.
 - @param[in] sessionFile {string} Target execution-session file path.
@@ -5686,9 +5686,10 @@ import {
 - @param[in] branchEntries {PromptCommandSessionEntry[]} Current session branch entries copied into the new session file.
 - @return {void} No return value.
 - @throws {ReqError} Throws when the execution-session snapshot cannot be written.
-- @satisfies REQ-271
+- @note pi CLI 1.8.0 creates session directories lazily on first flush, so this writer owns parent-directory creation and MUST NOT rely on `SessionManager.create(...)` eager directory creation (REQ-940).
+- @satisfies REQ-271, REQ-940
 
-### fn `function createPromptExecutionSessionFile(` (L386-409)
+### fn `function createPromptExecutionSessionFile(` (L387-410)
 - @brief Creates the persisted session file used for worktree-backed prompt execution.
 - @details Forks the resolved origin session into the target cwd when the origin session file is already persisted. Otherwise allocates a new execution-session path, materializes a JSONL header whose `cwd` equals the target worktree path, and copies the current in-memory session branch so pi can switch into the worktree session with the correct runtime cwd. Runtime is dominated by session-file copy or snapshot-write cost. Side effects include session-file creation under the target cwd session directory.
 - @param[in] sourceSessionFile {string} Origin session file path.
@@ -5699,25 +5700,25 @@ import {
 - @throws {ReqError} Throws when the execution-session file cannot be created.
 - @satisfies REQ-271
 
-### fn `function getPromptSessionCwd(ctx?: PromptCommandSessionContext): string | undefined` (L417-425)
+### fn `function getPromptSessionCwd(ctx?: PromptCommandSessionContext): string | undefined` (L418-426)
 - @brief Reads the current active session cwd from a prompt-command context.
 - @details Returns the session-manager cwd only when the supplied context exposes the documented `getCwd()` probe and the probe remains valid after any prior session replacement. Stale or missing probes degrade to `undefined` so verification paths never reuse invalidated pre-switch session objects. Runtime is O(1). No external state is mutated.
 - @param[in] ctx {PromptCommandSessionContext | undefined} Candidate prompt-command context.
 - @return {string | undefined} Active session cwd when available.
 
-### fn `function getPromptSessionFile(ctx?: PromptCommandSessionContext): string | undefined` (L433-441)
+### fn `function getPromptSessionFile(ctx?: PromptCommandSessionContext): string | undefined` (L434-442)
 - @brief Reads the current active session file from a prompt-command context.
 - @details Returns the session-manager file path only when the supplied context exposes the documented `getSessionFile()` probe and the probe remains valid after any prior session replacement. Stale or missing probes degrade to `undefined` so verification paths never reuse invalidated pre-switch session objects. Runtime is O(1). No external state is mutated.
 - @param[in] ctx {PromptCommandSessionContext | undefined} Candidate prompt-command context.
 - @return {string | undefined} Active session file when available.
 
-### fn `function getPromptContextCwd(ctx?: PromptCommandSessionContext): string | undefined` (L449-455)
+### fn `function getPromptContextCwd(ctx?: PromptCommandSessionContext): string | undefined` (L450-456)
 - @brief Reads the current context cwd from a prompt-command context.
 - @details Returns the context `cwd` only when the supplied getter remains valid after any prior session replacement. Stale getters degrade to `undefined` so verification paths never depend on invalidated pre-switch command objects. Runtime is O(1). No external state is mutated.
 - @param[in] ctx {PromptCommandSessionContext | undefined} Candidate prompt-command context.
 - @return {string | undefined} Context cwd when available.
 
-### fn `function resolvePromptCommandSwitchContext(` (L465-480)
+### fn `function resolvePromptCommandSwitchContext(` (L466-481)
 - @brief Resolves the best available command-capable context for prompt session switching.
 - @details Prefers the caller-supplied context when it still exposes `switchSession(...)`, otherwise falls back to the persisted replacement-session context associated with the execution-session file so lifecycle handlers can complete closure when pi emits non-command event contexts. Runtime is O(1). No external state is mutated.
 - @param[in] plan {PromptCommandExecutionPlan} Prompt execution plan whose execution-session file keys the persisted context.
@@ -5725,7 +5726,7 @@ import {
 - @return {{ context: PromptCommandSessionContext | undefined; source: "provided" | "persisted" | "missing" }} Preferred switch context plus its provenance.
 - @satisfies REQ-272, REQ-276
 
-### fn `function syncPromptCommandProcessCwd(expectedPath: string, stageLabel: string): void` (L491-511)
+### fn `function syncPromptCommandProcessCwd(expectedPath: string, stageLabel: string): void` (L492-512)
 - @brief Aligns the host process cwd to one expected prompt-orchestration path.
 - @details Applies `process.chdir(...)` only when the host process is still anchored to a different directory than the active prompt session, then re-reads `process.cwd()` and throws a deterministic error when the mutation fails or does not take effect. Runtime is O(p) in path length plus one optional cwd mutation. Side effect: mutates the host process cwd.
 - @param[in] expectedPath {string} Path that `process.cwd()` must match.
@@ -5734,41 +5735,42 @@ import {
 - @throws {ReqError} Throws when `process.chdir(...)` fails or leaves `process.cwd()` misaligned.
 - @satisfies REQ-257, REQ-272
 
-### fn `function readPromptSessionFileHeader(sessionFile: string): Record<string, unknown> | undefined` (L519-541)
+### fn `function readPromptSessionFileHeader(sessionFile: string): Record<string, unknown> | undefined` (L520-542)
 - @brief Parses the persisted header record of one session file.
 - @details Reads the first non-empty JSONL line and returns it as one plain JSON object so session-cwd, parent-session, and future header consumers share one deterministic header parser. Runtime is O(n) in header size. No external state is mutated.
 - @param[in] sessionFile {string} Absolute session-file path.
 - @return {Record<string, unknown> | undefined} Parsed header object, or `undefined` when unreadable or malformed.
 
-### fn `function readPromptSessionFileCwd(sessionFile: string): string | undefined` (L549-552)
+### fn `function readPromptSessionFileCwd(sessionFile: string): string | undefined` (L550-553)
 - @brief Reads the persisted working directory recorded in one prompt-command session file header.
 - @details Returns the `cwd` field of the shared header parser as a string so session-target verification can rely on live on-disk session state instead of stale handler-scoped `ctx` references. Runtime is O(n) in header size. No external state is mutated.
 - @param[in] sessionFile {string} Absolute session-file path.
 - @return {string | undefined} Persisted session cwd when readable; otherwise undefined.
 
-### fn `function readPromptSessionParentSessionFile(sessionFile: string): string | undefined` (L561-564)
+### fn `function readPromptSessionParentSessionFile(sessionFile: string): string | undefined` (L562-565)
 - @brief Reads the persisted `parentSession` link from one session file header.
 - @details Parses the first non-empty JSONL header line and returns the `parentSession` field when present as a non-empty string so reused-worktree preparation can recover the original base-path session from the retained execution session without live runtime state. Runtime is O(n) in header size. No external state is mutated.
 - @param[in] sessionFile {string} Absolute session-file path.
 - @return {string | undefined} Persisted parent-session path when readable; otherwise undefined.
 - @satisfies REQ-829
 
-### fn `function readPromptSessionJsonLines(` (L573-620)
+### fn `function readPromptSessionJsonLines(` (L574-621)
 - @brief Reads one persisted session file as ordered parsed JSONL records.
 - @details Loads the raw session file, preserves every non-empty serialized line verbatim, parses each line as one JSON object, and rejects unreadable or structurally invalid files so prompt-closure helpers can replay exact execution-session transcript records into the restored base session without reserialization drift. Runtime is O(n) in session-file size. No external state is mutated.
 - @param[in] sessionFile {string} Absolute session-file path.
 - @return {Array<{ rawLine: string; parsed: Record<string, unknown> }>} Parsed non-empty JSONL lines in file order.
 - @throws {ReqError} Throws when the file cannot be read, when it contains no JSONL records, when any record is not a JSON object, or when the header record is missing.
 
-### fn `export function preservePromptCommandExecutionTranscript(plan: PromptCommandExecutionPlan): void` (L630-727)
+### fn `export function preservePromptCommandExecutionTranscript(plan: PromptCommandExecutionPlan): void` (L632-729)
 - @brief Copies successful execution-session transcript records into the restored base session file.
 - @details Reads the execution session JSONL file, preserves the original base-session header when it already exists, materializes a restored base-session header when the reserved original session file is still pending persistence, appends any execution-session records missing from the original session in original execution order, and re-reads the restored file to verify both `base-path` cwd and copied entry identifiers. Runtime is O(n) in combined session-file size. Side effects include session-file creation or append operations for the restored base session.
 - @param[in] plan {PromptCommandExecutionPlan} Prompt execution plan whose original and execution session files must be synchronized.
 - @return {void} No return value.
 - @throws {ReqError} Throws when either session file is unreadable or when appended execution records are not persisted to the original session file.
-- @satisfies REQ-208, REQ-307
+- @note pi CLI 1.8.0 creates session directories lazily on first flush, so the materialized base-session header write owns parent-directory creation and MUST NOT rely on `SessionManager.create(...)` eager directory creation (REQ-940).
+- @satisfies REQ-208, REQ-307, REQ-940
 
-### fn `function verifyPromptCommandSessionTarget(` (L740-784)
+### fn `function verifyPromptCommandSessionTarget(` (L742-786)
 - @brief Verifies that the active session file and cwd surfaces match one expected prompt-orchestration target.
 - @details Re-reads the persisted session-file header when present plus the host `process.cwd()` and throws on the first mismatch so prompt commands abort before prompt dispatch or prompt-end handling whenever session switching leaves execution attached to the wrong cwd. A missing persisted session file is treated as a non-fatal lazy-persistence state because pi's `SessionManager` writes session files on first assistant flush rather than eagerly during `ctx.switchSession(sessionPath)`; when the file is absent, pi aligns its internal session cwd to the live `process.cwd()`, so verifying `process.cwd()` alone is authoritative in that state. Reads of `ctx.cwd`, `ctx.sessionManager.getCwd()`, and `ctx.sessionManager.getSessionFile()` are advisory only because the pi `ctx.switchSession(sessionPath)` SDK contract does not mutate the handler-scoped `ctx` object, so those probes stay bound to the pre-switch session and a divergent value alone never triggers abort; they only surface a mismatch when they disagree with both the persisted header cwd and the live `process.cwd()`. Runtime is O(p) in aggregate path length plus one session-file header read. No external state is mutated.
 - @param[in] expectedSessionFile {string} Session file that must remain active.
@@ -5779,7 +5781,7 @@ import {
 - @throws {ReqError} Throws when the persisted session-file header cwd diverges from the expected target or when `process.cwd()` diverges from the expected target.
 - @satisfies REQ-257, REQ-272
 
-### fn `function verifyPromptCommandClosureArtifacts(` (L794-829)
+### fn `function verifyPromptCommandClosureArtifacts(` (L796-831)
 - @brief Verifies persisted prompt execution artifacts before successful closure merge.
 - @details Re-reads the persisted execution-session header, verifies the worktree path still exists, confirms the sibling worktree remains registered, and confirms the linked branch is still present before prompt-end closure attempts to restore `base-path` and merge from the original repository. Unlike prompt-start activation checks, this helper intentionally does not require the live process cwd or current session-bound context to remain on `worktree-path`, because pi CLI may already have started end-of-session session replacement or other post-run housekeeping before the extension finishes closure handling. Runtime is dominated by one session-file read, two git subprocess checks, and bounded filesystem probes. No external state is mutated.
 - @param[in] plan {PromptCommandExecutionPlan} Prompt execution plan.
@@ -5787,7 +5789,7 @@ import {
 - @throws {ReqError} Throws when persisted execution-session metadata or worktree artifacts no longer match the expected worktree target.
 - @satisfies REQ-208, REQ-219, REQ-258, REQ-282
 
-### fn `export async function switchPromptCommandSession(` (L840-869)
+### fn `export async function switchPromptCommandSession(` (L842-871)
 - @brief Switches the active prompt session to one persisted session file when required.
 - @details Calls `ctx.switchSession(sessionPath, { withSession })` so current pi runtimes can expose a fresh replacement-session context for every post-switch session-bound operation. When a runtime ignores the callback, the helper falls back to the caller-supplied context and downstream verification continues to rely on the persisted session-file header plus `process.cwd()`. If pi surfaces only the documented stale-extension-context error while invalidating the old execution-session closure, the helper treats that side effect as non-fatal and lets downstream verification confirm whether the target session actually became active. Runtime is dominated by the session switch. Side effects include active-session replacement and cwd mutation by the host runtime.
 - @param[in] sessionFile {string} Target persisted session file.
@@ -5796,34 +5798,34 @@ import {
 - @throws {ReqError} Throws when the context cannot switch sessions, when the host cancels the switch, or when later verification proves the target session never became active.
 - @satisfies REQ-068, REQ-271, REQ-272
 
-### fn `function isPromptCommandStaleContextError(error: unknown): boolean` (L878-881)
+### fn `function isPromptCommandStaleContextError(error: unknown): boolean` (L880-883)
 - @brief Detects the documented stale-extension-context runtime error during prompt-command session switching.
 - @details Matches the guarded pi runtime error emitted when the old execution-session closure is invalidated during a session replacement or reload. Prompt-command session-switch helpers use this detector to distinguish a late stale-context side effect from genuine switch failures, then rely on post-switch verification to confirm whether the target session actually became active. Runtime is O(n) in message length only when an error is supplied. No external state is mutated.
 - @param[in] error {unknown} Candidate thrown value.
 - @return {boolean} `true` when the value matches the stale-extension-context runtime error.
 - @satisfies REQ-280
 
-### fn `function attachPromptCommandErrorContext(` (L890-898)
+### fn `function attachPromptCommandErrorContext(` (L892-900)
 - @brief Attaches the last valid prompt-command context to one thrown error.
 - @details Preserves the replacement-session context discovered after `ctx.switchSession(...)` so outer callers can continue UI notifications and cleanup without reusing stale pre-switch command objects. Runtime is O(1). Side effect: mutates the error object when it is an `Error` instance.
 - @param[in] error {unknown} Thrown value.
 - @param[in] ctx {PromptCommandSessionContext | undefined} Last valid prompt-command context.
 - @return {unknown} Original thrown value with optional attached prompt context.
 
-### fn `export function getPromptCommandErrorContext(` (L906-912)
+### fn `export function getPromptCommandErrorContext(` (L908-914)
 - @brief Reads an attached prompt-command context from one thrown error.
 - @details Returns the replacement-session context captured by prompt orchestration helpers when a switch-triggered failure occurs after the original command context became stale. Runtime is O(1). No external state is mutated.
 - @param[in] error {unknown} Thrown value.
 - @return {PromptCommandSessionContext | undefined} Attached prompt-command context when available.
 
-### fn `function runCapture(command: string[], cwd: string): SpawnSyncReturns<string>` (L990-995)
+### fn `function runCapture(command: string[], cwd: string): SpawnSyncReturns<string>` (L992-997)
 - @brief Executes one git subprocess synchronously and captures UTF-8 output.
 - @details Delegates to `spawnSync`, preserves the supplied working directory, and returns the raw subprocess result used by prompt-command orchestration. Runtime is dominated by external process execution. Side effects include process spawning.
 - @param[in] command {string[]} Executable plus argument vector.
 - @param[in] cwd {string} Working directory for the subprocess.
 - @return {SpawnSyncReturns<string>} Captured subprocess result with UTF-8 decoded stdout and stderr.
 
-### fn `function listPromptTrackedBasePathChanges(basePath: string): string[]` (L1005-1023)
+### fn `function listPromptTrackedBasePathChanges(basePath: string): string[]` (L1007-1025)
 - @brief Lists tracked `base-path` status rows that require stash-assisted merge handling.
 - @details Executes `git status --porcelain`, retains only tracked rows whose index or worktree slot reports a change, and excludes untracked or ignored rows because the required `git stash` command does not preserve them. Runtime is dominated by one git subprocess plus O(n) parsing in status-line count. Side effects include process spawning.
 - @param[in] basePath {string} Restored project base path.
@@ -5831,7 +5833,7 @@ import {
 - @throws {ReqError} Throws when git status cannot be read from `basePath`.
 - @satisfies REQ-291
 
-### fn `function finalizePromptCommandMerge(` (L1041-1163)
+### fn `function finalizePromptCommandMerge(` (L1043-1165)
 - @brief Executes the successful-closure merge sequence from restored `base-path`.
 - @details Detects tracked staged or unstaged `base-path` changes, wraps the existing fast-forward merge in `git stash` and `git stash pop` when required, preserves the direct merge path when no tracked changes exist, emits a warning-only result after successful local-change restoration, and writes one merge-finalization debug entry when enabled. `errorMessage` omits the `ERROR: ` severity prefix because the pi CLI renders error-level notifications as `Error: <message>`, so a prefixed message would print the redundant `Error: ERROR: ` marker; the uniform `PROMPT_COMMAND_MERGE_FAILURE_ERROR_MESSAGE` last line keeps its `ERROR: ` prefix per REQ-667. Runtime is dominated by up to four git subprocesses plus O(n) status parsing. Side effects include stash-stack mutation, branch merge attempts, and optional debug-log writes.
 - @param[in] plan {PromptCommandExecutionPlan} Prompt execution plan whose branch should be merged.
@@ -5839,20 +5841,20 @@ import {
 - @return {{ mergeAttempted: boolean; mergeSucceeded: boolean; errorMessage?: string; warningMessage?: string }} Merge-attempt facts plus optional warning text.
 - @satisfies REQ-208, REQ-245, REQ-291, REQ-292
 
-### fn `export function setPromptCommandPostCreateHookForTests(` (L1171-1175)
+### fn `export function setPromptCommandPostCreateHookForTests(` (L1173-1177)
 - @brief Stores or clears the prompt-command post-create test hook.
 - @details Enables deterministic simulation of post-create worktree verification failures without altering production control flow. Runtime is O(1). Side effect: mutates module-local test state.
 - @param[in] hook {PromptCommandPostCreateHook | undefined} Optional replacement hook.
 - @return {void} No return value.
 
-### fn `function resolvePromptDocsRoot(projectBase: string, config: UseReqConfig): string` (L1184-1187)
+### fn `function resolvePromptDocsRoot(projectBase: string, config: UseReqConfig): string` (L1186-1189)
 - @brief Resolves the configured docs root for one project base.
 - @details Joins the project base with the normalized `docs-dir` value while stripping trailing separators from the persisted config field. Runtime is O(p) in path length. No external state is mutated.
 - @param[in] projectBase {string} Absolute project root.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {string} Absolute canonical docs root path.
 
-### fn `function resolveWorktreePaths(` (L1197-1224)
+### fn `function resolveWorktreePaths(` (L1199-1226)
 - @brief Resolves the effective worktree project base relative to the git root.
 - @details Reuses the original project-base location relative to the git root so nested repository subdirectories remain aligned inside the sibling worktree. Runtime is O(p) in path length. No external state is mutated.
 - @param[in] projectBase {string} Original absolute project base path.
@@ -5860,25 +5862,25 @@ import {
 - @param[in] worktreeName {string} Created worktree name.
 - @return {{ worktreePath: string; worktreeBasePath: string }} Derived worktree paths.
 
-### fn `function sanitizePromptWorktreeBranchName(branch: string): string` (L1232-1234)
+### fn `function sanitizePromptWorktreeBranchName(branch: string): string` (L1234-1236)
 - @brief Rewrites a branch name into a filesystem-safe token for prompt worktrees.
 - @details Replaces characters invalid for worktree directory and branch-name generation with `-`. Runtime is O(n). No external state is mutated.
 - @param[in] branch {string} Raw branch name.
 - @return {string} Sanitized token.
 
-### fn `function validatePromptWorktreeName(wtName: string): boolean` (L1242-1247)
+### fn `function validatePromptWorktreeName(wtName: string): boolean` (L1244-1249)
 - @brief Validates a prompt-command-generated worktree or branch name.
 - @details Rejects empty names, dot-path markers, whitespace, and filesystem-invalid characters. Runtime is O(n). No external state is mutated.
 - @param[in] wtName {string} Candidate worktree name.
 - @return {boolean} `true` when the name is acceptable for worktree creation.
 
-### fn `function escapePromptWorktreeRegExpLiteral(text: string): string` (L1255-1257)
+### fn `function escapePromptWorktreeRegExpLiteral(text: string): string` (L1257-1259)
 - @brief Escapes one literal string for safe JavaScript regular-expression reuse.
 - @details Prefixes every regular-expression metacharacter with `\\` so generated worktree-name patterns can embed persisted prefixes and repository basenames without introducing unintended matcher semantics. Runtime is O(n) in string length. No external state is mutated.
 - @param[in] text {string} Literal text fragment.
 - @return {string} Regular-expression-safe literal fragment.
 
-### fn `function buildPromptWorktreeNamePattern(mainRepositoryRootPath: string, config: UseReqConfig): RegExp` (L1267-1274)
+### fn `function buildPromptWorktreeNamePattern(mainRepositoryRootPath: string, config: UseReqConfig): RegExp` (L1269-1276)
 - @brief Builds the generated-worktree name matcher used by prompt-command reuse detection.
 - @details Reuses the configured worktree prefix plus the main-repository basename, accepts any sanitized branch token between those fixed segments and the final execution identifier, and constrains the timestamp suffix to the documented `YYYYMMDDHHMMSS` shape so only worktrees generated by REQ-206 naming rules match. Runtime is O(p) in combined prefix and project-name length. No external state is mutated.
 - @param[in] mainRepositoryRootPath {string} Absolute main repository worktree root path.
@@ -5886,12 +5888,12 @@ import {
 - @return {RegExp} Matcher for generated prompt-command worktree and branch names.
 - @satisfies REQ-825
 
-### iface `export interface PromptCommandReusedWorktree` (L1281-1290)
+### iface `export interface PromptCommandReusedWorktree` (L1283-1292)
 - @brief Describes one previously generated worktree reused by a prompt command.
 - @details Stores the reused worktree root, directory name, project base inside the worktree, sibling parent path, base-dir offset, main-repository base path, and the branch currently checked out in the reused worktree so a reused execution plan can finalize against the original repository. The interface is compile-time only and introduces no runtime cost.
 - @satisfies REQ-825, REQ-829
 
-### fn `export function resolveReusedPromptWorktree(` (L1300-1350)
+### fn `export function resolveReusedPromptWorktree(` (L1302-1352)
 - @brief Resolves the previously generated worktree anchoring the live project base.
 - @details Detects whether the supplied project base resolves inside a linked git worktree whose directory name satisfies the generated prompt-command naming rules (REQ-311) against the main repository root, then derives the reused-worktree facts: the linked worktree root and project base inside it, the main-repository base path, the sibling parent directory, the base-dir offset, and the branch currently checked out in the reused worktree. Returns `undefined` for the main worktree, non-generated directory names, non-standard repository layouts, or a missing main-repository base so ordinary worktree creation proceeds. Runtime is dominated by two git subprocesses. Side effects include process spawning.
 - @param[in] projectBase {string} Absolute current project base path inside the candidate worktree.
@@ -5899,13 +5901,13 @@ import {
 - @return {PromptCommandReusedWorktree | undefined} Reused-worktree facts, or `undefined` when no previous generated worktree anchors the project base.
 - @satisfies REQ-825, REQ-827, REQ-829
 
-### fn `function throwPromptGitStatusError(): never` (L1358-1360)
+### fn `function throwPromptGitStatusError(): never` (L1360-1362)
 - @brief Throws the canonical prompt-command git-preflight failure.
 - @details Normalizes all repository-validation failures to the contractually stable prompt-command error string consumed by tests and downstream prompt workflows. Runtime is O(1). No external state is mutated.
 - @return {never} Always throws.
 - @throws {ReqError} Always throws with exit code `1`.
 
-### fn `export function validatePromptGitState(projectBase: string, config?: UseReqConfig): string` (L1371-1417)
+### fn `export function validatePromptGitState(projectBase: string, config?: UseReqConfig): string` (L1373-1419)
 - @brief Runs slash-command-owned git validation and returns the runtime git root.
 - @details Validates work-tree membership, porcelain cleanliness, and symbolic or detached `HEAD` presence for bundled prompt commands and `req-references` without invoking extension custom-tool executors. Runtime is dominated by git subprocess execution. Side effects include process spawning.
 - @param[in] projectBase {string} Absolute current project base.
@@ -5914,29 +5916,29 @@ import {
 - @throws {ReqError} Throws the canonical prompt-command git-preflight error on any validation failure.
 - @satisfies REQ-200, REQ-220
 
-### fn `function resolveCurrentPromptBranchName(gitRoot: string): string` (L1425-1430)
+### fn `function resolveCurrentPromptBranchName(gitRoot: string): string` (L1427-1432)
 - @brief Resolves the current local branch name used by prompt-command orchestration.
 - @details Reads `git branch --show-current`, falls back to `unknown` when git cannot provide a branch name, and preserves the raw branch token for later worktree-name generation and state tracking. Runtime is dominated by one git subprocess. Side effects include process spawning.
 - @param[in] gitRoot {string} Absolute runtime git root.
 - @return {string} Current branch name or `unknown` when unavailable.
 
-### fn `function formatPromptWorktreeExecutionId(timestamp: Date): string` (L1444-1446)
+### fn `function formatPromptWorktreeExecutionId(timestamp: Date): string` (L1446-1448)
 - @brief Formats one prompt-worktree execution identifier.
 - @details Serializes the supplied timestamp as `YYYYMMDDHHMMSS` with zero-padded calendar and clock fields so generated worktree names remain stable, lexicographically sortable, and requirement-compatible. Runtime is O(1). No external state is mutated.
 - @param[in] timestamp {Date} Timestamp to encode.
 - @return {string} Formatted execution identifier.
 
-### fn `function getNextPromptWorktreeExecutionId(): string` (L1453-1466)
+### fn `function getNextPromptWorktreeExecutionId(): string` (L1455-1468)
 - @brief Resolves the next unique prompt-worktree execution identifier.
 - @details Formats the current wall-clock second as `YYYYMMDDHHMMSS`, then monotonically advances by one-second steps until the identifier is strictly greater than the last value emitted in the current host process. This preserves the documented timestamp-only name shape while preventing immediate same-process worktree-name reuse after fast back-to-back prompt starts. Runtime is O(1) in the common case and O(k) in repeated same-second collisions. Side effect: mutates process-scoped execution-id persistence.
 - @return {string} Unique execution identifier for worktree naming.
 
-### iface `interface PromptRunIdentity` (L1473-1479)
+### iface `interface PromptRunIdentity` (L1475-1481)
 - @brief Describes the shared run token consumed by worktree naming and debug filename prefixes.
 - @details Stores the repository basename, the raw and sanitized current branch, the monotonic `YYYYMMDDHHMMSS` execution identifier, and the `<project>-<sanitized-branch>-<executionId>` log prefix so worktree naming and REQ-798 debug filename prefixes derive from identical components. The interface is compile-time only and introduces no runtime cost.
 - @satisfies REQ-206, REQ-798
 
-### fn `function buildPromptRunIdentity(` (L1490-1502)
+### fn `function buildPromptRunIdentity(` (L1492-1504)
 - @brief Builds the shared prompt-run identity for worktree naming and debug filename prefixes.
 - @details Combines the repository basename, the sanitized current branch, and one monotonic `YYYYMMDDHHMMSS` execution identifier into the run log prefix, and establishes the process-scoped active debug run identity so every debug artifact of the run filenames itself with the exact worktree-name components. Runtime is O(1) plus one git execution. Side effects include process spawning and process-scoped debug state mutation.
 - @param[in] gitRoot {string} Absolute runtime git root.
@@ -5945,7 +5947,7 @@ import {
 - @return {PromptRunIdentity} Shared run identity for worktree naming and debug prefixes.
 - @satisfies REQ-206, REQ-798, REQ-799
 
-### fn `function buildReusedPromptRunIdentity(` (L1513-1544)
+### fn `function buildReusedPromptRunIdentity(` (L1515-1546)
 - @brief Builds the shared prompt-run identity for one run dispatched on a retained generated worktree.
 - @details Derives every REQ-206 worktree-name component from the retained worktree directory name instead of the worktree root basename and the generated branch name, because both embed the configured worktree prefix and would nest it into the REQ-798 debug prefix. Parses the retained name as `<prefix><project>-<sanitized-branch>-<YYYYMMDDHHMMSS>` against the configured normalized prefix and the main-repository basename resolved from the reused-worktree main base path, reuses the retained execution identifier so the debug prefix equals the retained worktree name minus the configured prefix, and falls back to `buildPromptRunIdentity(...)` anchored at the main-repository base path when the retained name cannot be parsed. Publishes the identity through the process-scoped debug run-identity store. Runtime is O(p) in name length. No external state is mutated beyond the process-scoped debug identity.
 - @param[in] reusedWorktree {PromptCommandReusedWorktree} Reused-worktree facts resolved by `resolveReusedPromptWorktree`.
@@ -5954,7 +5956,7 @@ import {
 - @return {PromptRunIdentity} Shared run identity whose log prefix equals the retained worktree name minus the configured prefix.
 - @satisfies REQ-798, REQ-799, REQ-826
 
-### fn `export function establishPromptRunIdentity(` (L1562-1581)
+### fn `export function establishPromptRunIdentity(` (L1564-1583)
 - @brief Establishes the shared prompt-run identity at dispatch time.
 - @details Builds the run identity from the dispatch project base and immediately publishes it to the process-scoped debug run-identity store so every debug write of the run, including preflight workflow-state transitions fired before execution preparation, filenames itself with the REQ-798 prefix, and caches it for the matching `preparePromptCommandExecution(...)` so the generated worktree name reuses the identical components. When the dispatch project base anchors inside a previously generated retained worktree — detected through the same `resolveEffectiveGitWorktreeEnabled` gating and `resolveReusedPromptWorktree` detection used by `preparePromptCommandExecution(...)` (REQ-825) — the identity derives from the retained worktree name minus the configured prefix so the debug prefix never nests the worktree prefix; otherwise it derives from the runtime git root basename plus the sanitized current branch. Runtime is O(1) plus git execution. Side effects include process spawning and process-scoped state mutation.
 - @param[in] projectBase {string} Absolute dispatch project base.
@@ -5963,7 +5965,7 @@ import {
 - @return {void} No return value.
 - @satisfies REQ-798, REQ-799, REQ-825, REQ-826
 
-### fn `function consumePromptRunIdentity(` (L1592-1606)
+### fn `function consumePromptRunIdentity(` (L1594-1608)
 - @brief Consumes the pending prompt-run identity for one matching execution preparation.
 - @details Returns the cached identity established at dispatch when its prompt name matches and clears the slot so later preparations never reuse a stale identity, and otherwise builds one fresh identity. Runtime is O(1) plus git execution for the fresh path. Side effects include process-scoped state mutation and process spawning on the fresh path.
 - @param[in] promptName {PromptCommandName} Bundled prompt name of the preparing run.
@@ -5972,7 +5974,7 @@ import {
 - @return {PromptRunIdentity} Shared run identity for worktree naming and debug prefixes.
 - @satisfies REQ-798, REQ-799
 
-### fn `function consumeReusedPromptRunIdentity(` (L1617-1631)
+### fn `function consumeReusedPromptRunIdentity(` (L1619-1633)
 - @brief Consumes the pending prompt-run identity for one matching reused-worktree execution preparation.
 - @details Returns the cached identity established at dispatch when its prompt name matches and clears the slot so later preparations never reuse a stale identity, and otherwise builds one reused-worktree identity from the retained worktree name so a fallback preparation without a dispatch-time identity still publishes the prefix equal to the retained worktree name minus the configured prefix. Runtime is O(1) plus git execution for the fresh path. Side effects include process-scoped state mutation and process spawning on the fresh path.
 - @param[in] promptName {PromptCommandName} Bundled prompt name of the preparing run.
@@ -5981,7 +5983,7 @@ import {
 - @return {PromptRunIdentity} Shared run identity for debug prefixes and reused-plan metadata.
 - @satisfies REQ-798, REQ-799, REQ-826
 
-### fn `function buildPromptWorktreeName(` (L1642-1652)
+### fn `function buildPromptWorktreeName(` (L1644-1654)
 - @brief Builds the prompt-command worktree name without invoking agent-tool executors.
 - @details Combines the normalized persisted worktree prefix with the shared run-identity log prefix so the worktree name embeds exactly the components reused by REQ-798 debug filename prefixes. Runtime is O(1). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
@@ -5990,21 +5992,21 @@ import {
 - @throws {ReqError} Throws when the generated name is invalid.
 - @satisfies REQ-206, REQ-220
 
-### fn `function promptWorktreeBranchExists(gitRoot: string, branchName: string): boolean` (L1661-1670)
+### fn `function promptWorktreeBranchExists(gitRoot: string, branchName: string): boolean` (L1663-1672)
 - @brief Tests whether the exact prompt-command branch is present in the local branch list.
 - @details Queries `git branch --list --format=%(refname:short)` and returns a boolean without mutating repository state. Runtime is dominated by one git subprocess plus O(n) parsing in listed branch count. Side effects include process spawning.
 - @param[in] gitRoot {string} Absolute runtime git root.
 - @param[in] branchName {string} Candidate local branch name.
 - @return {boolean} `true` when the exact local branch is listed.
 
-### fn `function promptWorktreeRegistered(gitRoot: string, worktreePath: string): boolean` (L1679-1690)
+### fn `function promptWorktreeRegistered(gitRoot: string, worktreePath: string): boolean` (L1681-1692)
 - @brief Tests whether the exact prompt-command worktree is registered.
 - @details Scans `git worktree list --porcelain` for the resolved target path so cleanup and verification can distinguish registered worktrees from unrelated sibling directories. Runtime is dominated by one git subprocess plus O(n) parsing in listed worktree count. Side effects include process spawning.
 - @param[in] gitRoot {string} Absolute runtime git root.
 - @param[in] worktreePath {string} Absolute sibling worktree path.
 - @return {boolean} `true` when the exact path is registered as a git worktree.
 
-### fn `function cleanupPromptWorktreeCreation(` (L1700-1714)
+### fn `function cleanupPromptWorktreeCreation(` (L1702-1716)
 - @brief Removes partially created prompt-command worktree resources.
 - @details Force-removes the registered sibling worktree when present, deletes the matching local branch, and falls back to filesystem removal for leftover directories so failed prompt preflight leaves no reusable worktree residue. Runtime is dominated by git subprocess execution. Side effects include branch deletion and directory removal.
 - @param[in] gitRoot {string} Absolute runtime git root.
@@ -6012,7 +6014,7 @@ import {
 - @param[in] worktreeName {string} Exact worktree and branch name.
 - @return {void} No return value.
 
-### fn `function copyPromptWorktreeNodeModules(` (L1726-1749)
+### fn `function copyPromptWorktreeNodeModules(` (L1728-1751)
 - @brief Copies the original project `node_modules` directory into the created worktree base.
 - @details Resolves `<projectBase>/node_modules` and returns without filesystem writes when that source directory is absent (REQ-878). Otherwise recursively copies the full source tree into `<worktreePath>/node_modules` via `fs.cpSync(source, destination, { recursive: true, force: true, errorOnExist: false })` so the worktree executes with the base project's installed dependencies (REQ-877). Runtime is O(n) in copied tree size and dominated by filesystem I/O. Side effects include directory-tree creation under the worktree base.
 - @param[in] projectBase {string} Absolute original project base owning the source `node_modules` directory.
@@ -6022,7 +6024,7 @@ import {
 - @throws {ReqError} Throws `ERROR: Unable to copy node_modules into worktree <worktreeDir>.` when the recursive copy fails (REQ-879); the caller rolls back worktree creation.
 - @satisfies REQ-877, REQ-878, REQ-879
 
-### fn `function createPromptWorktree(` (L1763-1884)
+### fn `function createPromptWorktree(` (L1765-1886)
 - @brief Creates and verifies the prompt-command worktree and branch.
 - @details Creates the sibling worktree, runs the optional post-create test hook, recursively copies `<base-path>/node_modules` into the created worktree when present (REQ-877, REQ-878), verifies git worktree registration, verifies git branch listing, verifies filesystem paths before prompt dispatch, and appends selected debug entries for worktree creation. Failed copy or verification triggers immediate full rollback (REQ-879). Runtime is dominated by git subprocess execution, `node_modules` tree copying, and filesystem metadata checks. Side effects include worktree creation, branch creation, directory creation, file copying, optional debug-log writes, and rollback on failure.
 - @param[in] projectBase {string} Absolute original project base.
@@ -6034,7 +6036,7 @@ import {
 - @throws {ReqError} Throws when worktree creation, `node_modules` copy, verification, or rollback finalization fails.
 - @satisfies REQ-206, REQ-219, REQ-220, REQ-245, REQ-877, REQ-878, REQ-879
 
-### fn `export function deletePromptWorktree(` (L1897-1957)
+### fn `export function deletePromptWorktree(` (L1899-1959)
 - @brief Deletes prompt-command worktree resources without invoking custom-tool executors.
 - @details Force-removes the sibling worktree and matching branch, verifies both are absent so prompt finalization remains independent from agent-tool implementations, and appends selected debug entries for worktree deletion. Runtime is dominated by git subprocess execution plus filesystem probes. Side effects include worktree deletion, branch deletion, and optional debug-log writes.
 - @param[in] projectBase {string} Absolute original project base.
@@ -6045,14 +6047,14 @@ import {
 - @throws {ReqError} Throws when cleanup cannot remove the worktree and branch fully.
 - @satisfies REQ-208, REQ-220, REQ-245, REQ-309
 
-### fn `export function getPromptRequiredDocs(promptName: PromptCommandName): readonly PromptRequiredDocSpec[]` (L1966-1968)
+### fn `export function getPromptRequiredDocs(promptName: PromptCommandName): readonly PromptRequiredDocSpec[]` (L1968-1970)
 - @brief Returns the canonical required-document probes for one prompt command.
 - @details Performs a constant-time lookup in the prompt-doc matrix used by command preflight validation. No filesystem access occurs.
 - @param[in] promptName {PromptCommandName} Bundled prompt identifier.
 - @return {readonly PromptRequiredDocSpec[]} Required-doc definitions in probe order.
 - @satisfies REQ-201, REQ-202
 
-### fn `export function validatePromptRequiredDocs(` (L1981-2032)
+### fn `export function validatePromptRequiredDocs(` (L1983-2034)
 - @brief Runs prompt-specific required-document validation.
 - @details Resolves the configured docs root, verifies the prompt-mapped canonical docs exist as files, throws a deterministic remediation error for the first missing document, and appends selected debug entries for required-doc checks. Runtime is O(d) in required-doc count plus filesystem metadata cost. Side effects are limited to filesystem reads and optional debug-log writes.
 - @param[in] promptName {PromptCommandName} Bundled prompt identifier.
@@ -6063,7 +6065,7 @@ import {
 - @throws {ReqError} Throws when a required canonical doc is missing.
 - @satisfies REQ-201, REQ-202, REQ-203, REQ-245
 
-### fn `export function preparePromptCommandExecution(` (L2052-2187)
+### fn `export function preparePromptCommandExecution(` (L2054-2189)
 - @brief Prepares prompt-command execution for one bundled prompt.
 - @details Runs slash-command-owned git validation — targeting the main repository instead of the reused worktree when one is detected (REQ-827) — enforces the context-occupancy early check against the selected model max input context, enforces the prompt-specific required-doc matrix, resolves persisted origin and execution session files, establishes the shared run identity consumed by worktree naming and REQ-798 debug filename prefixes, applies the effective worktree policy, reuses the previously generated worktree anchoring the live session without creating a new worktree or forking a new execution session when one is detected (REQ-825, REQ-826, REQ-829), otherwise generates and verifies a dedicated worktree when enabled, and returns the execution plan consumed by prompt rendering plus lifecycle hooks. Worktree-backed execution reuses the active session directory for the forked session file. Runtime is dominated by git subprocesses, worktree creation, and optional session-file cloning. Side effects include worktree creation, session-file creation, filesystem reads, and optional prompt debug-log writes.
 - @param[in] promptName {PromptCommandName} Bundled prompt identifier.
@@ -6081,7 +6083,7 @@ import {
 - @throws {ReqError} Throws when repository validation, the context-occupancy early check, required-doc validation, worktree creation, or session preparation fails.
 - @satisfies REQ-200, REQ-203, REQ-206, REQ-207, REQ-215, REQ-219, REQ-220, REQ-245, REQ-256, REQ-271, REQ-366, REQ-408, REQ-409, REQ-410, REQ-411, REQ-798, REQ-799, REQ-825, REQ-826, REQ-827, REQ-829
 
-### fn `export async function activatePromptCommandExecution(` (L2198-2254)
+### fn `export async function activatePromptCommandExecution(` (L2200-2256)
 - @brief Activates the prepared prompt execution path before prompt dispatch or agent start.
 - @details For a reused-worktree plan (REQ-826), keeps the live session anchored on the reused worktree and only re-aligns `process.cwd()` plus verifies the session target without switching sessions or forking a new execution session; the reusable session context is replaced only by a command-capable context exposing `switchSession()`, so a lifecycle event context arriving from the `before_agent_start` re-verification can never overwrite the command context captured at dispatch (REQ-276, REQ-279). Otherwise switches the active session to the execution-session file when worktree routing changed the cwd, re-aligns `process.cwd()` to the execution path, verifies active-session cwd plus cwd mirrors after the switch completes, and stores the verified command-capable replacement-session context for later closure handling. Runtime is dominated by the optional session switch and one optional cwd mutation. Side effects include active-session replacement, host-process cwd mutation, runtime-path state mutation, and process-scoped command-context persistence.
 - @param[in] plan {PromptCommandExecutionPlan} Prepared prompt execution plan.
@@ -6090,7 +6092,7 @@ import {
 - @throws {ReqError} Throws when the session switch or cwd verification fails.
 - @satisfies REQ-206, REQ-207, REQ-257, REQ-272, REQ-276, REQ-826
 
-### fn `export async function restorePromptCommandExecution(` (L2266-2330)
+### fn `export async function restorePromptCommandExecution(` (L2268-2332)
 - @brief Restores the original project base path before merge or session-closure return.
 - @details Switches the active session back to the original session file when worktree routing changed the cwd, re-aligns `process.cwd()` to `base-path`, verifies the restored session target, reuses the persisted replacement-session context when lifecycle handlers receive non-command contexts, tolerates the documented stale-extension-context error when the old replacement-session closure becomes invalid immediately after a successful restore, emits optional workflow restoration debug entries, and clears active worktree path facts before session closure continues. Runtime is dominated by the optional session switch and one optional cwd mutation. Side effects include active-session replacement, host-process cwd mutation, runtime-path state mutation, and optional workflow-debug writes.
 - @param[in] plan {PromptCommandExecutionPlan} Prompt execution plan whose original base should be restored.
@@ -6100,7 +6102,7 @@ import {
 - @throws {ReqError} Throws when the session switch or cwd verification fails.
 - @satisfies REQ-208, REQ-209, REQ-245, REQ-257, REQ-272, REQ-276
 
-### fn `export async function redirectPromptCommandExecutionToRetainedWorktree(` (L2341-2383)
+### fn `export async function redirectPromptCommandExecutionToRetainedWorktree(` (L2343-2385)
 - @brief Re-points the pi CLI execution surfaces to the retained worktree after one fast-forward merge failure.
 - @details Switches the active session back to the retained execution-session file, re-aligns `process.cwd()` to the execution context path, verifies the restored session target, best-effort realigns the context `cwd` mirror while tolerating the documented stale-extension-context error, and restores the runtime context-path plus worktree facts so the user keeps working inside the retained worktree that still holds the unmerged branch. Every failure degrades into the returned diagnostic without throwing so the original fast-forward merge error stays the surfaced closure diagnostic. Runtime is dominated by one optional session switch plus one optional cwd mutation. Side effects include active-session replacement, host-process cwd mutation, runtime-path state mutation, and optional context-mirror mutation.
 - @param[in] plan {PromptCommandExecutionPlan} Prompt execution plan whose retained worktree receives the pi CLI execution surfaces.
@@ -6109,7 +6111,7 @@ import {
 - @note Complexity: dominated by one optional session switch.
 - @satisfies REQ-209, REQ-665
 
-### fn `export async function abortPromptCommandExecution(` (L2394-2452)
+### fn `export async function abortPromptCommandExecution(` (L2396-2454)
 - @brief Aborts one prepared prompt-command execution before pi CLI takes ownership.
 - @details For a reused-worktree plan (REQ-828), keeps the current session anchored on the reused worktree without restoring the base session and without deleting the reused worktree because the worktree predates the aborted command. Otherwise restores the original session-backed cwd and deletes any created worktree plus branch when command-side preflight, prompt rendering, or prompt handoff fails before agent completion. Restoration failures are returned as structured cleanup errors so the original preflight failure is not masked. Runtime is dominated by the optional session switch plus git subprocess execution. Side effects include active-session replacement, optional worktree deletion, and optional debug-log writes.
 - @param[in] plan {PromptCommandExecutionPlan} Prepared prompt execution plan.
@@ -6118,7 +6120,7 @@ import {
 - @return {Promise<{ cleanupSucceeded: boolean; errorMessage?: string; activeContext?: PromptCommandSessionContext }>} Abort-cleanup facts plus the last valid active prompt-command context.
 - @satisfies REQ-226, REQ-220, REQ-245, REQ-828
 
-### fn `export async function finalizePromptCommandExecution(` (L2463-2561)
+### fn `export async function finalizePromptCommandExecution(` (L2465-2563)
 - @brief Finalizes one matched successful worktree-backed prompt execution.
 - @details Re-verifies persisted execution-session metadata plus worktree artifacts, copies any execution-session transcript records missing from the original session file, restores the original session-backed `base-path`, executes the stash-assisted fast-forward merge sequence from `base-path`, deletes the worktree after merge success, re-points the pi CLI execution surfaces back to the retained worktree before returning when the fast-forward merge fails, and preserves the restored base session across closure failures. Closure intentionally treats `base-path` restoration as authoritative even when pi CLI has already started end-of-session session replacement or other housekeeping that moved the live runtime away from `worktree-path`. Runtime is dominated by session switching plus git subprocess execution. Side effects include session-file appends, active-session replacement, branch merges, stash-stack mutation, worktree deletion, and optional debug-log writes.
 - @param[in] plan {PromptCommandExecutionPlan} Prompt execution plan.
@@ -6127,17 +6129,17 @@ import {
 - @return {Promise<{ mergeAttempted: boolean; mergeSucceeded: boolean; cleanupSucceeded: boolean; errorMessage?: string; warningMessage?: string; redirectedToWorktree?: boolean; activeContext?: PromptCommandSessionContext }>} Finalization facts plus the last valid active prompt-command context.
 - @satisfies REQ-208, REQ-209, REQ-220, REQ-245, REQ-282, REQ-291, REQ-292, REQ-665
 
-### fn `export function classifyPromptCommandOutcome(` (L2569-2573)
+### fn `export function classifyPromptCommandOutcome(` (L2571-2575)
 - @brief Maps one `agent_end` payload into the canonical prompt-worktree finalization outcome.
 - @details Delegates to the shared notification outcome classifier so worktree merge and fork-session retention decisions stay aligned with prompt-end notification routing. Runtime is O(m) in assistant message count. No external state is mutated.
 - @param[in] event {Pick<import("@earendil-works/pi-coding-agent").AgentEndEvent, "messages">} Agent-end payload subset.
 - @return {PiNotifyOutcome} Canonical prompt-end outcome.
 
-- type `export type PromptCommandStatusMarker = "ok" | "error" | "invalid";` (L2580)
+- type `export type PromptCommandStatusMarker = "ok" | "error" | "invalid";` (L2582)
 - @brief Represents one inspected final-output gate of a terminal prompt-orchestration run.
 - @details Discriminates the merge-gating facts recovered from the final agent output: `ok` for one final-output JSON carrying `result` `ok` (or one empty inspected output), `error` for one final-output JSON carrying `result` `error`, and `invalid` for one output that is not one valid final-output JSON object. The alias is compile-time only and introduces no runtime cost.
 - @satisfies REQ-584, REQ-585, REQ-586, REQ-587, REQ-588
-### fn `export function resolvePromptCommandMergeGate(` (L2590-2601)
+### fn `export function resolvePromptCommandMergeGate(` (L2592-2603)
 - @brief Resolves the merge gate for one terminal prompt-orchestration run.
 - @details Treats a terminal run that exposes no assistant text content block as merge-eligible because no report text was delivered for inspection; otherwise consumes the supplied final-output parse, mapping `result` `ok` to the merge-eligible `ok` gate, `result` `error` to the `error` gate, and every invalid parse to the `invalid` gate. Runtime is O(n) in output length when the parse is supplied lazily. No external state is mutated.
 - @param[in] agentOutputText {string} Concatenated text content blocks of the final assistant message.
@@ -6166,65 +6168,65 @@ import {
 |`PromptCommandContextError`|iface||278-280|interface PromptCommandContextError extends Error|
 |`isUsablePromptSessionFile`|fn||295-313|function isUsablePromptSessionFile(|
 |`resolvePromptSessionFile`|fn||323-333|function resolvePromptSessionFile(sessionFile: string | u...|
-|`writePromptExecutionSessionSnapshot`|fn||347-373|function writePromptExecutionSessionSnapshot(|
-|`createPromptExecutionSessionFile`|fn||386-409|function createPromptExecutionSessionFile(|
-|`getPromptSessionCwd`|fn||417-425|function getPromptSessionCwd(ctx?: PromptCommandSessionCo...|
-|`getPromptSessionFile`|fn||433-441|function getPromptSessionFile(ctx?: PromptCommandSessionC...|
-|`getPromptContextCwd`|fn||449-455|function getPromptContextCwd(ctx?: PromptCommandSessionCo...|
-|`resolvePromptCommandSwitchContext`|fn||465-480|function resolvePromptCommandSwitchContext(|
-|`syncPromptCommandProcessCwd`|fn||491-511|function syncPromptCommandProcessCwd(expectedPath: string...|
-|`readPromptSessionFileHeader`|fn||519-541|function readPromptSessionFileHeader(sessionFile: string)...|
-|`readPromptSessionFileCwd`|fn||549-552|function readPromptSessionFileCwd(sessionFile: string): s...|
-|`readPromptSessionParentSessionFile`|fn||561-564|function readPromptSessionParentSessionFile(sessionFile: ...|
-|`readPromptSessionJsonLines`|fn||573-620|function readPromptSessionJsonLines(|
-|`preservePromptCommandExecutionTranscript`|fn||630-727|export function preservePromptCommandExecutionTranscript(...|
-|`verifyPromptCommandSessionTarget`|fn||740-784|function verifyPromptCommandSessionTarget(|
-|`verifyPromptCommandClosureArtifacts`|fn||794-829|function verifyPromptCommandClosureArtifacts(|
-|`switchPromptCommandSession`|fn||840-869|export async function switchPromptCommandSession(|
-|`isPromptCommandStaleContextError`|fn||878-881|function isPromptCommandStaleContextError(error: unknown)...|
-|`attachPromptCommandErrorContext`|fn||890-898|function attachPromptCommandErrorContext(|
-|`getPromptCommandErrorContext`|fn||906-912|export function getPromptCommandErrorContext(|
-|`runCapture`|fn||990-995|function runCapture(command: string[], cwd: string): Spaw...|
-|`listPromptTrackedBasePathChanges`|fn||1005-1023|function listPromptTrackedBasePathChanges(basePath: strin...|
-|`finalizePromptCommandMerge`|fn||1041-1163|function finalizePromptCommandMerge(|
-|`setPromptCommandPostCreateHookForTests`|fn||1171-1175|export function setPromptCommandPostCreateHookForTests(|
-|`resolvePromptDocsRoot`|fn||1184-1187|function resolvePromptDocsRoot(projectBase: string, confi...|
-|`resolveWorktreePaths`|fn||1197-1224|function resolveWorktreePaths(|
-|`sanitizePromptWorktreeBranchName`|fn||1232-1234|function sanitizePromptWorktreeBranchName(branch: string)...|
-|`validatePromptWorktreeName`|fn||1242-1247|function validatePromptWorktreeName(wtName: string): boolean|
-|`escapePromptWorktreeRegExpLiteral`|fn||1255-1257|function escapePromptWorktreeRegExpLiteral(text: string):...|
-|`buildPromptWorktreeNamePattern`|fn||1267-1274|function buildPromptWorktreeNamePattern(mainRepositoryRoo...|
-|`PromptCommandReusedWorktree`|iface||1281-1290|export interface PromptCommandReusedWorktree|
-|`resolveReusedPromptWorktree`|fn||1300-1350|export function resolveReusedPromptWorktree(|
-|`throwPromptGitStatusError`|fn||1358-1360|function throwPromptGitStatusError(): never|
-|`validatePromptGitState`|fn||1371-1417|export function validatePromptGitState(projectBase: strin...|
-|`resolveCurrentPromptBranchName`|fn||1425-1430|function resolveCurrentPromptBranchName(gitRoot: string):...|
-|`formatPromptWorktreeExecutionId`|fn||1444-1446|function formatPromptWorktreeExecutionId(timestamp: Date)...|
-|`getNextPromptWorktreeExecutionId`|fn||1453-1466|function getNextPromptWorktreeExecutionId(): string|
-|`PromptRunIdentity`|iface||1473-1479|interface PromptRunIdentity|
-|`buildPromptRunIdentity`|fn||1490-1502|function buildPromptRunIdentity(|
-|`buildReusedPromptRunIdentity`|fn||1513-1544|function buildReusedPromptRunIdentity(|
-|`establishPromptRunIdentity`|fn||1562-1581|export function establishPromptRunIdentity(|
-|`consumePromptRunIdentity`|fn||1592-1606|function consumePromptRunIdentity(|
-|`consumeReusedPromptRunIdentity`|fn||1617-1631|function consumeReusedPromptRunIdentity(|
-|`buildPromptWorktreeName`|fn||1642-1652|function buildPromptWorktreeName(|
-|`promptWorktreeBranchExists`|fn||1661-1670|function promptWorktreeBranchExists(gitRoot: string, bran...|
-|`promptWorktreeRegistered`|fn||1679-1690|function promptWorktreeRegistered(gitRoot: string, worktr...|
-|`cleanupPromptWorktreeCreation`|fn||1700-1714|function cleanupPromptWorktreeCreation(|
-|`copyPromptWorktreeNodeModules`|fn||1726-1749|function copyPromptWorktreeNodeModules(|
-|`createPromptWorktree`|fn||1763-1884|function createPromptWorktree(|
-|`deletePromptWorktree`|fn||1897-1957|export function deletePromptWorktree(|
-|`getPromptRequiredDocs`|fn||1966-1968|export function getPromptRequiredDocs(promptName: PromptC...|
-|`validatePromptRequiredDocs`|fn||1981-2032|export function validatePromptRequiredDocs(|
-|`preparePromptCommandExecution`|fn||2052-2187|export function preparePromptCommandExecution(|
-|`activatePromptCommandExecution`|fn||2198-2254|export async function activatePromptCommandExecution(|
-|`restorePromptCommandExecution`|fn||2266-2330|export async function restorePromptCommandExecution(|
-|`redirectPromptCommandExecutionToRetainedWorktree`|fn||2341-2383|export async function redirectPromptCommandExecutionToRet...|
-|`abortPromptCommandExecution`|fn||2394-2452|export async function abortPromptCommandExecution(|
-|`finalizePromptCommandExecution`|fn||2463-2561|export async function finalizePromptCommandExecution(|
-|`classifyPromptCommandOutcome`|fn||2569-2573|export function classifyPromptCommandOutcome(|
-|`PromptCommandStatusMarker`|type||2580||
-|`resolvePromptCommandMergeGate`|fn||2590-2601|export function resolvePromptCommandMergeGate(|
+|`writePromptExecutionSessionSnapshot`|fn||348-374|function writePromptExecutionSessionSnapshot(|
+|`createPromptExecutionSessionFile`|fn||387-410|function createPromptExecutionSessionFile(|
+|`getPromptSessionCwd`|fn||418-426|function getPromptSessionCwd(ctx?: PromptCommandSessionCo...|
+|`getPromptSessionFile`|fn||434-442|function getPromptSessionFile(ctx?: PromptCommandSessionC...|
+|`getPromptContextCwd`|fn||450-456|function getPromptContextCwd(ctx?: PromptCommandSessionCo...|
+|`resolvePromptCommandSwitchContext`|fn||466-481|function resolvePromptCommandSwitchContext(|
+|`syncPromptCommandProcessCwd`|fn||492-512|function syncPromptCommandProcessCwd(expectedPath: string...|
+|`readPromptSessionFileHeader`|fn||520-542|function readPromptSessionFileHeader(sessionFile: string)...|
+|`readPromptSessionFileCwd`|fn||550-553|function readPromptSessionFileCwd(sessionFile: string): s...|
+|`readPromptSessionParentSessionFile`|fn||562-565|function readPromptSessionParentSessionFile(sessionFile: ...|
+|`readPromptSessionJsonLines`|fn||574-621|function readPromptSessionJsonLines(|
+|`preservePromptCommandExecutionTranscript`|fn||632-729|export function preservePromptCommandExecutionTranscript(...|
+|`verifyPromptCommandSessionTarget`|fn||742-786|function verifyPromptCommandSessionTarget(|
+|`verifyPromptCommandClosureArtifacts`|fn||796-831|function verifyPromptCommandClosureArtifacts(|
+|`switchPromptCommandSession`|fn||842-871|export async function switchPromptCommandSession(|
+|`isPromptCommandStaleContextError`|fn||880-883|function isPromptCommandStaleContextError(error: unknown)...|
+|`attachPromptCommandErrorContext`|fn||892-900|function attachPromptCommandErrorContext(|
+|`getPromptCommandErrorContext`|fn||908-914|export function getPromptCommandErrorContext(|
+|`runCapture`|fn||992-997|function runCapture(command: string[], cwd: string): Spaw...|
+|`listPromptTrackedBasePathChanges`|fn||1007-1025|function listPromptTrackedBasePathChanges(basePath: strin...|
+|`finalizePromptCommandMerge`|fn||1043-1165|function finalizePromptCommandMerge(|
+|`setPromptCommandPostCreateHookForTests`|fn||1173-1177|export function setPromptCommandPostCreateHookForTests(|
+|`resolvePromptDocsRoot`|fn||1186-1189|function resolvePromptDocsRoot(projectBase: string, confi...|
+|`resolveWorktreePaths`|fn||1199-1226|function resolveWorktreePaths(|
+|`sanitizePromptWorktreeBranchName`|fn||1234-1236|function sanitizePromptWorktreeBranchName(branch: string)...|
+|`validatePromptWorktreeName`|fn||1244-1249|function validatePromptWorktreeName(wtName: string): boolean|
+|`escapePromptWorktreeRegExpLiteral`|fn||1257-1259|function escapePromptWorktreeRegExpLiteral(text: string):...|
+|`buildPromptWorktreeNamePattern`|fn||1269-1276|function buildPromptWorktreeNamePattern(mainRepositoryRoo...|
+|`PromptCommandReusedWorktree`|iface||1283-1292|export interface PromptCommandReusedWorktree|
+|`resolveReusedPromptWorktree`|fn||1302-1352|export function resolveReusedPromptWorktree(|
+|`throwPromptGitStatusError`|fn||1360-1362|function throwPromptGitStatusError(): never|
+|`validatePromptGitState`|fn||1373-1419|export function validatePromptGitState(projectBase: strin...|
+|`resolveCurrentPromptBranchName`|fn||1427-1432|function resolveCurrentPromptBranchName(gitRoot: string):...|
+|`formatPromptWorktreeExecutionId`|fn||1446-1448|function formatPromptWorktreeExecutionId(timestamp: Date)...|
+|`getNextPromptWorktreeExecutionId`|fn||1455-1468|function getNextPromptWorktreeExecutionId(): string|
+|`PromptRunIdentity`|iface||1475-1481|interface PromptRunIdentity|
+|`buildPromptRunIdentity`|fn||1492-1504|function buildPromptRunIdentity(|
+|`buildReusedPromptRunIdentity`|fn||1515-1546|function buildReusedPromptRunIdentity(|
+|`establishPromptRunIdentity`|fn||1564-1583|export function establishPromptRunIdentity(|
+|`consumePromptRunIdentity`|fn||1594-1608|function consumePromptRunIdentity(|
+|`consumeReusedPromptRunIdentity`|fn||1619-1633|function consumeReusedPromptRunIdentity(|
+|`buildPromptWorktreeName`|fn||1644-1654|function buildPromptWorktreeName(|
+|`promptWorktreeBranchExists`|fn||1663-1672|function promptWorktreeBranchExists(gitRoot: string, bran...|
+|`promptWorktreeRegistered`|fn||1681-1692|function promptWorktreeRegistered(gitRoot: string, worktr...|
+|`cleanupPromptWorktreeCreation`|fn||1702-1716|function cleanupPromptWorktreeCreation(|
+|`copyPromptWorktreeNodeModules`|fn||1728-1751|function copyPromptWorktreeNodeModules(|
+|`createPromptWorktree`|fn||1765-1886|function createPromptWorktree(|
+|`deletePromptWorktree`|fn||1899-1959|export function deletePromptWorktree(|
+|`getPromptRequiredDocs`|fn||1968-1970|export function getPromptRequiredDocs(promptName: PromptC...|
+|`validatePromptRequiredDocs`|fn||1983-2034|export function validatePromptRequiredDocs(|
+|`preparePromptCommandExecution`|fn||2054-2189|export function preparePromptCommandExecution(|
+|`activatePromptCommandExecution`|fn||2200-2256|export async function activatePromptCommandExecution(|
+|`restorePromptCommandExecution`|fn||2268-2332|export async function restorePromptCommandExecution(|
+|`redirectPromptCommandExecutionToRetainedWorktree`|fn||2343-2385|export async function redirectPromptCommandExecutionToRet...|
+|`abortPromptCommandExecution`|fn||2396-2454|export async function abortPromptCommandExecution(|
+|`finalizePromptCommandExecution`|fn||2465-2563|export async function finalizePromptCommandExecution(|
+|`classifyPromptCommandOutcome`|fn||2571-2575|export function classifyPromptCommandOutcome(|
+|`PromptCommandStatusMarker`|type||2582||
+|`resolvePromptCommandMergeGate`|fn||2592-2603|export function resolvePromptCommandMergeGate(|
 
 
 ---
@@ -6786,7 +6788,7 @@ import { runReferences } from "./tool-runner.js";
 
 ---
 
-# req-wtd-command.ts | TypeScript | 874L | 26 symbols | 9 imports | 33 comments
+# req-wtd-command.ts | TypeScript | 878L | 26 symbols | 9 imports | 33 comments
 > Path: `src/core/req-wtd-command.ts`
 - @brief Implements the specialized `req-wtd` slash-command workflow.
 - @details Performs non-agentic worktree disposal by preserving the current execution-session transcript when available, restoring the original session-backed `base-path`, force-removing every generated sibling worktree and matching branch with or without active changes, and returning deterministic cleanup facts to the extension command handler. Runtime is dominated by session switching plus git subprocess execution. Side effects include session-file reads and writes, active-session replacement, host-process cwd mutation, worktree deletion, branch deletion, and filesystem removal.
@@ -6914,7 +6916,7 @@ mutated.
 - @param[in] basePath {string} Absolute main repository base path that must contain the parent session cwd.
 - @return {string | undefined} Original base-path session file or `undefined` when unavailable.
 
-### fn `function ensureReqWtdBaseSessionFile(sessionFile: string, basePath: string): boolean` (L408-429)
+### fn `function ensureReqWtdBaseSessionFile(sessionFile: string, basePath: string): boolean` (L410-431)
 - @brief Guarantees one switchable persisted base-path session file for `req-wtd` re-anchoring.
 - @details Leaves existing session files untouched and, when the resolved base session file was
 never flushed to disk (pi persists session files lazily on the first entry append), materializes
@@ -6928,8 +6930,10 @@ Side effects include one conditional session-file creation.
 - @param[in] sessionFile {string} Resolved base-path session file path.
 - @param[in] basePath {string} Absolute main repository base path recorded in the materialized header.
 - @return {boolean} `true` when a persisted session file exists or was materialized; `false` when the session directory is missing or the write fails.
+- @note pi CLI 1.8.0 creates session directories lazily on first flush, so materialization never depends on `SessionManager.create(...)` directory creation (REQ-941).
+- @satisfies REQ-941
 
-### fn `function readReqWtdContextSessionDir(activeContext: ReqWtdCommandContext | undefined): string | undefined` (L440-449)
+### fn `function readReqWtdContextSessionDir(activeContext: ReqWtdCommandContext | undefined): string | undefined` (L442-451)
 - @brief Reads one live session-bound context session directory while tolerating stale contexts.
 - @details Real pi command contexts resolve `sessionManager` through getter-only accessors whose
 reads throw the documented stale-extension-context error after session replacement, so the
@@ -6938,7 +6942,7 @@ state is mutated.
 - @param[in] activeContext {ReqWtdCommandContext | undefined} Candidate session-bound context.
 - @return {string | undefined} Live session directory when readable; `undefined` when absent or stale.
 
-### fn `function allocateReqWtdBaseSessionFile(` (L464-478)
+### fn `function allocateReqWtdBaseSessionFile(` (L468-482)
 - @brief Allocates one fresh persisted base-path session file for `req-wtd` re-anchoring.
 - @details Mirrors pi `/new` semantics for recovery situations without any resolvable original or
 recent base session: reserves one new session file path inside the live session directory
@@ -6950,14 +6954,16 @@ pi session-manager reservation.
 - @param[in] basePath {string} Absolute main repository base path for the reserved session.
 - @param[in] sessionDir {string | undefined} Live session directory reused for the reserved file.
 - @return {string | undefined} Reserved session file path or `undefined` when allocation is impossible.
+- @note pi CLI 1.8.0 creates session directories lazily on first flush, so allocation is restricted to an already existing session directory and never depends on `SessionManager.create(...)` directory creation (REQ-941).
+- @satisfies REQ-941
 
-### fn `function resolveReqWtdMainSessionFile(basePath: string): string | undefined` (L486-496)
+### fn `function resolveReqWtdMainSessionFile(basePath: string): string | undefined` (L490-500)
 - @brief Resolves the most recent persisted session file rooted at the main base path.
 - @details Uses the pi SDK default session discovery for the supplied cwd and returns the persisted session file only when it already exists on disk, so the pi CLI can resume the recent base-path session instead of being created a fresh one. Runtime is O(s) in session-directory listing cost. No external state is mutated.
 - @param[in] basePath {string} Absolute main repository base path.
 - @return {string | undefined} Most recent persisted base-path session file or `undefined` when none exists.
 
-### fn `function reqWtdExecutionPathNeedsRedirect(` (L506-527)
+### fn `function reqWtdExecutionPathNeedsRedirect(` (L510-531)
 - @brief Tests whether one execution path must be re-anchored to the main base path before cleanup.
 - @details Returns `true` when the path does not exist anymore, or when it is anchored inside any generated worktree root targeted by `req-wtd` and the base path is not an ancestor of it. Existing paths already inside the main base path never need a redirect. Runtime is O(r) in matched-worktree count plus bounded filesystem probes. No external state is mutated.
 - @param[in] executionPath {string | undefined} Live process or context execution path.
@@ -6965,7 +6971,7 @@ pi session-manager reservation.
 - @param[in] matchingWorktreeRoots {string[]} Absolute generated worktree roots targeted for deletion.
 - @return {boolean} `true` when the execution path must be switched to the main base path first.
 
-### fn `function readReqWtdContextCwd(activeContext: ReqWtdCommandContext | undefined): string | undefined` (L538-546)
+### fn `function readReqWtdContextCwd(activeContext: ReqWtdCommandContext | undefined): string | undefined` (L542-550)
 - @brief Reads one live session-bound context cwd while tolerating stale contexts.
 - @details Real pi command contexts expose `cwd` as a getter-only accessor whose read throws the
 documented stale-extension-context error after session replacement, so every `req-wtd` probe
@@ -6974,7 +6980,7 @@ No external state is mutated.
 - @param[in] activeContext {ReqWtdCommandContext | undefined} Candidate session-bound context.
 - @return {string | undefined} Live context cwd when readable; `undefined` when absent or stale.
 
-### fn `async function redirectReqWtdExecutionToMainBranch(` (L569-632)
+### fn `async function redirectReqWtdExecutionToMainBranch(` (L573-636)
 - @brief Returns the pi CLI to the main base path before generated worktrees are removed.
 - @details When the host process cwd or the supplied context cwd is still anchored inside a
 generated worktree targeted for deletion or points at a deleted path, best-effort switches the
@@ -6995,7 +7001,7 @@ base-session file materialization.
 - @return {Promise<{ context: ReqWtdCommandContext | undefined; reanchorErrorMessage?: string }>} Re-anchored context plus one optional re-anchor failure diagnostic.
 - @satisfies REQ-257, REQ-818, REQ-308, REQ-821
 
-### fn `function resolveReqWtdAnchoredWorktreeRoots(` (L646-663)
+### fn `function resolveReqWtdAnchoredWorktreeRoots(` (L650-667)
 - @brief Lists matching worktree roots that still anchor the live session cwd.
 - @details Used only after a failed session re-anchor so `req-wtd` retains the worktree directory
 the live pi session is still checked out in, preventing the session cwd from being orphaned at a
@@ -7007,14 +7013,14 @@ mutated.
 - @param[in] matchingWorktreeRoots {string[]} Absolute generated worktree roots targeted for deletion.
 - @return {string[]} Absolute matching worktree roots that still contain the live session cwd.
 
-### fn `function restoreReqWtdExecutionCwd(basePath: string, activeContext: ReqWtdCommandContext | undefined): void` (L672-698)
+### fn `function restoreReqWtdExecutionCwd(basePath: string, activeContext: ReqWtdCommandContext | undefined): void` (L676-702)
 - @brief Restores live process and context cwd surfaces after worktree removal.
 - @details Best-effort re-points `process.cwd()` and the supplied context `cwd` mirror to the main repository base path when the previously live cwd was removed by `req-wtd` cleanup, so subsequent status rendering and notifications never probe deleted worktree paths. Runtime is O(1) plus bounded filesystem probes. Side effects include process cwd mutation and optional context mirror mutation.
 - @param[in] basePath {string} Absolute main repository base path.
 - @param[in,out] activeContext {ReqWtdCommandContext | undefined} Mutated session context mirror.
 - @return {void} No return value.
 
-### fn `export function prepareReqWtdCommandExecution(` (L710-735)
+### fn `export function prepareReqWtdCommandExecution(` (L714-739)
 - @brief Prepares the specialized `req-wtd` execution plan.
 - @details Resolves the active project base into a runtime git root, normalizes that root to the main repository worktree so cleanup and branch checks never run from inside a linked worktree, derives the sibling-worktree parent directory and generated-name matcher from the same prefix plus repository-basename contract used by prompt-command worktree generation, and keeps only worktree-backed persisted prompt execution plans for transcript-preserving base-path restoration. Runtime is O(p) in path length plus one git subprocess. No external state is mutated.
 - @param[in] projectBase {string} Absolute project base path.
@@ -7024,7 +7030,7 @@ mutated.
 - @throws {ReqError} Throws when the repository root cannot be resolved.
 - @satisfies REQ-817, REQ-309, REQ-310, REQ-311
 
-### fn `export async function executeReqWtdCommandExecution(` (L745-874)
+### fn `export async function executeReqWtdCommandExecution(` (L749-878)
 - @brief Executes the specialized `req-wtd` recovery and cleanup workflow.
 - @details Preserves the execution-session transcript into the original session file when a worktree-backed prompt execution plan is still available, restores the original session-backed `base-path` through the shared prompt-command restoration helper, resolves the one target worktree — the persisted prompt-orchestration worktree or the sibling worktree anchoring the live pi CLI session — ensures the main repository HEAD is off that target branch so the forced target-branch deletion cannot hit git's checked-out-worktree guard, returns the pi CLI execution surfaces to the main base path (materializing the reserved base session when pi never flushed it) before the target worktree directory is removed, force-removes only the resolved target worktree directory and its local branch with or without active changes while every other sibling worktree and branch stays untouched, retains the target worktree plus branch whenever the session re-anchor fails so the session cwd is never orphaned at a deleted directory, restores deleted live cwd surfaces, and aggregates any failure diagnostics without rolling back successful cleanup steps. Runtime is dominated by session switching plus git subprocess execution. Side effects include session-file reads and writes, active-session replacement, host-process cwd mutation, branch switching, worktree deletion, branch deletion, and filesystem reads.
 - @param[in] plan {ReqWtdCommandPlan} Prepared recovery and cleanup plan.
@@ -7050,17 +7056,17 @@ mutated.
 |`ensureReqWtdMainBranch`|fn||284-308|function ensureReqWtdMainBranch(gitRoot: string, targetBr...|
 |`readReqWtdSessionHeader`|fn||316-342|function readReqWtdSessionHeader(sessionFile: string): { ...|
 |`resolveReqWtdParentSessionFile`|fn||359-391|function resolveReqWtdParentSessionFile(|
-|`ensureReqWtdBaseSessionFile`|fn||408-429|function ensureReqWtdBaseSessionFile(sessionFile: string,...|
-|`readReqWtdContextSessionDir`|fn||440-449|function readReqWtdContextSessionDir(activeContext: ReqWt...|
-|`allocateReqWtdBaseSessionFile`|fn||464-478|function allocateReqWtdBaseSessionFile(|
-|`resolveReqWtdMainSessionFile`|fn||486-496|function resolveReqWtdMainSessionFile(basePath: string): ...|
-|`reqWtdExecutionPathNeedsRedirect`|fn||506-527|function reqWtdExecutionPathNeedsRedirect(|
-|`readReqWtdContextCwd`|fn||538-546|function readReqWtdContextCwd(activeContext: ReqWtdComman...|
-|`redirectReqWtdExecutionToMainBranch`|fn||569-632|async function redirectReqWtdExecutionToMainBranch(|
-|`resolveReqWtdAnchoredWorktreeRoots`|fn||646-663|function resolveReqWtdAnchoredWorktreeRoots(|
-|`restoreReqWtdExecutionCwd`|fn||672-698|function restoreReqWtdExecutionCwd(basePath: string, acti...|
-|`prepareReqWtdCommandExecution`|fn||710-735|export function prepareReqWtdCommandExecution(|
-|`executeReqWtdCommandExecution`|fn||745-874|export async function executeReqWtdCommandExecution(|
+|`ensureReqWtdBaseSessionFile`|fn||410-431|function ensureReqWtdBaseSessionFile(sessionFile: string,...|
+|`readReqWtdContextSessionDir`|fn||442-451|function readReqWtdContextSessionDir(activeContext: ReqWt...|
+|`allocateReqWtdBaseSessionFile`|fn||468-482|function allocateReqWtdBaseSessionFile(|
+|`resolveReqWtdMainSessionFile`|fn||490-500|function resolveReqWtdMainSessionFile(basePath: string): ...|
+|`reqWtdExecutionPathNeedsRedirect`|fn||510-531|function reqWtdExecutionPathNeedsRedirect(|
+|`readReqWtdContextCwd`|fn||542-550|function readReqWtdContextCwd(activeContext: ReqWtdComman...|
+|`redirectReqWtdExecutionToMainBranch`|fn||573-636|async function redirectReqWtdExecutionToMainBranch(|
+|`resolveReqWtdAnchoredWorktreeRoots`|fn||650-667|function resolveReqWtdAnchoredWorktreeRoots(|
+|`restoreReqWtdExecutionCwd`|fn||676-702|function restoreReqWtdExecutionCwd(basePath: string, acti...|
+|`prepareReqWtdCommandExecution`|fn||714-739|export function prepareReqWtdCommandExecution(|
+|`executeReqWtdCommandExecution`|fn||749-878|export async function executeReqWtdCommandExecution(|
 
 
 ---
