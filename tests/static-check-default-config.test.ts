@@ -352,7 +352,7 @@ test("level 2 default config exposes documented Rust and Perl checker entries", 
     entryOf({
       module: "Command",
       cmd: "cargo",
-      params: ["geiger", "--locked", "--quiet", "--output-format", "GitHubMarkdown", "--color", "never"],
+      params: ["geiger", "--locked", "--quiet", "--output-format", "GitHubMarkdown", "--color", "never", "2>&1", "|", "awk", "'1; tolower($0) ~ /error/ && tolower($0) !~ /^error: found [0-9]+ warnings?$/ {e=1} END {exit e}'"],
       "scan-by-crate": true,
     }),
   ]);

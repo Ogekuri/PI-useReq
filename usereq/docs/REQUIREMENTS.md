@@ -1,7 +1,7 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.202"
+version: "0.0.203"
 date: "2026-12-03"
 author: "OpenAI Codex"
 scope:
@@ -238,7 +238,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-858**: MUST default the `bandit` shipped static-check entry to `cmd: "bandit"` with params `["-q", "-r", "-f", "custom", "--msg-template", "\"{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}\""]`.
 - **REQ-859**: MUST default the `JavaScript` checker array to `node --check` plus a `scan-by-dir` TRUE `eslint` Command entry with params `["--format", "stylish", "--no-color"]`.
 - **REQ-900**: MUST default the shipped `ruff` static-check entry to `cmd: "ruff"` with params `["check", "--output-format", "concise", "--no-fix"]` and `scan-by-dir` TRUE.
-- **REQ-901**: MUST default the shipped `cargo geiger` static-check entry to `cmd: "cargo"` with params `["geiger", "--locked", "--quiet", "--output-format", "GitHubMarkdown", "--color", "never"]` and `scan-by-crate` TRUE.
+- **REQ-901**: MUST default the shipped `cargo geiger` static-check entry to `cmd: "cargo"` with params `["geiger", "--locked", "--quiet", "--output-format", "GitHubMarkdown", "--color", "never", "2>&1", "|", "awk", "'1; tolower($0) ~ /error/ && tolower($0) !~ /^error: found [0-9]+ warnings?$/ {e=1} END {exit e}'"]` and `scan-by-crate` TRUE.
 - **REQ-904**: MUST default the shipped C `cppcheck` static-check entry to `cmd: "cppcheck"` with params `["--error-exitcode=1", "--enable=warning,style,performance,portability", "--std=c11", "--quiet", "--template='{file}:{line}:{column}: {severity}: {message} [{id}]'", "--template-location='{file}:{line}:{column}: note: {info}'"]` and `scan-by-dir` TRUE.
 - **REQ-905**: MUST default the shipped C++ `cppcheck` static-check entry to `cmd: "cppcheck"` with params `["--error-exitcode=1", "--enable=warning,style,performance,portability", "--std=c++20", "--quiet", "--template='{file}:{line}:{column}: {severity}: {message} [{id}]'", "--template-location='{file}:{line}:{column}: note: {info}'"]` and `scan-by-dir` TRUE.
 - **REQ-906**: MUST default the shipped C `clang-tidy` static-check entry to `cmd: "clang-tidy"` with params `["--checks=\"-*,clang-analyzer-*,cert-*\"", "--quiet", "--use-color=false"]`.
@@ -867,7 +867,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-854**: MUST dispatch crate-level Command entries without appending the target file path during explicit-file static-check execution.
 - **REQ-902**: MUST execute a static-check `Command` invocation through the system shell when any configured argument token contains a shell control operator `|`, `&`, `;`, `<`, or `>`, a double-quote character, or whitespace.
 - **REQ-903**: MUST pass static-check `Command` argument vectors whose tokens contain no shell control operator, double-quote character, or whitespace directly to the executable without shell interpretation.
-- **REQ-910**: MUST render shell-mode static-check command lines by emitting double-quote-bearing and single-quote-bearing tokens verbatim, wrapping all other whitespace-bearing tokens in double quotes, and joining tokens with single spaces.
+- **REQ-910**: MUST render shell-mode static-check command lines by emitting quote-bearing tokens and every whitespace-free token verbatim so `2>&1` redirects and `|` pipes stay shell-interpreted, wrapping every other whitespace-bearing token in double quotes, and joining tokens with single spaces.
 - **REQ-855**: MUST default the TypeScript static-check `Command` entry `tsc` to `cmd: "tsc"` with common params `["--noEmit", "--pretty", "false"]` and `scan-by-config` TRUE shared by the config-file execution and its fallback.
 - **REQ-864**: MUST consume `--ignoreConfig` as a recognized static-check `Command` pseudo-parameter on `tsc` checkers for explicit per-file and batched fallback invocations that ignore the project `tsconfig.json`, and MUST NOT forward `--ignoreConfig` to the executable.
 - **REQ-873**: MUST define the `tsc` config-file scan capability contract: config file `tsconfig.json`, default config-file arguments `-p tsconfig.json`, default fallback arguments `--ignoreConfig --types node --module nodenext --moduleResolution nodenext --target es2022 --skipLibCheck`.

@@ -9590,7 +9590,7 @@ test("default configuration applies the documented static-check, debug, notify, 
   ], "enable"));
   assert.deepEqual(config["static-check"].Rust, createStaticCheckLanguageConfig([
     { module: "Command", cmd: "cargo", params: ["clippy", "--quiet", "--color", "never", "--message-format=short", "--", "-D", "warnings"], "scan-by-crate": true },
-    { module: "Command", cmd: "cargo", params: ["geiger", "--locked", "--quiet", "--output-format", "GitHubMarkdown", "--color", "never"], "scan-by-crate": true },
+    { module: "Command", cmd: "cargo", params: ["geiger", "--locked", "--quiet", "--output-format", "GitHubMarkdown", "--color", "never", "2>&1", "|", "awk", "'1; tolower($0) ~ /error/ && tolower($0) !~ /^error: found [0-9]+ warnings?$/ {e=1} END {exit e}'"], "scan-by-crate": true },
   ], "enable"));
   assert.deepEqual(config["static-check"]["C#"], createStaticCheckLanguageConfig([
     {
@@ -9691,7 +9691,7 @@ test("default configuration applies the documented static-check, debug, notify, 
   ]);
   assert.deepEqual((globalConfig["static-check"] as Record<string, any>).Rust.checkers, [
     { module: "Command", cmd: "cargo", params: ["clippy", "--quiet", "--color", "never", "--message-format=short", "--", "-D", "warnings"], "scan-by-crate": true },
-    { module: "Command", cmd: "cargo", params: ["geiger", "--locked", "--quiet", "--output-format", "GitHubMarkdown", "--color", "never"], "scan-by-crate": true },
+    { module: "Command", cmd: "cargo", params: ["geiger", "--locked", "--quiet", "--output-format", "GitHubMarkdown", "--color", "never", "2>&1", "|", "awk", "'1; tolower($0) ~ /error/ && tolower($0) !~ /^error: found [0-9]+ warnings?$/ {e=1} END {exit e}'"], "scan-by-crate": true },
   ]);
   assert.deepEqual((globalConfig["static-check"] as Record<string, any>).Ruby.checkers, [
     { module: "Command", cmd: "rubocop", params: ["--format", "simple", "--no-color"] },

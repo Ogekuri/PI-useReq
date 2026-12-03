@@ -8183,7 +8183,7 @@ import { getInstallationPath } from "./path-context.js";
 
 ### fn `function renderStaticCheckShellCommandLine(command: string, args: string[]): string` (L682-690)
 - @brief Renders one shell-mode static-check command line from the executable and its argument vector.
-- @details Emits every double-quote-bearing and single-quote-bearing token verbatim because the stored token already carries its own shell-balanced protective quoting, wraps every other whitespace-bearing token in double quotes so appended targets and exclusion roots survive shell word splitting, leaves plain tokens unchanged, and joins all rendered tokens with single spaces. Runtime is O(n) in total token length. No side effects occur.
+- @details Emits every double-quote-bearing and single-quote-bearing token verbatim because the stored token already carries its own shell-balanced protective quoting, emits every whitespace-free token verbatim so shell control operators such as the `2>&1` stderr redirect and the `|` pipe stay shell-interpreted by the `shell: true` spawn, wraps every other whitespace-bearing token in double quotes so appended targets and exclusion roots survive shell word splitting, and joins all rendered tokens with single spaces. Runtime is O(n) in total token length. No side effects occur.
 - @param[in] command {string} Resolved or configured executable name or path.
 - @param[in] args {string[]} Complete argument vector rendered into the shell command line.
 - @return {string} Single-space-joined shell command line safe for `shell: true` spawn execution.
