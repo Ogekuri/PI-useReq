@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.109.48](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.48) - 2026-12-03
+## [0.109.49](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.49) - 2026-12-03
 ### ⛰️  Features
 - copy node_modules into prompt worktrees [useReq] *(prompt-command-runtime)*
   Adds copyPromptWorktreeNodeModules(...) to createPromptWorktree: the new-worktree path now recursively copies <base-path>/node_modules into <worktree-path>/node_modules (REQ-877), skips creation when the source is absent (REQ-878), fails creation with full rollback on copy errors (REQ-879), and never runs on reused worktrees (REQ-880).
@@ -60,6 +60,12 @@
 - Update prompts.
 
 ### 🐛  Bug Fixes
+- Emit /req-continue table after workflow table on error [useReq] *(blocked-gate)*
+  Blocked-gate notifications for terminal result-error and invalid-JSON gates
+  now compose through the canonical retention message, printing the context-usage
+  retention line and the /req-continue command table between the Next-Workflow
+  table and the intense-red terminal diagnostic per REQ-719 and REQ-657.
+  src/core/retention-notification.ts: add buildAgentFinalOutputBlockedGateMessage; src/index.ts: notifyAgentFinalOutputBlockedGate threads the context percentage; tests: blocked-gate ordering reproducer plus composer unit coverage; usereq/docs: WORKFLOW.md call-trace updated, REFERENCES.md regenerated
 - Deduplicate fs module binding in JavaScript fixture [useReq] *(tests)*
   tests/fixtures/fixture_javascript.js re-declared fs at module scope (const fs = require('fs') plus import fs from 'fs'), making every ESLint pass reaching the fixture fail with a parsing error and breaking the cli-usereq static-check --prj-base release gate. Rename the ESM import binding to fsMod, add a reproducer test linting the fixture with the repository ESLint config, and regenerate the seven attended-result archives embedding the changed line.
 - literal-aware brace block-end scanning [useReq] *(analyzer)*
@@ -2172,7 +2178,7 @@
 - \[0.107.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.107.0
 - \[0.108.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.108.0
 - \[0.109.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.0
-- \[0.109.48\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.48
+- \[0.109.49\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.49
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2281,4 +2287,4 @@
 [0.107.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.106.0..v0.107.0
 [0.108.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.107.0..v0.108.0
 [0.109.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.108.0..v0.109.0
-[0.109.48]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.48
+[0.109.49]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.49
