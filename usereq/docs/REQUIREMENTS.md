@@ -1,8 +1,8 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.201"
-date: "2026-12-02"
+version: "0.0.202"
+date: "2026-12-03"
 author: "OpenAI Codex"
 scope:
   paths:
@@ -699,8 +699,9 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-490**: MUST execute analysis commands using installation-owned TypeScript implementations and declared dependencies independently of the external req application and its source checkout.
 - **REQ-491**: MUST make `scripts/pre-release-check.sh` execute, in order, environment preflight with the Node 24 engine gate, the `cli-usereq` static source check, strict `tsc --noEmit`, full `npm test`, and temporary-directory release packaging plus validation.
 - **REQ-492**: MUST make `scripts/pre-release-check.sh` stop at the first failing stage, print one status banner per stage, exit `0` only after every stage succeeds, and exit non-zero otherwise.
-- **REQ-937**: MUST make `scripts/pre-release-check.sh` run `cli-usereq static-check --prj-base <repository root>` in the gate initial part before every build verification stage.
+- **REQ-937**: MUST make `scripts/pre-release-check.sh` run `cli-usereq static-check --prj-base <repository root> >/dev/null` in the gate initial part before every build verification stage.
 - **REQ-938**: MUST make `scripts/pre-release-check.sh` fail when `cli-usereq` is not found on `PATH`.
+- **REQ-939**: MUST begin the `session_start` missing-checkers warning message with the `[pi-usereq]` program-name line before the `Missing static checkers:` and `Install:` lines.
 - **REQ-493**: MUST make `scripts/pre-release-check.sh` accept `--install`, print usage for `--help`, and reject unknown options with non-zero exit.
 - **REQ-494**: MUST make `scripts/pre-release-check.sh` resolve the repository root from its own script location and execute every stage from that root regardless of the caller working directory.
 - **REQ-495**: MUST make `scripts/pre-release-check.sh` capture the repository `git status --porcelain --ignored` inventory after optional toolchain provisioning and before executing any stage.
