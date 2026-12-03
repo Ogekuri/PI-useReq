@@ -55,7 +55,7 @@ import {
 } from "./core/agent-final-output.js";
 import { ANSI_INTENSE_RED, openAnsiStyle } from "./core/ansi-style.js";
 import {
-  buildAgentFinalOutputAnsiPrintout,
+  buildAgentFinalOutputBlockedGateMessage,
   buildContextRetentionNotificationMessage,
 } from "./core/retention-notification.js";
 import {
@@ -1295,26 +1295,32 @@ function notifyContextSafely(
 }
 
 /**
- * @brief Emits one merged blocked-gate notification composing the ANSI report printout and the intense-red terminal diagnostic.
- * @details Composes the report printout through `buildAgentFinalOutputAnsiPrintout(...)` — the rounded-box ANSI report from `renderAgentFinalOutputAnsiReport(...)` plus the dynamically sized rounded Next-Workflow table from `formatNextWorkflowCommandTable(...)` — and joins it with one blank line and the diagnostic prefixed by the intense-red ANSI escape without a trailing reset so contracts pinning the exact diagnostic tail (REQ-667) stay byte-identical. The merged payload is delivered as exactly one `info`-severity notification through `notifyContextSafely(...)` so the pi CLI prints the boxed report without the host `Error: ` prefix and the pi TUI back-to-back info-notification collapse can never drop the report printout behind the diagnostic; the diagnostic positions after the report printout content per REQ-719. When the printout is empty only the diagnostic is delivered, and the emission is skipped entirely when both payloads are empty so contract-violating terminal outputs print no stale sections. Stale replacement-session contexts defer the payload into the process-scoped replay store. Runtime is O(n) in report and diagnostic length. Side effect is user notification delivery when the supplied context is still active.
+ * @brief Emits one merged blocked-gate notification composing the ANSI report printout, the Next-Workflow command table, the retention line, the `/req-continue` command table, and the intense-red terminal diagnostic.
+ * @details Composes the merged message through `buildAgentFinalOutputBlockedGateMessage(...)` — the rounded-box ANSI report from `renderAgentFinalOutputAnsiReport(...)` plus the dynamically sized rounded Next-Workflow table from `formatNextWorkflowCommandTable(...)`, the context-usage retention line, and the `/req-continue` command table from `formatNextWorkflowContinueCommandTable(...)` — and joins it with one blank line and the diagnostic prefixed by the intense-red ANSI escape without a trailing reset so contracts pinning the exact diagnostic tail (REQ-667) stay byte-identical, positioning the diagnostic after the report printout content, the Next-Workflow command table, the `/req-continue` command table, and the context-usage percentage line per REQ-719. The merged payload is delivered as exactly one `info`-severity notification through `notifyContextSafely(...)` so the pi CLI prints the boxed report without the host `Error: ` prefix and the pi TUI back-to-back info-notification collapse can never drop the report printout behind the diagnostic. When no report and no captured Next-Workflow entries exist, only the diagnostic is delivered, and the emission is skipped entirely when both payloads are empty so contract-violating terminal outputs print no stale sections. Stale replacement-session contexts defer the payload into the process-scoped replay store. Runtime is O(n) in report, entry, and diagnostic length. Side effect is user notification delivery when the supplied context is still active.
  * @param[in] ctx {(ExtensionContext | ExtensionCommandContext) | undefined} Candidate UI context for notification delivery.
  * @param[in] report {AgentFinalOutputReport | undefined} Parsed final-output report to print; `undefined` contributes no sections.
+ * @param[in] percent {number | null | undefined} Context-usage percentage from the normalized status snapshot consumed by the retention line; `undefined` renders the plain sentence.
  * @param[in] diagnosticMessage {string} Terminal diagnostic text rendered verbatim after the intense-red color escape.
  * @return {void} No return value.
- * @satisfies REQ-587, REQ-588, REQ-680, REQ-712, REQ-713, REQ-718, REQ-719, REQ-796, REQ-439, REQ-442
+ * @satisfies REQ-587, REQ-588, REQ-680, REQ-657, REQ-712, REQ-713, REQ-716, REQ-717, REQ-718, REQ-719, REQ-733, REQ-796, REQ-439, REQ-442
  */
 function notifyAgentFinalOutputBlockedGate(
   ctx: (ExtensionContext | ExtensionCommandContext) | undefined,
   report: AgentFinalOutputReport | undefined,
+  percent: number | null | undefined,
   diagnosticMessage: string,
 ): void {
-  const printout = buildAgentFinalOutputAnsiPrintout(report, getNextWorkflowCommands());
+  const nextWorkflowEntries = getNextWorkflowCommands();
   const diagnostic = `${openAnsiStyle(ANSI_INTENSE_RED)}${diagnosticMessage}`;
-  if (printout === "") {
+  if (report === undefined && nextWorkflowEntries.length === 0) {
     notifyContextSafely(ctx, diagnostic, "info");
     return;
   }
-  notifyContextSafely(ctx, `${printout}\n\n${diagnostic}`, "info");
+  notifyContextSafely(
+    ctx,
+    buildAgentFinalOutputBlockedGateMessage(percent, report, nextWorkflowEntries, diagnostic),
+    "info",
+  );
 }
 
 /**
@@ -1749,6 +1755,7 @@ async function finalizePromptOrchestration(
       notifyAgentFinalOutputBlockedGate(
         ctx,
         candidate.report,
+        statusController.state.contextUsage?.percent,
         candidate.blockedMessage
           ?? `ERROR: Prompt orchestration terminated with JSON result "error".`,
       );

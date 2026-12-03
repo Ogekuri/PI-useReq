@@ -11452,11 +11452,11 @@ test("status-marker closure retains the worktree and parks error for a result er
 });
 
 /**
- * @brief Verifies a `result` `error` closure captures the mandated `next_commands` and prints the Next-Workflow table in the blocked-gate notification.
- * @details Starts one worktree-backed `req-change` execution, emits an `agent_end` whose final assistant text block is one final-output JSON with `result` `error` plus one `/req-change` entry carrying input text, and settles the orchestration. The test proves the parsed gate blocks merge and worktree deletion, the mandated entry reaches the process-scoped Next-Workflow array as one command plus input-text pair, and the single blocked-gate `info` notification carries the Next-Workflow table row with the full input text positioned before the intense-red terminal diagnostic. Runtime is dominated by the temporary worktree fixture. Side effects include isolated fixture and worktree directories.
+ * @brief Verifies a `result` `error` closure captures the mandated `next_commands` and prints the Next-Workflow table, the retention line, and the `/req-continue` command table in the blocked-gate notification.
+ * @details Starts one worktree-backed `req-change` execution, emits an `agent_end` whose final assistant text block is one final-output JSON with `result` `error` plus one `/req-change` entry carrying input text, and settles the orchestration. The test proves the parsed gate blocks merge and worktree deletion, the mandated entry reaches the process-scoped Next-Workflow array as one command plus input-text pair, and the single blocked-gate `info` notification carries the Next-Workflow table row with the full input text, the context-usage retention line, and the `/req-continue` command table positioned before the intense-red terminal diagnostic in the REQ-719/REQ-657 order. Runtime is dominated by the temporary worktree fixture. Side effects include isolated fixture and worktree directories.
  * @return {Promise<void>} Promise resolved after capture and notification assertions complete.
- * @throws {AssertionError} Throws when the mandated entry is dropped, the table is missing, or the diagnostic precedes the table.
- * @satisfies REQ-587, REQ-653, REQ-654, REQ-656, REQ-712, REQ-719, REQ-796, TST-186
+ * @throws {AssertionError} Throws when the mandated entry is dropped, a table or the retention line is missing, or any segment precedes the diagnostic out of the mandated order.
+ * @satisfies REQ-587, REQ-653, REQ-654, REQ-656, REQ-657, REQ-712, REQ-716, REQ-719, REQ-733, REQ-796, TST-186
  */
 test("status-marker closure captures next_commands and prints the Next-Workflow table for a result error final message", async () => {
   resetNextWorkflowStateForTests();
@@ -11493,6 +11493,23 @@ test("status-marker closure captures next_commands and prints the Next-Workflow 
     assert.ok(
       blockedMessage.indexOf("Next Workflow") < blockedMessage.indexOf("ERROR: Prompt closure"),
       "expected the Next-Workflow table before the terminal diagnostic",
+    );
+    // REQ-719: the blocked-gate diagnostic must position after the context-usage percentage
+    // line and the `/req-continue` command table; REQ-657 pins the continue table right after
+    // the retention line, so both print between the Next-Workflow table and the diagnostic.
+    assert.match(blockedMessage, /Context retained\./);
+    assert.match(blockedMessage, /\/req-continue 1/);
+    assert.ok(
+      blockedMessage.indexOf("Next Workflow") < blockedMessage.indexOf("Context retained."),
+      "expected the context-usage retention line after the Next-Workflow table",
+    );
+    assert.ok(
+      blockedMessage.indexOf("Context retained.") < blockedMessage.indexOf("/req-continue 1"),
+      "expected the /req-continue command table after the retention line per REQ-657",
+    );
+    assert.ok(
+      blockedMessage.indexOf("/req-continue 1") < blockedMessage.indexOf("ERROR: Prompt closure"),
+      "expected the /req-continue command table before the terminal diagnostic per REQ-719",
     );
   } finally {
     run.cleanup();

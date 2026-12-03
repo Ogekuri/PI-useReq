@@ -4,6 +4,7 @@ import { type AgentFinalOutputReport } from "../src/core/agent-final-output.js";
 import { ANSI_INTENSE_WHITE, ANSI_INTENSE_YELLOW } from "../src/core/ansi-style.js";
 import {
   buildAgentFinalOutputAnsiPrintout,
+  buildAgentFinalOutputBlockedGateMessage,
   buildContextRetentionLine,
   buildContextRetentionNotificationMessage,
 } from "../src/core/retention-notification.js";
@@ -149,4 +150,37 @@ test("retention notification without captures prints only the retention payload"
   assert.ok(tablesOnly.includes("Context retained. Start a new session"));
   assert.ok(tablesOnly.includes("│ /req-continue 1 │ WORKFLOW │ N/A        │"));
   assert.ok(!tablesOnly.includes("│ Summary │"));
+});
+
+/**
+ * @brief Verifies the blocked-gate message merges the retention payload and appends the intense-red diagnostic last.
+ * @details Asserts one message carries the boxed ANSI report, the Next-Workflow command table, the styled retention line, the `/req-continue` command table, and the caller-supplied diagnostic in the REQ-719 order (report, table, retention line, blank line, `/req-continue` table, blank line, diagnostic), plus the styled percentage segment and the absence of any plain-markdown report duplicate. Runtime is O(n) in message length. No external state is mutated.
+ * @return {void} Promise-less assertions executed synchronously.
+ * @throws {AssertionError} Throws when any segment is missing, misordered, styled wrongly, or the diagnostic is not the message tail.
+ * @satisfies REQ-657, REQ-716, REQ-717, REQ-719, REQ-722, REQ-733, REQ-796
+ */
+test("blocked-gate message merges the retention payload and appends the diagnostic last", () => {
+  const message = buildAgentFinalOutputBlockedGateMessage(
+    33,
+    buildReportFixture(),
+    buildEntryFixtures(),
+    "ERROR: blocked.",
+  );
+  const boxIndex = message.indexOf("╭");
+  const tableIndex = message.search(/╞═+╪═+╪═+╡/);
+  const retentionIndex = message.indexOf("Context retained.");
+  const continueTableIndex = message.indexOf("/req-continue 1");
+  const diagnosticIndex = message.indexOf("ERROR: blocked.");
+  assert.ok(boxIndex !== -1, "boxed report must be present");
+  assert.ok(tableIndex !== -1, "Next-Workflow command table must be present");
+  assert.ok(retentionIndex !== -1, "retention sentence must be present");
+  assert.ok(continueTableIndex !== -1, "/req-continue command table must be present");
+  assert.ok(diagnosticIndex !== -1, "terminal diagnostic must be present");
+  assert.ok(boxIndex < tableIndex, "report must precede the Next-Workflow table");
+  assert.ok(tableIndex < retentionIndex, "the Next-Workflow table must precede the retention line");
+  assert.ok(retentionIndex < continueTableIndex, "the /req-continue table must follow the retention line per REQ-657");
+  assert.ok(continueTableIndex < diagnosticIndex, "the diagnostic must follow the /req-continue table per REQ-719");
+  assert.ok(message.endsWith("ERROR: blocked."), "the diagnostic must terminate the message byte-identically");
+  assert.ok(message.includes(`\u001b[${ANSI_INTENSE_YELLOW}m33%\u001b[0m`), "the percentage segment must print in intense yellow");
+  assert.ok(!message.includes("## **"), "no plain-markdown report duplicate may survive");
 });

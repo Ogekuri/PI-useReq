@@ -2,7 +2,7 @@
  * @file
  * @brief Composes the single merged context-retention notification message: ANSI report printout, ANSI-styled Next-Workflow command table, styled retention sentence, and `/req-continue` command table.
  * @details Builds one process-independent message string for the final context-retention notification so every workflow prints exactly one info notification per completed orchestration; composing the ANSI-rendered final-output report, the ANSI-styled full-text Next-Workflow command table, the intense-white retention sentence with the intense-yellow percentage segment, and the `/req-continue` command table carrying only the condensed citations into one message avoids the pi TUI back-to-back info-notification collapse that overwrites consecutive status lines. Runtime is O(n) in aggregate report and entry length. The module is pure and performs no I/O.
- * @satisfies REQ-360, REQ-361, REQ-362, REQ-363, REQ-657, REQ-658, REQ-681, REQ-682, REQ-683, REQ-684, REQ-712, REQ-713, REQ-714, REQ-715, REQ-716, REQ-717, REQ-720, REQ-721, REQ-722, REQ-723, REQ-724, REQ-725, REQ-729, REQ-730, REQ-731, REQ-732, REQ-733, REQ-734
+ * @satisfies REQ-360, REQ-361, REQ-362, REQ-363, REQ-657, REQ-658, REQ-681, REQ-682, REQ-683, REQ-684, REQ-712, REQ-713, REQ-714, REQ-715, REQ-716, REQ-717, REQ-719, REQ-720, REQ-721, REQ-722, REQ-723, REQ-724, REQ-725, REQ-729, REQ-730, REQ-731, REQ-732, REQ-733, REQ-734, REQ-796
  */
 
 import { colorizeAgentFinalOutputMarkdownText, renderAgentFinalOutputAnsiReport, type AgentFinalOutputReport } from "./agent-final-output.js";
@@ -96,4 +96,25 @@ export function buildContextRetentionNotificationMessage(
     ? retentionLine
     : `${retentionLine}\n\n${continueCommandTable}`;
   return printout === "" ? retentionWithTable : `${printout}\n\n${retentionWithTable}`;
+}
+
+/**
+ * @brief Builds the single merged blocked-gate notification message composed of the retention printout, the retention line, the `/req-continue` command table, and the intense-red terminal diagnostic.
+ * @details Reuses `buildContextRetentionNotificationMessage(...)` so the boxed ANSI report sections, the ANSI-styled full-text Next-Workflow command table, the intense-white retention sentence with the intense-yellow percentage segment, and the `/req-continue` command table compose in the canonical REQ-657 order, then appends the caller-supplied intense-red-prefixed terminal diagnostic as the last line of the same message, so every blocked-gate error termination positions its diagnostic after the report printout content, the Next-Workflow command table, the `/req-continue` command table, and the context-usage percentage line per REQ-719 inside one info notification that the pi TUI collapsing status line can never split. Runtime is O(n) in aggregate report, entry, and diagnostic length. No external state is mutated.
+ * @param[in] percent {number | null | undefined} Context-usage percentage from the normalized status snapshot; `null` and `undefined` render the plain retention sentence.
+ * @param[in] report {AgentFinalOutputReport | undefined} Parsed final-output report of the blocked terminal run; `undefined` contributes no sections.
+ * @param[in] nextWorkflowEntries {readonly NextWorkflowCommandEntry[]} Captured Next-Workflow command entries rendered by both command tables; an empty array renders no table.
+ * @param[in] diagnosticMessage {string} Terminal diagnostic text already prefixed by the intense-red ANSI escape without a trailing reset.
+ * @return {string} One merged blocked-gate notification message; never empty because the retention sentence is always present.
+ * @satisfies REQ-657, REQ-716, REQ-717, REQ-719, REQ-722, REQ-733, REQ-734, REQ-796
+ * @note Complexity: O(n) in aggregate report, entry, and diagnostic length. Pure; no side effects.
+ * @see buildContextRetentionNotificationMessage
+ */
+export function buildAgentFinalOutputBlockedGateMessage(
+  percent: number | null | undefined,
+  report: AgentFinalOutputReport | undefined,
+  nextWorkflowEntries: readonly NextWorkflowCommandEntry[],
+  diagnosticMessage: string,
+): string {
+  return `${buildContextRetentionNotificationMessage(percent, report, nextWorkflowEntries)}\n\n${diagnosticMessage}`;
 }
