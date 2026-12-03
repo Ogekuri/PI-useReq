@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.109.50](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.50) - 2026-12-03
+## [0.109.51](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.51) - 2026-12-03
 ### ⛰️  Features
 - copy node_modules into prompt worktrees [useReq] *(prompt-command-runtime)*
   Adds copyPromptWorktreeNodeModules(...) to createPromptWorktree: the new-worktree path now recursively copies <base-path>/node_modules into <worktree-path>/node_modules (REQ-877), skips creation when the source is absent (REQ-878), fails creation with full rollback on copy errors (REQ-879), and never runs on reused worktrees (REQ-880).
@@ -60,6 +60,8 @@
 - Update prompts.
 
 ### 🐛  Bug Fixes
+- keep audit table visible through collapsing status line [useReq] *(req-audit)*
+  The /req-audit success path emitted three back-to-back info notifications (report table, outcome counts, context retention). pi renders back-to-back info notifications through one collapsing status line that keeps only the last message visible, so the audit table and the outcome counts never reached the transcript and the command appeared to print nothing. The handler now emits the context-retention notification first (REQ-441 routing and REQ-772 capture gate preserved) and delivers the audit table merged with the outcome counts as exactly one final info notification through the stale-context-safe helper, matching the established REQ-292/REQ-712/REQ-719 collapse-mitigation idiom. Adds a reproducer test pinning the merged audit report as the final info notification, updates the strictly related editor-empty test to the two-notification shape, and refreshes WORKFLOW.md plus REFERENCES.md.
 - Emit /req-continue table after workflow table on error [useReq] *(blocked-gate)*
   Blocked-gate notifications for terminal result-error and invalid-JSON gates
   now compose through the canonical retention message, printing the context-usage
@@ -2189,7 +2191,7 @@
 - \[0.107.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.107.0
 - \[0.108.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.108.0
 - \[0.109.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.0
-- \[0.109.50\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.50
+- \[0.109.51\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.51
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2298,4 +2300,4 @@
 [0.107.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.106.0..v0.107.0
 [0.108.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.107.0..v0.108.0
 [0.109.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.108.0..v0.109.0
-[0.109.50]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.50
+[0.109.51]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.51
