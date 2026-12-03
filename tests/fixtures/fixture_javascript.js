@@ -326,7 +326,7 @@ async function loadPlugin(name) {
 }
 
 /* coverage extension block */
-import fs from 'fs';
+import fsMod from 'fs';
 import path from 'path';
 import url from 'url';
 export class ExtraService { constructor() { this.ready = true; } }
