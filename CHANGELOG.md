@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.109.46](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.46) - 2026-12-02
+## [0.109.47](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.47) - 2026-12-03
 ### ⛰️  Features
 - copy node_modules into prompt worktrees [useReq] *(prompt-command-runtime)*
   Adds copyPromptWorktreeNodeModules(...) to createPromptWorktree: the new-worktree path now recursively copies <base-path>/node_modules into <worktree-path>/node_modules (REQ-877), skips creation when the source is absent (REQ-878), fails creation with full rollback on copy errors (REQ-879), and never runs on reused worktrees (REQ-880).
@@ -60,6 +60,20 @@
 - Update prompts.
 
 ### 🐛  Bug Fixes
+- Deduplicate fs module binding in JavaScript fixture [useReq] *(tests)*
+  tests/fixtures/fixture_javascript.js re-declared fs at module scope (const fs = require('fs') plus import fs from 'fs'), making every ESLint pass reaching the fixture fail with a parsing error and breaking the cli-usereq static-check --prj-base release gate. Rename the ESM import binding to fsMod, add a reproducer test linting the fixture with the repository ESLint config, and regenerate the seven attended-result archives embedding the changed line.
+- literal-aware brace block-end scanning [useReq] *(analyzer)*
+  Replace raw brace counting in SourceAnalyzer.findBlockEnd with the
+  scanBraceBlockEnd state machine that skips comments, string and
+  template literals, JS/TS regex literals, and Rust/Scala char literals
+  and lifetime tokens, so brace functions close at their true brace.
+  Normalize split content to the physical line count so block ends never
+  exceed the document and stay stable across trailing newlines.
+  Add failing-first reproducer tests/block-end-detection.test.ts, refresh
+  attended-result archives for corrected js/scala outputs, update the
+  WORKFLOW.md call traces, and regenerate REFERENCES.md.
+  Satisfies DES-003, REQ-011, REQ-013, REQ-014, REQ-016, REQ-092, REQ-293.
+- Update references file.
 - merge stash warning into report notification [useReq] *(orchestration)*
   The stash-assisted closure emitted the restored base-path warning as a second
   back-to-back info notification; the pi CLI collapsing info status line replaced
@@ -221,6 +235,72 @@
   skip duplicate pi-usereq extension activation when another pi-managed\n  installation already owns registration in the same pi host process,\n  removing the per-tool extension conflict diagnostics\n- allow same-installation re-activation across /new, /resume, /fork, and\n  /reload session rebinds and release the claim on activation failure\n- repair the agent-bin pi-usereq launcher after every successful\n  same-source upgrade child so the management CLI never stays dangling\n- add reproducer tests plus WORKFLOW.md and REFERENCES.md updates
 
 ### 🚜  Changes
+- render 0% usage gauge bright green and add gate static-check stage [useReq] *(core)*
+  REQ-936 (new): render usage as bright-green ANSI 92 e underscore icon at 0 percent or unavailable snapshot; REQ-126 narrowed to the >0-<90 non-error bands; TST-035 updated (extension-registration, debug-extension-harness).
+  REQ-937/REQ-938 (new): scripts/pre-release-check.sh runs cli-usereq static-check --prj-base <repository-root> as stage 2/6 before every build verification stage and fails when cli-usereq is missing from PATH; stages renumbered 1/6..6/6.
+  REQ-491 sequence and DES-029 tool surface updated; TST-210 stage witness adapted to stage 1/6; SRS 0.0.201, WORKFLOW.md gauge nodes, REFERENCES.md regenerated.
+  Verified: npm test 596/596 pass, req-static-check (eslint + tsc) clean, bash -n clean.
+- render status timers as HH:MM:SS from 60 minutes [useReq] *(extension-status)*
+  REQ-124/REQ-125 now render elapsed status-bar timers as M:SS below 60 minutes and as HH:MM:SS at 60 minutes or above, with zero-padded HH:MM:SS fields of at least two digits.
+  formatStatusDuration applies the 3600-second threshold; %%TIME%% notify placeholders keep the unbounded M:SS form of REQ-187. Updated long-run status expectations in extension-registration.test.ts, refreshed WORKFLOW.md call-trace texts, and regenerated REFERENCES.md.
+- wrap audit Static-Check column at 120 display columns [useReq] *(req-audit)*
+  Add REQ-934/REQ-935 revising the req-audit table layout: the static-check column wrap target is now the minimum of the natural longest checker width, a fixed 120 display-column cap, and the terminal-derived budget, so very long checker command lines split across two or more border-aligned continuation rows carrying empty language and installed cells. Update REQUIREMENTS.md, WORKFLOW.md, and REFERENCES.md accordingly.
+- externalize tsc config-scan args to default config [useReq] *(static-check)*
+  Move the hardcoded '-p tsconfig.json' config-file scan arguments and the
+  tsc batched fallback arguments into static-check-default-config.json via
+  new optional entry fields config-scan-args and config-fallback-args
+  (REQ-930, REQ-931). STATIC_CHECK_CONFIG_SCAN_COMMANDS stays as the
+  capability contract whose defaults apply only when entries omit the
+  fields (REQ-873 rewrite, REQ-932); validation, normalization, cloning,
+  and the config CLI schema preserve the fields (REQ-933). REQ-872/875
+  reworded to effective arguments. Dispatch semantics unchanged;
+  tests asserting the default tsc entry updated.
+- load default checker config from external JSON resource [useReq] *(static-check)*
+  Add bundled static-check-default-config.json under src/resources and a bootstrap loader module that validates it with exact-path ReqError diagnostics (REQ-927, REQ-928, REQ-929). Derive DEFAULT_STATIC_CHECK_LANGUAGES and DEFAULT_STATIC_CHECK_CHECKERS in config.ts from the loaded payload, replacing hardcoded defaults. Add HDT suite tests/static-check-default-config.test.ts covering distribution, bootstrap derivation, and validation failures (TST-306, TST-307). Update REQUIREMENTS.md, WORKFLOW.md, and REFERENCES.md accordingly.
+- BREAKING CHANGE: refresh shipped static-check default command lines [useReq] *(core)*
+  Update shipped static-check defaults for LLM-agent-friendly diagnostics: cppcheck single-quoted atomic templates (REQ-904, REQ-905), clang-format error-limit and incomplete-format flags (REQ-909), flawfinder linear singleline columns dataonly output (REQ-857), bandit recursive scan with confidence field (REQ-858), eslint stylish formatter (REQ-340, REQ-859), shell renderer emitting single-quote-bearing tokens verbatim (REQ-910), and dotnet crate-level capability (REQ-850). Add default Command checkers for C#, Java, Go, Ruby, PHP, Swift, Kotlin, Scala, Lua, Shell, Perl, Haskell, Zig, and Elixir (REQ-913..REQ-926, TST-305) and remove the vacuous empty-default requirement REQ-252. Align unit tests and attended-result fixtures with the new defaults; no backward compatibility logic.
+- deliver req-audit and req-continue output via notifications [useReq] *(commands)*
+  Norm the no-editor output contract for /req-* and /debug-* commands:
+  add REQ-911 (MUST NOT call ctx.ui.setEditorText in any /req-* or /debug-*
+  handler) and REQ-912 (deliver all generated output through the
+  stale-context-safe UI-notification channel)
+  rewrite REQ-847, REQ-738, REQ-739, REQ-741 from editor delivery to
+  notification delivery and update TST-275, TST-235, TST-236
+  req-audit handler emits the audit report via notifyContextSafely;
+  parameter-less req-continue emits the table or placeholder as exactly
+  one info notification; fix stale REQ-005 evidence row
+  add TST-304 editor-emptiness test; refresh tests and regenerate
+  WORKFLOW.md plus REFERENCES.md
+- quoted compact checker defaults and shell-safe routing [useReq] *(static-check)*
+  Apply the nine LLM-output substitutions across the shipped checker
+  defaults: cppcheck C/C++ templates, clang-tidy C/C++ checks filter, and
+  bandit msg-template become shell-quoted tokens; clang-format C/C++ gains
+  --fno-color-diagnostics (REQ-909); flawfinder gains --quiet --omittime;
+  ruff switches to concise with --no-fix only; eslint switches to compact;
+  cargo clippy gains --message-format=short; cargo geiger switches to
+  GitHubMarkdown output. Extend REQ-902/REQ-903 shell routing to
+  double-quote and whitespace tokens and add REQ-910 shell-line rendering
+  so the shell strips protective quotes before execution. Update TST-277
+  and align extension-registration default assertions.
+- LLM-readable shipped checker command defaults [useReq] *(static-check)*
+  Apply the nine CLI substitutions across the twelve affected shipped
+  checker entries: cppcheck C/C++ gains --quiet plus compact
+  --template/--template-location diagnostics, clang-tidy C/C++ gains
+  --quiet --use-color=false, flawfinder gains --csv, ruff switches to
+  json-lines with --no-fix/--no-fix-only autofix guards, eslint gains
+  --format stylish --no-color, tsc gains --pretty false, cargo clippy
+  gains --quiet --color never, and cargo geiger switches to Json output
+  while dropping the || true pipe so its exit status stays observable.
+  Add REQ-904..REQ-908 and update REQ-340/855/857/859/900/901 plus
+  TST-277; align extension-registration default assertions.
+- shell-pipe geiger default and concise ruff default [useReq] *(static-check)*
+  Add REQ-900 pinning the shipped ruff entry to check --output-format
+  concise (scan-by-dir TRUE) and REQ-901 pinning the shipped cargo geiger
+  entry to geiger --locked --quiet || true (scan-by-crate TRUE) so the
+  shell operator forces a zero exit status. Add REQ-902/REQ-903 routing
+  Command invocations through spawnStaticCheckProcess: operator-bearing
+  argument vectors run under the system shell, operator-free vectors keep
+  direct argv execution. Align extension-registration default assertions.
 - BREAKING CHANGE: Multi-select Log on status workflow states [useReq] *(debug-log-on-status)*
   Replace the single-value DEBUG_LOG_ON_STATUS filter (any or one state) with a canonically ordered array of workflow states defaulting to all seven. Status-filtered debug logging now requires array membership, never matches the unknown placeholder state, and writes nothing for an empty selection.
   Add the Log on status submenu with Select all, Select none, per-state on|off toggles, and Reset defaults; render the Debug row value as all, none, or the |-joined selection; switch the configuration CLI schema parameter to a string array over DEBUG_WORKFLOW_STATES.
@@ -2082,7 +2162,7 @@
 - \[0.107.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.107.0
 - \[0.108.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.108.0
 - \[0.109.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.0
-- \[0.109.46\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.46
+- \[0.109.47\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.47
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2191,4 +2271,4 @@
 [0.107.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.106.0..v0.107.0
 [0.108.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.107.0..v0.108.0
 [0.109.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.108.0..v0.109.0
-[0.109.46]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.46
+[0.109.47]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.47
