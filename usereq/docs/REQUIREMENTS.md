@@ -1,7 +1,7 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.204"
+version: "0.0.205"
 date: "2026-12-03"
 author: "OpenAI Codex"
 scope:
@@ -999,6 +999,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-837**: MUST mark the status controller disposed at `session_shutdown` and MUST NOT restart its live elapsed ticker from a later transition on that disposed controller.
 - **REQ-838**: MUST keep persisting workflow-state and elapsed-timer transitions driven on a disposed controller into the process-scoped store so the replacement controller adopts them.
 - **REQ-839**: MUST let the replacement-session controller own live elapsed ticking after a switch-triggered `session_shutdown`, so its terminal transitions are never overwritten by a disposed initiating controller ticker.
+- **REQ-942**: MUST distribute the Google Rust Style Guide as the bundled guideline resource `Google_Rust_Style_Guide.md` under `src/resources/guidelines` and install it under `<installation-path>/resources/guidelines`.
 
 ## 4. Test Requirements
 - **TST-172**: MUST execute automated tests using repository-owned fixtures and test doubles without requiring an installed Python interpreter, external req application, or upstream source checkout.
@@ -1290,6 +1291,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-298**: MUST verify the static-check activation pre-flight audit resolves every configured multi-language checker executable as installed before any dispatch scenario executes.
 - **TST-299**: MUST verify project static-check over the activation fixture activates every configured checker of every language across per-file, scan-by-dir, scan-by-crate, and scan-by-config dispatch modes with complete external-command coverage.
 - **TST-300**: MUST verify explicit-file static-check over the activation fixture activates every configured checker entry of each targeted file language once per file with complete external-command coverage.
+- **TST-308**: MUST verify the bundled `Google_Rust_Style_Guide.md` guideline resource is readable from the installation path and enumerated by prompt guideline replacement.
 
 ## 5. Observed Component Model
 
@@ -1374,7 +1376,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 │   └── resources/
 │       ├── static-check-default-config.json
 │       ├── templates/{Requirements_Template.md,HDT_Test_Authoring_Guide.md,Document_Source_Code_in_Doxygen_Style.md}
-│       ├── guidelines/{Google_Python_Style_Guide.md,Google_C++_Style_Guide.md}
+│       ├── guidelines/{Google_C++_Style_Guide.md,Google_Python_Style_Guide.md,Google_Rust_Style_Guide.md,Google_TypeScript_Style_Guide.md,RFC2119.md}
 │       └── prompts/{analyze.md,change.md,check.md,cover.md,create.md,fix.md,flowchart.md,implement.md,new.md,readme.md,recreate.md,refactor.md,renumber.md,workflow.md,write.md}
 ├── tests/
 │   ├── config-cli.test.ts

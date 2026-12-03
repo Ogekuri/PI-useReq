@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { getDefaultConfig } from "../src/core/config.js";
+import { buildPromptReplacementPaths, getDefaultConfig } from "../src/core/config.js";
 import { buildRuntimePathContext, buildRuntimePathFacts } from "../src/core/path-context.js";
 import { renderPrompt } from "../src/core/prompts.js";
 import { ensureBundledResourcesAccessible } from "../src/core/resources.js";
@@ -25,6 +25,16 @@ test("installed bundled resources remain readable from the installation path", (
   assert.ok(fs.existsSync(path.join(resourceRoot, "instructions", "git_read-only.md")));
   assert.ok(fs.existsSync(path.join(resourceRoot, "templates", "Requirements_Template.md")));
   assert.ok(fs.existsSync(path.join(resourceRoot, "guidelines", "Google_Python_Style_Guide.md")));
+  assert.ok(fs.existsSync(path.join(resourceRoot, "guidelines", "Google_Rust_Style_Guide.md")));
+});
+
+test("prompt guideline replacement enumerates the distributed Google Rust Style Guide", () => {
+  ensureBundledResourcesAccessible();
+  const projectBase = process.cwd();
+  const config = getDefaultConfig(projectBase);
+  const replacements = buildPromptReplacementPaths(projectBase, projectBase, config);
+  const guidelinesFiles = replacements["%%GUIDELINES_FILES%%"] ?? "";
+  assert.match(guidelinesFiles, /Google_Rust_Style_Guide\.md/);
 });
 
 test("prompt rendering replaces dynamic placeholders, expands commit instructions, and adapts req tool references", () => {
