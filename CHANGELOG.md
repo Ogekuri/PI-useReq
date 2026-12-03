@@ -1,7 +1,9 @@
 # Changelog
 
-## [0.109.52](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.52) - 2026-12-03
+## [0.109.53](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.53) - 2026-12-03
 ### ⛰️  Features
+- Distribute Google Rust Style Guide bundled resource [useReq] *(guidelines)*
+  Add Google_Rust_Style_Guide.md to src/resources/guidelines so installation-path guideline distribution and %%GUIDELINES_FILES%% prompt enumeration expose it. Requirements: add REQ-942 plus TST-308 and refresh the observed guidelines tree inventory. Tests: extend prompt-rendering coverage for the readable Rust guideline resource and its guideline replacement enumeration.
 - copy node_modules into prompt worktrees [useReq] *(prompt-command-runtime)*
   Adds copyPromptWorktreeNodeModules(...) to createPromptWorktree: the new-worktree path now recursively copies <base-path>/node_modules into <worktree-path>/node_modules (REQ-877), skips creation when the source is absent (REQ-878), fails creation with full rollback on copy errors (REQ-879), and never runs on reused worktrees (REQ-880).
   Requirements: new REQ-877..REQ-880 and TST-283..TST-284 with evidence rows (SRS 0.0.193). Tests: new tests/prompt-worktree-node-modules.test.ts covering copy, skip, rollback, and reuse. Docs: WORKFLOW.md call-trace node and regenerated REFERENCES.md.
@@ -243,6 +245,9 @@
   skip duplicate pi-usereq extension activation when another pi-managed\n  installation already owns registration in the same pi host process,\n  removing the per-tool extension conflict diagnostics\n- allow same-installation re-activation across /new, /resume, /fork, and\n  /reload session rebinds and release the claim on activation failure\n- repair the agent-bin pi-usereq launcher after every successful\n  same-source upgrade child so the management CLI never stays dangling\n- add reproducer tests plus WORKFLOW.md and REFERENCES.md updates
 
 ### 🚜  Changes
+- Restructure missing-checkers warning format [useReq] *(session-start-warning)*
+  REQ-939: begin the session_start missing-checkers warning message with one empty first line so the pi-rendered Warning label stands alone, keep the [pi-usereq] program-name line, and simplify the install line to 'Install each missing checker.'
+  Update usereq/docs/REQUIREMENTS.md (REQ-939, version 0.0.206).
 - Update bundled prompts from v0.12.23 to v0.12.24 [useReq] *(prompts)*
 - Raise minimum pi CLI to 1.8.0 for src/docs update [useReq] *(pi-host-version)*
   Impact analysis of the pi CLI 1.7.0 -> 1.8.0 update on pi-usereq: the ExtensionAPI change is additive (pi.appendUsage), SessionManager now creates session directories lazily on first flush, and getShellConfig commandTransport=env is unused by the extension. No runtime regression found.
@@ -2198,7 +2203,7 @@
 - \[0.107.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.107.0
 - \[0.108.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.108.0
 - \[0.109.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.0
-- \[0.109.52\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.52
+- \[0.109.53\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.53
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2307,4 +2312,4 @@
 [0.107.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.106.0..v0.107.0
 [0.108.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.107.0..v0.108.0
 [0.109.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.108.0..v0.109.0
-[0.109.52]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.52
+[0.109.53]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.53
