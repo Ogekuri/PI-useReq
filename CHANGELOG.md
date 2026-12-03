@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.109.47](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.47) - 2026-12-03
+## [0.109.48](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.48) - 2026-12-03
 ### ⛰️  Features
 - copy node_modules into prompt worktrees [useReq] *(prompt-command-runtime)*
   Adds copyPromptWorktreeNodeModules(...) to createPromptWorktree: the new-worktree path now recursively copies <base-path>/node_modules into <worktree-path>/node_modules (REQ-877), skips creation when the source is absent (REQ-878), fails creation with full rollback on copy errors (REQ-879), and never runs on reused worktrees (REQ-880).
@@ -235,6 +235,16 @@
   skip duplicate pi-usereq extension activation when another pi-managed\n  installation already owns registration in the same pi host process,\n  removing the per-tool extension conflict diagnostics\n- allow same-installation re-activation across /new, /resume, /fork, and\n  /reload session rebinds and release the claim on activation failure\n- repair the agent-bin pi-usereq launcher after every successful\n  same-source upgrade child so the management CLI never stays dangling\n- add reproducer tests plus WORKFLOW.md and REFERENCES.md updates
 
 ### 🚜  Changes
+- suppress gate static-check stdout and add pi-usereq warning header [useReq] *(core)*
+  REQ-937 updated: the pre-release gate stage 2/6 static source check now
+  runs `cli-usereq static-check --prj-base <repository root> >/dev/null`
+  so the verbose checker report never floods the gate log.
+  REQ-939 new: the session_start missing-checkers warning message leads
+  with the [pi-usereq] program-name line before the Missing static
+  checkers: and Install: lines.
+  SRS 0.0.202 (date 2026-12-03); REFERENCES.md regenerated. Verified:
+  npm test 597/597 pass, req-static-check clean (eslint + tsc), bash -n
+  clean.
 - render 0% usage gauge bright green and add gate static-check stage [useReq] *(core)*
   REQ-936 (new): render usage as bright-green ANSI 92 e underscore icon at 0 percent or unavailable snapshot; REQ-126 narrowed to the >0-<90 non-error bands; TST-035 updated (extension-registration, debug-extension-harness).
   REQ-937/REQ-938 (new): scripts/pre-release-check.sh runs cli-usereq static-check --prj-base <repository-root> as stage 2/6 before every build verification stage and fails when cli-usereq is missing from PATH; stages renumbered 1/6..6/6.
@@ -2162,7 +2172,7 @@
 - \[0.107.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.107.0
 - \[0.108.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.108.0
 - \[0.109.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.0
-- \[0.109.47\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.47
+- \[0.109.48\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.48
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2271,4 +2281,4 @@
 [0.107.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.106.0..v0.107.0
 [0.108.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.107.0..v0.108.0
 [0.109.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.108.0..v0.109.0
-[0.109.47]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.47
+[0.109.48]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.48
