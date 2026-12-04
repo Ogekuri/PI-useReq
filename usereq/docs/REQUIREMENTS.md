@@ -1,8 +1,8 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.206"
-date: "2026-12-03"
+version: "0.0.207"
+date: "2026-12-04"
 author: "OpenAI Codex"
 scope:
   paths:
@@ -235,14 +235,14 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-251**: MUST default global `static-check.Python`, `JavaScript`, and `TypeScript` checker arrays to documented `pyright`, `ruff`, `bandit`, `node --check`, `eslint`, and `tsc` Command entries.
 - **REQ-853**: MUST default global `static-check.Rust` checker array to documented `cargo clippy` and `cargo geiger` Command entries.
 - **REQ-857**: MUST default the `flawfinder` shipped static-check entry to `cmd: "flawfinder"` with params `["--minlevel=3", "--error-level=3", "--singleline", "--columns", "--quiet", "--dataonly", "--omittime"]`.
-- **REQ-858**: MUST default the `bandit` shipped static-check entry to `cmd: "bandit"` with params `["-q", "-r", "-f", "custom", "--msg-template", "\"{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}\""]`.
+- **REQ-858**: MUST default the `bandit` shipped static-check entry to `cmd: "bandit"` with params `["-q", "-r", "-f", "custom", "--msg-template", "'{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}'"]`.
 - **REQ-859**: MUST default the `JavaScript` checker array to `node --check` plus a `scan-by-dir` TRUE `eslint` Command entry with params `["--format", "stylish", "--no-color"]`.
 - **REQ-900**: MUST default the shipped `ruff` static-check entry to `cmd: "ruff"` with params `["check", "--output-format", "concise", "--no-fix"]` and `scan-by-dir` TRUE.
 - **REQ-901**: MUST default the shipped `cargo geiger` static-check entry to `cmd: "cargo"` with params `["geiger", "--locked", "--quiet", "--output-format", "GitHubMarkdown", "--color", "never", "2>&1", "|", "awk", "'1; tolower($0) ~ /error/ && tolower($0) !~ /^error: found [0-9]+ warnings?$/ {e=1} END {exit e}'"]` and `scan-by-crate` TRUE.
 - **REQ-904**: MUST default the shipped C `cppcheck` static-check entry to `cmd: "cppcheck"` with params `["--error-exitcode=1", "--enable=warning,style,performance,portability", "--std=c11", "--quiet", "--template='{file}:{line}:{column}: {severity}: {message} [{id}]'", "--template-location='{file}:{line}:{column}: note: {info}'"]` and `scan-by-dir` TRUE.
 - **REQ-905**: MUST default the shipped C++ `cppcheck` static-check entry to `cmd: "cppcheck"` with params `["--error-exitcode=1", "--enable=warning,style,performance,portability", "--std=c++20", "--quiet", "--template='{file}:{line}:{column}: {severity}: {message} [{id}]'", "--template-location='{file}:{line}:{column}: note: {info}'"]` and `scan-by-dir` TRUE.
-- **REQ-906**: MUST default the shipped C `clang-tidy` static-check entry to `cmd: "clang-tidy"` with params `["--checks=\"-*,clang-analyzer-*,cert-*\"", "--quiet", "--use-color=false"]`.
-- **REQ-907**: MUST default the shipped C++ `clang-tidy` static-check entry to `cmd: "clang-tidy"` with params `["--checks=\"-*,clang-analyzer-*,cert-*\"", "--quiet", "--use-color=false"]`.
+- **REQ-906**: MUST default the shipped C `clang-tidy` static-check entry to `cmd: "clang-tidy"` with params `["--checks='-*,clang-analyzer-*,cert-*'", "--quiet", "--use-color=false"]`.
+- **REQ-907**: MUST default the shipped C++ `clang-tidy` static-check entry to `cmd: "clang-tidy"` with params `["--checks='-*,clang-analyzer-*,cert-*'", "--quiet", "--use-color=false"]`.
 - **REQ-908**: MUST default the shipped Rust `cargo clippy` static-check entry to `cmd: "cargo"` with params `["clippy", "--quiet", "--color", "never", "--message-format=short", "--", "-D", "warnings"]` and `scan-by-crate` TRUE.
 - **REQ-909**: MUST default the shipped C and C++ `clang-format` static-check entries to `cmd: "clang-format"` with params `["--dry-run", "--Werror", "--fno-color-diagnostics", "--ferror-limit=0", "--fail-on-incomplete-format"]`.
 - **REQ-913**: MUST default the shipped C# static-check entry to `cmd: "dotnet"` with params `["build", "--no-restore", "--nologo", "--verbosity", "quiet", "--tl:off", "-p:RunAnalyzers=true", "-p:GenerateFullPaths=true", "-clp:NoSummary"]` and `scan-by-crate` TRUE.
@@ -255,7 +255,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-920**: MUST default the shipped Scala static-check entry to `cmd: "scala-cli"` with params `["compile", "--server=false", "-O", "-deprecation", "-O", "-unchecked", "-O", "-color", "-O", "never"]` dispatched per REQ-696.
 - **REQ-921**: MUST default the shipped Lua static-check entry to `cmd: "luacheck"` with params `["--formatter", "plain", "--no-color", "--codes", "--no-cache"]` dispatched per REQ-696.
 - **REQ-922**: MUST default the shipped Shell static-check entry to `cmd: "shellcheck"` with params `["--format=gcc", "--color=never"]` dispatched per REQ-696.
-- **REQ-923**: MUST default the shipped Perl static-check entry to `cmd: "perlcritic"` with params `["--verbose", "%f:%l:%c: severity=%s [%p] %m\n"]` dispatched per REQ-696.
+- **REQ-923**: MUST default the shipped Perl static-check entry to `cmd: "perlcritic"` with params `["--verbose", "'%f:%l:%c: severity=%s [%p] %m\n'"]` dispatched per REQ-696.
 - **REQ-924**: MUST default the shipped Haskell static-check entry to `cmd: "hlint"` with params `["--no-summary"]` dispatched per REQ-696.
 - **REQ-925**: MUST default the shipped Zig static-check entry to `cmd: "zig"` with params `["ast-check"]` completed by the per-file target path per REQ-696.
 - **REQ-926**: MUST default the shipped Elixir static-check entry to `cmd: "mix"` with params `["credo", "suggest", "--strict", "--format", "flycheck"]` dispatched per REQ-696.
@@ -867,8 +867,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-851**: When effective `scan-by-crate` is TRUE, MUST execute the Command checker entry exactly once from the project base with configured params and no file or directory targets.
 - **REQ-852**: MUST filter captured crate-level checker evidence lines that reference an excluded fixture root by absolute or project-relative path, because crate-level commands expose no native exclusion flags.
 - **REQ-854**: MUST dispatch crate-level Command entries without appending the target file path during explicit-file static-check execution.
-- **REQ-902**: MUST execute a static-check `Command` invocation through the system shell when any configured argument token contains a shell control operator `|`, `&`, `;`, `<`, or `>`, a double-quote character, or whitespace.
-- **REQ-903**: MUST pass static-check `Command` argument vectors whose tokens contain no shell control operator, double-quote character, or whitespace directly to the executable without shell interpretation.
+- **REQ-902**: MUST execute a static-check `Command` invocation through the system shell when any configured argument token contains a shell control operator `|`, `&`, `;`, `<`, or `>`, a double-quote or single-quote character, or whitespace.
+- **REQ-903**: MUST pass static-check `Command` argument vectors whose tokens contain no shell control operator, double-quote or single-quote character, or whitespace directly to the executable without shell interpretation.
 - **REQ-910**: MUST render shell-mode static-check command lines by emitting quote-bearing tokens and every whitespace-free token verbatim so `2>&1` redirects and `|` pipes stay shell-interpreted, wrapping every other whitespace-bearing token in double quotes, and joining tokens with single spaces.
 - **REQ-855**: MUST default the TypeScript static-check `Command` entry `tsc` to `cmd: "tsc"` with common params `["--noEmit", "--pretty", "false"]` and `scan-by-config` TRUE shared by the config-file execution and its fallback.
 - **REQ-864**: MUST consume `--ignoreConfig` as a recognized static-check `Command` pseudo-parameter on `tsc` checkers for explicit per-file and batched fallback invocations that ignore the project `tsconfig.json`, and MUST NOT forward `--ignoreConfig` to the executable.
@@ -1278,7 +1278,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-270**: MUST verify static-check resets remove restored-default static-check entries from the persisted global configuration file while preserving unrelated persisted keys.
 - **TST-271**: MUST verify a controller disposed by a switch-triggered `session_shutdown` never restarts its ticker after the post-handoff `running` transition while still rendering and persisting that transition.
 - **TST-276**: MUST verify `req-audit` reports one `installed` verification row for every configured `Command` checker entry of the shipped default inventory, including `tsc`, `bandit`, `clang-tidy`, and `flawfinder`.
-- **TST-277**: MUST verify the shipped default inventory sets `flawfinder --minlevel=3 --error-level=3 --singleline --columns --quiet --dataonly --omittime`, `bandit -q -r -f custom --msg-template "{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}"`, and the JavaScript `scan-by-dir` TRUE `eslint --format stylish --no-color` entry.
+- **TST-277**: MUST verify the shipped default inventory sets `flawfinder --minlevel=3 --error-level=3 --singleline --columns --quiet --dataonly --omittime`, `bandit -q -r -f custom --msg-template '{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}'`, and the JavaScript `scan-by-dir` TRUE `eslint --format stylish --no-color` entry.
 - **TST-290**: MUST verify `package.json` declares `eslint` and `typescript` only as dev dependencies and omits the removed checker installer from `scripts` and `files`.
 - **TST-305**: MUST verify the shipped default inventory defines the documented checker entries for `C#`, `Java`, `Go`, `Ruby`, `PHP`, `Swift`, `Kotlin`, `Scala`, `Lua`, `Shell`, `Perl`, `Haskell`, `Zig`, and `Elixir`, with the C# entry `scan-by-crate` TRUE and the remaining new entries per-file dispatched.
 - **TST-306**: MUST verify the bundled `static-check-default-config.json` drives `DEFAULT_STATIC_CHECK_LANGUAGES` and `getDefaultStaticCheckConfig()` with the twenty canonical languages and the documented per-language checker entries.
@@ -1724,8 +1724,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-901 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Rust `cargo geiger` default entry with `["geiger", "--locked", "--quiet", "--output-format", "GitHubMarkdown", "--color", "never"]` params and `scan-by-crate: true`. |
 | REQ-904 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: C `cppcheck` default entry with `--quiet` and the shell-quoted compact `--template` plus `--template-location` params and `scan-by-dir: true`. |
 | REQ-905 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: C++ `cppcheck` default entry with `--quiet` and the shell-quoted compact `--template` plus `--template-location` params and `scan-by-dir: true`. |
-| REQ-906 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: C `clang-tidy` default entry with `["--checks=\"-*,clang-analyzer-*,cert-*\"", "--quiet", "--use-color=false"]` params. |
-| REQ-907 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: C++ `clang-tidy` default entry with `["--checks=\"-*,clang-analyzer-*,cert-*\"", "--quiet", "--use-color=false"]` params. |
+| REQ-906 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: C `clang-tidy` default entry with `["--checks='-*,clang-analyzer-*,cert-*'", "--quiet", "--use-color=false"]` params. |
+| REQ-907 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: C++ `clang-tidy` default entry with `["--checks='-*,clang-analyzer-*,cert-*'", "--quiet", "--use-color=false"]` params. |
 | REQ-908 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Rust `cargo clippy` default entry with `["clippy", "--quiet", "--color", "never", "--message-format=short", "--", "-D", "warnings"]` params and `scan-by-crate: true`. |
 | REQ-909 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: C and C++ `clang-format` default entries with `["--dry-run", "--Werror", "--fno-color-diagnostics", "--ferror-limit=0", "--fail-on-incomplete-format"]` params. |
 | REQ-910 | `src/core/static-check.ts` :: `renderStaticCheckShellCommandLine` :: shell-mode line rendering emitting double-quote-bearing and single-quote-bearing tokens verbatim and wrapping other whitespace-bearing tokens in double quotes. |
@@ -1733,7 +1733,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-855 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: TypeScript `tsc` default entry with `cmd: "tsc"` and `["--noEmit", "--pretty", "false"]` params. |
 | REQ-864 | `src/core/static-check.ts` :: `StaticCheckCommand` constructor plus `isStaticCheckTscCommand` :: consume the recognized `--ignoreConfig` pseudo-parameter from `tsc` Command params before invocation; explicit per-file targets keep the project `tsconfig.json` ignored. |
 | REQ-857 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: C and C++ `flawfinder` default entry with `["--minlevel=3", "--error-level=3", "--singleline", "--columns", "--quiet", "--dataonly", "--omittime"]` params. |
-| REQ-858 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Python `bandit` default entry with `["-q", "-r", "-f", "custom", "--msg-template", "\"{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}\""]` params. |
+| REQ-858 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Python `bandit` default entry with `["-q", "-r", "-f", "custom", "--msg-template", "'{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}'"]` params. |
 | REQ-859 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: JavaScript `node --check` plus `scan-by-dir: true` `eslint` default entry with `["--format", "stylish", "--no-color"]` params. |
 | REQ-913 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: C# `dotnet` default entry with `["build", "--no-restore", "--nologo", "--verbosity", "quiet", "--tl:off", "-p:RunAnalyzers=true", "-p:GenerateFullPaths=true", "-clp:NoSummary"]` params and `scan-by-crate: true`. |
 | REQ-914 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Java `pmd` default entry with `["check", "--format", "text", "--no-progress", "--rulesets", "rulesets/java/quickstart.xml", "--dir"]` params. |
@@ -1745,7 +1745,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-920 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Scala `scala-cli` default entry with `["compile", "--server=false", "-O", "-deprecation", "-O", "-unchecked", "-O", "-color", "-O", "never"]` params. |
 | REQ-921 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Lua `luacheck` default entry with `["--formatter", "plain", "--no-color", "--codes", "--no-cache"]` params. |
 | REQ-922 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Shell `shellcheck` default entry with `["--format=gcc", "--color=never"]` params. |
-| REQ-923 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Perl `perlcritic` default entry with `["--verbose", "%f:%l:%c: severity=%s [%p] %m\n"]` params. |
+| REQ-923 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Perl `perlcritic` default entry with `["--verbose", "'%f:%l:%c: severity=%s [%p] %m\n'"]` params. |
 | REQ-924 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Haskell `hlint` default entry with `["--no-summary"]` params. |
 | REQ-925 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Zig `zig ast-check` default entry with `["ast-check"]` params. |
 | REQ-926 | `src/core/config.ts` :: `DEFAULT_STATIC_CHECK_CHECKERS` :: Elixir `mix credo` default entry with `["credo", "suggest", "--strict", "--format", "flycheck"]` params. |
@@ -1827,7 +1827,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-891 | `src/core/static-check.ts` :: `emitStaticCheckCommandBlock` and `StaticCheckCommand.checkFile` :: `Result: OK` for checker exit status zero and `Result: ERROR` otherwise as the result line of every executed checker block. |
 | REQ-887 | `src/core/static-check.ts` :: `StaticCheckBase.run` and each mode dispatch :: exactly one empty line terminates every executed checker block. |
 | REQ-888 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` and `runFilesStaticCheck` :: blocks append in execution order with directory, crate, and config-file targets as paths and per-file or batched fallback targets as files. |
-| REQ-902 | `src/core/static-check.ts` :: `spawnStaticCheckProcess` and `staticCheckArgumentsRequireShell` :: shell-mode execution when any argument token contains a shell control operator, a double-quote character, or whitespace. |
+| REQ-902 | `src/core/static-check.ts` :: `spawnStaticCheckProcess` and `staticCheckArgumentsRequireShell` :: shell-mode execution when any argument token contains a shell control operator, a double-quote or single-quote character, or whitespace. |
 | REQ-903 | `src/core/static-check.ts` :: `spawnStaticCheckProcess` and `staticCheckArgumentsRequireShell` :: direct argv execution without shell interpretation for operator-free, quote-free, and whitespace-free argument vectors. |
 | REQ-911 | `src/index.ts` :: `registerReqAuditCommand` plus `registerReqContinueCommand` :: the former `/req-audit` and parameter-less `/req-continue` editor writes are replaced by `notifyContextSafely(...)`; no `ctx.ui.setEditorText` call remains under any `/req-*` or `/debug-*` handler. |
 | REQ-912 | `src/index.ts` :: `notifyDebugToolCommandResult`, the `auditCommandHandler` report notification, and the `continueCommandHandler` parameter-less notification :: every `/req-*` and `/debug-*` command output is delivered through `notifyContextSafely(...)`. |

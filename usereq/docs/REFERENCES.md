@@ -8182,7 +8182,7 @@ import { getInstallationPath } from "./path-context.js";
 
 ### fn `function staticCheckArgumentsRequireShell(args: string[]): boolean` (L667-671)
 - @brief Tests whether one static-check argument vector requires system-shell execution.
-- @details Returns `true` when at least one argument token matches `STATIC_CHECK_SHELL_CONTROL_OPERATOR_PATTERN`, contains a double-quote character, or contains whitespace, so operator-bearing, quote-bearing, and whitespace-bearing vectors render as shell command lines per REQ-910 while fully plain vectors keep direct argv execution without shell interpretation. Runtime is O(a) in argument count. No side effects occur.
+- @details Returns `true` when at least one argument token matches `STATIC_CHECK_SHELL_CONTROL_OPERATOR_PATTERN`, contains a double-quote or single-quote character, or contains whitespace, so operator-bearing, quote-bearing, and whitespace-bearing vectors render as shell command lines per REQ-910 while fully plain vectors keep direct argv execution without shell interpretation. Runtime is O(a) in argument count. No side effects occur.
 - @param[in] args {string[]} Candidate argument vector carrying the configured parameters plus appended targets.
 - @return {boolean} `true` when shell-mode execution is required.
 - @satisfies REQ-902, REQ-903
@@ -8198,7 +8198,7 @@ import { getInstallationPath } from "./path-context.js";
 
 ### fn `function spawnStaticCheckProcess(` (L702-705)
 - @brief Spawns one static-check external command selecting direct argv or system-shell execution.
-- @details Delegates plain vectors to `spawnSync` as direct argv with `encoding "utf8"` and the optional working directory; vectors whose tokens carry shell operators, double quotes, or whitespace are rendered by `renderStaticCheckShellCommandLine` into one command-line string passed with `shell: true` so shell operators take effect and stored protective quoting is stripped by the shell without the deprecated argv-plus-shell spawn form. Runtime is dominated by external command execution. Side effects include process spawning.
+- @details Delegates plain vectors to `spawnSync` as direct argv with `encoding "utf8"` and the optional working directory; vectors whose tokens carry shell operators, double quotes, single quotes, or whitespace are rendered by `renderStaticCheckShellCommandLine` into one command-line string passed with `shell: true` so shell operators take effect and stored protective quoting is stripped by the shell without the deprecated argv-plus-shell spawn form. Runtime is dominated by external command execution. Side effects include process spawning.
 - @param[in] command {string} Resolved or configured executable name or path.
 - @param[in] args {string[]} Complete argument vector passed to the executable or the shell line.
 - @param[in] options {{ cwd?: string }} Optional execution controls carrying the working directory.
@@ -8223,7 +8223,7 @@ import { getInstallationPath } from "./path-context.js";
 - @param[in] options {{ projectBase?: string; excludedDirectoryPaths?: string[] }} Optional execution controls.
 - @return {number} Checker exit status where `0` means success and non-zero means failure.
 - @throws {ReqError} Throws for non-Command modules, missing `cmd`, missing directories, or unresolvable executables.
-- @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote character, or whitespace.
+- @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote or single-quote character, or whitespace.
 - @satisfies REQ-697, REQ-698, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
 
 ### fn `export function dispatchStaticCheckForConfig(` (L792-794)
@@ -8233,7 +8233,7 @@ import { getInstallationPath } from "./path-context.js";
 - @param[in] options {{ projectBase?: string }} Optional execution controls.
 - @return {number} Checker exit status where `0` means success and non-zero means failure.
 - @throws {ReqError} Throws for non-Command modules, missing `cmd`, non-config-scan-capable commands, or unresolvable executables.
-- @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote character, or whitespace.
+- @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote or single-quote character, or whitespace.
 - @satisfies REQ-872, REQ-873, REQ-930, REQ-931, REQ-932, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
 
 ### fn `export function dispatchStaticCheckForFiles(` (L840-843)
@@ -8244,7 +8244,7 @@ import { getInstallationPath } from "./path-context.js";
 - @param[in] options {{ projectBase?: string }} Optional execution controls.
 - @return {number} Checker exit status where `0` means success and non-zero means failure.
 - @throws {ReqError} Throws for non-Command modules, missing `cmd`, empty file targets, non-config-scan-capable commands, or unresolvable executables.
-- @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote character, or whitespace.
+- @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote or single-quote character, or whitespace.
 - @satisfies REQ-864, REQ-875, REQ-931, REQ-932, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
 
 ### fn `function filterCrateEvidenceLines(` (L894-918)
@@ -8263,7 +8263,7 @@ import { getInstallationPath } from "./path-context.js";
 - @param[in] options {{ projectBase?: string; excludedDirectoryPaths?: string[] }} Optional execution controls.
 - @return {number} Checker exit status where `0` means success and non-zero means failure.
 - @throws {ReqError} Throws for non-Command modules, missing `cmd`, or unresolvable executables.
-- @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote character, or whitespace.
+- @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote or single-quote character, or whitespace.
 - @satisfies REQ-851, REQ-852, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
 
 ### fn `function isExecutableFile(candidate: string): boolean` (L972-982)

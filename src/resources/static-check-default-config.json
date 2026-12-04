@@ -51,7 +51,7 @@
         "module": "Command",
         "cmd": "clang-tidy",
         "params": [
-          "--checks=\"-*,clang-analyzer-*,cert-*\"",
+          "--checks='-*,clang-analyzer-*,cert-*'",
           "--quiet",
           "--use-color=false"
         ]
@@ -117,7 +117,7 @@
         "module": "Command",
         "cmd": "clang-tidy",
         "params": [
-          "--checks=\"-*,clang-analyzer-*,cert-*\"",
+          "--checks='-*,clang-analyzer-*,cert-*'",
           "--quiet",
           "--use-color=false"
         ]
@@ -230,7 +230,7 @@
         "cmd": "perlcritic",
         "params": [
           "--verbose",
-          "%f:%l:%c: severity=%s [%p] %m\\n"
+          "'%f:%l:%c: severity=%s [%p] %m\\n'"
         ]
       }
     ],
@@ -275,7 +275,7 @@
           "-f",
           "custom",
           "--msg-template",
-          "\"{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}\""
+          "'{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}'"
         ]
       }
     ],

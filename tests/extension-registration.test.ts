@@ -9530,7 +9530,7 @@ test("default configuration applies the documented static-check, debug, notify, 
     {
       module: "Command",
       cmd: "clang-tidy",
-      params: ["--checks=\"-*,clang-analyzer-*,cert-*\"", "--quiet", "--use-color=false"],
+      params: ["--checks='-*,clang-analyzer-*,cert-*'", "--quiet", "--use-color=false"],
     },
     {
       module: "Command",
@@ -9560,7 +9560,7 @@ test("default configuration applies the documented static-check, debug, notify, 
     {
       module: "Command",
       cmd: "clang-tidy",
-      params: ["--checks=\"-*,clang-analyzer-*,cert-*\"", "--quiet", "--use-color=false"],
+      params: ["--checks='-*,clang-analyzer-*,cert-*'", "--quiet", "--use-color=false"],
     },
     {
       module: "Command",
@@ -9571,7 +9571,7 @@ test("default configuration applies the documented static-check, debug, notify, 
   assert.deepEqual(config["static-check"].Python, createStaticCheckLanguageConfig([
     { module: "Command", cmd: "pyright", params: ["--outputjson"] },
     { module: "Command", cmd: "ruff", params: ["check", "--output-format", "concise", "--no-fix"], "scan-by-dir": true },
-    { module: "Command", cmd: "bandit", params: ["-q", "-r", "-f", "custom", "--msg-template", "\"{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}\""] },
+    { module: "Command", cmd: "bandit", params: ["-q", "-r", "-f", "custom", "--msg-template", "'{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}'"] },
   ], "enable"));
   assert.deepEqual(config["static-check"].JavaScript, createStaticCheckLanguageConfig([
     { module: "Command", cmd: "node", params: ["--check"] },
@@ -9629,7 +9629,7 @@ test("default configuration applies the documented static-check, debug, notify, 
     { module: "Command", cmd: "luacheck", params: ["--formatter", "plain", "--no-color", "--codes", "--no-cache"] },
   ], "enable"));
   assert.deepEqual(config["static-check"].Perl, createStaticCheckLanguageConfig([
-    { module: "Command", cmd: "perlcritic", params: ["--verbose", "%f:%l:%c: severity=%s [%p] %m\\n"] },
+    { module: "Command", cmd: "perlcritic", params: ["--verbose", "'%f:%l:%c: severity=%s [%p] %m\\n'"] },
   ], "enable"));
   assert.deepEqual(config["static-check"].PHP, createStaticCheckLanguageConfig([
     { module: "Command", cmd: "phpstan", params: ["analyse", "--level=5", "--error-format=raw", "--no-progress", "--no-ansi"] },
@@ -9683,7 +9683,7 @@ test("default configuration applies the documented static-check, debug, notify, 
   assert.deepEqual((globalConfig["static-check"] as Record<string, any>).Python.checkers, [
     { module: "Command", cmd: "pyright", params: ["--outputjson"] },
     { module: "Command", cmd: "ruff", params: ["check", "--output-format", "concise", "--no-fix"], "scan-by-dir": true },
-    { module: "Command", cmd: "bandit", params: ["-q", "-r", "-f", "custom", "--msg-template", "\"{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}\""] },
+    { module: "Command", cmd: "bandit", params: ["-q", "-r", "-f", "custom", "--msg-template", "'{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}'"] },
   ]);
   assert.deepEqual((globalConfig["static-check"] as Record<string, any>).JavaScript.checkers, [
     { module: "Command", cmd: "node", params: ["--check"] },

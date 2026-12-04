@@ -290,7 +290,7 @@ test("level 2 default config exposes documented C, C++, Python, and TypeScript c
     entryOf({
       module: "Command",
       cmd: "clang-tidy",
-      params: ["--checks=\"-*,clang-analyzer-*,cert-*\"", "--quiet", "--use-color=false"],
+      params: ["--checks='-*,clang-analyzer-*,cert-*'", "--quiet", "--use-color=false"],
     }),
     entryOf({
       module: "Command",
@@ -316,7 +316,7 @@ test("level 2 default config exposes documented C, C++, Python, and TypeScript c
         "-f",
         "custom",
         "--msg-template",
-        "\"{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}\"",
+        "'{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}'",
       ],
     }),
   ]);
@@ -357,7 +357,7 @@ test("level 2 default config exposes documented Rust and Perl checker entries", 
     }),
   ]);
   assert.deepEqual(defaults.Perl?.checkers, [
-    entryOf({ module: "Command", cmd: "perlcritic", params: ["--verbose", "%f:%l:%c: severity=%s [%p] %m\\n"] }),
+    entryOf({ module: "Command", cmd: "perlcritic", params: ["--verbose", "'%f:%l:%c: severity=%s [%p] %m\\n'"] }),
   ]);
 });
 
