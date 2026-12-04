@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.109.53](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.53) - 2026-12-03
+## [0.109.54](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.54) - 2026-12-04
 ### ⛰️  Features
 - Distribute Google Rust Style Guide bundled resource [useReq] *(guidelines)*
   Add Google_Rust_Style_Guide.md to src/resources/guidelines so installation-path guideline distribution and %%GUIDELINES_FILES%% prompt enumeration expose it. Requirements: add REQ-942 plus TST-308 and refresh the observed guidelines tree inventory. Tests: extend prompt-rendering coverage for the readable Rust guideline resource and its guideline replacement enumeration.
@@ -245,6 +245,8 @@
   skip duplicate pi-usereq extension activation when another pi-managed\n  installation already owns registration in the same pi host process,\n  removing the per-tool extension conflict diagnostics\n- allow same-installation re-activation across /new, /resume, /fork, and\n  /reload session rebinds and release the claim on activation failure\n- repair the agent-bin pi-usereq launcher after every successful\n  same-source upgrade child so the management CLI never stays dangling\n- add reproducer tests plus WORKFLOW.md and REFERENCES.md updates
 
 ### 🚜  Changes
+- Use single-quoted shell tokens for clang-tidy, perlcritic, and bandit defaults [useReq] *(static-check)*
+  Switch the shipped C/C++ clang-tidy --checks filter, the Perl perlcritic --verbose format, and the Python bandit --msg-template defaults to single-quoted tokens (REQ-858, REQ-906, REQ-907, REQ-923) and extend static-check shell-mode detection plus the direct-argv condition with single-quote characters so protective single quotes are always shell-stripped (REQ-902, REQ-903). Updates the bundled static-check-default-config.json defaults, the default-config test assertions, REQUIREMENTS.md requirements and evidence rows, the WORKFLOW.md spawnStaticCheckProcess call-trace nodes, and the regenerated REFERENCES.md. Verification: npm test 600/600 passed; req-static-check eslint and tsc Result: OK.
 - Restructure missing-checkers warning format [useReq] *(session-start-warning)*
   REQ-939: begin the session_start missing-checkers warning message with one empty first line so the pi-rendered Warning label stands alone, keep the [pi-usereq] program-name line, and simplify the install line to 'Install each missing checker.'
   Update usereq/docs/REQUIREMENTS.md (REQ-939, version 0.0.206).
@@ -2203,7 +2205,7 @@
 - \[0.107.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.107.0
 - \[0.108.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.108.0
 - \[0.109.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.0
-- \[0.109.53\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.53
+- \[0.109.54\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.54
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2312,4 +2314,4 @@
 [0.107.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.106.0..v0.107.0
 [0.108.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.107.0..v0.108.0
 [0.109.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.108.0..v0.109.0
-[0.109.53]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.53
+[0.109.54]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.54
