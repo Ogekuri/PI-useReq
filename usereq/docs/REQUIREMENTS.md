@@ -653,9 +653,13 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-464**: On hosts emitting `agent_settled`, MUST NOT park workflow state `error`, emit terminal notifications, clear prompt-run ownership, or dispatch prompt-end effects at intermediate `agent_end` events.
 - **REQ-465**: On hosts without `agent_settled`, MUST determine the terminal prompt-orchestration outcome at the final `agent_end` event.
 - **REQ-881**: MUST define the terminal agent event as `agent_settled` on hosts emitting it and as `agent_end` otherwise; agent lifecycle handling MUST leave `running` only at that event.
-- **REQ-882**: MUST record each `agent_end` run outcome, merge gate, blocked message, parsed report, and output text as the terminal candidate that later runs overwrite and the terminal agent event consumes.
+- **REQ-882**: MUST record each prompt-owned `agent_end` run outcome, merge gate, blocked message, parsed report, and output text as the terminal candidate that later runs overwrite and the terminal agent event consumes.
 - **REQ-883**: MUST dispatch command-notify, sound, and Pushover prompt-end effects exactly once at the terminal agent event from the recorded terminal candidate, never at an intermediate `agent_end`.
 - **REQ-884**: MUST classify the terminal outcome from the recorded final-run assistant `stopReason` (`error` → failed, `aborted` → interrupted, otherwise completed) and MUST classify `agent_settled` with `aborted` `true` as interrupted.
+- **REQ-948**: MUST treat a terminal agent event as prompt-orchestration terminal only when the ended agent run belongs to the live active prompt request, resolved through in-memory or process-scoped ownership recovery.
+- **REQ-949**: MUST NOT record terminal candidates, finalize prompt orchestrations, transition workflow state, or dispatch prompt-end effects for terminal agent runs started outside a `/req-*` slash-command flow.
+- **REQ-950**: MUST emit the final context-retention notification, including the report printout, Next-Workflow command table, retention sentence, and `/req-continue` command table, only when a `/req-*` slash-command orchestration terminates.
+- **REQ-951**: MUST NOT emit the final context-retention notification, the Next-Workflow command table, or the `/req-continue` command table at the termination of an agentic session started without a `/req-*` slash-command.
 - **REQ-584**: MUST extract one JSON object from the concatenated assistant text blocks of the final agent message and parse it as the final-output JSON object before worktree merge or worktree deletion in every agentic prompt orchestration.
 - **REQ-585**: MUST execute worktree merge and worktree deletion only when the parsed final-output JSON carries `result` equal to `ok`.
 - **REQ-586**: MUST NOT execute worktree merge or worktree deletion when the parsed final-output JSON carries `result` equal to `error` or violates the mandatory-field contract.
@@ -1856,6 +1860,10 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-945 | `src/core/prompts.ts` :: `buildPromptReplacements` :: merges `"%%PIUSEREQVERSION%%": getInstallationPackageMetadata().version` into the shared token map consumed by `renderPrompt` and `renderBundledCommitInstruction`. |
 | REQ-946 | `src/core/path-context.ts` :: `getInstallationPackageMetadata` and `readInstallationPackageMetadataFromDisk` :: resolve `<installation-path>/../package.json` of the running module image through `getInstallationPath()`; `pi-prompts-version.txt` and pi host markers are not read on this path. |
 | REQ-947 | `src/core/prompts.ts` :: `renderPrompt` :: applies token replacement to the complete `readBundledPrompt(...)` payload and never strips the leading front-matter block. |
+| REQ-948 | `src/index.ts` :: `handleExtensionStatusEvent` :: `agent_end` and `agent_settled` blocks gate terminal candidate recording plus `finalizePromptOrchestration(...)` on `statusController.state.activeRunBelongsToPrompt` reconciled by `updateExtensionStatus(...)` with process-scoped ownership recovery. |
+| REQ-949 | `src/index.ts` :: `handleExtensionStatusEvent` :: terminal runs without prompt ownership skip candidate recording, candidate consumption, prompt-end effects dispatch, and workflow-state transitions. |
+| REQ-950 | `src/index.ts` :: every `notifyContextRetentionReminder(...)` and `notifyAgentFinalOutputBlockedGate(...)` call site :: reachable only from `/req-*` prompt-orchestration terminal finalization or specialized `/req-*` command handlers. |
+| REQ-951 | `src/index.ts` :: `handleExtensionStatusEvent` :: runs without prompt ownership never reach `finalizePromptOrchestration(...)` or the retention emission, so plain sessions print no retention notification. |
 
 ### 8.4 TST Evidence
 | ID | Evidence |
