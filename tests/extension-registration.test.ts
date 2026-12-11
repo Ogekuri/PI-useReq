@@ -56,6 +56,7 @@ import {
   type DebugLogOnStatus,
 } from "../src/core/debug-runtime.js";
 import { PROMPT_COMMAND_NAMES } from "../src/core/prompt-command-catalog.js";
+import { getBundledResourceRoot } from "../src/core/resources.js";
 import {
   captureNextWorkflowCommands,
   clearNextWorkflowCommands,
@@ -986,7 +987,12 @@ test("extension registers prompt and config commands while exposing tool capabil
   ]) {
     assert.ok(commandNames.includes(name), `missing command ${name}`);
   }
-  assert.equal(pi.commands.get("req-analyze")?.description, "Produce an analysis report");
+  const analyzePromptText = fs.readFileSync(path.join(getBundledResourceRoot(), "prompts", "analyze.md"), "utf8");
+  const analyzeFrontMatterDescription = analyzePromptText.match(/^description:[ \t]+"(.*)"[ \t]*\r?$/m)?.[1] ?? "";
+  const analyzeBodyHeading = analyzePromptText.match(/^# (.+?)[ \t]*\r?$/m)?.[1]?.trim() ?? "";
+  assert.notEqual(analyzeFrontMatterDescription, "");
+  assert.notEqual(analyzeBodyHeading, analyzeFrontMatterDescription);
+  assert.equal(pi.commands.get("req-analyze")?.description, analyzeFrontMatterDescription);
   assert.equal(
     pi.commands.get("req-audit")?.description,
     REQ_AUDIT_COMMAND_DESCRIPTION,

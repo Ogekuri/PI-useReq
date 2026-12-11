@@ -230,7 +230,8 @@ import {
   consumePiHostVersionWarningForSessionStart,
   schedulePiHostVersionProbe,
 } from "./core/pi-host-version.js";
-import { ensureBundledResourcesAccessible, readBundledPromptDescription } from "./core/resources.js";
+import { resolvePromptDescription } from "./core/prompt-front-matter.js";
+import { ensureBundledResourcesAccessible, readBundledPrompt } from "./core/resources.js";
 import {
   appendCommandReportEntry,
   buildCommandReportErrorEntryData,
@@ -1229,14 +1230,15 @@ function transitionPromptWorkflowState(
 
 /**
  * @brief Resolves the runtime slash-command description for one bundled prompt.
- * @details Reads the bundled prompt markdown, extracts the first `# ` heading payload, and falls back to the historical generated label when the prompt omits a level-one heading. Runtime is O(n) in prompt length. Side effects are limited to filesystem reads.
+ * @details Reads the complete bundled prompt markdown and delegates to `resolvePromptDescription(...)`, which selects the YAML front-matter `description` scalar, then the first body `# ` heading, then the generated `Run pi-usereq prompt <prompt>` label. Runtime is O(n) in prompt length. Side effects are limited to filesystem reads.
  * @param[in] promptName {import("./core/prompt-command-catalog.js").PromptCommandName} Bundled prompt name.
- * @return {string} Runtime command description.
+ * @return {string} Non-empty runtime command description.
+ * @satisfies REQ-004, REQ-944
  */
 function resolvePromptCommandDescription(
   promptName: import("./core/prompt-command-catalog.js").PromptCommandName,
 ): string {
-  return readBundledPromptDescription(promptName) || `Run pi-usereq prompt ${promptName}`;
+  return resolvePromptDescription(readBundledPrompt(promptName), promptName);
 }
 
 /**

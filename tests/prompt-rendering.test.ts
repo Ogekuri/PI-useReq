@@ -6,7 +6,7 @@ import path from "node:path";
 import { buildPromptReplacementPaths, getDefaultConfig } from "../src/core/config.js";
 import { buildRuntimePathContext, buildRuntimePathFacts } from "../src/core/path-context.js";
 import { renderPrompt } from "../src/core/prompts.js";
-import { ensureBundledResourcesAccessible } from "../src/core/resources.js";
+import { ensureBundledResourcesAccessible, listBundledPromptNames, readBundledPrompt } from "../src/core/resources.js";
 
 /**
  * @brief Escapes regular-expression metacharacters for literal-path assertions.
@@ -55,7 +55,52 @@ test("prompt rendering replaces dynamic placeholders, expands commit instruction
   assert.match(rendered, new RegExp(escapeRegExp(runtimePathFacts.template_path)));
   assert.match(rendered, /`src\/`, `scripts\/`, `\.github\/workflows\/`/);
   assert.match(rendered, /runtime-substituted token `write`/);
-  assert.doesNotMatch(rendered, /%%ARGS%%|%%DOC_PATH%%|%%GUIDELINES_FILES%%|%%TEMPLATE_PATH%%|%%SRC_PATHS%%|%%TEST_PATH%%|%%CONTEXT_PATH%%|%%INSTALLATION_PATH%%|%%CONFIG_PATH%%|%%PROMPT%%|%%COMMIT%%/);
+  assert.doesNotMatch(rendered, /%%ARGS%%|%%DOC_PATH%%|%%GUIDELINES_FILES%%|%%TEMPLATE_PATH%%|%%SRC_PATHS%%|%%TEST_PATH%%|%%CONTEXT_PATH%%|%%INSTALLATION_PATH%%|%%CONFIG_PATH%%|%%PROMPT%%|%%COMMIT%%|%%PIUSEREQVERSION%%/);
+});
+
+/**
+ * @brief Reads one repository marker file as a trimmed string.
+ * @details Returns the trimmed UTF-8 content of the supplied repository-relative marker path, or the empty string when the file is absent, so negative assertions never fail on optional reference trees. Runtime is O(n) in file size. Side effects are limited to one filesystem read.
+ * @param[in] projectBase {string} Absolute repository root.
+ * @param[in] relativePath {string} Repository-relative marker file path.
+ * @return {string} Trimmed marker content or the empty string.
+ */
+function readOptionalMarker(projectBase: string, relativePath: string): string {
+  const filePath = path.join(projectBase, relativePath);
+  return fs.existsSync(filePath) ? fs.readFileSync(filePath, "utf8").trim() : "";
+}
+
+test("prompt rendering preserves the YAML front matter and substitutes the running installation version", () => {
+  ensureBundledResourcesAccessible();
+  const projectBase = process.cwd();
+  const packageJson = JSON.parse(fs.readFileSync(path.join(projectBase, "package.json"), "utf8")) as { version?: unknown };
+  assert.equal(typeof packageJson.version, "string");
+  const packageVersion = packageJson.version as string;
+  const promptsMarkerVersion = readOptionalMarker(projectBase, "src/resources/pi-prompts-version.txt");
+  const piHostVersion = readOptionalMarker(projectBase, "docs/pi.dev/pi-cli-version.txt");
+  const config = getDefaultConfig(projectBase);
+  config["context-files-requirements"] = false;
+  config["context-files-references"] = false;
+  config["context-files-workflow"] = false;
+
+  for (const promptName of listBundledPromptNames()) {
+    const rawTemplate = readBundledPrompt(promptName);
+    const rawHeader = rawTemplate.match(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/)?.[0] ?? "";
+    assert.notEqual(rawHeader, "", `bundled prompt ${promptName} lacks a YAML front-matter block`);
+    assert.ok(rawHeader.includes("%%PIUSEREQVERSION%%"), `bundled prompt ${promptName} lacks the version token`);
+
+    const rendered = renderPrompt(promptName, "Sample request", projectBase, config);
+
+    assert.ok(rendered.startsWith(rawHeader.split("%%PIUSEREQVERSION%%").join(packageVersion)), `rendered ${promptName} does not preserve its front matter`);
+    assert.ok(rendered.includes(`cli-usereq: "${packageVersion}"`), `rendered ${promptName} does not carry the running installation version`);
+    assert.doesNotMatch(rendered, /%%PIUSEREQVERSION%%/);
+    if (promptsMarkerVersion !== "" && promptsMarkerVersion !== packageVersion) {
+      assert.equal(rendered.includes(`cli-usereq: "${promptsMarkerVersion}"`), false);
+    }
+    if (piHostVersion !== "" && piHostVersion !== packageVersion) {
+      assert.equal(rendered.includes(`cli-usereq: "${piHostVersion}"`), false);
+    }
+  }
 });
 
 test("prompt rendering injects the bundled read-only git instruction when auto git commit is disabled", () => {

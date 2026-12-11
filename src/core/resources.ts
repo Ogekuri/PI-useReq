@@ -65,19 +65,6 @@ export function readBundledPrompt(promptName: string): string {
 }
 
 /**
- * @brief Extracts the first Markdown level-one heading from one bundled prompt.
- * @details Removes one optional leading YAML front-matter block, scans the remaining markdown body for the first line that begins with `# `, and returns the heading payload without the marker or surrounding whitespace. Runtime is O(n) in prompt length. Side effects are limited to filesystem reads delegated through `readBundledPrompt(...)`.
- * @param[in] promptName {string} Prompt identifier without the `.md` suffix.
- * @return {string} First `# ` heading payload, or the empty string when no level-one heading exists.
- */
-export function readBundledPromptDescription(promptName: string): string {
-  const promptText = readBundledPrompt(promptName);
-  const promptBody = promptText.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, "");
-  const headingMatch = promptBody.match(/^# (.+?)\s*$/m);
-  return headingMatch?.[1]?.trim() ?? "";
-}
-
-/**
  * @brief Reads one bundled markdown instruction by logical instruction name.
  * @details Resolves the instruction file under the installation-owned `resources/instructions` directory, validates resource accessibility, and loads it as UTF-8 text. Time complexity is O(n) in file size. Side effects are limited to filesystem reads.
  * @param[in] instructionName {string} Instruction identifier without the `.md` suffix.

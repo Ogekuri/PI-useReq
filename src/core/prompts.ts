@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Renders bundled pi-usereq prompts for the current project context.
- * @details Applies placeholder substitution, legacy tool-name rewrites, and conditional pi.dev governance guidance before prompt text is sent to the agent. Runtime is linear in prompt size plus replacement count. Side effects are limited to filesystem reads used for the coding-agent-docs directory check and bundled prompt loading.
+ * @details Applies placeholder substitution including the running-installation version token, legacy tool-name rewrites, and conditional pi.dev governance guidance before prompt text is sent to the agent; the bundled YAML front-matter block is preserved in the rendered payload. Runtime is linear in prompt size plus replacement count. Side effects are limited to filesystem reads used for the coding-agent-docs directory check and bundled prompt loading.
  */
 
 import fs from "node:fs";
@@ -18,7 +18,11 @@ import {
   type PiUsereqStartupToolName,
 } from "./pi-usereq-tools.js";
 import { computeContextOccupancyFacts, formatContextFileSize, sumEnabledContextFileTokens, type ContextFileSizeFacts } from "./context-file-size.js";
-import { formatRuntimePathForDisplay, normalizeRelativeDirContract } from "./path-context.js";
+import {
+  formatRuntimePathForDisplay,
+  getInstallationPackageMetadata,
+  normalizeRelativeDirContract,
+} from "./path-context.js";
 import type {
   PromptCommandExecutionPlan,
   PromptCommandName,
@@ -302,13 +306,14 @@ function injectPromptExecutionBlock(
 
 /**
  * @brief Builds prompt-specific runtime placeholder replacements.
- * @details Merges shared path substitutions with prompt-scoped runtime values for `%%ARGS%%` and `%%PROMPT%%`. Time complexity is O(g log g + s) due to delegated path replacement building, where g is guideline count and s is source-directory count. Side effects are limited to filesystem reads delegated to shared path-context helpers.
+ * @details Merges shared path substitutions with prompt-scoped runtime values for `%%ARGS%%`, `%%PROMPT%%`, and `%%PIUSEREQVERSION%%`; the version value is the cached `version` of the running installation `package.json` resolved through `getInstallationPackageMetadata()` and is never read from the PI-Prompts version marker, the pi host version marker, or another installation. Time complexity is O(g log g + s) due to delegated path replacement building, where g is guideline count and s is source-directory count. Side effects are limited to filesystem reads delegated to shared path-context helpers plus the first-call cached manifest read.
  * @param[in] promptName {string} Bundled prompt identifier without the `req-` prefix.
  * @param[in] args {string} Raw user-supplied prompt arguments.
  * @param[in] projectBase {string} Absolute project root used for placeholder resolution.
+ * @param[in] contextPath {string} Absolute execution context path used for placeholder resolution.
  * @param[in] config {UseReqConfig} Effective project configuration used for path substitutions.
  * @return {Record<string, string>} Prompt-specific placeholder-to-value map.
- * @satisfies REQ-002, REQ-211
+ * @satisfies REQ-002, REQ-211, REQ-945, REQ-946
  */
 function buildPromptReplacements(
   promptName: string,
@@ -321,6 +326,7 @@ function buildPromptReplacements(
     ...buildPromptReplacementPaths(projectBase, contextPath, config),
     "%%ARGS%%": args,
     "%%PROMPT%%": promptName,
+    "%%PIUSEREQVERSION%%": getInstallationPackageMetadata().version,
   };
 }
 
@@ -332,7 +338,7 @@ function buildPromptReplacements(
  * @param[in] projectBase {string} Absolute project root used for placeholder resolution.
  * @param[in] config {UseReqConfig} Effective project configuration used for path substitutions.
  * @return {string} Rendered bundled git instruction selected for the current automatic-commit mode.
- * @satisfies REQ-211, REQ-213, REQ-214
+ * @satisfies REQ-211, REQ-213, REQ-214, REQ-945
  */
 function renderBundledCommitInstruction(
   promptName: string,
@@ -352,7 +358,7 @@ function renderBundledCommitInstruction(
 
 /**
  * @brief Renders a bundled prompt for the current project context.
- * @details Loads the bundled markdown template, expands configuration-derived placeholders, injects extension-owned execution guidance plus conditional pi.dev governance guidance, expands the optional bundled commit instruction, and rewrites legacy tool references to internal names. Time complexity O(n) relative to prompt size plus delegated commit-instruction rendering. No tracked files are modified.
+ * @details Loads the complete bundled markdown template including its leading YAML front-matter block, expands configuration-derived placeholders plus the running-installation version token `%%PIUSEREQVERSION%%` across the whole payload, injects extension-owned execution guidance plus conditional pi.dev governance guidance, expands the optional bundled commit instruction, and rewrites legacy tool references to internal names; the front-matter block is never stripped so the version substitution stays observable. Time complexity O(n) relative to prompt size plus delegated commit-instruction rendering. No tracked files are modified.
  * @param[in] promptName {string} Bundled prompt identifier.
  * @param[in] args {string} Raw user-supplied prompt arguments.
  * @param[in] projectBase {string} Absolute project root used for placeholder and manifest resolution.
@@ -360,7 +366,7 @@ function renderBundledCommitInstruction(
  * @param[in] executionPlan {PromptCommandExecutionPlan | undefined} Optional prompt-command execution plan used for injected runtime guidance.
  * @param[in] flowKind {PromptCommandFlowKind} Resolved agentic-flow kind; context-file injection applies only to the `new` flow.
  * @return {string} Fully rendered prompt markdown ready for `pi.sendUserMessage(...)`.
- * @satisfies REQ-002, REQ-003, REQ-032, REQ-033, REQ-034, REQ-108, REQ-200, REQ-201, REQ-202, REQ-206, REQ-207, REQ-208, REQ-209, REQ-211, REQ-213, REQ-214, REQ-273, REQ-274, REQ-275, REQ-378, REQ-329, REQ-330, REQ-331, REQ-332, REQ-649, REQ-652
+ * @satisfies REQ-002, REQ-003, REQ-032, REQ-033, REQ-034, REQ-108, REQ-200, REQ-201, REQ-202, REQ-206, REQ-207, REQ-208, REQ-209, REQ-211, REQ-213, REQ-214, REQ-273, REQ-274, REQ-275, REQ-378, REQ-329, REQ-330, REQ-331, REQ-332, REQ-649, REQ-652, REQ-945, REQ-947
  */
 export function renderPrompt(
   promptName: string,
