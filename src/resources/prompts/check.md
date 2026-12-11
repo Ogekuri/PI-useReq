@@ -1,3 +1,14 @@
+---
+description: "Audit every requirement against implementation evidence and report compliance gaps."
+argument-hint: "Optionally identify the requirements or context to check."
+version: "0.12.24"
+compatibility:
+  cli-usereq: "%%PIUSEREQVERSION%%"
+usage: >
+  Invoke to audit the complete SRS against project evidence.
+  Reports per-requirement results and a patch-oriented implementation delta for gaps.
+---
+
 # Run the requirements check
 
 ## Purpose
@@ -30,7 +41,8 @@ In scope: read `%%DOC_PATH%%/REQUIREMENTS.md` (and related docs), run static-ana
 
 ## Absolute Rules, Non-Negotiable
 - **CRITICAL**: NEVER modify pi-cli configuration or pi-usereq extension configuration in any way, including configuration files, environment variables, command-line overrides, and static-check checker settings; in particular, NEVER modify the configuration of the installed and running instances in `~/.pi` and `~/.config/pi-usereq`, and NEVER modify such configuration to make `req-static-check` tests pass. Fix static-analysis findings only in project source code.
-- **CRITICAL**: Complete and record the outcome and evidence for every requirement in each compliance audit before proceeding to the next Step. Iteration and context economy rules do not reduce the audit scope. Before proceeding to the next Step, verify that every requirement ID in the audit scope has an `OK` or `FAIL` result with the required evidence. If the audit is incomplete, continue it in bounded batches; do not stage or commit until it is complete.
+- **CRITICAL**: For each requirement-by-requirement audit, enumerate the complete in-scope IDs before examination. Maintain a ledger in the current execution context: workflow and audit step, completed steps and their effects, scope and requirement text or version, each ID with `PENDING`, `OK`, or `FAIL`, evidence pointers and observed content or version, and the next pending ID. `PENDING` means unexamined, not verified `FAIL`; never mark `OK` without evidence. Update the ledger after each bounded batch and continue autonomously in the same execution until every ID has an evidence-backed final outcome; context economy does not reduce scope. Do not advance to the next step, stage, or commit while any ID is pending.
+- **CRITICAL**: If an actual limit or error prevents continuation, return `result: error` in the existing JSON contract with the exact diagnostic `ERROR: Requirement audit interrupted!`, the concrete blocker, the complete partial ledger, remaining IDs, and a self-contained instruction to resume this workflow. The final JSON is the transferable ledger; do not assume session or worktree persistence. On resume, accept the supplied ledger as a starting point, validate the effects of completed steps, and continue at the recorded audit step rather than repeating earlier steps; if prior effects cannot be validated, stop and report the blocker. Compare the scope and requirement texts with the current SRS, verify each prior evidence pointer and its observed content against current files, and check the relevant evidence surface for changes including additions that invalidate absence or architectural findings. Mark affected or unverifiable entries `PENDING`, account for added and removed IDs, then reexamine affected entries and continue pending IDs. If no usable ledger is supplied, rebuild the scope and audit from the beginning; never infer completion. Retain the completed ledger in the final report; no repository ledger file is required.
 - **CRITICAL**: The final response, including every early termination, MUST be exactly one valid JSON object without surrounding text or fences. Set `result` to `ok` on success and `error` on failure, blockage, or no-change termination. Include only the fields described below. All fields except `next_commands` MUST be human-readable strings in the user request language; preserve exact diagnostic literals, commands, identifiers, and Unicode. Escape quotation marks, backslashes, control characters, and newlines as JSON requires. `req-result-json-validator` validates only the final structured result JSON; it MUST NOT be used to validate generic JSON artifacts. Before emitting the final response, execute the `req-result-json-validator` tool on the complete JSON object to validate its structure; do not presume structural correctness without executing the tool, and while `req-result-json-validator` reports an invalid structure, correct the JSON object, re-run `req-result-json-validator`, and only then emit the validated response.
   - `summary`: Summarize the entire final response in at most 1010 Unicode characters.
   - `outcome`: Report the workflow outcome and required exact diagnostics, including partial results on failure.
@@ -48,7 +60,8 @@ In scope: read `%%DOC_PATH%%/REQUIREMENTS.md` (and related docs), run static-ana
 - **CRITICAL**: Do not modify any git tracked files (i.e., returned by `git ls-files`). You may run commands that create untracked artifacts ONLY if: (a) they are confined to standard disposable locations (e.g., `tmp/`, `temp/`, `.cache/`, `.pytest_cache/`, `node_modules/.cache`, `/tmp`), (b) they do not change any tracked file contents, and (c) you do NOT rely on those artifacts as permanent outputs. If unsure, run tools in a temporary directory (e.g., `tmp/`, `temp/`, `/tmp`) or use tool flags that disable caches.
 **CRITICAL**: Git Read-Only Restriction
    - Only read-only access to the git repository is allowed. You may inspect files, history, diffs, status, and other repository metadata, but you MUST NOT execute any command or action that modifies the repository state, the index, refs, history, branches, tags, remotes, or the .git directory. Any repository write or state-changing action is forbidden.
-   - Allowed git commands in this workflow (read-only only): `git status`, `git diff`, `git ls-files`, `grep`, `git rev-parse`, `git branch --show-current`. Do NOT run any other git commands.
+   - If this workflow cannot modify requirements and the SRS has an inherited uncommitted delta, leave it unchanged and return `result: error` with the exact diagnostic `ERROR: Inherited requirements changes require /req-change!` in `outcome`, plus the delta, provenance, objective, and remaining work as a self-contained `/req-change` handoff in the existing JSON contract.
+   - Allowed git commands in this workflow (read-only only): `git status`, `git diff`, `git ls-files`, `git grep`, `git rev-parse`, `git branch --show-current`. Do NOT run any other git commands.
 
 ## Behavior
 - Only analyze the code and static-analysis execution results and present the results; make no changes.
@@ -124,14 +137,14 @@ During the execution flow you MUST follow these directives:
    - Autonomous Resolution: If ambiguity is encountered, first disambiguate using repository evidence (requirements, code search, tests, logs). If multiple interpretations remain, choose the least-invasive option that preserves documented behavior and record the assumption as a testable requirement/acceptance criterion.
    - After the prompt's execution: Strictly omit all concluding remarks and do not propose any other steps/actions.
 - **CRITICAL**: Order of Execution:
-  - Execute the numbered steps below sequentially and strictly, one at a time, without skipping or merging steps. Create and maintain a *check-list* internally while executing the Steps. Execute the Steps strictly in order, updating the *check-list* as each step completes. 
+  - Execute the numbered steps below sequentially and strictly, one at a time, without skipping or merging steps, except when resuming an audit using the validated ledger as directed above. Create and maintain a *check-list* internally while executing the Steps. Execute the Steps strictly in order, updating the *check-list* as each step completes.
 - **CRITICAL**: Immediate start and never stop:
-  - Complete all Steps in order; you may pause only to perform required tool calls and to wait for their responses. Do not proceed past a Step that depends on a tool result until that result is available.
-  - Start immediately by creating a *check-list* for the **Global Roadmap** and directly start following the roadmap from the Step 1.
+  - Complete all Steps in order, or resume at the validated audit step as directed above; you may pause only to perform required tool calls and to wait for their responses. Do not proceed past a Step that depends on a tool result until that result is available.
+  - Start immediately by creating a *check-list* for the **Global Roadmap** and begin Step 1, or resume the recorded audit step when the ledger and prior effects validate.
 
 
 ## Steps
-Create internally a *check-list* for the **Global Roadmap** including all the numbered steps below: `1..2`, and start following the roadmap at the same time, executing the instructions of Step 1. If a tool call is required in Step 1, invoke it immediately; otherwise proceed to Step 1 without additional commentary. Do not add extra intent-adjustment checks unless explicitly listed in the Steps section.
+Create internally a *check-list* for the **Global Roadmap** including all the numbered steps below: `1..2`, and start Step 1, or resume the validated audit step as directed above. Invoke any required tool call immediately without additional commentary. Do not add extra intent-adjustment checks unless explicitly listed in the Steps section.
 1. Run static analysis, check requirements coverage and generate **Implementation Delta**
    - Run the `req-static-check` tool to verify the current state. Do not modify repository files during this check. Record the req-static-check result as evidence for the final analysis report. If output is exactly `Error: no source files found in configured directories.`, treat it as successful no-source completion and continue. Ignore static-analysis warnings and failures originating outside the project code base (external packages and dependencies reporting security or implementation errors and warnings); treat the static-analysis verification as OK when every issue within the project code base is resolved, even if the `req-static-check` tool terminates with an error caused by external package or dependency failures.
    - Consult `%%DOC_PATH%%/REQUIREMENTS.md` and cross-reference with the source code from %%SRC_PATHS%%, %%TEST_PATH%% to check ALL requirements, but use progressive disclosure: provide full evidence only for `FAIL` items and a compact pointer-only index for `OK` items. Apply the source-search priority in `## Iteration and Context Economy` to locate specific implementation evidence for each requirement; do not infer compliance.

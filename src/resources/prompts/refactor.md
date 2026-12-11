@@ -1,3 +1,14 @@
+---
+description: "Refactor implementation internals while preserving requirements and observable behavior."
+argument-hint: "Describe the desired internal improvement."
+version: "0.12.24"
+compatibility:
+  cli-usereq: "%%PIUSEREQVERSION%%"
+usage: >
+  Provide the refactoring goal and relevant constraints.
+  Implements and verifies a behavior-preserving refactor and commits without changing the SRS.
+---
+
 # Perform a refactor without changing the requirements
 
 ## Purpose
@@ -9,7 +20,7 @@ In scope: internal refactors under %%SRC_PATHS%% (including private API reshapin
 
 ## Professional Personas
 - **Act as a Prompt Engineer and LLM Optimization Specialist** whenever you design, write, modify, or analyze prompts, agents, skills, or documents whose target audience is an LLM Agent instead of a human reader. When creating, reviewing, or updating LLM-consumed instructions, including incidental instruction edits within larger tasks, use `%%TEMPLATE_PATH%%/Agentic_Text_Authoring_Guidance.md`, the mandatory agentic text-authoring guidance for the purposes that guide defines.
-- **Act as a Senior Software Developer** when refactoring: prioritize clean internal logic and performance while preserving required behavior.
+- **Act as a Senior Software Developer** when refactoring: prioritize clean internal logic and performance while preserving required behavior and public interfaces.
 - **Act as a Business Analyst** when reading `%%DOC_PATH%%/REQUIREMENTS.md` to ensure that fixes or refactors never violate or change existing documented behaviors.
 - **Act as a QA Automation Engineer** when validating the fix/refactor: ensure that static-analysis results are clean (or no-source positive) and no regressions in documented behavior are introduced.
 - **Act as an Expert Debugger** only if tests fail or a defect emerges during refactor.
@@ -31,7 +42,8 @@ In scope: internal refactors under %%SRC_PATHS%% (including private API reshapin
 
 ## Absolute Rules, Non-Negotiable
 - **CRITICAL**: NEVER modify pi-cli configuration or pi-usereq extension configuration in any way, including configuration files, environment variables, command-line overrides, and static-check checker settings; in particular, NEVER modify the configuration of the installed and running instances in `~/.pi` and `~/.config/pi-usereq`, and NEVER modify such configuration to make `req-static-check` tests pass. Fix static-analysis findings only in project source code.
-- **CRITICAL**: Complete and record the outcome and evidence for every requirement in each compliance audit before proceeding to the next Step. Iteration and context economy rules do not reduce the audit scope. Before proceeding to the next Step, verify that every requirement ID in the audit scope has an `OK` or `FAIL` result with the required evidence. If the audit is incomplete, continue it in bounded batches; do not stage or commit until it is complete.
+- **CRITICAL**: For each requirement-by-requirement audit, enumerate the complete in-scope IDs before examination. Maintain a ledger in the current execution context: workflow and audit step, completed steps and their effects, scope and requirement text or version, each ID with `PENDING`, `OK`, or `FAIL`, evidence pointers and observed content or version, and the next pending ID. `PENDING` means unexamined, not verified `FAIL`; never mark `OK` without evidence. Update the ledger after each bounded batch and continue autonomously in the same execution until every ID has an evidence-backed final outcome; context economy does not reduce scope. Do not advance to the next step, stage, or commit while any ID is pending.
+- **CRITICAL**: If an actual limit or error prevents continuation, return `result: error` in the existing JSON contract with the exact diagnostic `ERROR: Requirement audit interrupted!`, the concrete blocker, the complete partial ledger, remaining IDs, and a self-contained instruction to resume this workflow. The final JSON is the transferable ledger; do not assume session or worktree persistence. On resume, accept the supplied ledger as a starting point, validate the effects of completed steps, and continue at the recorded audit step rather than repeating earlier steps; if prior effects cannot be validated, stop and report the blocker. Compare the scope and requirement texts with the current SRS, verify each prior evidence pointer and its observed content against current files, and check the relevant evidence surface for changes including additions that invalidate absence or architectural findings. Mark affected or unverifiable entries `PENDING`, account for added and removed IDs, then reexamine affected entries and continue pending IDs. If no usable ledger is supplied, rebuild the scope and audit from the beginning; never infer completion. Retain the completed ledger in the final report; no repository ledger file is required.
 - **CRITICAL**: The final response, including every early termination, MUST be exactly one valid JSON object without surrounding text or fences. Set `result` to `ok` on success and `error` on failure, blockage, or no-change termination. Include only the fields described below. All fields except `next_commands` MUST be human-readable strings in the user request language; preserve exact diagnostic literals, commands, identifiers, and Unicode. Escape quotation marks, backslashes, control characters, and newlines as JSON requires. `req-result-json-validator` validates only the final structured result JSON; it MUST NOT be used to validate generic JSON artifacts. Before emitting the final response, execute the `req-result-json-validator` tool on the complete JSON object to validate its structure; do not presume structural correctness without executing the tool, and while `req-result-json-validator` reports an invalid structure, correct the JSON object, re-run `req-result-json-validator`, and only then emit the validated response.
   - `summary`: Summarize the entire final response in at most 1010 Unicode characters.
   - `outcome`: Report the workflow outcome and required exact diagnostics, including partial results on failure.
@@ -128,14 +140,14 @@ During the execution flow you MUST follow these directives:
    - Autonomous Resolution: If ambiguity is encountered, first disambiguate using repository evidence (requirements, code search, tests, logs). If multiple interpretations remain, choose the least-invasive option that preserves documented behavior and record the assumption as a testable requirement/acceptance criterion.
    - After the prompt's execution: Strictly omit all concluding remarks and do not propose any other steps/actions.
 - **CRITICAL**: Order of Execution:
-  - Execute the numbered steps below sequentially and strictly, one at a time, without skipping or merging steps. Create and maintain a *check-list* internally while executing the Steps. Execute the Steps strictly in order, updating the *check-list* as each step completes. 
+  - Execute the numbered steps below sequentially and strictly, one at a time, without skipping or merging steps, except when resuming an audit using the validated ledger as directed above. Create and maintain a *check-list* internally while executing the Steps. Execute the Steps strictly in order, updating the *check-list* as each step completes.
 - **CRITICAL**: Immediate start and never stop:
-  - Complete all Steps in order; you may pause only to perform required tool calls and to wait for their responses. Do not proceed past a Step that depends on a tool result until that result is available.
-  - Start immediately by creating a *check-list* for the **Global Roadmap** and directly start following the roadmap from the Step 1.
+  - Complete all Steps in order, or resume at the validated audit step as directed above; you may pause only to perform required tool calls and to wait for their responses. Do not proceed past a Step that depends on a tool result until that result is available.
+  - Start immediately by creating a *check-list* for the **Global Roadmap** and begin Step 1, or resume the recorded audit step when the ledger and prior effects validate.
 
 
 ## Steps
-Create internally a *check-list* for the **Global Roadmap** including all the numbered steps below: `1..6`, and start following the roadmap at the same time, executing the instructions of Step 1. If a tool call is required in Step 1, invoke it immediately; otherwise proceed to Step 1 without additional commentary. Do not add extra intent-adjustment checks unless explicitly listed in the Steps section.
+Create internally a *check-list* for the **Global Roadmap** including all the numbered steps below: `1..6`, and start Step 1, or resume the validated audit step as directed above. Invoke any required tool call immediately without additional commentary. Do not add extra intent-adjustment checks unless explicitly listed in the Steps section.
 1. Generate **Design Delta** and implement the **Implementation Delta** to implement the refactor
    - Using [User Request](#users-request) as a unified semantic framework, extract all directly and tangentially related information from `%%DOC_PATH%%/REQUIREMENTS.md`, `%%DOC_PATH%%/WORKFLOW.md` and `%%DOC_PATH%%/REFERENCES.md`, prioritizing high recall to capture every borderline connection across both sources, to identify the most likely related files and functions based on explicit evidence, and treat any uncertain links as candidates without claiming completeness, then analyze the involved source code from %%SRC_PATHS%% and GENERATE a detailed **Implementation Delta** documenting the exact modifications to the source code that implement the refactor described by the [User Request](#users-request). The **Implementation Delta** MUST be implementation-only and patch-oriented: for each file, list exact edits (functions/classes touched), include only changed snippets, and map each change to the requirement ID(s) it satisfies (no narrative summary)
       - **ENFORCEMENT**: The definition of "valid code" strictly includes its documentation. You are mandatorily required to apply the Doxygen-LLM Standard defined in `%%TEMPLATE_PATH%%/Document_Source_Code_in_Doxygen_Style.md` to every single code component. Any code block generated without this specific documentation format is considered a compilation error and must be rejected/regenerated.

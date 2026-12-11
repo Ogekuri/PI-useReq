@@ -1,3 +1,14 @@
+---
+description: "Draft an SRS from a user request without relying on repository source evidence."
+argument-hint: "Describe the system and its desired requirements."
+version: "0.12.24"
+compatibility:
+  cli-usereq: "%%PIUSEREQVERSION%%"
+usage: >
+  Provide the system goals, behaviors, and constraints.
+  Writes an English SRS from the request, records assumptions, and commits the document.
+---
+
 # Produce a Software Requirements Specification draft based on the User Request description
 
 ## Purpose

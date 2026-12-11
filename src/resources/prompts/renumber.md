@@ -1,3 +1,14 @@
+---
+description: "Renumber SRS requirement IDs deterministically while preserving requirement text and order."
+argument-hint: "No input required; operates on the existing SRS."
+version: "0.12.24"
+compatibility:
+  cli-usereq: "%%PIUSEREQVERSION%%"
+usage: >
+  Invoke to renumber the SRS and update internal ID references.
+  Validates the resulting SRS and commits the document.
+---
+
 # Deterministically renumber requirement IDs in the Software Requirements Specification
 
 ## Purpose

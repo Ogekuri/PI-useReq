@@ -1,3 +1,14 @@
+---
+description: "Analyze a request against project requirements and source evidence; select applicable follow-up workflows."
+argument-hint: "Describe the question or investigation."
+version: "0.12.24"
+compatibility:
+  cli-usereq: "%%PIUSEREQVERSION%%"
+usage: >
+  Provide the question to investigate and relevant context.
+  Produces a read-only evidence-backed report and identifies required follow-up workflows.
+---
+
 # Produce an analysis report
 
 ## Purpose
@@ -47,7 +58,8 @@ In scope: read-only analysis of the above documents plus source under %%SRC_PATH
 - **CRITICAL**: Do not modify any git tracked files (i.e., returned by `git ls-files`). You may run commands that create untracked artifacts ONLY if: (a) they are confined to standard disposable locations (e.g., `tmp/`, `temp/`, `.cache/`, `.pytest_cache/`, `node_modules/.cache`, `/tmp`), (b) they do not change any tracked file contents, and (c) you do NOT rely on those artifacts as permanent outputs. If unsure, run tools in a temporary directory (e.g., `tmp/`, `temp/`, `/tmp`) or use tool flags that disable caches.
 **CRITICAL**: Git Read-Only Restriction
    - Only read-only access to the git repository is allowed. You may inspect files, history, diffs, status, and other repository metadata, but you MUST NOT execute any command or action that modifies the repository state, the index, refs, history, branches, tags, remotes, or the .git directory. Any repository write or state-changing action is forbidden.
-   - Allowed git commands in this workflow (read-only only): `git status`, `git diff`, `git ls-files`, `grep`, `git rev-parse`, `git branch --show-current`. Do NOT run any other git commands.
+   - If this workflow cannot modify requirements and the SRS has an inherited uncommitted delta, leave it unchanged and return `result: error` with the exact diagnostic `ERROR: Inherited requirements changes require /req-change!` in `outcome`, plus the delta, provenance, objective, and remaining work as a self-contained `/req-change` handoff in the existing JSON contract.
+   - Allowed git commands in this workflow (read-only only): `git status`, `git diff`, `git ls-files`, `git grep`, `git rev-parse`, `git branch --show-current`. Do NOT run any other git commands.
 - **CRITICAL**: Produce all human-readable final response values in the language used in the [User's Request](#users-request), preserving exact literals and commands; this rule applies only to the final response and never to repository artifact content, which MUST remain in English.
 
 ## Behavior
