@@ -60,10 +60,10 @@ in sync with the repository. All capabilities are exposed as slash commands and 
 ## Requirements
 
 - **Node.js** - 24.0.0 or newer, per the `engines` constraint in `package.json`.
-- **pi CLI** (`pi.dev`) - the extension runs inside pi; requires `@earendil-works/pi-coding-agent` 1.5.2 or newer. A resolvable older host version surfaces one warning notification while the extension keeps working.
+- **pi CLI** (`pi.dev`) - the extension runs inside pi; requires `@earendil-works/pi-coding-agent` 1.8.0 or newer. A resolvable older host version surfaces one warning notification while the extension keeps working.
 - **Git repository** - every prompt-backed `req-*` slash command plus the non-agentic `/req-references` runs slash-command-owned git validation (`/req-print-result`, parameter-less `/req-continue`, and `/req-audit` do not; `/req-wtd` validates only repository discoverability): the project must be inside a git work tree, the tracked working tree must be clean, and `HEAD` must resolve (a detached `HEAD` is tolerated; a working branch is recommended because the branch name is embedded in generated worktree names).
 - **Requirements documentation** - the configured `docs-dir` (default `usereq/docs`) must contain the canonical documents required by the executed commands (`REQUIREMENTS.md`, `WORKFLOW.md`, `REFERENCES.md`); the command table below lists each command's requirement, and `/req-write`, `/req-create`, `/req-workflow`, and `/req-references` are the entry points that generate them.
-- **Static code checkers** - no checker is bundled or installed by pi-usereq: every configured checker (`pyright`, `ruff`, `bandit`, `eslint`, `tsc`, `node`, `cppcheck`, `clang-format`, `clang-tidy`, `flawfinder`, `cargo`) must be installed on the system and reachable through `PATH`, for example from `~/.local/bin`, `~/.npm-global/bin`, or `~/bin` (see [Install](#install)). Unavailable checkers are skipped without failing the run. Default configured languages: C, C++, JavaScript, Python, Rust, TypeScript.
+- **Static code checkers** - no checker is bundled or installed by pi-usereq: every configured checker must be installed on the system and reachable through `PATH`, for example from `~/.local/bin`, `~/.npm-global/bin`, or `~/bin` (see [Install](#install)). Unavailable checkers are skipped without failing the run. All 20 supported languages ship with default `Command` checkers (`C`, `C#`, `C++`, `Elixir`, `Go`, `Haskell`, `Java`, `JavaScript`, `Kotlin`, `Lua`, `Perl`, `PHP`, `Python`, `Ruby`, `Rust`, `Scala`, `Shell`, `Swift`, `TypeScript`, `Zig`).
 - **Models** - model selection and model configuration are managed by the pi client, not by pi-usereq: the extension bundles no model files and exposes no model-related configuration or management surface (custom providers and models are configured in the pi client, e.g. `~/.pi/agent/models.json`, and selected through its model picker). The extension is model-agnostic: it captures the active provider, model id, and thinking level at command start and re-applies them after a worktree session switch and after `/req-wtd` restoration.
 
 
@@ -71,12 +71,12 @@ in sync with the repository. All capabilities are exposed as slash commands and 
 
 - **20 slash commands** - 15 prompt-backed `req-*` commands plus the dedicated `/req-references`, `/req-audit`, `/req-wtd`, `/req-continue`, and `/req-print-result` commands.
 - **12 built-in agent tools** - token counting, summarization, compression, construct search, static-check, and final-output JSON validation tools for explicit files or for the configured project surface.
-- **Interactive configuration menu** - `/pi-usereq` manages the single global configuration (`~/.config/pi-usereq/config.json`) shared by every project with no manual JSON editing required; no project-local configuration file is written.
-- **Standalone management and configuration CLI** - the `pi-usereq` bin exposes `--help`, `--ver`/`--version`, `--upgrade [--dev|--develop] [--force]`, `--uninstall`, plus `--get`/`--set`/`--unset`/`--print`/`--info`/`--print-raw`/`--write-config` over the same global scope (see [Standalone CLI](#standalone-cli-pi-usereq)).
+- **Interactive configuration menu** - `/pi-usereq` manages project-local directory and static-check overrides in `<base-path>/.usereq.config` (anchored to the live cwd) and cross-project settings in `~/.config/pi-usereq/config.json`, persisting only non-default values and removing `.usereq.config` when empty.
+- **Standalone management and configuration CLI** - the `pi-usereq` bin exposes `--help`, `--ver`/`--version`, `--upgrade [--dev|--develop] [--force]`, `--uninstall`, plus `--get`/`--set`/`--unset`/`--print`/`--info`/`--print-raw`/`--write-config` over the `Local` (`.usereq.config`) and `Global` (`~/.config/pi-usereq/config.json`) scopes (see [Standalone CLI](#standalone-cli-pi-usereq)).
 - **Worktree-isolated runs** - prompt-command executions run in an isolated git worktree (created with `<prefix><project>-<branch>-<YYYYMMDDHHMMSS>` names) and are merged back with a stash-assisted fast-forward only when the final agent output parses as a final-output JSON object with `result` `ok`; runs carrying `result` `error` or violating the final-output JSON contract retain the worktree in `error`, and the next `/req-*` command auto-recovers the errored state and continues on the retained worktree instead of creating a new one.
 - **Automatic commit guidance** - `AUTO_GIT_COMMIT=enable` (default) injects structured commit instructions (`<TYPE>(<COMPONENT>)<BREAKING>: <DESCRIPTION> [useReq]`) into every prompt; disabling it forces read-only git behavior and turns worktree orchestration off.
 - **Notifications** - desktop notify command, sound effects (levels `none`/`low`/`mid`/`high`, default `alt+s` toggle) and Pushover push messages on prompt completion, interruption, or failure.
-- **Runtime status bar** - the extension renders its workflow state, current branch, context usage, elapsed time, and sound level in the pi status line.
+- **Runtime status bar** - the extension renders its identity, workflow state, current branch, context usage, active tool and static-check counts, elapsed time, and sound level in the pi status line.
 - **Context-occupancy guardrails** - the `Context Files` settings row and every command invocation summary show the measured `[<percent>% context]` occupancy of the enabled context files against the selected model's max input context (or the documented 1,000,000-token fallback); prompt dispatch is aborted before worktree creation when the enabled context files exceed that limit.
 - **Debug surface** - config-gated `debug-*` slash commands and a standalone debug harness (`scripts/debug-extension.ts`, `scripts/pi-usereq-debug.sh`) for offline inspection and replay.
 
@@ -93,13 +93,15 @@ worktree so the next `/req-*` command auto-recovers the errored state and contin
 disposes of it. Every prompt-backed `req-*` command prints an on-screen invocation summary (command name, passed arguments, and active
 configuration); the full rendered prompt content is delivered only to the LLM agent and is never displayed on screen.
 `/req-references` is non-agentic: it executes directly without starting an LLM session or
-creating a worktree. `/req-audit` is non-agentic too: it loads the effective static-check configuration of the audited
-project base (an optional `--prj-base <path>` argument, otherwise the current directory), verifies on the operating system the
-installation of every configured `Command` checker executable through the same resolution used by static-check execution, and
-writes into the editor one table of all configured static checkers grouped by language with the columns `language`,
-`static-check`, and `installed` (or a documented line when no checker is configured). `/req-print-result` reprints the final-output notification of the last completed agentic workflow through
-one info notification; parameter-less `/req-continue` prints captured Next-Workflow data into the
-editor; a parameterized `/req-continue` delegates to the selected captured command, which owns its own orchestration.
+creating a worktree. `/req-audit` is non-agentic too: it anchors the audited project base to the live cwd (accepting no
+arguments and rejecting `--prj-base` or `--base`), loads the effective static-check configuration from `<base-path>/.usereq.config`
+without mutating persisted configuration, verifies on the operating system the installation of every configured `Command`
+checker executable through the same resolution used by static-check execution, and delivers via the UI-notification channel
+one rounded table of all configured static checkers grouped by language with the columns `language`, `static-check`, and
+`installed` (or a documented line when no checker is configured). `/req-print-result` reprints the final-output notification
+of the last completed agentic workflow through one info notification; parameter-less `/req-continue` delivers the captured
+Next-Workflow command table via one info notification; a parameterized `/req-continue` delegates to the selected captured
+command, which owns its own orchestration.
 
 > **Clean context between commands** — every `/req-*` orchestration keeps the session context content in place when it
 > completes, so a subsequent command continues with the retained transcript. It is therefore recommended to start a new
@@ -140,8 +142,8 @@ editor; a parameterized `/req-continue` delegates to the selected captured comma
 | `/req-workflow` | Write a `WORKFLOW.md` using the project's source code | none |
 | `/req-flowchart` | Write a `FLOWCHART.md` using the project's source code | `REQUIREMENTS.md`, `WORKFLOW.md`, `REFERENCES.md` |
 | `/req-wtd` | Restore the base path, switch to the main branch, and remove the current or generated worktree (non-agentic) | none |
-| `/req-audit` | Audit the installation of configured static checker executables (non-agentic; optional `--prj-base <path>`; writes the grouped `language`/`static-check`/`installed` table into the editor) | none |
-| `/req-continue` | Continue the previous agentic workflow with a captured Next-Workflow command: with an integer ordinal, dispatch the captured command of that rank with its captured input text; without arguments, print the captured Next-Workflow command table into the editor | depends on the delegated command |
+| `/req-audit` | Audit the installation of configured static checker executables (non-agentic; anchored to the live cwd project base; accepts no arguments; delivers the grouped `language`/`static-check`/`installed` table via UI notification) | none |
+| `/req-continue` | Continue the previous agentic workflow with a captured Next-Workflow command: with an integer ordinal, dispatch the captured command of that rank with its captured input text; without arguments, deliver the captured Next-Workflow command table via UI notification | depends on the delegated command |
 | `/req-print-result` | Re-print the retained final-output notification of the last completed agentic workflow exactly as it was emitted (non-agentic) | none |
 
 Bundled prompts substitute project-derived values through `%%` placeholders, including `%%SRC_PATHS%%` (configured source directories), `%%ARGS%%` (command arguments), `%%PROMPT%%` (command name), `%%COMMIT%%` (git commit or read-only instruction), and `%%CONTEXT_FILES%%` (the canonical docs, when the corresponding context-file toggles are enabled in the settings menu).
@@ -162,6 +164,7 @@ Click to zoom flowchart image.
 
 ```text
 .
+├── .usereq.config               # project-local overrides (docs-dir, tests-dir, src-dir, static-check; omitted when default-only)
 ├── usereq/                      # configured docs-dir (default)
 │   └── docs/
 │       ├── REQUIREMENTS.md      # Software Requirements Specification (SRS)
@@ -172,19 +175,21 @@ Click to zoom flowchart image.
 ├── tests/                       # unit tests suite
 ├── scripts/                     # release/build gate, debug harness, launcher, prompt updater
 ├── images/                      # project assets (flowchart, logo)
-└── ~/.config/pi-usereq/         # global configuration (outside the repo)
-    └── config.json              # the only configuration file, shared by every project
+└── ~/.config/pi-usereq/         # cross-project global configuration (outside the repo)
+    └── config.json              # global overrides (context-files, tools, git, debug, notifications)
 ```
 
-The documentation directory, unit-tests directory, and source directories are configurable via the
-[settings menu](#extension-usage) (defaults: `usereq/docs`, `tests`, `src`) and are stored in the global
-configuration file, so the same values apply to every project on which pi-usereq is used.
+Configuration is split across two JSON files with default-transparent persistence (values equal to their shipped defaults
+are omitted on save and removed when restored to defaults):
 
-pi-usereq handles one global configuration file only. It never writes a project-local configuration file
-and never loads parameter values from one. When a legacy project-local `.pi-usereq.json` exists under the
-project base, the first configuration load moves its persisted values (directories, context-file toggles, and
-per-language static-check enablement) into `~/.config/pi-usereq/config.json` and then deletes the local file;
-a malformed legacy file aborts the load with an error and leaves both files unchanged.
+- **Project-local configuration (`<base-path>/.usereq.config`)**, anchored to the live cwd, stores only non-default overrides
+  for `docs-dir` (default `"usereq/docs"`), `tests-dir` (default `"tests"`), `src-dir` (default `["src"]`), and
+  `static-check` (per-language `enabled` and `checkers`). When all local settings match their defaults, `.usereq.config` is
+  not created (or is removed if empty).
+- **Global configuration (`~/.config/pi-usereq/config.json`)** stores only non-default overrides for all remaining
+  cross-project settings (`context-files-*`, `enabled-tools`, `AUTO_GIT_COMMIT`, `GIT_WORKTREE_*`, `DEBUG_*`, `notify-*`,
+  and `PI_NOTIFY_*`). Directory and `static-check` keys are managed exclusively in `.usereq.config`, are ignored if present
+  in `config.json`, and no legacy migration is performed.
 
 
 ## Install/Uninstall
@@ -220,7 +225,7 @@ Static checkers are not bundled or installed by pi-usereq. `req-static-check`, `
 - macOS: `brew install cppcheck clang-format`
 - Arch: `sudo pacman -S cppcheck clang`
 
-Every executed checker is printed as one block of the static-check report: the `# Static-Check(...)` header with the complete executed command line (checker, arguments, and the paths or files it runs on), `Result: OK` or `Result: FAIL` followed by the captured output, and one empty line.
+Every executed checker is printed as one block of the static-check report: the `# Static-Check(...)` header with the complete executed command line (checker, arguments, and the paths or files it runs on), captured output fenced in triple backticks when non-empty, `Result: OK` or `Result: ERROR`, and one empty line.
 - Windows: `choco install cppcheck llvm` or `scoop install cppcheck llvm`
 - Rust toolchain (provides `cargo` for the default `cargo clippy` and `cargo geiger` checkers): https://rustup.rs ; optional `cargo geiger` support: `cargo install cargo-geiger`
 
@@ -244,9 +249,8 @@ Or, for a global npm installation, run the management CLI, which removes the glo
 pi-usereq --uninstall
 ```
 
-Then reload pi. Optionally delete the persisted configuration file `~/.config/pi-usereq/config.json`.
-A legacy project-local `.pi-usereq.json` left by an earlier version is migrated into the global file and
-removed the next time pi-usereq loads the configuration for that project.
+Then reload pi. Optionally delete the global configuration file `~/.config/pi-usereq/config.json` and any project-local
+`<base-path>/.usereq.config` files you created.
 
 
 ## Extension Usage
@@ -356,42 +360,48 @@ Management commands are dispatched before the analysis flags; an empty invocatio
 
 `--upgrade` updates through the pi CLI (`pi update npm:pi-usereq` by default; with `--dev`/`--develop` it resolves the latest GitHub release tag and runs `pi install git:github.com/Ogekuri/PI-useReq@<tag>`, aborting with an error when the release probe fails), skips the update when the npm channel is already latest, and reconciles a different installed source with `pi remove` plus `pi install`; `--force` only skips that already-latest gate (the pi CLI `--force` option affects its own self-update path and adds no forced-reinstall semantics for extension packages). `--uninstall` runs `npm uninstall -g pi-usereq` and removes the deployed launcher links.
 
-The additive configuration CLI reads and writes the same global scope as the settings menu. Paths are case-sensitive, colon-separated, and rooted at `Global` (`~/.config/pi-usereq/config.json`); no project-local scope exists. Array tokens support `:append`, `:+`, `:insert:<Idx>`, `:<Idx>`, and `:<Idx>:<Field>`:
+The additive configuration CLI reads and writes the same `Global` (`~/.config/pi-usereq/config.json`) and `Local`
+(`<base-path>/.usereq.config`) scopes as the settings menu. Paths are case-sensitive, colon-separated, and rooted at `Global`
+or `Local` (`docs-dir`, `tests-dir`, `src-dir`, and `static-check` live under `Local`; all remaining parameters live under
+`Global`). Array tokens support `:append`, `:+`, `:insert:<Idx>`, `:<Idx>`, and `:<Idx>:<Field>`:
 
 ```text
 --print [Path]        # deterministic tree with current values and default/custom status
 --info [Path]         # schema documentation, allowed values, and ready-to-use commands
 --print-raw           # unmodified global configuration file bytes
 --get Path            # undecorated JSON value
---set Path VALUE      # typed mutation; silent on success
---unset Path          # restore a default, remove a row, or reset an optional field
---write-config        # materialize absent schema defaults into the global configuration file, preserving persisted values
+--set Path VALUE      # typed mutation with default pruning; silent on success
+--unset Path          # restore a default (pruning default-equal keys), remove a row, or reset an optional field
+--write-config        # materialize absent schema defaults into both Global and Local (.usereq.config) files, preserving persisted values
 ```
 
 ```bash
-pi-usereq --get Global:docs-dir
-pi-usereq --set Global:docs-dir documentation
-pi-usereq --set Global:src-dir:+ lib
+pi-usereq --get Local:docs-dir
+pi-usereq --set Local:docs-dir documentation
+pi-usereq --set Local:src-dir:+ lib
+pi-usereq --print Local
+pi-usereq --info Local:static-check:Python:checkers
 pi-usereq --print Global
-pi-usereq --info Global:static-check:Python:checkers
 ```
 
 ### Settings Menu (`/pi-usereq`)
 
-The interactive configuration menu exposes every user-facing setting; changes are persisted automatically:
+The interactive configuration menu exposes every user-facing setting, anchored to the live cwd; non-default changes are
+persisted automatically while values restored to defaults are pruned from the corresponding file:
 
-- **Document directory** — `docs-dir` (default `usereq/docs`) used for the canonical documents.
-- **Source-code directories** — `src-dir` (default `["src"]`) used by the analysis tools.
-- **Unit tests directory** — `tests-dir` (default `tests`).
+- **Document directory** — `docs-dir` (default `usereq/docs`, stored in `<base-path>/.usereq.config` when non-default) used for the canonical documents.
+- **Source-code directories** — `src-dir` (default `["src"]`, stored in `<base-path>/.usereq.config` when non-default) used by the analysis tools.
+- **Unit tests directory** — `tests-dir` (default `tests`, stored in `<base-path>/.usereq.config` when non-default).
 - **Context Files** — toggles to inject `REQUIREMENTS.md`, `REFERENCES.md`, and `WORKFLOW.md` into the prompt context through `%%CONTEXT_FILES%%`. Each toggle shows the measured file size (`<chars>c/<tokens>t`) plus its occupancy share, and the summary row appends the overall `[<percent>% context]` suffix. It is recommended to keep all three toggles enabled (`requirements:on • references:on • workflow:on`) so the analysis commands receive the canonical documents in their context.
 - **Auto git commit** — `enable` (default) injects git commit instructions into every prompt; `disable` forces read-only git behavior (`git_read-only.md`) and turns worktree orchestration off.
 - **Git worktree** / **Worktree prefix** — enable/disable prompt-command worktree isolation and set the name prefix (default `PI-useReq-`).
-- **Language static code checkers** — per-language `enable`/`disable` flags and the `Command`-module checker definitions (view/remove/reset with confirmation).
-- **Enable tools** — the subset of configurable startup tools activated for the project: the `files-*` and project tools plus the embedded pi tools (`read`, `bash`, `edit`, `write` enabled by default; `find`, `grep`, `ls` configurable and disabled by default).
+- **Language static code checkers** — project-local (`<base-path>/.usereq.config`) per-language `enable`/`disable` flags and `Command`-module checker definitions (view/remove/reset with confirmation); entries equal to shipped defaults are pruned on save.
+- **Enable tools** — the subset of configurable startup tools activated for the project: the 12 `req-*` custom tools plus the embedded pi tools (`read`, `bash`, `powershell`, `edit`, `write`, `grep`, `find`, `ls`, and `codemode` enabled by default; `tool_search` configurable and disabled by default).
 - **Notifications** — command-notify, sound, and Pushover settings with per-event routing (completed/interrupted/failed). Non-agentic `/req-references`, `/req-audit`, and `/req-wtd` runs never dispatch command-notify, sound, or Pushover effects.
-- **Debug** — debug logging: global enablement, prompt-content logging (`Enable debug prompts` plus `Log path for prompts`), log file, log-on-status filter, status-change/workflow-event toggles, enabled tools/prompts, and `Enable debug commands for tools`.
-- **Show configuration** — write the exact global config file contents into the editor.
-- **Reset defaults** — restore the default configuration with a confirmation preview.
+- **Debug** — debug logging: global enablement, prompt-content logging (`Enable debug prompts` plus `Log path for prompts`), `Generated log files` reference row, `Enable debug commands for tools`, `Log on status` workflow-state multi-select filter, status-change/workflow-event toggles, and enabled tools/prompts.
+- **Show local configuration** — persist pending changes, close the menu, and write the persisted `<base-path>/.usereq.config` text (or `{}` when pruned absent) into the editor.
+- **Show global configuration** — persist pending changes, close the menu, and write the persisted `~/.config/pi-usereq/config.json` text into the editor.
+- **Reset defaults** — restore the default local and global configuration with a confirmation preview.
 
 ### Extension Side Features
 
@@ -410,11 +420,11 @@ The extension plays a bundled sound effect when a prompt ends (completed, interr
 
 #### Status Bar
 
-The extension renders a status field in the pi status line showing: extension identity, workflow state (`idle`/`checking`/`running`/`merging`/`done`/`warning`/`error`, prefixed with the active request name while an orchestration runs, e.g. `analyze ➔ running`), current branch, context-usage gauge, elapsed timers (running orchestration, accumulated context, and session total), and the active sound level.
+The extension renders a status field in the pi status line showing: extension identity, workflow state (`idle`/`checking`/`running`/`merging`/`done`/`warning`/`error`, prefixed with the active request name while an orchestration runs, e.g. `analyze ➔ running`), current branch, context-usage gauge, active tool count (`tool`), enabled static-check language count (`check`), elapsed timers (running orchestration, accumulated context, and session total), and the active sound level.
 
 #### Debug
 
-- Config-gated slash commands that run the project tools and write the output into the editor: `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, `debug-tokens`.
+- Config-gated slash commands that run the project tools and notify the tool output in the main window: `debug-compress`, `debug-references`, `debug-static-check`, `debug-summarize`, `debug-tokens`.
 - Standalone debug harness: `scripts/pi-usereq-debug.sh` (bash wrapper) and `scripts/debug-extension.ts` with subcommands `inspect`, `session-start`, `command`, `tool`, and `sdk-smoke`.
 - Debug logging writes JSON entries into one `<project>-<branch>-<timestamp>-<command>-debug.json` file under `Log path for prompts` (`DEBUG_PROMPTS_LOG_PATH`), filtered by prompt/tool name and workflow status; the JSON log filename is derived per run and is not user-configurable.
 - **Prompt content logging** — when both `Debug` and `Enable debug prompts` are enabled (the `Debug > Enable debug prompts` menu entry), the exact rendered prompt delivered to the LLM agent through `sendMessage`/`sendUserMessage` is saved under `Log path for prompts` (`DEBUG_PROMPTS_LOG_PATH`, default `/tmp/PI-useReq`). Every debug file of one run is prefixed `<project>-<branch>-<timestamp>-<command>`, reusing exactly the components of the run's generated worktree/branch name without the configured worktree prefix (e.g. `GAlias-work-20261119083733-req-implement-request.md` and `GAlias-work-20261119083733-req-implement-prompt.md` for a run launched from branch `work` of the `GAlias` repository). The `-prompt.md` file is byte-identical to the rendered prompt delivered to the model; the `-request.md` file contains the exact on-screen command invocation summary. Prompt logging depends only on the global `Debug` flag plus `Enable debug prompts` (it is exempt from the `Log on status` workflow filter); nothing is written while `Debug` is disabled. Relative log paths resolve against the project root, and trailing slashes are stripped from the configured path.
@@ -459,7 +469,7 @@ The extension renders a status field in the pi status line showing: extension id
 
 ## Note on Git usage
 
-This section describes the Git behavior of the `req-*` commands. The commands own their git workflow: every prompt-backed `req-*` command plus `/req-references` validates the repository before dispatch (`/req-print-result` and parameter-less `/req-continue` perform no git validation; a parameterized `/req-continue` inherits the validation of the delegated command), and finalization happens at the end of each worktree-backed run.
+This section describes the Git behavior of the `req-*` commands. The commands own their git workflow: every prompt-backed `req-*` command plus `/req-references` validates the repository before dispatch (`/req-audit`, `/req-print-result`, and parameter-less `/req-continue` perform no git validation; a parameterized `/req-continue` inherits the validation of the delegated command), and finalization happens at the end of each worktree-backed run.
 
 - Required state before execution (every prompt-backed `req-*` command plus `/req-references`):
   - The project must be inside a git work tree with a **clean tracked working tree** (`git status --porcelain` empty; the configured debug-log file is ignored by the validation).
