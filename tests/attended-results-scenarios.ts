@@ -20,6 +20,7 @@ import {
 import {
   initFixtureRepo,
   readGlobalConfigJson,
+  readProjectConfigJson,
   runNodeCli,
 } from "./helpers.js";
 
@@ -451,12 +452,14 @@ function buildProjectScenarios(): AttendedScenario[] {
           cleanup: () => removePath(projectBase),
           postAssert: () => {
             const defaultConfig = getDefaultConfig(projectBase);
-            const globalPayload = readGlobalConfigJson() as unknown as Record<string, unknown>;
-            assert.equal((globalPayload["static-check"] as Record<string, any>).Python.enabled, "enable");
-            assert.deepEqual((globalPayload["static-check"] as Record<string, any>).Python.checkers, [
+            const localPayload = readProjectConfigJson(projectBase) as unknown as Record<string, unknown>;
+            assert.ok(localPayload, "expected .usereq.config to persist non-default static-check entry");
+            assert.equal((localPayload["static-check"] as Record<string, any>).Python.enabled, "enable");
+            assert.deepEqual((localPayload["static-check"] as Record<string, any>).Python.checkers, [
               ...defaultConfig["static-check"].Python.checkers,
               { module: "Command", cmd: "git", params: ["--version"] },
             ]);
+            assert.equal(Object.hasOwn(readGlobalConfigJson(), "static-check"), false);
           },
         };
       },

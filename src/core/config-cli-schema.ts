@@ -1,14 +1,15 @@
 /**
  * @file
  * @brief Defines the canonical configuration CLI schema plus typed path operations.
- * @details Supplies one strict schema for the additive `--get`, `--set`, `--unset`, `--print`, and `--info` commands over the single global configuration scope. Defaults derive from `getDefaultConfig(...)` and enum domains derive from the existing configuration inventories, so the CLI never keeps a diverging parameter list. The module resolves case-sensitive colon paths, parses typed input, validates whole payloads, projects payloads onto the schema, and applies mutations to in-memory scope payloads. Runtime is O(n) in schema node count plus payload size. No filesystem writes occur here.
- * @satisfies REQ-533, REQ-535, REQ-536, REQ-541, REQ-545, REQ-546, REQ-551, REQ-556, REQ-561, REQ-562
+ * @details Supplies one strict schema for the additive `--get`, `--set`, `--unset`, `--print`, and `--info` commands over the `Local` (`<base-path>/.usereq.config`) and `Global` (`~/.config/pi-usereq/config.json`) configuration scopes. Defaults derive from `getDefaultConfig(...)` and enum domains derive from the existing configuration inventories, so the CLI never keeps a diverging parameter list. The module resolves case-sensitive colon paths, parses typed input, validates whole payloads, projects payloads onto the schema, and applies default-pruning mutations to in-memory scope payloads. Runtime is O(n) in schema node count plus payload size. No filesystem writes occur here.
+ * @satisfies REQ-533, REQ-535, REQ-536, REQ-541, REQ-545, REQ-546, REQ-551, REQ-556, REQ-561, REQ-562, REQ-693, REQ-954, REQ-955
  */
 
 import {
   DEFAULT_STATIC_CHECK_LANGUAGES,
   getDefaultConfig,
   getPersistedGlobalConfigPayload,
+  getPersistedLocalConfigPayload,
 } from "./config.js";
 import { DEBUG_PROMPT_NAMES, DEBUG_WORKFLOW_STATES } from "./debug-runtime.js";
 import { ReqError } from "./errors.js";
@@ -17,10 +18,10 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 
 /**
  * @brief Enumerates the supported configuration scopes.
- * @details Narrows the configuration CLI to the single global scope used by `~/.config/pi-usereq/config.json`; no project-local scope exists. The alias is compile-time only and introduces no runtime cost.
- * @satisfies REQ-533
+ * @details Distinguishes the project-local `<base-path>/.usereq.config` scope (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) from the cross-project global `~/.config/pi-usereq/config.json` scope. The alias is compile-time only and introduces no runtime cost.
+ * @satisfies REQ-533, REQ-955
  */
-export type ConfigScope = "global";
+export type ConfigScope = "local" | "global";
 
 /**
  * @brief Enumerates supported parameter value kinds.
@@ -114,11 +115,12 @@ export type ConfigTarget =
   | { type: "array-insert"; scope: ConfigScope; parameter: ConfigSchemaParameter; index: number };
 
 /**
- * @brief Stores one mutable configuration scope state.
- * @details Keys the projected global payload used by read and mutation commands so a single invocation can resolve any schema path. The interface is compile-time only and introduces no runtime cost.
+ * @brief Stores one mutable configuration scope state pair.
+ * @details Keys the projected local and global payloads used by read and mutation commands so a single invocation can resolve any schema path. The interface is compile-time only and introduces no runtime cost.
  * @satisfies REQ-533
  */
 export interface ConfigScopeState {
+  local: Record<string, unknown>;
   global: Record<string, unknown>;
 }
 
@@ -257,15 +259,16 @@ const STATIC_CHECK_FIELDS: ConfigSchemaField[] = [
 let schemaDefaultsCache: ConfigScopeState | undefined;
 
 /**
- * @brief Resolves the projected default payloads for the global scope.
+ * @brief Resolves the projected default payloads for both scopes.
  * @details Derives defaults from the canonical `getDefaultConfig(...)` composition rather than duplicating literals. Runtime is O(n) on the first call in config size and O(1) afterwards. Side effect: initializes the module-local cache.
- * @return {ConfigScopeState} Projected default payload keyed by scope.
+ * @return {ConfigScopeState} Projected default payloads keyed by scope.
  * @satisfies REQ-562
  */
 function getSchemaDefaults(): ConfigScopeState {
   if (!schemaDefaultsCache) {
     const defaultConfig = getDefaultConfig("");
     schemaDefaultsCache = {
+      local: getPersistedLocalConfigPayload(defaultConfig),
       global: getPersistedGlobalConfigPayload(defaultConfig),
     };
   }
@@ -346,13 +349,53 @@ function setAtPath(target: Record<string, unknown>, keys: readonly string[], val
 }
 
 /**
+ * @brief Removes one nested key chain from a payload and cleans up empty ancestor objects.
+ * @details Walks down the key chain, deletes the leaf key when present, and removes any intermediate plain objects that become empty so pruned payloads leave no hollow containers behind. Runtime is O(k) in key depth. Side effect: mutates `target`.
+ * @param[in,out] target {Record<string, unknown>} Payload root to mutate.
+ * @param[in] keys {readonly string[]} Key chain to delete.
+ * @return {void} No return value.
+ * @satisfies REQ-693, REQ-954
+ */
+function deleteAtPath(target: Record<string, unknown>, keys: readonly string[]): void {
+  if (keys.length === 0) {
+    return;
+  }
+  const parents: Array<{ object: Record<string, unknown>; key: string }> = [];
+  let current: Record<string, unknown> = target;
+  for (let index = 0; index < keys.length - 1; index += 1) {
+    const key = keys[index]!;
+    const next = current[key];
+    if (!isPlainObject(next)) {
+      return;
+    }
+    parents.push({ object: current, key });
+    current = next;
+  }
+  const leafKey = keys[keys.length - 1]!;
+  if (!Object.hasOwn(current, leafKey)) {
+    return;
+  }
+  delete current[leafKey];
+  for (let index = parents.length - 1; index >= 0; index -= 1) {
+    const parent = parents[index]!;
+    const child = parent.object[parent.key];
+    if (isPlainObject(child) && Object.keys(child).length === 0) {
+      delete parent.object[parent.key];
+    } else {
+      break;
+    }
+  }
+}
+
+/**
  * @brief Resolves the scope token rendered as the top-level section identifier.
- * @details Emits the documented capitalised `Global` section token identifying the single persisted scope. Runtime is O(1). No external state is mutated.
+ * @details Maps each persisted scope onto the documented capitalised section token (`Local` or `Global`). Runtime is O(1). No external state is mutated.
+ * @param[in] scope {ConfigScope} Configuration scope.
  * @return {string} Top-level section token.
  * @satisfies REQ-533
  */
-function getScopeToken(): string {
-  return "Global";
+function getScopeToken(scope: ConfigScope): string {
+  return scope === "local" ? "Local" : "Global";
 }
 
 /**
@@ -384,7 +427,7 @@ function createParameter(input: {
   return {
     kind: "parameter",
     token: input.token,
-    path: [getScopeToken(), ...input.access].join(":"),
+    path: [getScopeToken(input.scope), ...input.access].join(":"),
     scope: input.scope,
     access: [...input.access],
     description: input.description,
@@ -403,10 +446,10 @@ function createParameter(input: {
 }
 
 /**
- * @brief Builds the per-language static-check sections.
- * @details Emits one fixed-schema branch per documented language holding the persisted `enabled` leaf and the persisted `checkers` array of the global scope. Runtime is O(l). No external state is mutated.
+ * @brief Builds the per-language static-check sections for the project-local scope.
+ * @details Emits one fixed-schema branch per documented language holding the persisted `enabled` leaf and the persisted `checkers` array under `Local:static-check`. Runtime is O(l). No external state is mutated.
  * @return {ConfigSchemaSection[]} Ordered language sections.
- * @satisfies REQ-249, REQ-541, REQ-562
+ * @satisfies REQ-249, REQ-541, REQ-562, REQ-955
  */
 function createStaticCheckLanguageSections(): ConfigSchemaSection[] {
   return DEFAULT_STATIC_CHECK_LANGUAGES.map((language) => {
@@ -414,13 +457,13 @@ function createStaticCheckLanguageSections(): ConfigSchemaSection[] {
     return {
       kind: "section",
       token: language,
-      path: `${getScopeToken()}:static-check:${language}`,
-      scope: "global",
+      path: `${getScopeToken("local")}:static-check:${language}`,
+      scope: "local",
       access: languageAccess,
       description: `${language} static-check configuration.`,
       children: [
         createParameter({
-          scope: "global",
+          scope: "local",
           token: "enabled",
           access: [...languageAccess, "enabled"],
           description: `Static-check enablement for ${language}.`,
@@ -432,7 +475,7 @@ function createStaticCheckLanguageSections(): ConfigSchemaSection[] {
           example: "disable",
         }),
         createParameter({
-          scope: "global",
+          scope: "local",
           token: "checkers",
           access: [...languageAccess, "checkers"],
           description: `Configured ${language} static-check command entries.`,
@@ -449,17 +492,17 @@ function createStaticCheckLanguageSections(): ConfigSchemaSection[] {
 
 /**
  * @brief Builds the complete canonical configuration schema tree.
- * @details Composes the single `Global` scope in persisted-key order, including the fixed-schema `static-check` dictionary branches, and memoizes the result. Runtime is O(n) on the first call in schema size and O(1) afterwards. No external state is mutated beyond the module-local cache.
+ * @details Composes the `Global` (`~/.config/pi-usereq/config.json`) and `Local` (`<base-path>/.usereq.config`) scopes in persisted-key order, placing `docs-dir`, `tests-dir`, `src-dir`, and the fixed-schema `static-check` dictionary branches under `Local`, and memoizes the result. Runtime is O(n) on the first call in schema size and O(1) afterwards. No external state is mutated beyond the module-local cache.
  * @return {ConfigSchemaSection[]} Top-level schema sections.
- * @satisfies REQ-533, REQ-541, REQ-562
+ * @satisfies REQ-533, REQ-541, REQ-562, REQ-955
  */
 export function getConfigSchema(): ConfigSchemaSection[] {
   if (configSchemaCache) {
     return configSchemaCache;
   }
-  const globalChildren: ConfigSchemaNode[] = [
+  const localChildren: ConfigSchemaNode[] = [
     createParameter({
-      scope: "global",
+      scope: "local",
       token: "docs-dir",
       access: ["docs-dir"],
       description: "Documentation directory relative to the project root.",
@@ -470,7 +513,7 @@ export function getConfigSchema(): ConfigSchemaSection[] {
       example: "documentation",
     }),
     createParameter({
-      scope: "global",
+      scope: "local",
       token: "tests-dir",
       access: ["tests-dir"],
       description: "Unit-test directory relative to the project root.",
@@ -481,7 +524,7 @@ export function getConfigSchema(): ConfigSchemaSection[] {
       example: "spec",
     }),
     createParameter({
-      scope: "global",
+      scope: "local",
       token: "src-dir",
       access: ["src-dir"],
       description: "Source-code directories relative to the project root.",
@@ -491,6 +534,17 @@ export function getConfigSchema(): ConfigSchemaSection[] {
       itemNonEmpty: true,
       example: "lib",
     }),
+    {
+      kind: "section",
+      token: "static-check",
+      path: "Local:static-check",
+      scope: "local",
+      access: ["static-check"],
+      description: "Project-local static-check enablement and Command checker entries per language.",
+      children: createStaticCheckLanguageSections(),
+    },
+  ];
+  const globalChildren: ConfigSchemaNode[] = [
     createParameter({
       scope: "global",
       token: "context-files-requirements",
@@ -521,15 +575,6 @@ export function getConfigSchema(): ConfigSchemaSection[] {
       fallbackDefault: true,
       example: false,
     }),
-    {
-      kind: "section",
-      token: "static-check",
-      path: "Global:static-check",
-      scope: "global",
-      access: ["static-check"],
-      description: "Static-check enablement and Command checker entries per language.",
-      children: createStaticCheckLanguageSections(),
-    },
     createParameter({
       scope: "global",
       token: "enabled-tools",
@@ -919,15 +964,24 @@ export function getConfigSchema(): ConfigSchemaSection[] {
       path: "Global",
       scope: "global",
       access: [],
-      description: "Global configuration shared by every project.",
+      description: "Cross-project global configuration.",
       children: globalChildren,
+    },
+    {
+      kind: "section",
+      token: "Local",
+      path: "Local",
+      scope: "local",
+      access: [],
+      description: "Project-local directory and static-check configuration.",
+      children: localChildren,
     },
   ]);
 }
 
 /**
- * @brief Resolves the top-level `Global` schema section.
- * @details Looks up the single `Global` section from the cached schema. Runtime is O(1). No external state is mutated.
+ * @brief Resolves one top-level schema section by scope.
+ * @details Looks up the `Local` or `Global` section from the cached schema. Runtime is O(1). No external state is mutated.
  * @param[in] scope {ConfigScope} Configuration scope.
  * @return {ConfigSchemaSection} Matching top-level section.
  * @satisfies REQ-533
@@ -1215,14 +1269,14 @@ export function mergeScopeAbsentDefaults(
 }
 
 /**
- * @brief Builds the sparse write payload of one `--set` or `--unset` mutation.
- * @details Starts from a detached clone of the raw persisted payload so absent parameter chains stay absent, writes the projected post-mutation value into every chain present in the raw payload, and additionally writes only chains whose value the requested operation changed relative to the pre-mutation payload; unknown raw keys are preserved verbatim. Runtime is O(n) in schema node count plus clone size. No external state is mutated beyond the returned clone.
+ * @brief Builds the sparse, default-pruned write payload of one `--set` or `--unset` mutation.
+ * @details Starts from a detached clone of the raw persisted payload so absent parameter chains stay absent and unknown raw keys stay verbatim, removes every parameter chain whose post-mutation value equals its documented default (with per-language static-check grouping so a customized language keeps both `enabled` and `checkers` only when the language subtree differs from its default), and writes only non-default chains that were already persisted or changed by the operation. Runtime is O(n) in schema node count plus clone size. No external state is mutated beyond the returned clone.
  * @param[in] scope {ConfigScope} Owning configuration scope.
  * @param[in] projectedPayload {Record<string, unknown>} Schema-projected post-mutation scope payload.
  * @param[in] beforePayload {Record<string, unknown>} Schema-projected pre-mutation scope payload.
  * @param[in] rawPayload {Record<string, unknown> | undefined} Raw persisted payload; `undefined` yields an empty base.
- * @return {Record<string, unknown>} Sparse payload holding every persisted chain plus operation-changed chains only.
- * @satisfies REQ-693
+ * @return {Record<string, unknown>} Sparse, default-pruned payload holding only non-default persisted or changed chains plus unknown keys.
+ * @satisfies REQ-693, REQ-954
  */
 export function buildScopeMutationWritePayload(
   scope: ConfigScope,
@@ -1232,9 +1286,20 @@ export function buildScopeMutationWritePayload(
 ): Record<string, unknown> {
   const raw = rawPayload ?? {};
   const written = structuredClone(raw);
+  const defaultScopePayload = getSchemaDefaults()[scope];
+  const staticCheckLanguages = new Set<string>();
   for (const parameter of collectScopeParameters(getScopeSection(scope))) {
+    if (scope === "local" && parameter.access[0] === "static-check" && parameter.access.length >= 2) {
+      staticCheckLanguages.add(parameter.access[1]!);
+      continue;
+    }
     const afterValue = getAtPath(projectedPayload, parameter.access);
     if (afterValue === undefined) {
+      continue;
+    }
+    const defaultValue = getAtPath(defaultScopePayload, parameter.access);
+    if (isSameSchemaValue(afterValue, defaultValue)) {
+      deleteAtPath(written, parameter.access);
       continue;
     }
     const rawValue = getAtPath(raw, parameter.access);
@@ -1242,6 +1307,21 @@ export function buildScopeMutationWritePayload(
       continue;
     }
     setAtPath(written, parameter.access, structuredClone(afterValue));
+  }
+  for (const language of staticCheckLanguages) {
+    const languageChain = ["static-check", language];
+    const afterLanguage = getAtPath(projectedPayload, languageChain);
+    const defaultLanguage = getAtPath(defaultScopePayload, languageChain);
+    if (afterLanguage === undefined || isSameSchemaValue(afterLanguage, defaultLanguage)) {
+      deleteAtPath(written, languageChain);
+      continue;
+    }
+    const rawLanguage = getAtPath(raw, languageChain);
+    const beforeLanguage = getAtPath(beforePayload, languageChain);
+    if (rawLanguage === undefined && isSameSchemaValue(afterLanguage, beforeLanguage)) {
+      continue;
+    }
+    setAtPath(written, languageChain, structuredClone(afterLanguage));
   }
   return written;
 }

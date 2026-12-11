@@ -1,17 +1,18 @@
 /**
  * @file
  * @brief Implements the additive pi-usereq configuration CLI.
- * @details Dispatches the leading `--print`, `--info`, `--print-raw`, `--get`, `--set`, `--unset`, and `--write-config` commands over the canonical configuration schema. Loads the single global scope through the shared configuration loader, bootstraps a missing global JSON file from schema defaults, renders `--print` and `--info` through one deterministic tree renderer, persists mutations through an atomic same-directory temporary-file replace while keeping absent parameter chains absent, and materializes absent effective defaults through `--write-config` without ever overwriting persisted values. Existing menu, prompt-command, and agent-tool behavior is untouched. Runtime is dominated by configuration I/O plus O(n) rendering in node count. Side effects include global-config bootstrapping and atomic configuration writes.
- * @satisfies PRJ-010, DES-032, DES-034, DES-043, REQ-532, REQ-533, REQ-534, REQ-537, REQ-538, REQ-540, REQ-541, REQ-544, REQ-548, REQ-549, REQ-550, REQ-551, REQ-552, REQ-553, REQ-554, REQ-555, REQ-557, REQ-558, REQ-559, REQ-560, REQ-563, REQ-689, REQ-690, REQ-691, REQ-692, REQ-693
+ * @details Dispatches the leading `--print`, `--info`, `--print-raw`, `--get`, `--set`, `--unset`, and `--write-config` commands over the canonical configuration schema. Loads the `Local` (`<base-path>/.usereq.config`) and `Global` (`~/.config/pi-usereq/config.json`) scopes through the shared configuration loader, bootstraps a missing global JSON file from schema defaults, renders `--print` and `--info` through one deterministic tree renderer, persists mutations through an atomic same-directory temporary-file replace while keeping absent parameter chains absent and pruning default-equal values (removing `.usereq.config` when empty), and materializes absent effective defaults through `--write-config` without ever overwriting persisted values. Existing menu, prompt-command, and agent-tool behavior is untouched. Runtime is dominated by configuration I/O plus O(n) rendering in node count. Side effects include global-config bootstrapping and atomic configuration writes.
+ * @satisfies PRJ-010, DES-032, DES-034, DES-043, REQ-532, REQ-533, REQ-534, REQ-537, REQ-538, REQ-540, REQ-541, REQ-544, REQ-548, REQ-549, REQ-550, REQ-551, REQ-552, REQ-553, REQ-554, REQ-555, REQ-557, REQ-558, REQ-559, REQ-560, REQ-563, REQ-689, REQ-690, REQ-691, REQ-692, REQ-693, REQ-954, REQ-955, REQ-956
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import {
-  getDefaultConfig,
   getGlobalConfigPath,
   getPersistedGlobalConfigPayload,
+  getPersistedLocalConfigPayload,
+  getProjectConfigPath,
   loadConfig,
   normalizeConfigPaths,
   readConfigPayload,
@@ -38,6 +39,7 @@ import {
   type ConfigSchemaField,
   type ConfigSchemaParameter,
   type ConfigSchemaSection,
+  type ConfigScope,
   type ConfigScopeState,
   type ConfigTarget,
 } from "./config-cli-schema.js";
@@ -392,7 +394,7 @@ function buildParameterRenderNode(
 
 /**
  * @brief Builds the complete rendered root for one display command.
- * @details Emits the virtual `Application_Configuration` root with the documented heading and the single real `Global` scope section. Runtime is O(n) in schema node count. No external state is mutated.
+ * @details Emits the virtual `Application_Configuration` root with the documented heading and both real `Global` and `Local` scope sections. Runtime is O(n) in schema node count. No external state is mutated.
  * @param[in] state {ConfigScopeState} Mutable scope state.
  * @param[in] info {boolean} When `true`, build `--info` content.
  * @return {ConfigRenderRoot} Rendered display root.
@@ -436,16 +438,29 @@ function buildRequestedRenderRoot(
 
 /**
  * @brief Loads mutable scope state from the existing configuration loader.
- * @details Reuses `loadConfig(...)` plus the persisted global projection so reads and writes observe the same state as the existing menu and prompt-command interfaces. Runtime is dominated by configuration I/O. Side effects are limited to filesystem reads.
+ * @details Reuses `loadConfig(...)` plus the persisted local and global projections so reads and writes observe the same state as the existing menu and prompt-command interfaces. Runtime is dominated by configuration I/O. Side effects are limited to filesystem reads.
  * @param[in] base {string} Absolute project base path.
- * @return {ConfigScopeState} Mutable scope state.
- * @satisfies REQ-532, REQ-533
+ * @return {ConfigScopeState} Mutable scope state pair.
+ * @satisfies REQ-532, REQ-533, REQ-955
  */
 function loadConfigCliState(base: string): ConfigScopeState {
   const effective = normalizeConfigPaths(base, loadConfig(base));
   return {
+    local: getPersistedLocalConfigPayload(effective),
     global: getPersistedGlobalConfigPayload(effective),
   };
+}
+
+/**
+ * @brief Resolves the persisted file path owned by one scope.
+ * @details Uses `getProjectConfigPath(base)` (`<base-path>/.usereq.config`) for `local` and `getGlobalConfigPath()` (`~/.config/pi-usereq/config.json`) for `global`. Runtime is O(p) in path length. No external state is mutated.
+ * @param[in] scope {ConfigScope} Configuration scope.
+ * @param[in] base {string} Absolute project base path.
+ * @return {string} Absolute configuration file path.
+ * @satisfies REQ-533, REQ-955
+ */
+function resolveScopeWritePath(scope: ConfigScope, base: string): string {
+  return scope === "local" ? getProjectConfigPath(base) : getGlobalConfigPath();
 }
 
 /**
@@ -511,14 +526,14 @@ function atomicWriteJsonPayload(filePath: string, payload: Record<string, unknow
 }
 
 /**
- * @brief Initializes the global configuration file from schema defaults when missing.
- * @details Creates the parent directory and writes the documented default payload atomically when the global JSON file is absent, and leaves any existing valid file untouched while rejecting malformed JSON. Runtime is dominated by configuration I/O. Side effects include directory creation and conditional global-file creation.
- * @param[in] base {string} Absolute project base path.
+ * @brief Ensures the global configuration file exists as valid JSON without writing default-only keys.
+ * @details Creates the parent directory and writes an empty JSON object `{}` atomically when the global JSON file is absent so default-transparent persistence stays intact, and leaves any existing valid file untouched while rejecting malformed JSON. Runtime is dominated by configuration I/O. Side effects include directory creation and conditional global-file creation.
+ * @param[in] _base {string} Unused project base path retained for call-site shape.
  * @return {void} No return value.
  * @throws {ReqError} Throws when the existing global file is malformed or not a JSON object.
- * @satisfies REQ-534
+ * @satisfies REQ-534, REQ-954
  */
-function ensureGlobalConfigFile(base: string): void {
+function ensureGlobalConfigFile(_base: string): void {
   const globalPath = getGlobalConfigPath();
   if (fs.existsSync(globalPath)) {
     let payload: unknown;
@@ -532,8 +547,7 @@ function ensureGlobalConfigFile(base: string): void {
     }
     return;
   }
-  const defaults = getPersistedGlobalConfigPayload(getDefaultConfig(base));
-  atomicWriteJsonPayload(globalPath, projectScopePayload("global", defaults));
+  atomicWriteJsonPayload(globalPath, {});
 }
 
 /**
@@ -584,7 +598,7 @@ function assertPathArgument(candidate: string): void {
  * @satisfies REQ-560
  */
 function reconcileScopePolicy(target: ConfigTarget, payload: Record<string, unknown>): void {
-  if (payload.AUTO_GIT_COMMIT !== "disable") {
+  if (target.scope !== "global" || payload.AUTO_GIT_COMMIT !== "disable") {
     return;
   }
   const explicitlyAddressesWorktree = target.type === "section"
@@ -600,13 +614,17 @@ function reconcileScopePolicy(target: ConfigTarget, payload: Record<string, unkn
 
 /**
  * @brief Validates cross-field scope constraints before a write.
- * @details Enforces the Pushover credential prerequisite and the automatic-commit worktree policy so schema-valid payloads cannot encode unusable cross-field states. Runtime is O(1). No external state is mutated.
+ * @details Enforces the Pushover credential prerequisite and the automatic-commit worktree policy on the global scope so schema-valid payloads cannot encode unusable cross-field states. Runtime is O(1). No external state is mutated.
+ * @param[in] scope {ConfigScope} Configuration scope.
  * @param[in] payload {Record<string, unknown>} Candidate scope payload.
  * @return {void} No return value.
  * @throws {ReqError} Throws when a cross-field constraint fails.
  * @satisfies REQ-559, REQ-560
  */
-function validateCrossFieldConstraints(payload: Record<string, unknown>): void {
+function validateCrossFieldConstraints(scope: ConfigScope, payload: Record<string, unknown>): void {
+  if (scope !== "global") {
+    return;
+  }
   if (payload.AUTO_GIT_COMMIT === "disable" && payload.GIT_WORKTREE_ENABLED === "enable") {
     throw new ReqError(
       'Error: cannot enable "Global:GIT_WORKTREE_ENABLED" while "Global:AUTO_GIT_COMMIT" is "disable".',
@@ -628,29 +646,39 @@ function validateCrossFieldConstraints(payload: Record<string, unknown>): void {
 }
 
 /**
- * @brief Validates, projects, and atomically persists one mutated scope.
- * @details Applies scope policy, checks cross-field constraints, projects the payload onto the canonical schema, validates every leaf, reads the raw persisted payload, builds the sparse write payload holding only persisted chains plus operation-changed chains so absent parameter chains stay absent, and writes only the owning file when the sparse payload differs from the persisted payload. Runtime is dominated by configuration I/O. Side effects include conditional directory creation and atomic file replacement.
+ * @brief Validates, projects, default-prunes, and atomically persists one mutated scope.
+ * @details Applies scope policy, checks cross-field constraints, projects the payload onto the canonical schema, validates every leaf, reads the raw persisted payload, builds the sparse default-pruned write payload holding only non-default persisted or changed chains (removing `.usereq.config` when the pruned local payload is empty), and writes only the owning file when the resulting payload differs from the persisted payload. Runtime is dominated by configuration I/O. Side effects include conditional directory creation, atomic file replacement, or empty local-file cleanup.
  * @param[in] base {string} Absolute project base path.
  * @param[in] target {ConfigTarget} Resolved mutation target.
  * @param[in] payload {Record<string, unknown>} Mutated scope payload.
  * @param[in] beforePayload {Record<string, unknown>} Schema-projected pre-mutation scope payload used for change detection.
  * @return {void} No return value.
  * @throws {ReqError} Throws without writing when validation fails.
- * @satisfies REQ-535, REQ-537, REQ-559, REQ-560, REQ-561, REQ-693
+ * @satisfies REQ-535, REQ-537, REQ-559, REQ-560, REQ-561, REQ-693, REQ-954, REQ-955, REQ-956
  */
 function persistScopeMutation(
+  base: string,
   target: ConfigTarget,
   payload: Record<string, unknown>,
   beforePayload: Record<string, unknown>,
 ): void {
   reconcileScopePolicy(target, payload);
-  validateCrossFieldConstraints(payload);
+  validateCrossFieldConstraints(target.scope, payload);
   const projected = projectScopePayload(target.scope, payload);
   validateScopePayload(target.scope, projected);
-  const writePath = getGlobalConfigPath();
+  const writePath = resolveScopeWritePath(target.scope, base);
   const rawPayload = readConfigPayload(writePath);
   const writtenPayload = buildScopeMutationWritePayload(target.scope, projected, beforePayload, rawPayload);
-  if (JSON.stringify(writtenPayload) === JSON.stringify(rawPayload ?? {})) {
+  if (target.scope === "local" && Object.keys(writtenPayload).length === 0) {
+    if (fs.existsSync(writePath)) {
+      fs.rmSync(writePath, { force: true });
+    }
+    return;
+  }
+  if (rawPayload !== undefined && JSON.stringify(writtenPayload) === JSON.stringify(rawPayload)) {
+    return;
+  }
+  if (rawPayload === undefined && Object.keys(writtenPayload).length === 0) {
     return;
   }
   atomicWriteJsonPayload(writePath, writtenPayload);
@@ -713,23 +741,23 @@ function runSetCommand(base: string, configPath: string, rawValue: string): void
   const state = loadConfigCliState(base);
   const beforePayload = structuredClone(state[target.scope]);
   applyConfigSet(state, target, rawValue);
-  persistScopeMutation(target, state[target.scope], beforePayload);
+  persistScopeMutation(base, target, state[target.scope], beforePayload);
 }
 
 /**
  * @brief Executes one `--unset` command.
- * @details Resolves the canonical target, loads the scope state, snapshots the pre-mutation payload, restores the documented default or removes the addressed row or optional field in memory, validates and persists the owning scope atomically while keeping absent parameter chains absent, and writes nothing to stdout on success. Runtime is dominated by configuration I/O. Side effects include atomic configuration writes.
+ * @details Resolves the canonical target, loads the scope state, snapshots the pre-mutation payload, restores the documented default or removes the addressed row or optional field in memory, validates and persists the owning scope atomically while keeping absent parameter chains absent and pruning default-equal values, and writes nothing to stdout on success. Runtime is dominated by configuration I/O. Side effects include atomic configuration writes.
  * @param[in] base {string} Absolute project base path.
  * @param[in] configPath {string} Target canonical path.
  * @return {void} No return value.
- * @satisfies REQ-535, REQ-546, REQ-556, REQ-563, REQ-693
+ * @satisfies REQ-535, REQ-546, REQ-556, REQ-563, REQ-693, REQ-954
  */
 function runUnsetCommand(base: string, configPath: string): void {
   const target = resolveConfigTarget(configPath);
   const state = loadConfigCliState(base);
   const beforePayload = structuredClone(state[target.scope]);
   applyConfigUnset(state, target);
-  persistScopeMutation(target, state[target.scope], beforePayload);
+  persistScopeMutation(base, target, state[target.scope], beforePayload);
 }
 
 /**
@@ -746,21 +774,23 @@ function runPrintRawCommand(base: string): void {
 
 /**
  * @brief Executes one `--write-config` command.
- * @details Loads the effective global payload, reads the raw persisted global payload, merges the effective default value into every schema parameter chain absent from that raw payload while preserving persisted values, unknown keys, and key order, and atomically persists the global file when the merged payload differs from the raw payload. Runtime is dominated by configuration I/O plus O(n) schema walking. Side effects include one conditional atomic configuration write.
+ * @details Loads the effective global and local payloads, reads the raw persisted payload of each scope, merges the effective default value into every schema parameter chain absent from that raw payload while preserving persisted values, unknown keys, and key order, skips files whose merged payload equals the raw payload, and atomically persists the global scope before the local `.usereq.config` scope. Runtime is dominated by configuration I/O plus O(n) schema walking. Side effects include conditional atomic configuration writes.
  * @param[in] base {string} Absolute project base path.
  * @return {void} No return value.
- * @throws {ReqError} Throws when the persisted configuration file is malformed or a write fails.
+ * @throws {ReqError} Throws when a persisted configuration file is malformed or a write fails.
  * @satisfies REQ-689, REQ-690, REQ-691, REQ-692
  */
 function runWriteConfigCommand(base: string): void {
   const state = loadConfigCliState(base);
-  const writePath = getGlobalConfigPath();
-  const rawPayload = readConfigPayload(writePath);
-  const mergedPayload = mergeScopeAbsentDefaults("global", rawPayload, state.global);
-  if (rawPayload !== undefined && JSON.stringify(mergedPayload) === JSON.stringify(rawPayload)) {
-    return;
+  for (const scope of ["global", "local"] as const) {
+    const writePath = resolveScopeWritePath(scope, base);
+    const rawPayload = readConfigPayload(writePath);
+    const mergedPayload = mergeScopeAbsentDefaults(scope, rawPayload, state[scope]);
+    if (rawPayload !== undefined && JSON.stringify(mergedPayload) === JSON.stringify(rawPayload)) {
+      continue;
+    }
+    atomicWriteJsonPayload(writePath, mergedPayload);
   }
-  atomicWriteJsonPayload(writePath, mergedPayload);
 }
 
 /**

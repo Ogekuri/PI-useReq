@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { getDefaultConfig, getGlobalConfigPath, getPersistedGlobalConfigPayload } from "../src/core/config.js";
+import { getDefaultConfig, getGlobalConfigPath, getPersistedGlobalConfigPayload, getProjectConfigPath } from "../src/core/config.js";
 import { getConfigSchema } from "../src/core/config-cli-schema.js";
 import {
   formatConfigTable,
@@ -382,9 +382,9 @@ test("configuration CLI bootstraps the global file and preserves raw bytes", () 
  */
 test("configuration CLI mutates typed values and rejects invalid operations without mutation", () => {
   const projectBase = createTempDir("pi-usereq-config-cli-mutate-");
-  assert.equal(runSuccessful(projectBase, ["--get", "Global:docs-dir"]), "\"usereq/docs\"\n");
-  runSuccessful(projectBase, ["--set", "Global:docs-dir", "documentation"]);
-  assert.equal(runSuccessful(projectBase, ["--get", "Global:docs-dir"]), "\"documentation\"\n");
+  assert.equal(runSuccessful(projectBase, ["--get", "Local:docs-dir"]), "\"usereq/docs\"\n");
+  runSuccessful(projectBase, ["--set", "Local:docs-dir", "documentation"]);
+  assert.equal(runSuccessful(projectBase, ["--get", "Local:docs-dir"]), "\"documentation\"\n");
   runSuccessful(projectBase, ["--set", "Global:context-files-requirements", "false"]);
   assert.equal(runSuccessful(projectBase, ["--get", "Global:context-files-requirements"]), "false\n");
   const rejectedType = runConfigCli(projectBase, ["--set", "Global:context-files-requirements", "nope"]);
@@ -396,34 +396,34 @@ test("configuration CLI mutates typed values and rejects invalid operations with
   const rejectedPriority = runConfigCli(projectBase, ["--set", "Global:notify-pushover-priority", "2"]);
   assert.equal(rejectedPriority.status, 1);
   assert.equal(runSuccessful(projectBase, ["--get", "Global:notify-pushover-priority"]), "1\n");
-  runSuccessful(projectBase, ["--set", "Global:src-dir", "[\"src\",\"lib\"]"]);
-  assert.equal(runSuccessful(projectBase, ["--get", "Global:src-dir"]), "[\"src\",\"lib\"]\n");
-  runSuccessful(projectBase, ["--set", "Global:src-dir:+", "app"]);
-  runSuccessful(projectBase, ["--set", "Global:src-dir:insert:0", "first"]);
-  assert.equal(runSuccessful(projectBase, ["--get", "Global:src-dir"]), "[\"first\",\"src\",\"lib\",\"app\"]\n");
-  runSuccessful(projectBase, ["--unset", "Global:src-dir:0"]);
-  assert.equal(runSuccessful(projectBase, ["--get", "Global:src-dir"]), "[\"src\",\"lib\",\"app\"]\n");
-  runSuccessful(projectBase, ["--unset", "Global:src-dir"]);
-  assert.equal(runSuccessful(projectBase, ["--get", "Global:src-dir"]), "[\"src\"]\n");
-  runSuccessful(projectBase, ["--set", "Global:static-check:Go:checkers:+", "{\"module\":\"Command\",\"cmd\":\"gofmt\"}"]);
+  runSuccessful(projectBase, ["--set", "Local:src-dir", "[\"src\",\"lib\"]"]);
+  assert.equal(runSuccessful(projectBase, ["--get", "Local:src-dir"]), "[\"src\",\"lib\"]\n");
+  runSuccessful(projectBase, ["--set", "Local:src-dir:+", "app"]);
+  runSuccessful(projectBase, ["--set", "Local:src-dir:insert:0", "first"]);
+  assert.equal(runSuccessful(projectBase, ["--get", "Local:src-dir"]), "[\"first\",\"src\",\"lib\",\"app\"]\n");
+  runSuccessful(projectBase, ["--unset", "Local:src-dir:0"]);
+  assert.equal(runSuccessful(projectBase, ["--get", "Local:src-dir"]), "[\"src\",\"lib\",\"app\"]\n");
+  runSuccessful(projectBase, ["--unset", "Local:src-dir"]);
+  assert.equal(runSuccessful(projectBase, ["--get", "Local:src-dir"]), "[\"src\"]\n");
+  runSuccessful(projectBase, ["--set", "Local:static-check:Go:checkers:+", "{\"module\":\"Command\",\"cmd\":\"gofmt\"}"]);
   assert.equal(
-    runSuccessful(projectBase, ["--get", "Global:static-check:Go:checkers:1:cmd"]),
+    runSuccessful(projectBase, ["--get", "Local:static-check:Go:checkers:1:cmd"]),
     "\"gofmt\"\n",
   );
-  runSuccessful(projectBase, ["--set", "Global:static-check:Go:checkers:1:cmd", "goimports"]);
+  runSuccessful(projectBase, ["--set", "Local:static-check:Go:checkers:1:cmd", "goimports"]);
   assert.equal(
-    runSuccessful(projectBase, ["--get", "Global:static-check:Go:checkers:1:cmd"]),
+    runSuccessful(projectBase, ["--get", "Local:static-check:Go:checkers:1:cmd"]),
     "\"goimports\"\n",
   );
-  runSuccessful(projectBase, ["--unset", "Global:static-check:Go:checkers:1:cmd"]);
+  runSuccessful(projectBase, ["--unset", "Local:static-check:Go:checkers:1:cmd"]);
   assert.equal(
-    runSuccessful(projectBase, ["--get", "Global:static-check:Go:checkers:1:cmd"]),
+    runSuccessful(projectBase, ["--get", "Local:static-check:Go:checkers:1:cmd"]),
     "null\n",
   );
-  const rejectedRequiredReset = runConfigCli(projectBase, ["--unset", "Global:static-check:Go:checkers:1:module"]);
+  const rejectedRequiredReset = runConfigCli(projectBase, ["--unset", "Local:static-check:Go:checkers:1:module"]);
   assert.equal(rejectedRequiredReset.status, 1);
   assert.match(rejectedRequiredReset.stderr, /required field/);
-  const rejectedIndex = runConfigCli(projectBase, ["--set", "Global:src-dir:5", "x"]);
+  const rejectedIndex = runConfigCli(projectBase, ["--set", "Local:src-dir:5", "x"]);
   assert.equal(rejectedIndex.status, 1);
   assert.match(rejectedIndex.stderr, /valid range/);
   assert.match(rejectedIndex.stderr, /append/);
@@ -436,23 +436,23 @@ test("configuration CLI mutates typed values and rejects invalid operations with
 
 /**
  * @brief Verifies exact `--print` and `--info` golden output plus structural and table invariants.
- * @details Compares complete single-parameter outputs, validates the whole rendered trees and tables, and regression-checks the Global detail prefixes on `--info`. Runtime is dominated by subprocess execution. Side effects are limited to temporary configuration files.
+ * @details Compares complete single-parameter outputs, validates the whole rendered trees and tables, and regression-checks the Global and Local detail prefixes on `--info`. Runtime is dominated by subprocess execution. Side effects are limited to temporary configuration files.
  * @return {void} No return value.
  * @satisfies TST-178, TST-179, TST-180, TST-181, TST-184
  */
 test("configuration CLI renders deterministic print and info trees", () => {
   const projectBase = createTempDir("pi-usereq-config-cli-render-");
   assert.equal(
-    runSuccessful(projectBase, ["--print", "Global:docs-dir"]),
+    runSuccessful(projectBase, ["--print", "Local:docs-dir"]),
     "docs-dir = \"usereq/docs\" (default)\n",
   );
   assert.equal(
-    runSuccessful(projectBase, ["--info", "Global:docs-dir"]),
+    runSuccessful(projectBase, ["--info", "Local:docs-dir"]),
     [
       "docs-dir - [String: non-empty] Documentation directory relative to the project root.",
-      "    Default : \"usereq/docs\" (restored via: --unset Global:docs-dir)",
-      "    Set cmd : --set Global:docs-dir documentation",
-      "    Reset cmd : --unset Global:docs-dir",
+      "    Default : \"usereq/docs\" (restored via: --unset Local:docs-dir)",
+      "    Set cmd : --set Local:docs-dir documentation",
+      "    Reset cmd : --unset Local:docs-dir",
       "",
     ].join("\n"),
   );
@@ -463,9 +463,10 @@ test("configuration CLI renders deterministic print and info trees", () => {
   validateRenderedTree(infoTree);
   validateRenderedTables(infoTree);
   const subtrees = [
-    ["--print", "Global:static-check:C"],
-    ["--info", "Global:static-check:C"],
-    ["--print", "Global:static-check"],
+    ["--print", "Local:static-check:C"],
+    ["--info", "Local:static-check:C"],
+    ["--print", "Local:static-check"],
+    ["--info", "Local"],
     ["--info", "Global"],
     ["--print", "Global:notify-sound"],
     ["--info", "Global:notify-sound"],
@@ -476,37 +477,95 @@ test("configuration CLI renders deterministic print and info trees", () => {
     validateRenderedTables(rendered);
   }
   const infoLines = infoTree.split("\n");
-  assert.ok(infoLines.includes("    Reset block : --unset Global"));
-  assert.ok(infoLines.some((line) => line.startsWith("    │   Set cmd : --set Global:notify-sound ")));
-  assert.ok(infoLines.some((line) => line.startsWith("        Set cmd : --set Global:PI_NOTIFY_SOUND_HIGH_CMD ")));
-  assert.ok(infoLines.some((line) => line.startsWith("    │   Default : [] (restored via: --unset Global:DEBUG_ENABLED_PROMPTS)")));
-  assert.ok(infoLines.some((line) => line.startsWith("    │   Reset block : --unset Global:static-check")));
+  assert.ok(infoLines.includes("│   Reset block : --unset Global"));
+  assert.ok(infoLines.some((line) => line.startsWith("│   │   Set cmd : --set Global:notify-sound ")));
+  assert.ok(infoLines.some((line) => line.startsWith("│       Set cmd : --set Global:PI_NOTIFY_SOUND_HIGH_CMD ")));
+  assert.ok(infoLines.some((line) => line.startsWith("│   │   Default : [] (restored via: --unset Global:DEBUG_ENABLED_PROMPTS)")));
+  assert.ok(infoLines.some((line) => line.startsWith("        Reset block : --unset Local:static-check")));
+  const globalOnlyInfoLines = runSuccessful(projectBase, ["--info", "Global"]).split("\n");
+  assert.ok(globalOnlyInfoLines.includes("    Reset block : --unset Global"));
+  assert.ok(globalOnlyInfoLines.some((line) => line.startsWith("│   Set cmd : --set Global:notify-sound ")));
+  assert.ok(globalOnlyInfoLines.some((line) => line.startsWith("    Set cmd : --set Global:PI_NOTIFY_SOUND_HIGH_CMD ")));
 });
 
 /**
- * @brief Verifies the configuration CLI schema exposes the single `Global` scope.
- * @details Asserts `getConfigSchema()` holds exactly one `Global` top-level section carrying the directory, context-file, and per-language static-check enablement plus checker parameters, asserts `Local:` paths are rejected with one English diagnostic, and asserts the configuration CLI never creates a project-local configuration file. Runtime is dominated by subprocess execution. Side effects are limited to temporary configuration files.
+ * @brief Verifies the configuration CLI schema exposes `Global` and `Local` scopes backed by `~/.config/pi-usereq/config.json` and `<base-path>/.usereq.config`.
+ * @details Asserts `getConfigSchema()` holds `Global` (context files, tools, git, debug, notifications) and `Local` (`docs-dir`, `tests-dir`, `src-dir`, `static-check`), asserts `Global:docs-dir` and `Global:static-check` are rejected, asserts `Local` mutations persist only non-default overrides to `<base-path>/.usereq.config` and delete `.usereq.config` when restored to default, and asserts no `.pi-usereq.json` is ever created. Runtime is dominated by subprocess execution. Side effects are limited to temporary configuration files.
  * @return {void} No return value.
- * @satisfies TST-295, REQ-533, TST-296
+ * @satisfies TST-295, REQ-533, REQ-954, REQ-955, REQ-956
  */
-test("configuration CLI schema exposes the single Global scope and rejects Local paths", () => {
+test("configuration CLI schema exposes Global and Local (.usereq.config) scopes", () => {
   const projectBase = createTempDir("pi-usereq-config-cli-schema-scope-");
   const schema = getConfigSchema();
-  assert.deepEqual(schema.map((section) => section.path), ["Global"]);
-  const globalChildren = schema[0]!.children;
+  assert.deepEqual(schema.map((section) => section.path), ["Global", "Local"]);
+  const localChildren = schema[1]!.children;
   assert.deepEqual(
-    globalChildren.slice(0, 7).map((node) => node.token),
-    ["docs-dir", "tests-dir", "src-dir", "context-files-requirements", "context-files-references", "context-files-workflow", "static-check"],
+    localChildren.map((node) => node.token),
+    ["docs-dir", "tests-dir", "src-dir", "static-check"],
   );
-  const staticCheckSection = globalChildren.find((node) => node.token === "static-check");
+  const globalChildren = schema[0]!.children;
+  assert.equal(globalChildren.some((node) => ["docs-dir", "tests-dir", "src-dir", "static-check"].includes(node.token)), false);
+  const staticCheckSection = localChildren.find((node) => node.token === "static-check");
   assert.ok(staticCheckSection?.kind === "section");
   const pythonSection = staticCheckSection.children.find((node) => node.token === "Python");
   assert.ok(pythonSection?.kind === "section");
   assert.deepEqual(pythonSection.children.map((node) => node.token), ["enabled", "checkers"]);
-  const rejectedLocal = runConfigCli(projectBase, ["--get", "Local:docs-dir"]);
-  assert.equal(rejectedLocal.status, 1);
-  assert.match(rejectedLocal.stderr, /Local:docs-dir/);
-  assert.equal(runSuccessful(projectBase, ["--get", "Global:static-check:Python:enabled"]), "\"enable\"\n");
-  assert.equal(runSuccessful(projectBase, ["--get", "Global:static-check:Ruby:enabled"]), "\"enable\"\n");
+  const rejectedGlobalLocalKey = runConfigCli(projectBase, ["--get", "Global:docs-dir"]);
+  assert.equal(rejectedGlobalLocalKey.status, 1);
+  assert.match(rejectedGlobalLocalKey.stderr, /Global:docs-dir/);
+  assert.equal(runSuccessful(projectBase, ["--get", "Local:static-check:Python:enabled"]), "\"enable\"\n");
+  assert.equal(runSuccessful(projectBase, ["--get", "Local:static-check:Ruby:enabled"]), "\"enable\"\n");
+  assert.equal(fs.existsSync(getProjectConfigPath(projectBase)), false);
+  runSuccessful(projectBase, ["--set", "Local:docs-dir", "documentation"]);
+  assert.equal(fs.existsSync(getProjectConfigPath(projectBase)), true);
+  assert.deepEqual(JSON.parse(fs.readFileSync(getProjectConfigPath(projectBase), "utf8")), {
+    "docs-dir": "documentation",
+  });
+  runSuccessful(projectBase, ["--set", "Local:docs-dir", "usereq/docs"]);
+  assert.equal(fs.existsSync(getProjectConfigPath(projectBase)), false);
   assert.equal(fs.existsSync(path.join(projectBase, ".pi-usereq.json")), false);
+});
+
+/**
+ * @brief Verifies project-local `.usereq.config` ignores misplaced global keys and global config ignores misplaced local directory/static-check keys.
+ * @details Writes misplaced `docs-dir`, `tests-dir`, `src-dir`, and `static-check` values into `~/.config/pi-usereq/config.json`, asserts `loadConfig(projectBase)` resolves shipped defaults instead of reading them from global config, verifies `saveConfigWithDefaultPruning` prunes default-equal directory/static-check/global values across both files, and verifies `.usereq.config` stores only non-default overrides and is removed when empty. Runtime is O(n) in config size. Side effects are limited to temporary configuration files.
+ * @return {void} No return value.
+ * @satisfies REQ-954, REQ-955, REQ-956, TST-312
+ */
+test("local .usereq.config and global config enforce strict scope isolation and default-transparent pruning", () => {
+  const projectBase = createTempDir("pi-usereq-config-scope-isolation-");
+  fs.writeFileSync(
+    getGlobalConfigPath(),
+    `${JSON.stringify({
+      "docs-dir": "global-ignored-docs",
+      "tests-dir": "global-ignored-tests",
+      "src-dir": ["global-ignored-src"],
+      "static-check": { Python: { enabled: "disable", checkers: [] } },
+      AUTO_GIT_COMMIT: "enable",
+      GIT_WORKTREE_PREFIX: "CUSTOM-",
+    }, null, 2)}\n`,
+    "utf8",
+  );
+
+  // Global-placed local keys are ignored without backward compatibility.
+  assert.equal(runSuccessful(projectBase, ["--get", "Local:docs-dir"]), "\"usereq/docs\"\n");
+  assert.equal(runSuccessful(projectBase, ["--get", "Local:tests-dir"]), "\"tests\"\n");
+  assert.equal(runSuccessful(projectBase, ["--get", "Local:src-dir"]), "[\"src\"]\n");
+  assert.equal(runSuccessful(projectBase, ["--get", "Local:static-check:Python:enabled"]), "\"enable\"\n");
+
+  // Mutating local keys writes only non-default entries into <projectBase>/.usereq.config.
+  runSuccessful(projectBase, ["--set", "Local:tests-dir", "spec"]);
+  runSuccessful(projectBase, ["--set", "Local:src-dir", "[\"app\",\"src\"]"]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(getProjectConfigPath(projectBase), "utf8")), {
+    "tests-dir": "spec",
+    "src-dir": ["app", "src"],
+  });
+
+  // Setting values equal to defaults removes them and deletes .usereq.config once empty.
+  runSuccessful(projectBase, ["--set", "Local:tests-dir", "tests"]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(getProjectConfigPath(projectBase), "utf8")), {
+    "src-dir": ["app", "src"],
+  });
+  runSuccessful(projectBase, ["--set", "Local:src-dir", "[\"src\"]"]);
+  assert.equal(fs.existsSync(getProjectConfigPath(projectBase)), false);
 });

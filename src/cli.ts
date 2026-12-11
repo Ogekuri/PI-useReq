@@ -11,7 +11,7 @@ import {
   createStaticCheckLanguageConfig,
   loadConfig,
   normalizeConfigPaths,
-  saveGlobalConfig,
+  saveLocalConfig,
   type UseReqConfig,
 } from "./core/config.js";
 import {
@@ -216,13 +216,13 @@ function loadMutableProjectConfig(projectBase: string): { base: string; config: 
 }
 
 /**
- * @brief Applies repeatable `--enable-static-check` specifications to project config.
- * @details Parses each specification, validates command-backed entries before persistence, appends only non-duplicate identities in argument order, preserves existing per-language checker lists, forces each targeted language enable flag to `enable`, and writes the merged config once to the global configuration file after all validations succeed. Runtime is O(s + e) plus PATH probing where s is spec count and e is existing entry count. Side effects include one global config write.
+ * @brief Applies repeatable `--enable-static-check` specifications to project-local config.
+ * @details Parses each specification, validates command-backed entries before persistence, appends only non-duplicate identities in argument order, preserves existing per-language checker lists, forces each targeted language enable flag to `enable`, and writes the merged config once to `<base-path>/.usereq.config` (with default pruning) after all validations succeed. Runtime is O(s + e) plus PATH probing where s is spec count and e is existing entry count. Side effects include one project-local config write.
  * @param[in] projectBase {string} Candidate project root path.
  * @param[in] specs {string[]} Raw `--enable-static-check` specifications in CLI order.
  * @return {UseReqConfig} Persisted merged configuration.
  * @throws {ReqError} Throws when parsing or validation fails.
- * @satisfies REQ-035, REQ-036, REQ-037, REQ-253, CTN-001
+ * @satisfies REQ-035, REQ-036, REQ-037, REQ-253, CTN-001, REQ-954, REQ-955
  */
 function applyEnableStaticCheckSpecs(projectBase: string, specs: string[]): UseReqConfig {
   const { base, config } = loadMutableProjectConfig(projectBase);
@@ -245,7 +245,7 @@ function applyEnableStaticCheckSpecs(projectBase: string, specs: string[]): UseR
     config["static-check"][language]!.checkers.push(entry);
     seen.add(identity);
   }
-  saveGlobalConfig(config);
+  saveLocalConfig(base, config);
   return config;
 }
 

@@ -5,8 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import {
   REQ_AUDIT_NO_CHECKERS_LINE,
+  assertReqAuditNoArgs,
   executeReqAuditCommand,
-  parseReqAuditProjectBase,
 } from "../src/core/req-audit-command.js";
 import { measureDisplayWidth } from "../src/core/config-cli-render.js";
 import {
@@ -241,24 +241,18 @@ test("req-audit renders the no-configured-checker line instead of a table", () =
 });
 
 /**
- * @brief Verifies `--prj-base` resolution spellings, the live-cwd fallback, and unknown-argument rejection.
- * @details Asserts the empty and whitespace-only arguments resolve the fallback cwd, both `--prj-base <path>` and `--prj-base=<path>` spellings resolve the supplied absolute path, and unknown tokens plus a value-less `--prj-base` throw deterministic `ReqError` diagnostics. Runtime is O(1). No side effects occur.
+ * @brief Verifies `req-audit` accepts no arguments and rejects `--prj-base`, `--base`, and arbitrary tokens.
+ * @details Asserts empty and whitespace-only arguments succeed without throwing, while `--prj-base`, `--prj-base=...`, `--base=...`, and unknown tokens throw deterministic `ReqError` diagnostics. Runtime is O(1). No side effects occur.
  * @return {void} No return value.
- * @throws {AssertionError} Throws when argument resolution or rejection diverges from the documented grammar.
+ * @throws {AssertionError} Throws when argument acceptance or rejection diverges from the documented grammar.
  * @satisfies REQ-843, TST-275
  */
-test("req-audit resolves --prj-base and falls back to the live cwd", () => {
-  const fallbackCwd = path.join(os.tmpdir(), "pi-usereq-audit-fallback");
-  assert.equal(parseReqAuditProjectBase("", fallbackCwd), path.resolve(fallbackCwd));
-  assert.equal(parseReqAuditProjectBase("   ", fallbackCwd), path.resolve(fallbackCwd));
-  assert.equal(
-    parseReqAuditProjectBase("--prj-base /tmp/pi-usereq-audit-target", fallbackCwd),
-    path.resolve("/tmp/pi-usereq-audit-target"),
-  );
-  assert.equal(
-    parseReqAuditProjectBase("--prj-base=/tmp/pi-usereq-audit-attached", fallbackCwd),
-    path.resolve("/tmp/pi-usereq-audit-attached"),
-  );
-  assert.throws(() => parseReqAuditProjectBase("--unknown", fallbackCwd), ReqError);
-  assert.throws(() => parseReqAuditProjectBase("--prj-base", fallbackCwd), ReqError);
+test("req-audit rejects --prj-base, --base, and any non-empty argument", () => {
+  assert.doesNotThrow(() => assertReqAuditNoArgs(""));
+  assert.doesNotThrow(() => assertReqAuditNoArgs("   "));
+  assert.throws(() => assertReqAuditNoArgs("--prj-base /tmp/pi-usereq-audit-target"), ReqError);
+  assert.throws(() => assertReqAuditNoArgs("--prj-base=/tmp/pi-usereq-audit-attached"), ReqError);
+  assert.throws(() => assertReqAuditNoArgs("--base=/tmp/pi-usereq-audit-attached"), ReqError);
+  assert.throws(() => assertReqAuditNoArgs("--unknown"), ReqError);
+  assert.throws(() => assertReqAuditNoArgs("--prj-base"), ReqError);
 });

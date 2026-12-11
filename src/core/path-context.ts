@@ -11,9 +11,16 @@ import { fileURLToPath } from "node:url";
 import type { UseReqConfig } from "./config.js";
 
 /**
+ * @brief Defines the project-local configuration file name.
+ * @details The file lives directly under `base-path` and stores project-scoped directory (`docs-dir`, `tests-dir`, `src-dir`) and `static-check` overrides relative to shipped defaults. Access complexity is O(1).
+ * @satisfies CTN-001, REQ-030
+ */
+export const PROJECT_CONFIG_FILENAME = ".usereq.config";
+
+/**
  * @brief Defines the home-relative global configuration file path.
- * @details The path is resolved against the current user home directory and stores the single persisted configuration shared by every project. Access complexity is O(1).
- * @satisfies CTN-001, CTN-018
+ * @details The path is resolved against the current user home directory and stores the cross-project global configuration shared by every project, excluding project-local directories and static-check settings. Access complexity is O(1).
+ * @satisfies CTN-018
  */
 export const GLOBAL_CONFIG_RELATIVE_PATH = ".config/pi-usereq/config.json";
 
@@ -233,6 +240,17 @@ export function normalizeRelativeDirContract(value: string): string {
 }
 
 /**
+ * @brief Computes the absolute project-local config path under one project base.
+ * @details Joins the resolved `basePath` with `PROJECT_CONFIG_FILENAME` (`.usereq.config`) so CLI, extension menus, and runtime path facts resolve one canonical project-local configuration location. Runtime is O(p) in path length. No external state is mutated.
+ * @param[in] basePath {string} Absolute or relative project base path.
+ * @return {string} Absolute project-local config-file path (`<base-path>/.usereq.config`).
+ * @satisfies CTN-001, REQ-030
+ */
+export function getProjectConfigPath(basePath: string): string {
+  return path.join(path.resolve(basePath), PROJECT_CONFIG_FILENAME);
+}
+
+/**
  * @brief Computes the absolute global config path for the current user.
  * @details Resolves `~/.config/pi-usereq/config.json` from the current user home directory without consulting project state. Runtime is O(1). No external state is mutated.
  * @return {string} Absolute global config-file path.
@@ -444,13 +462,13 @@ export function formatRuntimePathForDisplay(absolutePath: string): string {
 
 /**
  * @brief Builds the absolute runtime path context for one base path, context path, and configuration.
- * @details Derives static `install-path`, `git-path`, `parent-path`, and `base-dir`, resolves the static `config-path` to the global configuration file, preserves the dynamic `context-path`, and resolves docs/tests/source absolute paths against `context-path` so worktree-backed execution uses the active checkout. Runtime is O(s + p) where s is configured source-directory count and p is aggregate path length. No external state is mutated.
+ * @details Derives static `install-path`, `git-path`, `parent-path`, and `base-dir`, resolves static `config-path` to the project-local `<base-path>/.usereq.config` file, preserves the dynamic `context-path`, and resolves docs/tests/source absolute paths against `context-path` so worktree-backed execution uses the active checkout. Runtime is O(s + p) where s is configured source-directory count and p is aggregate path length. No external state is mutated.
  * @param[in] basePath {string} Static base path.
  * @param[in] contextPath {string} Dynamic context path.
  * @param[in] config {Pick<UseReqConfig, "docs-dir" | "tests-dir" | "src-dir">} Effective relative directory configuration.
  * @param[in] options {{ installationPath?: string; gitPath?: string | undefined; worktreeDir?: string | undefined; worktreePath?: string | undefined } | undefined} Optional installation, repository, and worktree overrides.
  * @return {RuntimePathContext} Absolute runtime path context.
- * @satisfies REQ-030, CTN-018
+ * @satisfies CTN-001, REQ-030
  */
 export function buildRuntimePathContext(
   basePath: string,
@@ -492,7 +510,7 @@ export function buildRuntimePathContext(
     worktreePath: options.worktreePath
       ? path.resolve(options.worktreePath)
       : undefined,
-    configPath: getGlobalConfigPath(),
+    configPath: getProjectConfigPath(normalizedBasePath),
     resourceRootPath,
     promptsPath: path.join(resourceRootPath, "prompts"),
     templatePath: path.join(resourceRootPath, "templates"),

@@ -39,7 +39,7 @@
 !scripts/**/*.sh
 !scripts/**/*.js
 !scripts/**/*.ts
-!.pi-usereq.json
+!.usereq.config
 !usereq/
 !usereq/docs/
 !usereq/docs/**/*.md

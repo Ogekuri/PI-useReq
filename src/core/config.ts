@@ -1,7 +1,7 @@
 /**
  * @file
- * @brief Loads, normalizes, and persists the single global pi-usereq configuration.
- * @details Defines the effective configuration schema, the single global-file persistence contract, JSON serialization helpers, and prompt placeholder expansion paths. Runtime is dominated by filesystem reads and writes plus linear normalization over configured entries. Side effects include config-file persistence under `~/.config/pi-usereq/config.json`.
+ * @brief Loads, normalizes, merges, and persists split local and global pi-usereq configuration.
+ * @details Defines the effective configuration schema, split project-local (`<base-path>/.usereq.config`) and global (`~/.config/pi-usereq/config.json`) persistence contracts with default-transparent pruning across every parameter, JSON serialization helpers, and prompt placeholder expansion paths. Runtime is dominated by filesystem reads and writes plus linear normalization over configured entries. Side effects include config-file persistence and default-pruned cleanup under `<base-path>/.usereq.config` and `~/.config/pi-usereq/config.json`.
  */
 
 import fs from "node:fs";
@@ -13,6 +13,7 @@ import {
   buildRuntimePathFacts,
   formatRuntimePathForDisplay,
   getGlobalConfigPath as resolveGlobalConfigPath,
+  getProjectConfigPath as resolveProjectConfigPath,
   normalizeRelativeDirContract,
 } from "./path-context.js";
 import {
@@ -90,18 +91,26 @@ export interface StaticCheckLanguageConfig {
 }
 
 /**
- * @brief Defines the effective and persisted pi-usereq configuration schema.
- * @details Captures the single global configuration persisted at `~/.config/pi-usereq/config.json` and shared by every project, including documentation paths, source/test directory selection, context-file injection flags, per-language static-check enablement plus checker configuration, prompt-command worktree settings, enabled startup tools, and notification settings while excluding runtime-derived path metadata. The interface is compile-time only and introduces no runtime side effects.
- * @satisfies CTN-001, CTN-018
+ * @brief Defines the project-local persisted configuration subset.
+ * @details Captures the project-scoped directory (`docs-dir`, `tests-dir`, `src-dir`) and `static-check` configuration persisted in `<base-path>/.usereq.config`. The interface is compile-time only and introduces no runtime side effects.
+ * @satisfies CTN-001, REQ-104, REQ-249, REQ-955
  */
-export interface UseReqConfig {
+export interface UseReqLocalConfig {
   "docs-dir": string;
   "tests-dir": string;
   "src-dir": string[];
+  "static-check": Record<string, StaticCheckLanguageConfig>;
+}
+
+/**
+ * @brief Defines the cross-project global persisted configuration subset.
+ * @details Captures every non-project-local configuration key persisted in `~/.config/pi-usereq/config.json`, excluding `docs-dir`, `tests-dir`, `src-dir`, and `static-check`. The interface is compile-time only and introduces no runtime side effects.
+ * @satisfies CTN-018, REQ-955
+ */
+export interface UseReqGlobalConfig {
   "context-files-requirements": boolean;
   "context-files-references": boolean;
   "context-files-workflow": boolean;
-  "static-check": Record<string, StaticCheckLanguageConfig>;
   "enabled-tools": string[];
   AUTO_GIT_COMMIT: "enable" | "disable";
   GIT_WORKTREE_ENABLED: "enable" | "disable";
@@ -138,6 +147,13 @@ export interface UseReqConfig {
   PI_NOTIFY_SOUND_MID_CMD: string;
   PI_NOTIFY_SOUND_HIGH_CMD: string;
 }
+
+/**
+ * @brief Defines the effective merged pi-usereq configuration schema.
+ * @details Combines the project-local `<base-path>/.usereq.config` subset (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) and the cross-project global `~/.config/pi-usereq/config.json` subset while excluding runtime-derived path metadata. The interface is compile-time only and introduces no runtime side effects.
+ * @satisfies CTN-001, CTN-018, REQ-955
+ */
+export interface UseReqConfig extends UseReqLocalConfig, UseReqGlobalConfig {}
 
 /**
  * @brief Defines the default documentation directory relative to the project root.
@@ -354,9 +370,21 @@ export function normalizeGitWorktreePrefix(value: unknown): string {
   return trimmedValue === "" ? DEFAULT_GIT_WORKTREE_PREFIX : trimmedValue;
 }
 /**
+ * @brief Computes the per-project local config file path.
+ * @details Joins the resolved project base with `.usereq.config` through the shared runtime path helper so CLI and extension code use one canonical project-local persistence location. Time complexity is O(p) in path length. No I/O side effects occur.
+ * @param[in] projectBase {string} Absolute or relative project base path.
+ * @return {string} Absolute project-local config file path (`<base-path>/.usereq.config`).
+ * @satisfies CTN-001, REQ-030
+ */
+export function getProjectConfigPath(projectBase: string): string {
+  return resolveProjectConfigPath(projectBase);
+}
+
+/**
  * @brief Computes the cross-project global config file path.
  * @details Resolves `~/.config/pi-usereq/config.json` through the shared runtime path helper so CLI and extension code use one canonical global persistence location. Time complexity is O(1). No I/O side effects occur.
  * @return {string} Absolute global config file path.
+ * @satisfies CTN-018, REQ-317
  */
 export function getGlobalConfigPath(): string {
   return resolveGlobalConfigPath();
@@ -391,13 +419,30 @@ function normalizePersistedDirArray(value: unknown): string[] {
 }
 
 /**
- * @brief Normalizes one raw persisted global configuration payload into the effective configuration.
- * @details Normalizes directory, context-file, static-check, tool, git, debug, and notification fields from the supplied payload, resolves effective worktree disablement when automatic git commit is off, and disables Pushover until both credentials are populated; every absent or invalid field resolves to its documented default, so an empty payload yields the default configuration. Runtime is O(l + c + p). No external state is mutated.
- * @param[in] data {Record<string, unknown>} Raw persisted global configuration payload.
- * @return {UseReqConfig} Normalized effective configuration.
- * @satisfies CTN-013, CTN-019, REQ-066, REQ-104, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-215, REQ-234, REQ-235, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-254, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-426
+ * @brief Normalizes one raw persisted project-local configuration payload.
+ * @details Normalizes `docs-dir`, `tests-dir`, `src-dir`, and `static-check` from the supplied `<base-path>/.usereq.config` payload, defaulting absent or invalid fields to documented defaults and ignoring any non-local keys without migration. Runtime is O(l + c + p). No external state is mutated.
+ * @param[in] data {Record<string, unknown>} Raw persisted local configuration payload.
+ * @return {UseReqLocalConfig} Normalized local configuration.
+ * @satisfies CTN-001, REQ-104, REQ-249, REQ-316, REQ-955
  */
-function normalizeGlobalConfigPayload(data: Record<string, unknown>): UseReqConfig {
+function normalizeLocalConfigPayload(data: Record<string, unknown>): UseReqLocalConfig {
+  const srcDir = normalizePersistedDirArray(data["src-dir"]);
+  return {
+    "docs-dir": normalizePersistedDir(data["docs-dir"]) || DEFAULT_DOCS_DIR,
+    "tests-dir": normalizePersistedDir(data["tests-dir"]) || DEFAULT_TESTS_DIR,
+    "src-dir": srcDir.length > 0 ? srcDir : [...DEFAULT_SRC_DIRS],
+    "static-check": normalizeStaticCheckConfig(data["static-check"]),
+  };
+}
+
+/**
+ * @brief Normalizes one raw persisted global configuration payload.
+ * @details Normalizes context-file, tool, git, debug, and notification fields from `~/.config/pi-usereq/config.json`, resolves effective worktree disablement when automatic git commit is off, disables Pushover until both credentials are populated, and ignores any project-local keys (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) without migration. Runtime is O(n) in payload size. No external state is mutated.
+ * @param[in] data {Record<string, unknown>} Raw persisted global configuration payload.
+ * @return {UseReqGlobalConfig} Normalized global configuration.
+ * @satisfies CTN-013, CTN-018, CTN-019, REQ-066, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-215, REQ-234, REQ-235, REQ-236, REQ-237, REQ-238, REQ-239, REQ-254, REQ-277, REQ-315, REQ-328, REQ-413, REQ-414, REQ-426, REQ-955
+ */
+function normalizeGlobalConfigPayload(data: Record<string, unknown>): UseReqGlobalConfig {
   const autoGitCommit = normalizeAutoGitCommit(data.AUTO_GIT_COMMIT);
   const pushoverUserKey = normalizePiNotifyPushoverCredential(data["notify-pushover-user-key"]);
   const pushoverApiToken = normalizePiNotifyPushoverCredential(data["notify-pushover-api-token"]);
@@ -406,15 +451,10 @@ function normalizeGlobalConfigPayload(data: Record<string, unknown>): UseReqConf
       "notify-pushover-user-key": pushoverUserKey,
       "notify-pushover-api-token": pushoverApiToken,
     });
-  const srcDir = normalizePersistedDirArray(data["src-dir"]);
   return {
-    "docs-dir": normalizePersistedDir(data["docs-dir"]) || DEFAULT_DOCS_DIR,
-    "tests-dir": normalizePersistedDir(data["tests-dir"]) || DEFAULT_TESTS_DIR,
-    "src-dir": srcDir.length > 0 ? srcDir : [...DEFAULT_SRC_DIRS],
     "context-files-requirements": normalizeContextFilesFlag(data["context-files-requirements"]),
     "context-files-references": normalizeContextFilesFlag(data["context-files-references"]),
     "context-files-workflow": normalizeContextFilesFlag(data["context-files-workflow"]),
-    "static-check": normalizeStaticCheckConfig(data["static-check"]),
     "enabled-tools": normalizeEnabledPiUsereqTools(data["enabled-tools"]),
     AUTO_GIT_COMMIT: autoGitCommit,
     GIT_WORKTREE_ENABLED: resolveEffectiveGitWorktreeEnabled(
@@ -464,13 +504,16 @@ function normalizeGlobalConfigPayload(data: Record<string, unknown>): UseReqConf
 
 /**
  * @brief Builds the default effective configuration.
- * @details Normalizes an empty payload, so every field resolves to its documented default including `docs-dir=usereq/docs`, `tests-dir=tests`, `src-dir=["src"]`, and the derived static-check enable flags. Time complexity is O(l + c). No filesystem side effects occur.
- * @param[in] _projectBase {string} Unused; the global configuration is project-independent and the parameter is retained for call-site shape.
+ * @details Merges empty local and global payloads so every field resolves to its documented default including `docs-dir=usereq/docs`, `tests-dir=tests`, `src-dir=["src"]`, and the derived static-check enable flags. Time complexity is O(l + c). No filesystem side effects occur.
+ * @param[in] _projectBase {string} Unused project base path retained for call-site shape.
  * @return {UseReqConfig} Fresh default effective configuration object.
  * @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-066, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-250, REQ-251, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-853
  */
 export function getDefaultConfig(_projectBase: string): UseReqConfig {
-  return normalizeGlobalConfigPayload({});
+  return {
+    ...normalizeLocalConfigPayload({}),
+    ...normalizeGlobalConfigPayload({}),
+  };
 }
 
 /**
@@ -573,37 +616,51 @@ function normalizeStaticCheckConfig(value: unknown): Record<string, StaticCheckL
 }
 
 /**
- * @brief Loads and sanitizes the persisted global configuration.
- * @details Returns defaults when `~/.config/pi-usereq/config.json` is absent. Otherwise parses the global JSON payload and normalizes directory, context-file, static-check, tool, git, debug, and notification fields. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
- * @return {UseReqConfig} Sanitized global configuration.
- * @throws {ReqError} Throws with exit code `11` when the global file contains invalid JSON or a non-object payload.
- * @satisfies CTN-001, CTN-013, CTN-018, CTN-019, REQ-104, REQ-249, REQ-254, REQ-277, REQ-328, REQ-413, REQ-414, REQ-426
+ * @brief Loads and sanitizes the persisted project-local configuration.
+ * @details Returns local defaults when `<base-path>/.usereq.config` is absent. Otherwise parses the local JSON payload and normalizes `docs-dir`, `tests-dir`, `src-dir`, and `static-check`. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
+ * @param[in] projectBase {string} Absolute or relative project base path.
+ * @return {UseReqLocalConfig} Sanitized project-local configuration.
+ * @throws {ReqError} Throws with exit code `11` when `.usereq.config` contains invalid JSON or a non-object payload.
+ * @satisfies CTN-001, REQ-104, REQ-249, REQ-955
  */
-function loadGlobalConfig(): UseReqConfig {
+function loadLocalConfig(projectBase: string): UseReqLocalConfig {
+  return normalizeLocalConfigPayload(readConfigPayload(getProjectConfigPath(projectBase)) ?? {});
+}
+
+/**
+ * @brief Loads and sanitizes the persisted global configuration.
+ * @details Returns global defaults when `~/.config/pi-usereq/config.json` is absent. Otherwise parses the global JSON payload and normalizes context-file, tool, git, debug, and notification fields while ignoring any misplaced project-local keys. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
+ * @return {UseReqGlobalConfig} Sanitized global configuration.
+ * @throws {ReqError} Throws with exit code `11` when the global file contains invalid JSON or a non-object payload.
+ * @satisfies CTN-013, CTN-018, CTN-019, REQ-254, REQ-277, REQ-328, REQ-413, REQ-414, REQ-426, REQ-955
+ */
+function loadGlobalConfig(): UseReqGlobalConfig {
   return normalizeGlobalConfigPayload(readConfigPayload(getGlobalConfigPath()) ?? {});
 }
 
 /**
- * @brief Loads and sanitizes the effective global configuration.
- * @details Loads the global configuration from `~/.config/pi-usereq/config.json` and returns its sanitized payload; no project-local configuration source is consulted. Runtime is O(n) in config size. Side effects are limited to filesystem reads.
- * @param[in] _projectBase {string} Unused; the global configuration is project-independent and the parameter is retained for call-site shape.
+ * @brief Loads and sanitizes the effective merged configuration for one project base.
+ * @details Reads project-local directory and static-check overrides from `<base-path>/.usereq.config` and cross-project settings from `~/.config/pi-usereq/config.json`, returning their sanitized composition. Runtime is O(n) in combined local and global config size. Side effects are limited to filesystem reads.
+ * @param[in] projectBase {string} Absolute or relative project base path anchoring `.usereq.config`.
  * @return {UseReqConfig} Sanitized effective configuration.
- * @throws {ReqError} Throws with exit code `11` when the global file contains invalid JSON or a non-object payload.
- * @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019
+ * @throws {ReqError} Throws with exit code `11` when either persisted file contains invalid JSON or a non-object payload.
+ * @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-955
  */
-export function loadConfig(_projectBase: string): UseReqConfig {
-  return loadGlobalConfig();
+export function loadConfig(projectBase: string): UseReqConfig {
+  return {
+    ...loadLocalConfig(projectBase),
+    ...loadGlobalConfig(),
+  };
 }
 
 /**
- * @brief Builds the persisted global configuration payload.
- * @details Copies every schema key into a fresh object in persisted-key order, normalizes directory fields into trailing-slash-free relative form, persists each static-check language with both its normalized enable flag and its checker list, forces persisted worktree disablement when automatic git commit is disabled, and forces persisted Pushover disablement until both credentials are populated. Runtime is O(n) in config size. No external state is mutated.
+ * @brief Builds the complete project-local configuration payload before default pruning.
+ * @details Copies only project-scoped directory (`docs-dir`, `tests-dir`, `src-dir`) and `static-check` fields in canonical persisted key order and normalizes directories into trailing-slash-free relative form. Runtime is O(n) in local config size. No external state is mutated.
  * @param[in] config {UseReqConfig} Effective configuration object.
- * @return {UseReqConfig} Persistable global configuration payload.
- * @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-104, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-196, REQ-204, REQ-205, REQ-212, REQ-234, REQ-236, REQ-238, REQ-239, REQ-249, REQ-254, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-426
+ * @return {UseReqLocalConfig} Complete project-local configuration payload.
+ * @satisfies CTN-001, REQ-104, REQ-249, REQ-955
  */
-function buildPersistedGlobalConfig(config: UseReqConfig): UseReqConfig {
-  const autoGitCommit = normalizeAutoGitCommit(config.AUTO_GIT_COMMIT);
+function buildPersistedLocalConfig(config: UseReqConfig): UseReqLocalConfig {
   const normalizedSrcDir = config["src-dir"]
     .map((entry) => normalizeRelativeDirContract(entry))
     .filter((entry) => entry !== "");
@@ -611,9 +668,6 @@ function buildPersistedGlobalConfig(config: UseReqConfig): UseReqConfig {
     "docs-dir": normalizeRelativeDirContract(config["docs-dir"]) || DEFAULT_DOCS_DIR,
     "tests-dir": normalizeRelativeDirContract(config["tests-dir"]) || DEFAULT_TESTS_DIR,
     "src-dir": normalizedSrcDir.length > 0 ? normalizedSrcDir : [...DEFAULT_SRC_DIRS],
-    "context-files-requirements": normalizeContextFilesFlag(config["context-files-requirements"]),
-    "context-files-references": normalizeContextFilesFlag(config["context-files-references"]),
-    "context-files-workflow": normalizeContextFilesFlag(config["context-files-workflow"]),
     "static-check": Object.fromEntries(
       Object.entries(config["static-check"]).map(([language, languageConfig]) => [
         language,
@@ -626,6 +680,22 @@ function buildPersistedGlobalConfig(config: UseReqConfig): UseReqConfig {
         ),
       ]),
     ),
+  };
+}
+
+/**
+ * @brief Builds the complete cross-project global configuration payload before default pruning.
+ * @details Copies only cross-project keys in canonical persisted key order, excluding project-local `docs-dir`, `tests-dir`, `src-dir`, and `static-check`, forces persisted worktree disablement when automatic git commit is disabled, and forces persisted Pushover disablement until both credentials are populated. Runtime is O(n) in global config size. No external state is mutated.
+ * @param[in] config {UseReqConfig} Effective configuration object.
+ * @return {UseReqGlobalConfig} Complete global configuration payload.
+ * @satisfies CTN-012, CTN-013, CTN-018, CTN-019, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-196, REQ-204, REQ-205, REQ-212, REQ-234, REQ-236, REQ-238, REQ-239, REQ-254, REQ-277, REQ-315, REQ-328, REQ-413, REQ-414, REQ-426, REQ-955
+ */
+function buildPersistedGlobalConfig(config: UseReqConfig): UseReqGlobalConfig {
+  const autoGitCommit = normalizeAutoGitCommit(config.AUTO_GIT_COMMIT);
+  return {
+    "context-files-requirements": normalizeContextFilesFlag(config["context-files-requirements"]),
+    "context-files-references": normalizeContextFilesFlag(config["context-files-references"]),
+    "context-files-workflow": normalizeContextFilesFlag(config["context-files-workflow"]),
     "enabled-tools": normalizeEnabledPiUsereqTools(config["enabled-tools"]),
     AUTO_GIT_COMMIT: autoGitCommit,
     GIT_WORKTREE_ENABLED: resolveEffectiveGitWorktreeEnabled(
@@ -680,25 +750,25 @@ function writeConfigFile(configPath: string, payload: object): void {
 }
 
 /**
- * @brief Builds the persisted global configuration payload for external writers.
- * @details Exposes the same complete projection used by `saveGlobalConfig(...)` so additive CLI persistence layers can write an identical global JSON payload through their own atomic-write path without duplicating the schema mapping. Runtime is O(n) in config size. No external state is mutated.
+ * @brief Builds the complete project-local configuration payload for external readers and writers.
+ * @details Exposes the complete normalized local projection (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) consumed by configuration CLI schema defaults and projections. Runtime is O(n) in local config size. No external state is mutated.
  * @param[in] config {UseReqConfig} Effective configuration object.
- * @return {Record<string, unknown>} Persistable global configuration payload.
- * @satisfies CTN-001, REQ-533, REQ-561
+ * @return {Record<string, unknown>} Complete project-local configuration payload.
+ * @satisfies CTN-001, REQ-533, REQ-561, REQ-955
  */
-export function getPersistedGlobalConfigPayload(config: UseReqConfig): Record<string, unknown> {
-  return { ...buildPersistedGlobalConfig(config) };
+export function getPersistedLocalConfigPayload(config: UseReqConfig): Record<string, unknown> {
+  return { ...buildPersistedLocalConfig(config) };
 }
 
 /**
- * @brief Persists the configuration to the global config file.
- * @details Serializes every schema field into `~/.config/pi-usereq/config.json` with normalized JSON formatting; no project-local configuration file is ever written. Runtime is O(n) in serialized config size. Side effects include directory creation and file overwrite.
- * @param[in] config {UseReqConfig} Effective configuration object to persist.
- * @return {void} No return value.
- * @satisfies CTN-001, CTN-012, CTN-018, REQ-104, REQ-137, REQ-146, REQ-315
+ * @brief Builds the complete global configuration payload for external readers and writers.
+ * @details Exposes the complete normalized global projection (excluding local directory and static-check keys) consumed by configuration CLI schema defaults and projections. Runtime is O(n) in global config size. No external state is mutated.
+ * @param[in] config {UseReqConfig} Effective configuration object.
+ * @return {Record<string, unknown>} Complete global configuration payload.
+ * @satisfies CTN-018, REQ-533, REQ-561, REQ-955
  */
-export function saveGlobalConfig(config: UseReqConfig): void {
-  writeConfigFile(getGlobalConfigPath(), buildPersistedGlobalConfig(config));
+export function getPersistedGlobalConfigPayload(config: UseReqConfig): Record<string, unknown> {
+  return { ...buildPersistedGlobalConfig(config) };
 }
 
 /**
@@ -718,7 +788,7 @@ function isSamePersistedConfigValue(left: unknown, right: unknown): boolean {
  * @param[in,out] payload {Record<string, unknown>} Persisted payload to prune.
  * @param[in] defaultPayload {Record<string, unknown>} Schema-projected default payload supplying the documented default subtree.
  * @return {void} No return value.
- * @satisfies REQ-835, REQ-836
+ * @satisfies REQ-249, REQ-835, REQ-836, REQ-954
  */
 function pruneStaticCheckDefaultsFromPayload(payload: Record<string, unknown>, defaultPayload: Record<string, unknown>): void {
   const persisted = payload["static-check"];
@@ -749,23 +819,111 @@ function pruneStaticCheckDefaultsFromPayload(payload: Record<string, unknown>, d
 }
 
 /**
- * @brief Persists the global configuration while pruning default-equal tool and static-check entries.
- * @details Projects the effective configuration into the global payload, deletes the `enabled-tools` entry when the normalized effective enabled-tool set equals the default-enabled set, deletes every `static-check` entry equal to its documented default, and writes the global file with the pruning result so absence re-selects the documented defaults on later loads while every other persisted key is preserved. Runtime is O(n) in config size. Side effects include one global configuration write.
+ * @brief Prunes every key equal to its documented default from a projected scope payload.
+ * @details Compares each top-level key against its documented default (with per-language pruning for `static-check` and set-equality pruning for `enabled-tools`) and deletes every default-equal key so persisted configuration files store only non-default overrides. Runtime is O(n) in payload size. Side effects include in-place payload mutation.
+ * @param[in,out] payload {Record<string, unknown>} Mutable projected scope payload to prune.
+ * @param[in] defaultPayload {Record<string, unknown>} Projected default payload for the same scope.
+ * @return {Record<string, unknown>} Mutated pruned payload containing only non-default overrides.
+ * @satisfies REQ-104, REQ-249, REQ-831, REQ-832, REQ-834, REQ-835, REQ-836, REQ-954
+ */
+function pruneDefaultConfigValues(
+  payload: Record<string, unknown>,
+  defaultPayload: Record<string, unknown>,
+): Record<string, unknown> {
+  if (Object.hasOwn(payload, "static-check")) {
+    pruneStaticCheckDefaultsFromPayload(payload, defaultPayload);
+  }
+  if (Object.hasOwn(payload, "enabled-tools")) {
+    const enabledTools = normalizeEnabledPiUsereqTools(payload["enabled-tools"]);
+    const enabledToolsMatchDefault = enabledTools.length === PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES.length
+      && enabledTools.every((toolName) => (PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES as readonly string[]).includes(toolName));
+    if (enabledToolsMatchDefault) {
+      delete payload["enabled-tools"];
+    }
+  }
+  for (const key of Object.keys(payload)) {
+    if (key === "static-check" || key === "enabled-tools") {
+      continue;
+    }
+    if (isSamePersistedConfigValue(payload[key], defaultPayload[key])) {
+      delete payload[key];
+    }
+  }
+  return payload;
+}
+
+/**
+ * @brief Builds the default-pruned project-local payload ready for `<base-path>/.usereq.config`.
+ * @details Projects the local configuration subset (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) and prunes every key or per-language static-check entry equal to its documented default. Runtime is O(n) in local config size. No external state is mutated.
+ * @param[in] config {UseReqConfig} Effective configuration object.
+ * @return {Record<string, unknown>} Pruned local payload holding only non-default overrides.
+ * @satisfies CTN-001, REQ-104, REQ-249, REQ-835, REQ-836, REQ-954, REQ-955
+ */
+export function buildPrunedLocalConfigPayload(config: UseReqConfig): Record<string, unknown> {
+  const defaultConfig = getDefaultConfig("");
+  return pruneDefaultConfigValues(
+    getPersistedLocalConfigPayload(config),
+    getPersistedLocalConfigPayload(defaultConfig),
+  );
+}
+
+/**
+ * @brief Builds the default-pruned global payload ready for `~/.config/pi-usereq/config.json`.
+ * @details Projects the global configuration subset (excluding local directory and static-check keys) and prunes every key equal to its documented default. Runtime is O(n) in global config size. No external state is mutated.
+ * @param[in] config {UseReqConfig} Effective configuration object.
+ * @return {Record<string, unknown>} Pruned global payload holding only non-default overrides.
+ * @satisfies CTN-018, REQ-831, REQ-832, REQ-834, REQ-954, REQ-955
+ */
+export function buildPrunedGlobalConfigPayload(config: UseReqConfig): Record<string, unknown> {
+  const defaultConfig = getDefaultConfig("");
+  return pruneDefaultConfigValues(
+    getPersistedGlobalConfigPayload(config),
+    getPersistedGlobalConfigPayload(defaultConfig),
+  );
+}
+
+/**
+ * @brief Persists project-local directory and static-check overrides to `<base-path>/.usereq.config`.
+ * @details Prunes every key or per-language static-check entry equal to its documented default. When the pruned local payload is empty, removes an existing `<base-path>/.usereq.config` without creating a default-only file; otherwise writes the pruned JSON payload. Runtime is O(n) in serialized config size. Side effects include conditional file write or file deletion.
+ * @param[in] projectBase {string} Absolute or relative project base path.
  * @param[in] config {UseReqConfig} Effective configuration object to persist.
  * @return {void} No return value.
- * @satisfies CTN-001, REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836
+ * @satisfies CTN-001, REQ-104, REQ-249, REQ-835, REQ-836, REQ-954, REQ-955, REQ-956
  */
-export function saveConfigWithDefaultPruning(config: UseReqConfig): void {
-  const defaultConfig = getDefaultConfig("");
-  const globalPayload = getPersistedGlobalConfigPayload(config);
-  const enabledTools = normalizeEnabledPiUsereqTools(config["enabled-tools"]);
-  const enabledToolsMatchDefault = enabledTools.length === PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES.length
-    && enabledTools.every((toolName) => (PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES as readonly string[]).includes(toolName));
-  if (enabledToolsMatchDefault) {
-    delete globalPayload["enabled-tools"];
+export function saveLocalConfig(projectBase: string, config: UseReqConfig): void {
+  const localPath = getProjectConfigPath(projectBase);
+  const prunedLocal = buildPrunedLocalConfigPayload(config);
+  if (Object.keys(prunedLocal).length === 0) {
+    if (fs.existsSync(localPath)) {
+      fs.rmSync(localPath, { force: true });
+    }
+    return;
   }
-  pruneStaticCheckDefaultsFromPayload(globalPayload, getPersistedGlobalConfigPayload(defaultConfig));
-  writeConfigFile(getGlobalConfigPath(), globalPayload);
+  writeConfigFile(localPath, prunedLocal);
+}
+
+/**
+ * @brief Persists non-default cross-project global settings to `~/.config/pi-usereq/config.json`.
+ * @details Excludes project-local directory and static-check keys, prunes every key equal to its documented default, and writes the pruned global JSON payload (`{}` when every global setting equals its default). Runtime is O(n) in serialized config size. Side effects include directory creation and global file overwrite.
+ * @param[in] config {UseReqConfig} Effective configuration object to persist.
+ * @return {void} No return value.
+ * @satisfies CTN-012, CTN-018, REQ-137, REQ-146, REQ-315, REQ-831, REQ-832, REQ-834, REQ-954, REQ-955
+ */
+export function saveGlobalConfig(config: UseReqConfig): void {
+  writeConfigFile(getGlobalConfigPath(), buildPrunedGlobalConfigPayload(config));
+}
+
+/**
+ * @brief Persists both project-local and global configuration scopes with default-transparent pruning.
+ * @details Persists non-default `docs-dir`, `tests-dir`, `src-dir`, and `static-check` overrides into `<base-path>/.usereq.config` (removing the file when empty) and persists non-default cross-project global settings into `~/.config/pi-usereq/config.json`. Runtime is O(n) in config size. Side effects include local and global configuration writes or local cleanup.
+ * @param[in] projectBase {string} Absolute or relative project base path anchoring `.usereq.config`.
+ * @param[in] config {UseReqConfig} Effective configuration object to persist.
+ * @return {void} No return value.
+ * @satisfies CTN-001, CTN-018, REQ-104, REQ-249, REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836, REQ-954, REQ-955, REQ-956
+ */
+export function saveConfigWithDefaultPruning(projectBase: string, config: UseReqConfig): void {
+  saveLocalConfig(projectBase, config);
+  saveGlobalConfig(config);
 }
 
 /**

@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Implements the specialized non-agentic `req-audit` slash-command workflow.
- * @details Audits the operating-system installation of the executables used by the configured static checkers that delegate execution to the command line (`Command` module entries invoked as external commands). The workflow resolves the audited project base from an optional `--prj-base <path>` command argument falling back to the live bootstrap cwd, loads the effective static-check configuration of that project base from the existing local and global configuration scopes without mutating persisted configuration, resolves every configured `Command` checker executable through the shared static-check executable resolution used by static-check execution, and renders one rounded table of every configured static checker grouped by language with columns `language`, `static-check`, and `installed`, framing it with the rounded `╭┬╮`/`╰┴╯` corners and the double-line `╞╪╡` header separator, capping the static-check column at the fixed 120 display-column wrap target that is further bounded by the detected terminal width, and wrapping over-wide static-check cells into border-aligned continuation rows so very long checker command lines split across two or more physical rows with aligned borders inside the pi CLI main-window notification payload. The workflow performs no LLM-session initialization, dispatches no prompt message, and creates no worktree. Runtime is dominated by executable resolution probing (explicit path plus PATH scans). Side effects are limited to filesystem reads and subprocess-free existence/access probes.
+ * @details Audits the operating-system installation of the executables used by the configured static checkers that delegate execution to the command line (`Command` module entries invoked as external commands). The workflow anchors the audited project base to the live bootstrap cwd through the shared project-base resolution (rejecting command arguments), loads the effective static-check configuration of that project base from `<base-path>/.usereq.config` without mutating persisted configuration, resolves every configured `Command` checker executable through the shared static-check executable resolution used by static-check execution, and renders one rounded table of every configured static checker grouped by language with columns `language`, `static-check`, and `installed`, framing it with the rounded `╭┬╮`/`╰┴╯` corners and the double-line `╞╪╡` header separator, capping the static-check column at the fixed 120 display-column wrap target that is further bounded by the detected terminal width, and wrapping over-wide static-check cells into border-aligned continuation rows so very long checker command lines split across two or more physical rows with aligned borders inside the pi CLI main-window notification payload. The workflow performs no LLM-session initialization, dispatches no prompt message, and creates no worktree. Runtime is dominated by executable resolution probing (explicit path plus PATH scans). Side effects are limited to filesystem reads and subprocess-free existence/access probes.
  * @satisfies DES-049, REQ-843, REQ-844, REQ-845, REQ-846, REQ-847, REQ-848, REQ-934, REQ-935
  */
 
@@ -140,46 +140,22 @@ function resolveReqAuditInstalledState(entry: StaticCheckEntry): ReqAuditInstall
 }
 
 /**
- * @brief Parses the optional `--prj-base <path>` argument of one `req-audit` invocation.
- * @details Accepts the `--prj-base <path>` two-token spelling and the `--prj-base=<path>` attached spelling, rejects every other argument token with a deterministic diagnostic so the command grammar stays unambiguous, and resolves the supplied path to an absolute form; a missing or empty argument falls back to the supplied live bootstrap cwd. Runtime is O(n) in argument count. No external state is mutated.
+ * @brief Validates that one `req-audit` invocation carries no arguments.
+ * @details Rejects any non-empty argument string with a deterministic diagnostic so `/req-audit` always anchors to the live bootstrap cwd project base without accepting `--prj-base` or `--base` overrides. Runtime is O(n) in raw argument length. No external state is mutated.
  * @param[in] rawArgs {string} Raw user-supplied command argument string.
- * @param[in] fallbackCwd {string} Live bootstrap cwd used as the audited project base when no `--prj-base` argument is supplied.
- * @return {string} Absolute audited project base path.
- * @throws {ReqError} Throws when an unknown argument token is supplied or when `--prj-base` carries no path value.
- * @note Complexity: O(n) in argument count. Pure aside from thrown diagnostics.
+ * @return {void} No return value.
+ * @throws {ReqError} Throws when any argument token is supplied.
+ * @note Complexity: O(n) in raw argument length. Pure aside from thrown diagnostics.
  * @satisfies REQ-843
  */
-export function parseReqAuditProjectBase(rawArgs: string, fallbackCwd: string): string {
+export function assertReqAuditNoArgs(rawArgs: string): void {
   const trimmedArgs = rawArgs.trim();
-  if (trimmedArgs.length === 0) {
-    return path.resolve(fallbackCwd);
-  }
-  const tokens = trimmedArgs.split(/\s+/);
-  let projectBase: string | undefined;
-  for (let index = 0; index < tokens.length; index += 1) {
-    const token = tokens[index]!;
-    if (token === "--prj-base") {
-      const value = tokens[index + 1];
-      if (value === undefined) {
-        throw new ReqError("/req-audit requires a path value after --prj-base.", 1);
-      }
-      projectBase = value;
-      index += 1;
-      continue;
-    }
-    if (token.startsWith("--prj-base=")) {
-      projectBase = token.slice("--prj-base=".length);
-      continue;
-    }
+  if (trimmedArgs.length > 0) {
     throw new ReqError(
-      `/req-audit rejects the unsupported argument ${JSON.stringify(token)}; only --prj-base <path> is accepted.`,
+      `/req-audit accepts no arguments; unexpected input ${JSON.stringify(trimmedArgs)}.`,
       1,
     );
   }
-  if (projectBase === undefined || projectBase.trim().length === 0) {
-    return path.resolve(fallbackCwd);
-  }
-  return path.resolve(projectBase);
 }
 
 /**

@@ -12,7 +12,7 @@ import {
   getActiveStaticCheckEntries,
   loadConfig,
   normalizeConfigPaths,
-  saveGlobalConfig,
+  saveConfigWithDefaultPruning,
   type StaticCheckEntry,
   type UseReqConfig,
 } from "./config.js";
@@ -220,16 +220,16 @@ export function resolveProjectSrcDirs(projectBase: string, config?: UseReqConfig
 }
 
 /**
- * @brief Loads the global configuration and persists normalized path fields.
- * @details Resolves the base path, normalizes persisted docs/tests/source directories into project-relative form, writes the normalized config back to the global configuration file, and returns the in-memory result without persisting runtime-derived path metadata. Runtime is dominated by config I/O. Side effects include one global config write.
+ * @brief Loads the merged configuration and persists normalized, default-pruned local and global payloads.
+ * @details Resolves the base path, normalizes persisted docs/tests/source directories into project-relative form, writes pruned local overrides to `<base-path>/.usereq.config` (removing the file if default-only) plus pruned global overrides to `~/.config/pi-usereq/config.json`, and returns the in-memory result without persisting runtime-derived path metadata. Runtime is dominated by config I/O. Side effects include pruned config persistence.
  * @param[in] projectBase {string} Candidate project root.
  * @return {UseReqConfig} Normalized effective configuration.
- * @satisfies CTN-001, CTN-012, REQ-146
+ * @satisfies CTN-001, CTN-012, REQ-146, REQ-954, REQ-955, REQ-956
  */
 export function loadAndRepairConfig(projectBase: string): UseReqConfig {
   const base = resolveProjectBase(projectBase);
   const config = normalizeConfigPaths(base, loadConfig(base));
-  saveGlobalConfig(config);
+  saveConfigWithDefaultPruning(base, config);
   return config;
 }
 

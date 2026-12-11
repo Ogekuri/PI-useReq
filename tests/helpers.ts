@@ -9,6 +9,8 @@ import {
   DEFAULT_DOCS_DIR,
   getDefaultConfig,
   getGlobalConfigPath,
+  getProjectConfigPath,
+  saveConfigWithDefaultPruning,
   saveGlobalConfig,
   type StaticCheckLanguageConfig,
   type UseReqConfig,
@@ -64,14 +66,28 @@ export function createTempDir(prefix: string): string {
 }
 
 /**
- * @brief Persists the installation-owned global config for integration tests.
- * @details Writes only `~/.config/pi-usereq/config.json` for the TypeScript runtime; no project-local configuration file is written. Runtime is O(n) in serialized config size. Side effects include directory creation and file overwrite under the isolated test home.
- * @param[in] projectBase {string} Fixture project root retained for call-site shape; the global configuration is project-independent.
+ * @brief Persists project-local (`.usereq.config`) and global (`~/.config/pi-usereq/config.json`) configs for integration tests.
+ * @details Delegates to `saveConfigWithDefaultPruning(projectBase, config)` so non-default directory and static-check overrides persist in `<projectBase>/.usereq.config` and non-default global settings persist in `~/.config/pi-usereq/config.json`, matching runtime persistence. Runtime is O(n) in serialized config size. Side effects include directory creation and file writes or empty local cleanup.
+ * @param[in] projectBase {string} Fixture project root anchoring `.usereq.config`.
  * @param[in] config {UseReqConfig} Effective configuration to persist.
  * @return {void} No return value.
  */
 export function saveFixtureConfigs(projectBase: string, config: UseReqConfig): void {
-  saveGlobalConfig(config);
+  saveConfigWithDefaultPruning(projectBase, config);
+}
+
+/**
+ * @brief Reads the raw persisted project-local `.usereq.config` JSON.
+ * @details Loads `<projectBase>/.usereq.config` without normalization so tests can inspect persisted key order and default-pruned contents exactly as written. Returns `undefined` when the file is absent. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
+ * @param[in] projectBase {string} Fixture project root anchoring `.usereq.config`.
+ * @return {Record<string, unknown> | undefined} Parsed raw local configuration object, or `undefined` when absent.
+ */
+export function readProjectConfigJson(projectBase: string): Record<string, unknown> | undefined {
+  const localPath = getProjectConfigPath(projectBase);
+  if (!fs.existsSync(localPath)) {
+    return undefined;
+  }
+  return JSON.parse(fs.readFileSync(localPath, "utf8")) as Record<string, unknown>;
 }
 
 /**

@@ -38,6 +38,7 @@ import {
   getDefaultConfig,
   getDefaultStaticCheckConfig,
   getGlobalConfigPath,
+  getProjectConfigPath,
   loadConfig,
   normalizeConfigPaths,
   resolveEffectiveGitWorktreeEnabled,
@@ -141,8 +142,8 @@ import {
 } from "./core/req-references-command.js";
 import {
   REQ_AUDIT_COMMAND_DESCRIPTION,
+  assertReqAuditNoArgs,
   executeReqAuditCommand,
-  parseReqAuditProjectBase,
 } from "./core/req-audit-command.js";
 import {
   REQ_WTD_COMMAND_DESCRIPTION,
@@ -379,7 +380,7 @@ function syncContextCwdMirror(ctx: { cwd?: string }, cwd: string): void {
 
 /**
  * @brief Loads the effective configuration anchored at one exact prompt-run project base.
- * @details Reads the single global configuration through `loadConfig(...)` anchored at the supplied absolute `projectBase`, without consulting the shared runtime path state. Runtime is dominated by config I/O. Side effects are limited to filesystem reads.
+ * @details Reads the split project-local (`<projectBase>/.usereq.config`) and global (`~/.config/pi-usereq/config.json`) configuration through `loadConfig(...)` anchored at the supplied absolute `projectBase`, without consulting the shared runtime path state. Runtime is dominated by config I/O. Side effects are limited to filesystem reads.
  * @param[in] projectBase {string} Absolute original project base path recorded in the prompt execution plan.
  * @return {UseReqConfig} Effective configuration anchored at the exact supplied project base.
  * @satisfies REQ-416, REQ-421
@@ -542,20 +543,33 @@ function registerDebugToolCommands(pi: ExtensionAPI): void {
 
 /**
  * @brief Persists effective configuration from the extension runtime with default-equal pruning.
- * @details Resolves the project base, normalizes configured directory paths into project-relative form, and delegates persistence to `saveConfigWithDefaultPruning` so the `enabled-tools` entry is removed when the effective selection equals the default-enabled selection and `static-check` entries restored to their documented defaults are removed from the persisted global payload without serializing runtime-derived path metadata. Runtime is O(n) in config size. Side effects include one global config-file write.
+ * @details Resolves the project base, normalizes configured directory paths into project-relative form, and delegates split persistence to `saveConfigWithDefaultPruning` so non-default `docs-dir`, `tests-dir`, `src-dir`, and `static-check` settings persist in `<base-path>/.usereq.config` (removing the file when empty) and non-default global settings persist in `~/.config/pi-usereq/config.json`, pruning every default-equal key from both files without serializing runtime-derived path metadata. Runtime is O(n) in config size. Side effects include local and global config-file writes or empty local-file cleanup.
  * @param[in] cwd {string} Current working directory.
  * @param[in] config {UseReqConfig} Effective configuration to persist.
  * @return {void} No return value.
- * @satisfies CTN-001, REQ-146, REQ-315, REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836
+ * @satisfies CTN-001, CTN-018, REQ-104, REQ-146, REQ-249, REQ-315, REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836, REQ-954, REQ-955, REQ-956
  */
 function saveProjectConfig(cwd: string, config: UseReqConfig): void {
   const projectBase = getProjectBase(cwd);
-  saveConfigWithDefaultPruning(normalizeConfigPaths(projectBase, config));
+  saveConfigWithDefaultPruning(projectBase, normalizeConfigPaths(projectBase, config));
+}
+
+/**
+ * @brief Formats the current local config path for top-level menu display.
+ * @details Resolves `<base-path>/.usereq.config` from the cwd-derived project base through the shared runtime-path formatter so the `Show local configuration` row uses the documented `~`-relative display contract. Runtime is O(p) in path length. No external state is mutated.
+ * @param[in] cwd {string} Current working directory.
+ * @return {string} `~`-relative or absolute local config-path display value.
+ * @satisfies REQ-953
+ */
+function formatLocalConfigPathForMenu(cwd: string): string {
+  return formatRuntimePathForDisplay(
+    getProjectConfigPath(getProjectBase(cwd)),
+  );
 }
 
 /**
  * @brief Formats the global config path for top-level menu display.
- * @details Resolves `~/.config/pi-usereq/config.json` through the shared runtime-path formatter so the `Show configuration` row uses the documented `~`-relative display contract. Runtime is O(p) in path length. No external state is mutated.
+ * @details Resolves `~/.config/pi-usereq/config.json` through the shared runtime-path formatter so the `Show global configuration` row uses the documented `~`-relative display contract. Runtime is O(p) in path length. No external state is mutated.
  * @return {string} `~`-relative or absolute global config-path display value.
  * @satisfies REQ-319
  */
@@ -680,7 +694,7 @@ async function confirmResetChanges(
 
 /**
  * @brief Writes one already-persisted config file text into the editor.
- * @details Reads the target config file from disk after the caller has saved any pending changes and forwards the exact persisted text into the editor. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
+ * @details Reads the target config file from disk after the caller has saved any pending changes and forwards the exact persisted text into the editor; when the file is absent (for example a default-only local `.usereq.config`), forwards `"{}\n"` without creating the file. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
  * @param[in] ctx {ExtensionCommandContext} Active command context.
  * @param[in] configPath {string} Absolute persisted config path.
  * @return {void} No return value.
@@ -689,12 +703,29 @@ function writePersistedConfigToEditor(
   ctx: ExtensionCommandContext,
   configPath: string,
 ): void {
-  ctx.ui.setEditorText(fs.readFileSync(configPath, "utf8"));
+  const content = fs.existsSync(configPath) ? fs.readFileSync(configPath, "utf8") : "{}\n";
+  ctx.ui.setEditorText(content);
+}
+
+/**
+ * @brief Writes the already-persisted local configuration file text into the editor.
+ * @details Reads `<base-path>/.usereq.config` from disk after the caller has saved any pending local and global configuration changes, then forwards that exact persisted text (or `"{}\n"` when pruned absent) into the editor. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
+ * @param[in] ctx {ExtensionCommandContext} Active command context.
+ * @param[in] cwd {string} Current working directory.
+ * @return {void} No return value.
+ * @satisfies REQ-952
+ */
+function writePersistedLocalConfigToEditor(
+  ctx: ExtensionCommandContext,
+  cwd: string,
+): void {
+  const projectBase = getProjectBase(cwd);
+  writePersistedConfigToEditor(ctx, getProjectConfigPath(projectBase));
 }
 
 /**
  * @brief Writes the already-persisted global configuration file text into the editor.
- * @details Reads `~/.config/pi-usereq/config.json` from disk after the caller has saved any pending configuration changes, then forwards that exact persisted text into the editor. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
+ * @details Reads `~/.config/pi-usereq/config.json` from disk after the caller has saved any pending local and global configuration changes, then forwards that exact persisted text into the editor. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
  * @param[in] ctx {ExtensionCommandContext} Active command context.
  * @return {void} No return value.
  * @satisfies REQ-318
@@ -4236,7 +4267,7 @@ function registerReqReferencesCommand(
 
 /**
  * @brief Registers the specialized non-agentic `req-audit` slash command.
- * @details Registers the dedicated static-checker installation-audit command that auto-recovers terminal `error` or `warning` workflow state to `idle` before the startability gate, rejects in-flight invocation by transitioning workflow state to `error`, otherwise resolves the audited project base from an optional `--prj-base <path>` command argument falling back to the live bootstrap cwd, loads the effective static-check configuration of that project base from the existing local and global configuration scopes without mutating persisted configuration, records `audit` as the active request, transitions workflow state through `checking|running|done`, verifies every configured `Command` checker executable through the shared static-check executable resolution, emits the context-retention notification first through the stale-context-safe deferred-delivery helper and then delivers the audit table grouped by language with `language`, `static-check`, and `installed` columns merged with one outcome line counting the audited configured checkers and missing executables as exactly one final info UI notification through the same helper so the pi CLI collapsing status line that keeps only the last back-to-back info notification visible never hides the audit content, without starting an LLM session, dispatching a prompt message, or creating a worktree, dispatches no command-notify, sound, or Pushover prompt-end effect, and returns to `audit ➔ done`. Runtime is dominated by executable resolution probing. Side effects include command registration, status-controller mutation, filesystem reads, and UI notifications.
+ * @details Registers the dedicated static-checker installation-audit command that auto-recovers terminal `error` or `warning` workflow state to `idle` before the startability gate, rejects in-flight invocation by transitioning workflow state to `error`, rejects any supplied command arguments (`--prj-base` / `--base` are removed), anchors the audited project base to the live bootstrap cwd using the shared `getProjectBase(commandCwd)` resolution, loads the effective static-check configuration of that project base from `<base-path>/.usereq.config` without mutating persisted configuration, records `audit` as the active request, transitions workflow state through `checking|running|done`, verifies every configured `Command` checker executable through the shared static-check executable resolution, emits the context-retention notification first through the stale-context-safe deferred-delivery helper and then delivers the audit table grouped by language with `language`, `static-check`, and `installed` columns merged with one outcome line counting the audited configured checkers and missing executables as exactly one final info UI notification through the same helper so the pi CLI collapsing status line that keeps only the last back-to-back info notification visible never hides the audit content, without starting an LLM session, dispatching a prompt message, or creating a worktree, dispatches no command-notify, sound, or Pushover prompt-end effect, and returns to `audit ➔ done`. Runtime is dominated by executable resolution probing. Side effects include command registration, status-controller mutation, filesystem reads, and UI notifications.
  * @param[in] pi {ExtensionAPI} Active extension API instance.
  * @param[in,out] statusController {PiUsereqStatusController} Mutable status controller.
  * @return {void} No return value.
@@ -4251,13 +4282,14 @@ function registerReqAuditCommand(
       if (!isPiUsereqWorkflowStartable(statusController.state.workflowState)) {
         rejectNonIdleReqCommand(statusController, ctx);
       }
+      assertReqAuditNoArgs(args);
       const commandCwd = resolveLiveBootstrapCwd(ctx.cwd);
       syncContextCwdMirror(ctx, commandCwd);
-      const projectBase = parseReqAuditProjectBase(args, commandCwd);
-      bootstrapRuntimePathState(projectBase, {
-        gitPath: resolveRuntimeGitPath(projectBase),
+      bootstrapRuntimePathState(commandCwd, {
+        gitPath: resolveRuntimeGitPath(commandCwd),
       });
-      const config = loadProjectConfig(projectBase);
+      const projectBase = getProjectBase(commandCwd);
+      const config = loadProjectConfig(commandCwd);
       setPiUsereqStatusConfig(statusController, config);
       statusController.state.pendingPromptRequest = undefined;
       statusController.state.activePromptRequest = undefined;
@@ -5881,7 +5913,7 @@ function buildPiUsereqMenuChoices(
       id: "static-check",
       label: "Language static code checkers",
       value: formatStaticCheckLanguagesSummary(config),
-      description: "Manage Command static-check entries and per-language enable flags.",
+      description: "Manage project-local Command static-check entries and per-language enable flags.",
     },
     {
       id: "startup-tools",
@@ -5902,14 +5934,21 @@ function buildPiUsereqMenuChoices(
       description: "Manage debug logging for tools and `req-*` prompt orchestration.",
     },
     {
-      id: "show-config",
-      label: "Show configuration",
+      id: "show-local-config",
+      label: "Show local configuration",
+      value: formatLocalConfigPathForMenu(cwd),
+      valueTone: "dim",
+      description: "Persist pending configuration changes and write the exact local config file text into the editor.",
+    },
+    {
+      id: "show-global-config",
+      label: "Show global configuration",
       value: formatGlobalConfigPathForMenu(),
       valueTone: "dim",
       description: "Persist pending configuration changes and write the exact global config file text into the editor.",
     },
     ...buildTerminalSettingsMenuChoices({
-      resetDefaultsDescription: "Restore the default global pi-usereq configuration.",
+      resetDefaultsDescription: "Restore the default local and global pi-usereq configuration.",
     }),
   ];
 }
@@ -5964,29 +6003,31 @@ function buildSrcDirRemovalChoices(config: UseReqConfig): PiUsereqSettingsMenuCh
 
 /**
  * @brief Runs the top-level pi-usereq configuration menu.
- * @details Loads the effective global config, performs one yielding async context-file measurement warm pass so menu renders resolve through stat-signed cache hits instead of first-measurement encodes, exposes docs/test/source/automatic-commit/worktree/static-check/startup-tool/notification/debug actions through the shared settings-menu renderer, forces worktree disablement when automatic git commit is disabled, prevents locked row edits, persists changes on exit, closes immediately after `Show configuration`, and refreshes the single-line status bar. Runtime depends on user interaction count. Side effects include UI updates, global config writes, active-tool changes, and editor text updates.
+ * @details Anchors runtime path state to the live bootstrap cwd, loads the merged local (`.usereq.config`) and global (`~/.config/pi-usereq/config.json`) config, performs one yielding async context-file measurement warm pass so menu renders resolve through stat-signed cache hits instead of first-measurement encodes, exposes docs/test/source/automatic-commit/worktree/static-check/startup-tool/notification/debug actions through the shared settings-menu renderer, forces worktree disablement when automatic git commit is disabled, prevents locked row edits, persists default-pruned local and global changes on each edit and exit, closes immediately after `Show local configuration` or `Show global configuration`, and refreshes the single-line status bar. Runtime depends on user interaction count. Side effects include UI updates, local and global config writes, active-tool changes, and editor text updates.
  * @param[in] pi {ExtensionAPI} Active extension API instance.
  * @param[in] ctx {ExtensionCommandContext} Active command context.
  * @param[in,out] statusController {PiUsereqStatusController} Mutable status controller.
  * @return {Promise<void>} Promise resolved when configuration is saved and the menu closes.
- * @satisfies REQ-006, REQ-137, REQ-150, REQ-151, REQ-152, REQ-153, REQ-154, REQ-190, REQ-191, REQ-192, REQ-194, REQ-195, REQ-204, REQ-205, REQ-212, REQ-215, REQ-216, REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-241, REQ-242, REQ-243, REQ-314, REQ-318, REQ-319, REQ-320, REQ-326, REQ-327, REQ-328, REQ-333, CTN-001
+ * @satisfies REQ-006, REQ-137, REQ-150, REQ-151, REQ-152, REQ-153, REQ-154, REQ-190, REQ-191, REQ-192, REQ-194, REQ-195, REQ-204, REQ-205, REQ-212, REQ-215, REQ-216, REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-241, REQ-242, REQ-243, REQ-314, REQ-318, REQ-319, REQ-320, REQ-326, REQ-327, REQ-328, REQ-333, REQ-952, REQ-953, CTN-001
  */
 async function configurePiUsereq(
   pi: ExtensionAPI,
   ctx: ExtensionCommandContext,
   statusController: PiUsereqStatusController,
 ): Promise<void> {
-  bootstrapRuntimePathState(ctx.cwd, {
-    gitPath: resolveRuntimeGitPath(ctx.cwd),
+  const commandCwd = resolveLiveBootstrapCwd(ctx.cwd);
+  syncContextCwdMirror(ctx, commandCwd);
+  bootstrapRuntimePathState(commandCwd, {
+    gitPath: resolveRuntimeGitPath(commandCwd),
   });
-  let config = loadProjectConfig(ctx.cwd);
-  const projectBase = getProjectBase(ctx.cwd);
+  let config = loadProjectConfig(commandCwd);
+  const projectBase = getProjectBase(commandCwd);
   const maxContextTokens = resolveModelContextWindowTokens(statusController.state.contextUsage);
   await measureContextFileSizesAsync(projectBase, config);
   const initialShortcut = config["notify-sound-toggle-shortcut"];
   const persistConfigChange = () => {
     Object.assign(config, normalizeConfigPaths(projectBase, config));
-    saveProjectConfig(ctx.cwd, config);
+    saveProjectConfig(commandCwd, config);
     setPiUsereqStatusConfig(statusController, config);
     renderPiUsereqStatus(statusController, ctx);
   };
@@ -6219,12 +6260,16 @@ async function configurePiUsereq(
       ctx.ui.notify("Restored all default configuration values", "info");
       continue;
     }
-    if (choice === "show-config") {
+    if (choice === "show-local-config" || choice === "show-global-config") {
       persistConfigChange();
       if (config["notify-sound-toggle-shortcut"] !== initialShortcut) {
         ctx.ui.notify("Sound toggle hotkey bind updated; run /reload to apply the new binding", "info");
       }
-      writePersistedGlobalConfigToEditor(ctx);
+      if (choice === "show-local-config") {
+        writePersistedLocalConfigToEditor(ctx, ctx.cwd);
+      } else {
+        writePersistedGlobalConfigToEditor(ctx);
+      }
       return;
     }
   }
