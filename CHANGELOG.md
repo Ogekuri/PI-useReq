@@ -1,7 +1,8 @@
 # Changelog
 
-## [0.109.54](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.54) - 2026-12-04
+## [0.110.0](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.110.0) - 2026-12-12
 ### ⛰️  Features
+- Add Google_Go_Style_Guide.md file.
 - Distribute Google Rust Style Guide bundled resource [useReq] *(guidelines)*
   Add Google_Rust_Style_Guide.md to src/resources/guidelines so installation-path guideline distribution and %%GUIDELINES_FILES%% prompt enumeration expose it. Requirements: add REQ-942 plus TST-308 and refresh the observed guidelines tree inventory. Tests: extend prompt-rendering coverage for the readable Rust guideline resource and its guideline replacement enumeration.
 - copy node_modules into prompt worktrees [useReq] *(prompt-command-runtime)*
@@ -245,6 +246,13 @@
   skip duplicate pi-usereq extension activation when another pi-managed\n  installation already owns registration in the same pi host process,\n  removing the per-tool extension conflict diagnostics\n- allow same-installation re-activation across /new, /resume, /fork, and\n  /reload session rebinds and release the claim on activation failure\n- repair the agent-bin pi-usereq launcher after every successful\n  same-source upgrade child so the management CLI never stays dangling\n- add reproducer tests plus WORKFLOW.md and REFERENCES.md updates
 
 ### 🚜  Changes
+- BREAKING CHANGE: Move directories and static-check to project-local .usereq.config with default pruning [useReq] *(config)*
+  Persist docs-dir, tests-dir, src-dir, and static-check in <base-path>/.usereq.config anchored to live cwd (CTN-001, REQ-104, REQ-249, REQ-955).; Prune default-equal values from both .usereq.config and ~/.config/pi-usereq/config.json on save and remove .usereq.config when empty (REQ-954, REQ-956).; Restore Local/Global config CLI scopes and Show local/global configuration menu actions without legacy migration (PRJ-010, REQ-314, REQ-533, REQ-952, REQ-953).; Remove --prj-base/--base from /req-audit and anchor it to live cwd project base (REQ-843, REQ-844).; Update SRS (REQUIREMENTS.md), runtime model (WORKFLOW.md), symbol index (REFERENCES.md), and unit tests (607/607 pass).
+- Gate prompt finalization and retention printout on run ownership [useReq] *(lifecycle)*
+  Add REQ-948..951 scoping terminal agent-event finalization to runs owned by the active /req-* prompt orchestration and scope REQ-882 candidate recording to prompt-owned runs. The agent_end handler now requires activeRunBelongsToPrompt (with process-scoped recovery) before candidate recording, so plain sessions over an error-retained request never finalize, never transition workflow state, and never print the final context-retention notification with the Next-Workflow and /req-continue tables. Settlement keeps consuming only ownership-gated candidates, preserving the agent_settled rebind recovery. Update WORKFLOW.md call traces and REFERENCES.md.
+- Substitute running version token and use YAML front matter descriptions [useReq] *(prompt-front-matter)*
+  Replace %%PIUSEREQVERSION%% with the running installation package.json version; Preserve the bundled prompt YAML front matter in the rendered payload; Derive req-* command descriptions from the front-matter description scalar; Add src/core/prompt-front-matter.ts parser with heading and label fallbacks; Update SRS (REQ-004, REQ-943..947, DES-050, TST-080, TST-309..311), WORKFLOW, REFERENCES; Add tests/prompt-front-matter.test.ts and extend rendering and registration tests
+- Update bundled prompts from v0.12.24 to v0.13.0 [useReq] *(prompts)*
 - Use single-quoted shell tokens for clang-tidy, perlcritic, and bandit defaults [useReq] *(static-check)*
   Switch the shipped C/C++ clang-tidy --checks filter, the Perl perlcritic --verbose format, and the Python bandit --msg-template defaults to single-quoted tokens (REQ-858, REQ-906, REQ-907, REQ-923) and extend static-check shell-mode detection plus the direct-argv condition with single-quote characters so protective single quotes are always shell-stripped (REQ-902, REQ-903). Updates the bundled static-check-default-config.json defaults, the default-config test assertions, REQUIREMENTS.md requirements and evidence rows, the WORKFLOW.md spawnStaticCheckProcess call-trace nodes, and the regenerated REFERENCES.md. Verification: npm test 600/600 passed; req-static-check eslint and tsc Result: OK.
 - Restructure missing-checkers warning format [useReq] *(session-start-warning)*
@@ -2205,7 +2213,7 @@
 - \[0.107.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.107.0
 - \[0.108.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.108.0
 - \[0.109.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.0
-- \[0.109.54\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.54
+- \[0.110.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.110.0
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2314,4 +2322,4 @@
 [0.107.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.106.0..v0.107.0
 [0.108.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.107.0..v0.108.0
 [0.109.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.108.0..v0.109.0
-[0.109.54]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.109.54
+[0.110.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.110.0
