@@ -1,7 +1,7 @@
 /**
  * @file
- * @brief Verifies the `--write-config` default-materialization and `--set`/`--unset` sparse default-pruning contracts.
- * @details Covers absent-default materialization across the `Global` (`~/.config/pi-usereq/config.json`) and `Local` (`<base-path>/.usereq.config`) scopes, persisted-value and unknown-key preservation, idempotent skipping of complete files, operand rejection, and sparse default-pruned `--set` plus `--unset` persistence that keeps absent parameter chains absent and removes keys restored to their documented defaults. Runtime is dominated by subprocess CLI invocations over isolated temporary project and global configuration files. Side effects are limited to temporary project, home, and configuration files.
+ * @brief Verifies the `--write-config` default-materialization and `--set`/`--unset` complete-payload persistence contracts.
+ * @details Covers absent-default materialization across the `Global` (`~/.config/pi-usereq/config.json`) and `Local` (`<base-path>/.usereq.config`) scopes, persisted-value and unknown-key preservation, idempotent skipping of complete files, operand rejection, and complete-payload `--set` plus `--unset` persistence that materializes every absent parameter from documented defaults, preserves pre-existing persisted values of untouched parameters, and keeps values restored to their documented defaults persisted. Runtime is dominated by subprocess CLI invocations over isolated temporary project and global configuration files. Side effects are limited to temporary project, home, and configuration files.
  * @satisfies TST-227, TST-228, TST-296, TST-312
  */
 
@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { getGlobalConfigPath, getProjectConfigPath } from "../src/core/config.js";
+import { getDefaultConfig, getGlobalConfigPath, getPersistedGlobalConfigPayload, getPersistedLocalConfigPayload, getProjectConfigPath } from "../src/core/config.js";
 import { createTempDir, readGlobalConfigJson, readProjectConfigJson, runNodeCli } from "./helpers.js";
 
 /**
@@ -110,37 +110,49 @@ test("write-config rejects operands with one stderr diagnostic", () => {
 });
 
 /**
- * @brief Verifies sparse default-pruned `--set` and `--unset` persistence over local `.usereq.config` and global config.
- * @details Overwrites the global file with one single-key payload, then asserts local mutations write only non-default overrides to `<base-path>/.usereq.config`, restoring defaults prunes those keys and deletes `.usereq.config` when empty, global mutations write only non-default overrides to `~/.config/pi-usereq/config.json`, restoring a global key to default prunes it from the persisted file, and effective reads keep returning documented defaults. Runtime is dominated by subprocess execution. Side effects are limited to temporary configuration files.
+ * @brief Verifies complete-payload `--set` and `--unset` persistence over local `.usereq.config` and global config.
+ * @details Overwrites the global file with one single-key custom payload, then asserts a local mutation writes the complete `.usereq.config` payload with the mutated value while the untouched global file stays byte-identical, a global mutation writes the complete global payload preserving the custom pre-existing value, `--unset` keeps every parameter persisted with its documented default instead of removing it, and effective reads return the documented defaults. Runtime is dominated by subprocess execution. Side effects are limited to temporary configuration files.
  * @return {void} No return value.
- * @satisfies TST-228, TST-312
+ * @satisfies TST-228, TST-312, REQ-693, REQ-954, REQ-956
  */
-test("set and unset persist sparse non-default mutations and prune restored defaults", () => {
-  const projectBase = createTempDir("pi-usereq-write-config-set-sparse-");
+test("set and unset persist complete payloads and keep restored defaults persisted", () => {
+  const projectBase = createTempDir("pi-usereq-write-config-set-complete-");
   writePartialGlobalConfig({ GIT_WORKTREE_PREFIX: "CUSTOM-" });
 
   assert.equal(runSuccessful(projectBase, ["--set", "Local:docs-dir", "documentation"]), "");
-  assert.deepEqual(readProjectConfigJson(projectBase), { "docs-dir": "documentation" });
-  assert.deepEqual(Object.keys(readGlobalConfigJson()), ["GIT_WORKTREE_PREFIX"]);
+  assert.deepEqual(
+    readProjectConfigJson(projectBase),
+    getPersistedLocalConfigPayload({ ...getDefaultConfig(projectBase), "docs-dir": "documentation" }),
+  );
+  assert.deepEqual(readGlobalConfigJson(), { GIT_WORKTREE_PREFIX: "CUSTOM-" });
   assert.equal(runSuccessful(projectBase, ["--get", "Local:tests-dir"]), "\"tests\"\n");
 
   assert.equal(runSuccessful(projectBase, ["--set", "Global:context-files-workflow", "false"]), "");
   let globalPayload = readGlobalConfigJson();
-  assert.deepEqual(Object.keys(globalPayload), ["GIT_WORKTREE_PREFIX", "context-files-workflow"]);
+  assert.equal(globalPayload.GIT_WORKTREE_PREFIX, "CUSTOM-");
   assert.equal(globalPayload["context-files-workflow"], false);
+  assert.deepEqual(
+    globalPayload,
+    getPersistedGlobalConfigPayload({ ...getDefaultConfig(projectBase), GIT_WORKTREE_PREFIX: "CUSTOM-", "context-files-workflow": false }),
+  );
   assert.equal(Object.hasOwn(globalPayload, "DEBUG_LOG_FILE"), false);
 
   assert.equal(runSuccessful(projectBase, ["--unset", "Local:docs-dir"]), "");
-  assert.equal(readProjectConfigJson(projectBase), undefined);
+  assert.deepEqual(readProjectConfigJson(projectBase), getPersistedLocalConfigPayload(getDefaultConfig(projectBase)));
   assert.equal(runSuccessful(projectBase, ["--get", "Local:docs-dir"]), "\"usereq/docs\"\n");
 
   assert.equal(runSuccessful(projectBase, ["--unset", "Global:context-files-workflow"]), "");
   globalPayload = readGlobalConfigJson();
-  assert.deepEqual(Object.keys(globalPayload), ["GIT_WORKTREE_PREFIX"]);
+  assert.equal(globalPayload["context-files-workflow"], true);
+  assert.equal(globalPayload.GIT_WORKTREE_PREFIX, "CUSTOM-");
+  assert.deepEqual(
+    globalPayload,
+    getPersistedGlobalConfigPayload({ ...getDefaultConfig(projectBase), GIT_WORKTREE_PREFIX: "CUSTOM-" }),
+  );
   assert.equal(runSuccessful(projectBase, ["--get", "Global:context-files-workflow"]), "true\n");
 
   assert.equal(runSuccessful(projectBase, ["--unset", "Local:src-dir"]), "");
-  assert.equal(readProjectConfigJson(projectBase), undefined);
+  assert.deepEqual(readProjectConfigJson(projectBase), getPersistedLocalConfigPayload(getDefaultConfig(projectBase)));
   assert.equal(runSuccessful(projectBase, ["--get", "Local:src-dir"]), "[\"src\"]\n");
   assert.equal(fs.existsSync(path.join(projectBase, ".pi-usereq.json")), false);
 });

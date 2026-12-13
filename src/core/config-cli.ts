@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Implements the additive pi-usereq configuration CLI.
- * @details Dispatches the leading `--print`, `--info`, `--print-raw`, `--get`, `--set`, `--unset`, and `--write-config` commands over the canonical configuration schema. Loads the `Local` (`<base-path>/.usereq.config`) and `Global` (`~/.config/pi-usereq/config.json`) scopes through the shared configuration loader, bootstraps a missing global JSON file from schema defaults, renders `--print` and `--info` through one deterministic tree renderer, persists mutations through an atomic same-directory temporary-file replace while keeping absent parameter chains absent and pruning default-equal values (removing `.usereq.config` when empty), and materializes absent effective defaults through `--write-config` without ever overwriting persisted values. Existing menu, prompt-command, and agent-tool behavior is untouched. Runtime is dominated by configuration I/O plus O(n) rendering in node count. Side effects include global-config bootstrapping and atomic configuration writes.
+ * @details Dispatches the leading `--print`, `--info`, `--print-raw`, `--get`, `--set`, `--unset`, and `--write-config` commands over the canonical configuration schema. Loads the `Local` (`<base-path>/.usereq.config`) and `Global` (`~/.config/pi-usereq/config.json`) scopes through the shared configuration loader, bootstraps a missing global JSON file with the complete default global payload, renders `--print` and `--info` through one deterministic tree renderer, persists mutations through an atomic same-directory temporary-file replace that writes the complete schema-projected scope payload while preserving pre-existing persisted values of untouched parameters (never removing default-equal values or the `.usereq.config` file), and materializes absent effective defaults through `--write-config` without ever overwriting persisted values. Existing menu, prompt-command, and agent-tool behavior is untouched. Runtime is dominated by configuration I/O plus O(n) rendering in node count. Side effects include global-config bootstrapping and atomic configuration writes.
  * @satisfies PRJ-010, DES-032, DES-034, DES-043, REQ-532, REQ-533, REQ-534, REQ-537, REQ-538, REQ-540, REQ-541, REQ-544, REQ-548, REQ-549, REQ-550, REQ-551, REQ-552, REQ-553, REQ-554, REQ-555, REQ-557, REQ-558, REQ-559, REQ-560, REQ-563, REQ-689, REQ-690, REQ-691, REQ-692, REQ-693, REQ-954, REQ-955, REQ-956
  */
 
@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import {
+  getDefaultConfig,
   getGlobalConfigPath,
   getPersistedGlobalConfigPayload,
   getPersistedLocalConfigPayload,
@@ -526,14 +527,14 @@ function atomicWriteJsonPayload(filePath: string, payload: Record<string, unknow
 }
 
 /**
- * @brief Ensures the global configuration file exists as valid JSON without writing default-only keys.
- * @details Creates the parent directory and writes an empty JSON object `{}` atomically when the global JSON file is absent so default-transparent persistence stays intact, and leaves any existing valid file untouched while rejecting malformed JSON. Runtime is dominated by configuration I/O. Side effects include directory creation and conditional global-file creation.
- * @param[in] _base {string} Unused project base path retained for call-site shape.
+ * @brief Ensures the global configuration file exists as complete valid JSON.
+ * @details Creates the parent directory and writes the complete default global payload atomically when the global JSON file is absent, so a bootstrapped file already carries every global parameter, and leaves any existing valid file untouched while rejecting malformed JSON. Runtime is dominated by configuration I/O. Side effects include directory creation and conditional global-file creation.
+ * @param[in] base {string} Project base path anchoring the default configuration composition.
  * @return {void} No return value.
  * @throws {ReqError} Throws when the existing global file is malformed or not a JSON object.
  * @satisfies REQ-534, REQ-954
  */
-function ensureGlobalConfigFile(_base: string): void {
+function ensureGlobalConfigFile(base: string): void {
   const globalPath = getGlobalConfigPath();
   if (fs.existsSync(globalPath)) {
     let payload: unknown;
@@ -547,7 +548,7 @@ function ensureGlobalConfigFile(_base: string): void {
     }
     return;
   }
-  atomicWriteJsonPayload(globalPath, {});
+  atomicWriteJsonPayload(globalPath, getPersistedGlobalConfigPayload(getDefaultConfig(base)));
 }
 
 /**
@@ -646,12 +647,12 @@ function validateCrossFieldConstraints(scope: ConfigScope, payload: Record<strin
 }
 
 /**
- * @brief Validates, projects, default-prunes, and atomically persists one mutated scope.
- * @details Applies scope policy, checks cross-field constraints, projects the payload onto the canonical schema, validates every leaf, reads the raw persisted payload, builds the sparse default-pruned write payload holding only non-default persisted or changed chains (removing `.usereq.config` when the pruned local payload is empty), and writes only the owning file when the resulting payload differs from the persisted payload. Runtime is dominated by configuration I/O. Side effects include conditional directory creation, atomic file replacement, or empty local-file cleanup.
+ * @brief Validates, projects, and atomically persists one mutated scope as a complete payload.
+ * @details Applies scope policy, checks cross-field constraints, projects the payload onto the canonical schema, validates every leaf, reads the raw persisted payload, builds the complete write payload that preserves present untouched chains verbatim and materializes every mutated or absent chain from the post-mutation payload (never removing default-equal values or deleting `.usereq.config`), and writes only the owning file when the resulting payload differs from the persisted payload. Runtime is dominated by configuration I/O. Side effects include conditional directory creation and atomic file replacement.
  * @param[in] base {string} Absolute project base path.
  * @param[in] target {ConfigTarget} Resolved mutation target.
  * @param[in] payload {Record<string, unknown>} Mutated scope payload.
- * @param[in] beforePayload {Record<string, unknown>} Schema-projected pre-mutation scope payload used for change detection.
+ * @param[in] beforePayload {Record<string, unknown>} Schema-projected pre-mutation scope payload used for untouched-chain detection.
  * @return {void} No return value.
  * @throws {ReqError} Throws without writing when validation fails.
  * @satisfies REQ-535, REQ-537, REQ-559, REQ-560, REQ-561, REQ-693, REQ-954, REQ-955, REQ-956
@@ -669,16 +670,7 @@ function persistScopeMutation(
   const writePath = resolveScopeWritePath(target.scope, base);
   const rawPayload = readConfigPayload(writePath);
   const writtenPayload = buildScopeMutationWritePayload(target.scope, projected, beforePayload, rawPayload);
-  if (target.scope === "local" && Object.keys(writtenPayload).length === 0) {
-    if (fs.existsSync(writePath)) {
-      fs.rmSync(writePath, { force: true });
-    }
-    return;
-  }
   if (rawPayload !== undefined && JSON.stringify(writtenPayload) === JSON.stringify(rawPayload)) {
-    return;
-  }
-  if (rawPayload === undefined && Object.keys(writtenPayload).length === 0) {
     return;
   }
   atomicWriteJsonPayload(writePath, writtenPayload);
@@ -729,7 +721,7 @@ function runGetCommand(base: string, configPath: string): void {
 
 /**
  * @brief Executes one `--set` command.
- * @details Resolves the canonical target, loads the scope state, snapshots the pre-mutation payload, applies the typed mutation to in-memory scope state, validates and persists the owning scope atomically while keeping absent parameter chains absent, and writes nothing to stdout on success. Runtime is dominated by configuration I/O. Side effects include atomic configuration writes.
+ * @details Resolves the canonical target, loads the scope state, snapshots the pre-mutation payload, applies the typed mutation to in-memory scope state, validates and persists the owning scope atomically as the complete payload that materializes absent parameters from documented defaults and preserves pre-existing persisted values of untouched parameters, and writes nothing to stdout on success. Runtime is dominated by configuration I/O. Side effects include atomic configuration writes.
  * @param[in] base {string} Absolute project base path.
  * @param[in] configPath {string} Target canonical path.
  * @param[in] rawValue {string} Raw CLI value.
@@ -746,7 +738,7 @@ function runSetCommand(base: string, configPath: string, rawValue: string): void
 
 /**
  * @brief Executes one `--unset` command.
- * @details Resolves the canonical target, loads the scope state, snapshots the pre-mutation payload, restores the documented default or removes the addressed row or optional field in memory, validates and persists the owning scope atomically while keeping absent parameter chains absent and pruning default-equal values, and writes nothing to stdout on success. Runtime is dominated by configuration I/O. Side effects include atomic configuration writes.
+ * @details Resolves the canonical target, loads the scope state, snapshots the pre-mutation payload, restores the documented default or removes the addressed row or optional field in memory, validates and persists the owning scope atomically as the complete payload that keeps the restored default persisted and preserves pre-existing persisted values of untouched parameters, and writes nothing to stdout on success. Runtime is dominated by configuration I/O. Side effects include atomic configuration writes.
  * @param[in] base {string} Absolute project base path.
  * @param[in] configPath {string} Target canonical path.
  * @return {void} No return value.
@@ -795,7 +787,7 @@ function runWriteConfigCommand(base: string): void {
 
 /**
  * @brief Executes one parsed configuration CLI invocation.
- * @details Validates the operand shape, bootstraps the global JSON file, and dispatches the selected display, read, mutation, or default-materialization command. Runtime is dominated by the delegated command. Side effects include global-config bootstrapping, stdout writes, and atomic configuration writes.
+ * @details Validates the operand shape, bootstraps the global JSON file with the complete default global payload, and dispatches the selected display, read, mutation, or default-materialization command. Runtime is dominated by the delegated command. Side effects include global-config bootstrapping, stdout writes, and atomic configuration writes.
  * @param[in] argv {readonly string[]} Raw configuration CLI arguments.
  * @return {void} No return value.
  * @throws {ReqError} Throws on malformed invocations or failing commands.

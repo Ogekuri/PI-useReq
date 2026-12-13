@@ -179,8 +179,8 @@ Click to zoom flowchart image.
     └── config.json              # global overrides (context-files, tools, git, debug, notifications)
 ```
 
-Configuration is split across two JSON files with default-transparent persistence (values equal to their shipped defaults
-are omitted on save and removed when restored to defaults):
+Configuration is split across two JSON files with complete persistence (every parameter is saved on each write, absent
+parameters materialize from the shipped defaults, and values equal to their defaults stay persisted):
 
 - **Project-local configuration (`<base-path>/.usereq.config`)**, anchored to the live cwd, stores only non-default overrides
   for `docs-dir` (default `"usereq/docs"`), `tests-dir` (default `"tests"`), `src-dir` (default `["src"]`), and
@@ -370,8 +370,8 @@ or `Local` (`docs-dir`, `tests-dir`, `src-dir`, and `static-check` live under `L
 --info [Path]         # schema documentation, allowed values, and ready-to-use commands
 --print-raw           # unmodified global configuration file bytes
 --get Path            # undecorated JSON value
---set Path VALUE      # typed mutation with default pruning; silent on success
---unset Path          # restore a default (pruning default-equal keys), remove a row, or reset an optional field
+--set Path VALUE      # typed mutation persisting the complete scope payload; silent on success
+--unset Path          # restore a default (kept persisted), remove a row, or reset an optional field
 --write-config        # materialize absent schema defaults into both Global and Local (.usereq.config) files, preserving persisted values
 ```
 
@@ -386,20 +386,20 @@ pi-usereq --print Global
 
 ### Settings Menu (`/pi-usereq`)
 
-The interactive configuration menu exposes every user-facing setting, anchored to the live cwd; non-default changes are
-persisted automatically while values restored to defaults are pruned from the corresponding file:
+The interactive configuration menu exposes every user-facing setting, anchored to the live cwd; every change is
+persisted automatically as the complete payload of the corresponding file, including values equal to their defaults:
 
-- **Document directory** — `docs-dir` (default `usereq/docs`, stored in `<base-path>/.usereq.config` when non-default) used for the canonical documents.
-- **Source-code directories** — `src-dir` (default `["src"]`, stored in `<base-path>/.usereq.config` when non-default) used by the analysis tools.
-- **Unit tests directory** — `tests-dir` (default `tests`, stored in `<base-path>/.usereq.config` when non-default).
+- **Document directory** — `docs-dir` (default `usereq/docs`, stored in `<base-path>/.usereq.config`) used for the canonical documents.
+- **Source-code directories** — `src-dir` (default `["src"]`, stored in `<base-path>/.usereq.config`) used by the analysis tools.
+- **Unit tests directory** — `tests-dir` (default `tests`, stored in `<base-path>/.usereq.config`).
 - **Context Files** — toggles to inject `REQUIREMENTS.md`, `REFERENCES.md`, and `WORKFLOW.md` into the prompt context through `%%CONTEXT_FILES%%`. Each toggle shows the measured file size (`<chars>c/<tokens>t`) plus its occupancy share, and the summary row appends the overall `[<percent>% context]` suffix. It is recommended to keep all three toggles enabled (`requirements:on • references:on • workflow:on`) so the analysis commands receive the canonical documents in their context.
 - **Auto git commit** — `enable` (default) injects git commit instructions into every prompt; `disable` forces read-only git behavior (`git_read-only.md`) and turns worktree orchestration off.
 - **Git worktree** / **Worktree prefix** — enable/disable prompt-command worktree isolation and set the name prefix (default `PI-useReq-`).
-- **Language static code checkers** — project-local (`<base-path>/.usereq.config`) per-language `enable`/`disable` flags and `Command`-module checker definitions (view/remove/reset with confirmation); entries equal to shipped defaults are pruned on save.
+- **Language static code checkers** — project-local (`<base-path>/.usereq.config`) per-language `enable`/`disable` flags and `Command`-module checker definitions (view/remove/reset with confirmation); the complete per-language configuration, including entries equal to shipped defaults, is persisted on every save.
 - **Enable tools** — the subset of configurable startup tools activated for the project: the 12 `req-*` custom tools plus the embedded pi tools (`read`, `bash`, `powershell`, `edit`, `write`, `grep`, `find`, `ls`, and `codemode` enabled by default; `tool_search` configurable and disabled by default).
 - **Notifications** — command-notify, sound, and Pushover settings with per-event routing (completed/interrupted/failed). Non-agentic `/req-references`, `/req-audit`, and `/req-wtd` runs never dispatch command-notify, sound, or Pushover effects.
 - **Debug** — debug logging: global enablement, prompt-content logging (`Enable debug prompts` plus `Log path for prompts`), `Generated log files` reference row, `Enable debug commands for tools`, `Log on status` workflow-state multi-select filter, status-change/workflow-event toggles, and enabled tools/prompts.
-- **Show local configuration** — persist pending changes, close the menu, and write the persisted `<base-path>/.usereq.config` text (or `{}` when pruned absent) into the editor.
+- **Show local configuration** — persist pending changes, close the menu, and write the persisted `<base-path>/.usereq.config` text into the editor.
 - **Show global configuration** — persist pending changes, close the menu, and write the persisted `~/.config/pi-usereq/config.json` text into the editor.
 - **Reset defaults** — restore the default local and global configuration with a confirmation preview.
 

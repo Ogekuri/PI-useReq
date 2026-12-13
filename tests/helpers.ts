@@ -10,7 +10,7 @@ import {
   getDefaultConfig,
   getGlobalConfigPath,
   getProjectConfigPath,
-  saveConfigWithDefaultPruning,
+  saveConfig,
   saveGlobalConfig,
   type StaticCheckLanguageConfig,
   type UseReqConfig,
@@ -67,18 +67,18 @@ export function createTempDir(prefix: string): string {
 
 /**
  * @brief Persists project-local (`.usereq.config`) and global (`~/.config/pi-usereq/config.json`) configs for integration tests.
- * @details Delegates to `saveConfigWithDefaultPruning(projectBase, config)` so non-default directory and static-check overrides persist in `<projectBase>/.usereq.config` and non-default global settings persist in `~/.config/pi-usereq/config.json`, matching runtime persistence. Runtime is O(n) in serialized config size. Side effects include directory creation and file writes or empty local cleanup.
+ * @details Delegates to `saveConfig(projectBase, config)` so the complete directory and static-check payload persists in `<projectBase>/.usereq.config` and the complete global payload persists in `~/.config/pi-usereq/config.json`, matching runtime persistence. Runtime is O(n) in serialized config size. Side effects include directory creation and file writes.
  * @param[in] projectBase {string} Fixture project root anchoring `.usereq.config`.
  * @param[in] config {UseReqConfig} Effective configuration to persist.
  * @return {void} No return value.
  */
 export function saveFixtureConfigs(projectBase: string, config: UseReqConfig): void {
-  saveConfigWithDefaultPruning(projectBase, config);
+  saveConfig(projectBase, config);
 }
 
 /**
  * @brief Reads the raw persisted project-local `.usereq.config` JSON.
- * @details Loads `<projectBase>/.usereq.config` without normalization so tests can inspect persisted key order and default-pruned contents exactly as written. Returns `undefined` when the file is absent. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
+ * @details Loads `<projectBase>/.usereq.config` without normalization so tests can inspect persisted key order and the complete persisted contents exactly as written. Returns `undefined` when the file is absent. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
  * @param[in] projectBase {string} Fixture project root anchoring `.usereq.config`.
  * @return {Record<string, unknown> | undefined} Parsed raw local configuration object, or `undefined` when absent.
  */

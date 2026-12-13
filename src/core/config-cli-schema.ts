@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Defines the canonical configuration CLI schema plus typed path operations.
- * @details Supplies one strict schema for the additive `--get`, `--set`, `--unset`, `--print`, and `--info` commands over the `Local` (`<base-path>/.usereq.config`) and `Global` (`~/.config/pi-usereq/config.json`) configuration scopes. Defaults derive from `getDefaultConfig(...)` and enum domains derive from the existing configuration inventories, so the CLI never keeps a diverging parameter list. The module resolves case-sensitive colon paths, parses typed input, validates whole payloads, projects payloads onto the schema, and applies default-pruning mutations to in-memory scope payloads. Runtime is O(n) in schema node count plus payload size. No filesystem writes occur here.
+ * @details Supplies one strict schema for the additive `--get`, `--set`, `--unset`, `--print`, and `--info` commands over the `Local` (`<base-path>/.usereq.config`) and `Global` (`~/.config/pi-usereq/config.json`) configuration scopes. Defaults derive from `getDefaultConfig(...)` and enum domains derive from the existing configuration inventories, so the CLI never keeps a diverging parameter list. The module resolves case-sensitive colon paths, parses typed input, validates whole payloads, projects payloads onto the schema, and builds complete-payload write projections for in-memory scope mutations. Runtime is O(n) in schema node count plus payload size. No filesystem writes occur here.
  * @satisfies REQ-533, REQ-535, REQ-536, REQ-541, REQ-545, REQ-546, REQ-551, REQ-556, REQ-561, REQ-562, REQ-693, REQ-954, REQ-955
  */
 
@@ -346,45 +346,6 @@ function setAtPath(target: Record<string, unknown>, keys: readonly string[], val
     current = next;
   }
   current[keys[keys.length - 1]!] = value;
-}
-
-/**
- * @brief Removes one nested key chain from a payload and cleans up empty ancestor objects.
- * @details Walks down the key chain, deletes the leaf key when present, and removes any intermediate plain objects that become empty so pruned payloads leave no hollow containers behind. Runtime is O(k) in key depth. Side effect: mutates `target`.
- * @param[in,out] target {Record<string, unknown>} Payload root to mutate.
- * @param[in] keys {readonly string[]} Key chain to delete.
- * @return {void} No return value.
- * @satisfies REQ-693, REQ-954
- */
-function deleteAtPath(target: Record<string, unknown>, keys: readonly string[]): void {
-  if (keys.length === 0) {
-    return;
-  }
-  const parents: Array<{ object: Record<string, unknown>; key: string }> = [];
-  let current: Record<string, unknown> = target;
-  for (let index = 0; index < keys.length - 1; index += 1) {
-    const key = keys[index]!;
-    const next = current[key];
-    if (!isPlainObject(next)) {
-      return;
-    }
-    parents.push({ object: current, key });
-    current = next;
-  }
-  const leafKey = keys[keys.length - 1]!;
-  if (!Object.hasOwn(current, leafKey)) {
-    return;
-  }
-  delete current[leafKey];
-  for (let index = parents.length - 1; index >= 0; index -= 1) {
-    const parent = parents[index]!;
-    const child = parent.object[parent.key];
-    if (isPlainObject(child) && Object.keys(child).length === 0) {
-      delete parent.object[parent.key];
-    } else {
-      break;
-    }
-  }
 }
 
 /**
@@ -1213,7 +1174,7 @@ export function getSectionDefaultValue(section: ConfigSchemaSection): Record<str
 
 /**
  * @brief Collects every schema parameter leaf of one scope section.
- * @details Performs one depth-first walk over the section children, recursing into nested sections and collecting parameter leaves in schema declaration order so default-merge and write-pruning consumers iterate one canonical parameter list. Runtime is O(n) in subtree node count. No external state is mutated.
+ * @details Performs one depth-first walk over the section children, recursing into nested sections and collecting parameter leaves in schema declaration order so default-merge and complete-payload write consumers iterate one canonical parameter list. Runtime is O(n) in subtree node count. No external state is mutated.
  * @param[in] section {ConfigSchemaSection} Section subtree to walk.
  * @return {ConfigSchemaParameter[]} Parameter leaves in schema order.
  */
@@ -1269,13 +1230,13 @@ export function mergeScopeAbsentDefaults(
 }
 
 /**
- * @brief Builds the sparse, default-pruned write payload of one `--set` or `--unset` mutation.
- * @details Starts from a detached clone of the raw persisted payload so absent parameter chains stay absent and unknown raw keys stay verbatim, removes every parameter chain whose post-mutation value equals its documented default (with per-language static-check grouping so a customized language keeps both `enabled` and `checkers` only when the language subtree differs from its default), and writes only non-default chains that were already persisted or changed by the operation. Runtime is O(n) in schema node count plus clone size. No external state is mutated beyond the returned clone.
- * @param[in] scope {ConfigScope} Owning configuration scope.
+ * @brief Builds the complete write payload of one `--set` or `--unset` mutation.
+ * @details Starts from a detached clone of the raw persisted payload so unknown raw keys stay verbatim, then visits every schema parameter chain in declaration order: a chain present in the raw payload whose post-mutation value equals its pre-mutation value stays verbatim so the pre-existing persisted value is preserved, while every mutated or absent chain receives the post-mutation value cloned from the schema-projected payload, so absent parameters materialize from the effective defaults and default-equal values are never removed. Runtime is O(n) in schema node count plus clone size. No external state is mutated beyond the returned clone.
+ * @param[in] scope {ConfigScope} Owning configuration scope selecting the schema section.
  * @param[in] projectedPayload {Record<string, unknown>} Schema-projected post-mutation scope payload.
  * @param[in] beforePayload {Record<string, unknown>} Schema-projected pre-mutation scope payload.
  * @param[in] rawPayload {Record<string, unknown> | undefined} Raw persisted payload; `undefined` yields an empty base.
- * @return {Record<string, unknown>} Sparse, default-pruned payload holding only non-default persisted or changed chains plus unknown keys.
+ * @return {Record<string, unknown>} Complete payload holding every schema parameter chain plus unknown raw keys.
  * @satisfies REQ-693, REQ-954
  */
 export function buildScopeMutationWritePayload(
@@ -1286,42 +1247,16 @@ export function buildScopeMutationWritePayload(
 ): Record<string, unknown> {
   const raw = rawPayload ?? {};
   const written = structuredClone(raw);
-  const defaultScopePayload = getSchemaDefaults()[scope];
-  const staticCheckLanguages = new Set<string>();
   for (const parameter of collectScopeParameters(getScopeSection(scope))) {
-    if (scope === "local" && parameter.access[0] === "static-check" && parameter.access.length >= 2) {
-      staticCheckLanguages.add(parameter.access[1]!);
-      continue;
-    }
     const afterValue = getAtPath(projectedPayload, parameter.access);
     if (afterValue === undefined) {
       continue;
     }
-    const defaultValue = getAtPath(defaultScopePayload, parameter.access);
-    if (isSameSchemaValue(afterValue, defaultValue)) {
-      deleteAtPath(written, parameter.access);
-      continue;
-    }
     const rawValue = getAtPath(raw, parameter.access);
-    if (rawValue === undefined && isSameSchemaValue(afterValue, getAtPath(beforePayload, parameter.access))) {
+    if (rawValue !== undefined && isSameSchemaValue(afterValue, getAtPath(beforePayload, parameter.access))) {
       continue;
     }
     setAtPath(written, parameter.access, structuredClone(afterValue));
-  }
-  for (const language of staticCheckLanguages) {
-    const languageChain = ["static-check", language];
-    const afterLanguage = getAtPath(projectedPayload, languageChain);
-    const defaultLanguage = getAtPath(defaultScopePayload, languageChain);
-    if (afterLanguage === undefined || isSameSchemaValue(afterLanguage, defaultLanguage)) {
-      deleteAtPath(written, languageChain);
-      continue;
-    }
-    const rawLanguage = getAtPath(raw, languageChain);
-    const beforeLanguage = getAtPath(beforePayload, languageChain);
-    if (rawLanguage === undefined && isSameSchemaValue(afterLanguage, beforeLanguage)) {
-      continue;
-    }
-    setAtPath(written, languageChain, structuredClone(afterLanguage));
   }
   return written;
 }

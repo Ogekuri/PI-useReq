@@ -12,7 +12,7 @@ import {
   getActiveStaticCheckEntries,
   loadConfig,
   normalizeConfigPaths,
-  saveConfigWithDefaultPruning,
+  saveConfig,
   type StaticCheckEntry,
   type UseReqConfig,
 } from "./config.js";
@@ -220,8 +220,8 @@ export function resolveProjectSrcDirs(projectBase: string, config?: UseReqConfig
 }
 
 /**
- * @brief Loads the merged configuration and persists normalized, default-pruned local and global payloads.
- * @details Resolves the base path, normalizes persisted docs/tests/source directories into project-relative form, writes pruned local overrides to `<base-path>/.usereq.config` (removing the file if default-only) plus pruned global overrides to `~/.config/pi-usereq/config.json`, and returns the in-memory result without persisting runtime-derived path metadata. Runtime is dominated by config I/O. Side effects include pruned config persistence.
+ * @brief Loads the merged configuration and persists the complete normalized local and global payloads.
+ * @details Resolves the base path, normalizes persisted docs/tests/source directories into project-relative form, writes the complete local payload to `<base-path>/.usereq.config` plus the complete global payload to `~/.config/pi-usereq/config.json` so absent parameters materialize from documented defaults and default-equal values stay persisted, and returns the in-memory result without persisting runtime-derived path metadata. Runtime is dominated by config I/O. Side effects include complete config persistence.
  * @param[in] projectBase {string} Candidate project root.
  * @return {UseReqConfig} Normalized effective configuration.
  * @satisfies CTN-001, CTN-012, REQ-146, REQ-954, REQ-955, REQ-956
@@ -229,7 +229,7 @@ export function resolveProjectSrcDirs(projectBase: string, config?: UseReqConfig
 export function loadAndRepairConfig(projectBase: string): UseReqConfig {
   const base = resolveProjectBase(projectBase);
   const config = normalizeConfigPaths(base, loadConfig(base));
-  saveConfigWithDefaultPruning(base, config);
+  saveConfig(base, config);
   return config;
 }
 

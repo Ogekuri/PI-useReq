@@ -27,8 +27,11 @@ import {
   DEFAULT_STATIC_CHECK_LANGUAGES,
   getDefaultConfig,
   getGlobalConfigPath,
+  getPersistedGlobalConfigPayload,
+  getPersistedLocalConfigPayload,
   getProjectConfigPath,
   loadConfig,
+  type UseReqConfig,
 } from "../src/core/config.js";
 import {
   DEBUG_PROMPT_NAMES,
@@ -165,8 +168,30 @@ type RegisteredTool = {
 type RegisteredShortcut = { description?: string; handler: (ctx: any) => Promise<void> | void };
 
 /**
+ * @brief Builds the expected complete persisted project-local payload for one fixture project.
+ * @details Composes the documented defaults for the supplied project base, applies the top-level effective-config overrides, and projects the complete `.usereq.config` payload so persistence assertions compare the whole file content including default-equal values. Runtime is O(l + c) in language and checker count. Side effects are limited to the bootstrap-loaded static-check default-config accessor.
+ * @param[in] projectBase {string} Fixture project root.
+ * @param[in] overrides {Partial<UseReqConfig>} Top-level effective-config overrides.
+ * @return {Record<string, unknown>} Expected complete `.usereq.config` payload.
+ */
+function expectedLocalConfig(projectBase: string, overrides: Partial<UseReqConfig> = {}): Record<string, unknown> {
+  return getPersistedLocalConfigPayload({ ...getDefaultConfig(projectBase), ...overrides });
+}
+
+/**
+ * @brief Builds the expected complete persisted global payload for one fixture project.
+ * @details Composes the documented defaults for the supplied project base, applies the top-level effective-config overrides, and projects the complete `~/.config/pi-usereq/config.json` payload so persistence assertions compare the whole file content including default-equal values. Runtime is O(n) in global parameter count. No external state is mutated.
+ * @param[in] projectBase {string} Fixture project root.
+ * @param[in] overrides {Partial<UseReqConfig>} Top-level effective-config overrides.
+ * @return {Record<string, unknown>} Expected complete global configuration payload.
+ */
+function expectedGlobalConfig(projectBase: string, overrides: Partial<UseReqConfig> = {}): Record<string, unknown> {
+  return getPersistedGlobalConfigPayload({ ...getDefaultConfig(projectBase), ...overrides });
+}
+
+/**
  * @brief Applies targeted effective-config overrides inside one test project.
- * @details Loads the merged local/global config, merges the supplied top-level overrides, rewrites the default-pruned local (`.usereq.config`) and global (`~/.config/pi-usereq/config.json`) files, and commits `.usereq.config` when the fixture is a git repository so git-cleanliness prechecks stay green. Runtime is O(n) in config size plus optional git subprocess cost. Side effects include filesystem reads, file writes, and conditional git commits.
+ * @details Loads the merged local/global config, merges the supplied top-level overrides, rewrites the complete local (`.usereq.config`) and global (`~/.config/pi-usereq/config.json`) files, and commits `.usereq.config` when the fixture is a git repository so git-cleanliness prechecks stay green. Runtime is O(n) in config size plus optional git subprocess cost. Side effects include filesystem reads, file writes, and conditional git commits.
  * @param[in] projectBase {string} Fixture project root.
  * @param[in] overrides {Record<string, unknown>} Top-level config overrides.
  * @return {void} No return value.
@@ -2104,7 +2129,7 @@ test("debug tool commands register main-window descriptions and notify failures 
   }
 });
 
-test("configuration menu saves updated docs-dir in project-local .usereq.config and prunes default-equal values", async () => {
+test("configuration menu saves the complete project-local .usereq.config including default-equal values", async () => {
   const cwd = createTempDir("pi-usereq-menu-");
   const pi = createFakePi();
   piUsereqExtension(pi);
@@ -2113,14 +2138,15 @@ test("configuration menu saves updated docs-dir in project-local .usereq.config 
 
   await command!.handler("", createFakeCtx(cwd, { selects: ["docs-dir", "Save and close"], inputs: ["docs/custom"] }));
   const localConfig = readProjectConfigJson(cwd);
-  assert.deepEqual(localConfig, { "docs-dir": "docs/custom" });
+  assert.deepEqual(localConfig, expectedLocalConfig(cwd, { "docs-dir": "docs/custom" }));
   const globalConfig = readGlobalConfigJson();
+  assert.deepEqual(globalConfig, expectedGlobalConfig(cwd));
   assert.equal(Object.hasOwn(globalConfig, "docs-dir"), false);
   assert.equal(fs.existsSync(path.join(cwd, ".pi-usereq.json")), false);
 
-  // Restoring docs-dir to default removes docs-dir and deletes the empty .usereq.config file.
+  // Restoring docs-dir to default keeps the complete default-equal payload persisted.
   await command!.handler("", createFakeCtx(cwd, { selects: ["docs-dir", "Save and close"], inputs: [DEFAULT_DOCS_DIR] }));
-  assert.equal(readProjectConfigJson(cwd), undefined);
+  assert.deepEqual(readProjectConfigJson(cwd), expectedLocalConfig(cwd));
   assert.equal(loadConfig(cwd)["docs-dir"], DEFAULT_DOCS_DIR);
 });
 
@@ -2145,11 +2171,11 @@ test("configuration menu persists trailing-slash-free relative directory values 
   await command!.handler("", ctx);
 
   const localConfig = readProjectConfigJson(cwd);
-  assert.deepEqual(localConfig, {
+  assert.deepEqual(localConfig, expectedLocalConfig(cwd, {
     "docs-dir": "docs/custom",
     "tests-dir": "tests/custom",
     "src-dir": ["src", "src/custom"],
-  });
+  }));
   const globalConfig = readGlobalConfigJson();
   assert.equal(Object.hasOwn(globalConfig, "docs-dir"), false);
   assert.equal(Object.hasOwn(globalConfig, "tests-dir"), false);
@@ -2175,9 +2201,9 @@ test("configuration menu forces worktree rows off and dim when auto git commit i
   const renderedLockedMenu = (ctx.__state.customRenderLines[1] ?? []).join("\n");
   assert.equal(globalConfig.AUTO_GIT_COMMIT, "disable");
   assert.equal(globalConfig.GIT_WORKTREE_ENABLED, "disable");
-  assert.equal(Object.hasOwn(globalConfig, "GIT_WORKTREE_PREFIX"), false);
+  assert.equal(globalConfig.GIT_WORKTREE_PREFIX, defaultConfig.GIT_WORKTREE_PREFIX);
   assert.equal(effectiveConfig.GIT_WORKTREE_PREFIX, defaultConfig.GIT_WORKTREE_PREFIX);
-  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
+  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), true);
   assert.match(renderedLockedMenu, /<dim>Git worktree/);
   assert.match(renderedLockedMenu, /<dim>Worktree prefix/);
 });
@@ -2407,9 +2433,9 @@ test("debug menu dims locked rows and persists debug settings with focus-preserv
   assert.match(renderedInitialDebugMenu, /<dim>Workflow events/);
   assert.match(renderedInitialDebugMenu, /<dim>req-compress/);
   assert.equal(persistedConfig.DEBUG_ENABLED, "enable");
-  assert.equal(Object.hasOwn(persistedConfig, "DEBUG_TOOL_COMMANDS_ENABLED"), false);
-  assert.equal(Object.hasOwn(persistedConfig, "DEBUG_STATUS_CHANGES"), false);
-  assert.equal(Object.hasOwn(persistedConfig, "DEBUG_WORKFLOW_EVENTS"), false);
+  assert.equal(persistedConfig.DEBUG_TOOL_COMMANDS_ENABLED, DEFAULT_DEBUG_TOOL_COMMANDS_ENABLED);
+  assert.equal(persistedConfig.DEBUG_STATUS_CHANGES, DEFAULT_DEBUG_STATUS_CHANGES);
+  assert.equal(persistedConfig.DEBUG_WORKFLOW_EVENTS, DEFAULT_DEBUG_WORKFLOW_EVENTS);
   assert.deepEqual(persistedConfig.DEBUG_LOG_ON_STATUS, []);
   const effectiveAfterDebug = loadConfig(cwd);
   assert.equal(effectiveAfterDebug.DEBUG_TOOL_COMMANDS_ENABLED, "enable");
@@ -2438,14 +2464,14 @@ test("debug menu dims locked rows and persists debug settings with focus-preserv
   });
   await command!.handler("", resetCtx);
   const resetConfig = readGlobalConfigJson();
-  assert.equal(Object.hasOwn(resetConfig, "DEBUG_ENABLED"), false);
+  assert.equal(resetConfig.DEBUG_ENABLED, "disable");
   assert.equal(Object.hasOwn(resetConfig, "DEBUG_LOG_FILE"), false);
-  assert.equal(Object.hasOwn(resetConfig, "DEBUG_TOOL_COMMANDS_ENABLED"), false);
-  assert.equal(Object.hasOwn(resetConfig, "DEBUG_STATUS_CHANGES"), false);
-  assert.equal(Object.hasOwn(resetConfig, "DEBUG_WORKFLOW_EVENTS"), false);
-  assert.equal(Object.hasOwn(resetConfig, "DEBUG_LOG_ON_STATUS"), false);
-  assert.equal(Object.hasOwn(resetConfig, "DEBUG_ENABLED_TOOLS"), false);
-  assert.equal(Object.hasOwn(resetConfig, "DEBUG_ENABLED_PROMPTS"), false);
+  assert.equal(resetConfig.DEBUG_TOOL_COMMANDS_ENABLED, DEFAULT_DEBUG_TOOL_COMMANDS_ENABLED);
+  assert.equal(resetConfig.DEBUG_STATUS_CHANGES, DEFAULT_DEBUG_STATUS_CHANGES);
+  assert.equal(resetConfig.DEBUG_WORKFLOW_EVENTS, DEFAULT_DEBUG_WORKFLOW_EVENTS);
+  assert.deepEqual(resetConfig.DEBUG_LOG_ON_STATUS, [...DEFAULT_DEBUG_LOG_ON_STATUS]);
+  assert.deepEqual(resetConfig.DEBUG_ENABLED_TOOLS, []);
+  assert.deepEqual(resetConfig.DEBUG_ENABLED_PROMPTS, []);
   const effectiveAfterReset = loadConfig(cwd);
   assert.equal(effectiveAfterReset.DEBUG_ENABLED, "disable");
   assert.equal(effectiveAfterReset.DEBUG_TOOL_COMMANDS_ENABLED, DEFAULT_DEBUG_TOOL_COMMANDS_ENABLED);
@@ -2653,7 +2679,7 @@ test("debug menu log-on-status submenu toggles states and applies select-all and
   const resetCtx = await runMenuFlow("pi-usereq-menu-log-on-status-reset-", [
     "Debug", "Log on status", "Select none", "Reset defaults", "Approve reset", "Save and close", "Save and close",
   ]);
-  assert.equal(Object.hasOwn(readGlobalConfigJson(), "DEBUG_LOG_ON_STATUS"), false);
+  assert.deepEqual(readGlobalConfigJson().DEBUG_LOG_ON_STATUS, [...DEBUG_WORKFLOW_STATES]);
   assert.deepEqual(loadConfig(process.cwd()).DEBUG_LOG_ON_STATUS, [...DEBUG_WORKFLOW_STATES]);
   assert.equal(callsTitled(resetCtx, "Log on status").at(-1)?.selectedChoiceId, "reset-defaults");
   const confirmCalls = callsTitled(resetCtx, "Confirm Log on status reset");
@@ -2666,7 +2692,7 @@ test("debug menu log-on-status submenu toggles states and applies select-all and
   const allCtx = await runMenuFlow("pi-usereq-menu-log-on-status-all-", [
     "Debug", "Log on status", "Select all", "Save and close", "Save and close",
   ], { DEBUG_ENABLED: "enable", DEBUG_LOG_ON_STATUS: ["idle"] });
-  assert.equal(Object.hasOwn(readGlobalConfigJson(), "DEBUG_LOG_ON_STATUS"), false);
+  assert.deepEqual(readGlobalConfigJson().DEBUG_LOG_ON_STATUS, [...DEBUG_WORKFLOW_STATES]);
   assert.deepEqual(loadConfig(process.cwd()).DEBUG_LOG_ON_STATUS, [...DEBUG_WORKFLOW_STATES]);
   const allDebugCalls = callsTitled(allCtx, "Debug");
   assert.match(renderOf(allCtx, allDebugCalls[0]), /Log on status.*\bidle\b/);
@@ -2675,8 +2701,8 @@ test("debug menu log-on-status submenu toggles states and applies select-all and
   assert.ok(allCtx.__state.notifications.some((notification: { message: string; level: string }) => notification.message === "Debug workflow-state logging set to all workflow states"));
 
   await runMenuFlow("pi-usereq-menu-log-on-status-cleanup-", ["Debug", "Reset defaults", "Approve reset", "Save and close", "Save and close"]);
-  assert.equal(Object.hasOwn(readGlobalConfigJson(), "DEBUG_ENABLED"), false);
-  assert.equal(Object.hasOwn(readGlobalConfigJson(), "DEBUG_LOG_ON_STATUS"), false);
+  assert.equal(readGlobalConfigJson().DEBUG_ENABLED, "disable");
+  assert.deepEqual(readGlobalConfigJson().DEBUG_LOG_ON_STATUS, [...DEBUG_WORKFLOW_STATES]);
   assert.equal(loadConfig(process.cwd()).DEBUG_ENABLED, "disable");
   assert.deepEqual(loadConfig(process.cwd()).DEBUG_LOG_ON_STATUS, [...DEBUG_WORKFLOW_STATES]);
 });
@@ -2841,7 +2867,7 @@ test("debug menu persists prompt content logging settings and resets them to def
   await command!.handler("", ctx);
 
   const persistedConfig = readGlobalConfigJson();
-  assert.equal(Object.hasOwn(persistedConfig, "DEBUG_PROMPTS_ENABLED"), false);
+  assert.equal(persistedConfig.DEBUG_PROMPTS_ENABLED, DEFAULT_DEBUG_PROMPTS_ENABLED);
   assert.equal(persistedConfig.DEBUG_PROMPTS_LOG_PATH, "logs/saved-prompts");
   assert.equal(loadConfig(cwd).DEBUG_PROMPTS_ENABLED, "enable");
   const debugCalls = ctx.__state.selectCalls.filter((call: any) => call.title === "Debug");
@@ -2858,8 +2884,8 @@ test("debug menu persists prompt content logging settings and resets them to def
   });
   await command!.handler("", resetCtx);
   const resetConfig = readGlobalConfigJson();
-  assert.equal(Object.hasOwn(resetConfig, "DEBUG_PROMPTS_ENABLED"), false);
-  assert.equal(Object.hasOwn(resetConfig, "DEBUG_PROMPTS_LOG_PATH"), false);
+  assert.equal(resetConfig.DEBUG_PROMPTS_ENABLED, DEFAULT_DEBUG_PROMPTS_ENABLED);
+  assert.equal(resetConfig.DEBUG_PROMPTS_LOG_PATH, DEFAULT_DEBUG_PROMPTS_LOG_PATH);
   assert.equal(loadConfig(cwd).DEBUG_PROMPTS_ENABLED, DEFAULT_DEBUG_PROMPTS_ENABLED);
   assert.equal(loadConfig(cwd).DEBUG_PROMPTS_LOG_PATH, DEFAULT_DEBUG_PROMPTS_LOG_PATH);
 });
@@ -3839,11 +3865,11 @@ test("notifications reset defaults preserves non-notification settings", async (
   const localConfig = readProjectConfigJson(cwd);
   const globalConfig = readGlobalConfigJson();
   const effectiveConfig = loadConfig(cwd);
-  assert.deepEqual(localConfig, { "docs-dir": "docs/custom" });
+  assert.deepEqual(localConfig, expectedLocalConfig(cwd, { "docs-dir": "docs/custom" }));
   assert.equal(Object.hasOwn(globalConfig, "docs-dir"), false);
-  assert.equal(Object.hasOwn(globalConfig, "notify-enabled"), false);
-  assert.equal(Object.hasOwn(globalConfig, "notify-sound"), false);
-  assert.equal(Object.hasOwn(globalConfig, "notify-pushover-enabled"), false);
+  assert.equal(globalConfig["notify-enabled"], false);
+  assert.equal(globalConfig["notify-sound"], "none");
+  assert.equal(globalConfig["notify-pushover-enabled"], false);
   assert.equal(effectiveConfig["notify-enabled"], false);
   assert.equal(effectiveConfig["notify-sound"], "none");
   assert.equal(effectiveConfig["notify-pushover-enabled"], false);
@@ -3870,8 +3896,8 @@ test("top-level reset defaults restores all configuration values", async () => {
 
   await command!.handler("", ctx);
 
-  assert.equal(readProjectConfigJson(cwd), undefined);
-  assert.deepEqual(readGlobalConfigJson(), {});
+  assert.deepEqual(readProjectConfigJson(cwd), expectedLocalConfig(cwd));
+  assert.deepEqual(readGlobalConfigJson(), expectedGlobalConfig(cwd));
   const effectiveConfig = loadConfig(cwd);
   assert.equal(effectiveConfig["docs-dir"], DEFAULT_DOCS_DIR);
   assert.deepEqual(effectiveConfig["src-dir"], ["src"]);
@@ -9762,8 +9788,8 @@ test("default configuration applies the documented static-check, debug, notify, 
   assert.equal(config["notify-pushover-text"], "%%RESULT%%\n%%OUTPUT%%");
 
   const globalConfig = readGlobalConfigJson();
-  assert.deepEqual(globalConfig, {});
-  assert.equal(readProjectConfigJson(cwd), undefined);
+  assert.deepEqual(globalConfig, expectedGlobalConfig(cwd));
+  assert.deepEqual(readProjectConfigJson(cwd), expectedLocalConfig(cwd));
   assert.equal(fs.existsSync(path.join(cwd, ".pi-usereq.json")), false);
   assert.equal(config["static-check"].Python.enabled, "enable");
   assert.equal(config["static-check"].Rust.enabled, "enable");
@@ -9875,7 +9901,7 @@ test("configuration menu can disable configurable active tools", async () => {
   assert.deepEqual(pi.getActiveTools().filter((toolName: string) => PI_USEREQ_STARTUP_TOOL_NAMES.includes(toolName as never)), []);
 });
 
-test("enable-all persists the full configurable tool selection and Enable tools reset removes the default-equal enabled-tools entry", async () => {
+test("enable-all persists the full configurable tool selection and Enable tools reset persists the default-enabled enabled-tools tuple", async () => {
   const cwd = createTempDir("pi-usereq-menu-tools-prune-");
   fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   const customizedConfig = getDefaultConfig(cwd);
@@ -9895,7 +9921,7 @@ test("enable-all persists the full configurable tool selection and Enable tools 
     ...PI_USEREQ_CUSTOM_TOOL_NAMES,
     ...PI_USEREQ_EMBEDDED_TOOL_NAMES,
   ].sort(comparePiUsereqStartupToolNames));
-  assert.equal(Object.hasOwn(globalConfig, "AUTO_GIT_COMMIT"), false);
+  assert.equal(globalConfig.AUTO_GIT_COMMIT, "enable");
   assert.equal(loadConfig(cwd).AUTO_GIT_COMMIT, "enable");
   assert.ok(pi.getActiveTools().includes("req-search"));
 
@@ -9909,16 +9935,16 @@ test("enable-all persists the full configurable tool selection and Enable tools 
     selects: ["Enable tools", "Reset defaults", "Approve reset", "Save and close", "Save and close"],
   }));
   globalConfig = readGlobalConfigJson();
-  assert.equal(Object.hasOwn(globalConfig, "enabled-tools"), false);
+  assert.deepEqual(globalConfig["enabled-tools"], [...PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES]);
   const activeTools = new Set(pi.getActiveTools());
   for (const toolName of PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES) {
     assert.ok(activeTools.has(toolName), `missing default active tool ${toolName}`);
   }
-  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), false);
+  assert.equal(fs.existsSync(getProjectConfigPath(cwd)), true);
   assert.equal(fs.existsSync(path.join(cwd, ".pi-usereq.json")), false);
 });
 
-test("static-check reset removes restored-default static-check entries from the persisted local .usereq.config", async () => {
+test("static-check reset persists restored-default per-language enabled flags and checker arrays in the local .usereq.config", async () => {
   const cwd = createTempDir("pi-usereq-menu-static-prune-");
   const customizedConfig = getDefaultConfig(cwd);
   customizedConfig["docs-dir"] = "docs/custom";
@@ -9935,7 +9961,9 @@ test("static-check reset removes restored-default static-check entries from the 
   }));
 
   const localConfig = readProjectConfigJson(cwd);
-  assert.deepEqual(localConfig, { "docs-dir": "docs/custom" });
+  assert.deepEqual(localConfig, expectedLocalConfig(cwd, { "docs-dir": "docs/custom" }));
+  assert.deepEqual(localConfig["static-check"], expectedLocalConfig(cwd)["static-check"]);
+  assert.equal((localConfig["static-check"] as Record<string, any>).Python.checkers.length, getDefaultConfig(cwd)["static-check"].Python.checkers.length);
   const globalConfig = readGlobalConfigJson();
   assert.equal(Object.hasOwn(globalConfig, "static-check"), false);
   assert.equal(Object.hasOwn(globalConfig, "docs-dir"), false);
@@ -9984,15 +10012,15 @@ test("configuration menu can persist notify and boot-sound settings without chan
   const config = readGlobalConfigJson();
   const effectiveConfig = loadConfig(cwd);
   assert.equal(config["notify-enabled"], true);
-  assert.equal(Object.hasOwn(config, "notify-on-completed"), false);
-  assert.equal(Object.hasOwn(config, "notify-on-interrupted"), false);
+  assert.equal(config["notify-on-completed"], true);
+  assert.equal(config["notify-on-interrupted"], false);
   assert.equal(config["notify-on-failed"], true);
   assert.equal(config["notify-sound"], "high");
-  assert.equal(Object.hasOwn(config, "notify-sound-on-completed"), false);
+  assert.equal(config["notify-sound-on-completed"], true);
   assert.equal(config["notify-sound-on-interrupted"], true);
-  assert.equal(Object.hasOwn(config, "notify-sound-on-failed"), false);
+  assert.equal(config["notify-sound-on-failed"], false);
   assert.equal(config["notify-sound-toggle-shortcut"], "alt+shift+s");
-  assert.equal(Object.hasOwn(config, "PI_NOTIFY_CMD"), false);
+  assert.equal(config.PI_NOTIFY_CMD, getDefaultConfig(cwd).PI_NOTIFY_CMD);
   assert.equal(config.PI_NOTIFY_SOUND_LOW_CMD, "echo low %%INSTALLATION_PATH%%");
   assert.equal(config.PI_NOTIFY_SOUND_MID_CMD, "echo mid %%INSTALLATION_PATH%%");
   assert.equal(config.PI_NOTIFY_SOUND_HIGH_CMD, "echo high %%INSTALLATION_PATH%%");
@@ -10051,13 +10079,13 @@ test("configuration menu can persist pushover settings", async () => {
   const config = readGlobalConfigJson();
   const effectiveConfig = loadConfig(cwd);
   assert.equal(config["notify-pushover-enabled"], true);
-  assert.equal(Object.hasOwn(config, "notify-pushover-on-completed"), false);
-  assert.equal(Object.hasOwn(config, "notify-pushover-on-interrupted"), false);
+  assert.equal(config["notify-pushover-on-completed"], true);
+  assert.equal(config["notify-pushover-on-interrupted"], false);
   assert.equal(config["notify-pushover-on-failed"], true);
   assert.equal(config["notify-pushover-user-key"], "gzfjjvp1xxmhibqwzh9m7i1zwvf83j");
   assert.equal(config["notify-pushover-api-token"], "ah6bf5u2sj63mcvou6qamiabeoubbe");
   assert.equal(config["notify-pushover-priority"], 1);
-  assert.equal(Object.hasOwn(config, "notify-pushover-title"), false);
+  assert.equal(config["notify-pushover-title"], getDefaultConfig(cwd)["notify-pushover-title"]);
   assert.equal(config["notify-pushover-text"], "%%OUTPUT%%");
   assert.equal(effectiveConfig["notify-pushover-on-completed"], true);
   assert.equal(effectiveConfig["notify-pushover-on-interrupted"], false);
@@ -10849,8 +10877,8 @@ test("pushover global enable controls status and suppresses delivery when disabl
 
   const config = readGlobalConfigJson();
   const effectiveConfig = loadConfig(cwd);
-  assert.equal(Object.hasOwn(config, "notify-pushover-enabled"), false);
-  assert.equal(Object.hasOwn(config, "notify-pushover-on-completed"), false);
+  assert.equal(config["notify-pushover-enabled"], false);
+  assert.equal(config["notify-pushover-on-completed"], true);
   assert.equal(effectiveConfig["notify-pushover-enabled"], false);
   assert.equal(effectiveConfig["notify-pushover-on-completed"], true);
   assert.equal(
@@ -11258,7 +11286,7 @@ test("configuration menu can toggle per-language static-check enablement", async
   );
 
   const localConfig = readProjectConfigJson(cwd);
-  assert.ok(localConfig, "expected .usereq.config to persist non-default static-check toggle");
+  assert.ok(localConfig, "expected .usereq.config to persist the static-check toggle");
   assert.equal((localConfig["static-check"] as Record<string, any>).Python.enabled, "disable");
   assert.deepEqual((localConfig["static-check"] as Record<string, any>).Python.checkers, getDefaultConfig(cwd)["static-check"].Python.checkers);
   assert.equal(Object.hasOwn(readGlobalConfigJson(), "static-check"), false);

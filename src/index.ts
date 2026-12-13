@@ -42,7 +42,7 @@ import {
   loadConfig,
   normalizeConfigPaths,
   resolveEffectiveGitWorktreeEnabled,
-  saveConfigWithDefaultPruning,
+  saveConfig,
   type StaticCheckEntry,
   type StaticCheckLanguageConfig,
   type UseReqConfig,
@@ -542,8 +542,8 @@ function registerDebugToolCommands(pi: ExtensionAPI): void {
 }
 
 /**
- * @brief Persists effective configuration from the extension runtime with default-equal pruning.
- * @details Resolves the project base, normalizes configured directory paths into project-relative form, and delegates split persistence to `saveConfigWithDefaultPruning` so non-default `docs-dir`, `tests-dir`, `src-dir`, and `static-check` settings persist in `<base-path>/.usereq.config` (removing the file when empty) and non-default global settings persist in `~/.config/pi-usereq/config.json`, pruning every default-equal key from both files without serializing runtime-derived path metadata. Runtime is O(n) in config size. Side effects include local and global config-file writes or empty local-file cleanup.
+ * @brief Persists the complete effective configuration from the extension runtime.
+ * @details Resolves the project base, normalizes configured directory paths into project-relative form, and delegates split persistence to `saveConfig` so the complete `docs-dir`, `tests-dir`, `src-dir`, and `static-check` payload persists in `<base-path>/.usereq.config` and the complete cross-project global payload persists in `~/.config/pi-usereq/config.json`, materializing absent parameters from documented defaults, keeping default-equal values, and never serializing runtime-derived path metadata. Runtime is O(n) in config size. Side effects include local and global config-file writes.
  * @param[in] cwd {string} Current working directory.
  * @param[in] config {UseReqConfig} Effective configuration to persist.
  * @return {void} No return value.
@@ -551,7 +551,7 @@ function registerDebugToolCommands(pi: ExtensionAPI): void {
  */
 function saveProjectConfig(cwd: string, config: UseReqConfig): void {
   const projectBase = getProjectBase(cwd);
-  saveConfigWithDefaultPruning(projectBase, normalizeConfigPaths(projectBase, config));
+  saveConfig(projectBase, normalizeConfigPaths(projectBase, config));
 }
 
 /**
@@ -694,7 +694,7 @@ async function confirmResetChanges(
 
 /**
  * @brief Writes one already-persisted config file text into the editor.
- * @details Reads the target config file from disk after the caller has saved any pending changes and forwards the exact persisted text into the editor; when the file is absent (for example a default-only local `.usereq.config`), forwards `"{}\n"` without creating the file. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
+ * @details Reads the target config file from disk after the caller has saved any pending changes — every save writes the complete payload, so the file always exists at this point — and forwards the exact persisted text into the editor. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
  * @param[in] ctx {ExtensionCommandContext} Active command context.
  * @param[in] configPath {string} Absolute persisted config path.
  * @return {void} No return value.
@@ -703,13 +703,12 @@ function writePersistedConfigToEditor(
   ctx: ExtensionCommandContext,
   configPath: string,
 ): void {
-  const content = fs.existsSync(configPath) ? fs.readFileSync(configPath, "utf8") : "{}\n";
-  ctx.ui.setEditorText(content);
+  ctx.ui.setEditorText(fs.readFileSync(configPath, "utf8"));
 }
 
 /**
  * @brief Writes the already-persisted local configuration file text into the editor.
- * @details Reads `<base-path>/.usereq.config` from disk after the caller has saved any pending local and global configuration changes, then forwards that exact persisted text (or `"{}\n"` when pruned absent) into the editor. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
+ * @details Reads the complete `<base-path>/.usereq.config` payload from disk after the caller has saved any pending local and global configuration changes, then forwards that exact persisted text into the editor. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
  * @param[in] ctx {ExtensionCommandContext} Active command context.
  * @param[in] cwd {string} Current working directory.
  * @return {void} No return value.
@@ -5222,10 +5221,10 @@ function countEnabledStaticCheckLanguages(config: UseReqConfig): number {
 
 /**
  * @brief Restores the documented static-check default configuration.
- * @details Replaces the mutable config subtree with a fresh clone of the documented per-language defaults so menu reset actions restore both enable flags and checker lists in one step. Runtime is O(l + c). Side effect: mutates `config`.
+ * @details Replaces the mutable config subtree with a fresh clone of the documented per-language defaults so every menu reset action restores the `enabled` flag and `checkers` array of every language in one step; the subsequent save persists the restored defaults verbatim. Runtime is O(l + c). Side effect: mutates `config`.
  * @param[in,out] config {UseReqConfig} Mutable configuration object.
  * @return {void} No return value.
- * @satisfies REQ-250, REQ-251
+ * @satisfies REQ-250, REQ-251, REQ-348, REQ-835, REQ-836
  */
 function resetStaticCheckConfig(config: UseReqConfig): void {
   config["static-check"] = getDefaultStaticCheckConfig();
@@ -5497,11 +5496,11 @@ async function confirmStaticCheckRemoval(
 
 /**
  * @brief Runs the interactive static-check configuration menu.
- * @details Lets the user add, inspect, confirm-before-remove, and reset Command entries, toggle per-language enable flags, and reset the subtree to documented defaults through the shared settings-menu renderer until the user exits. Runtime depends on user interaction count. Side effects include UI updates and config mutation.
+ * @details Lets the user add, inspect, confirm-before-remove, and reset Command entries, toggle per-language enable flags, and reset the subtree to documented defaults through the shared settings-menu renderer until the user exits; `Reset static code checker` and the subtree `Reset defaults` both restore the `enabled` flag and `checkers` array of every language to the shipped defaults after explicit confirmation and persist the restored defaults immediately through the shared change callback. Runtime depends on user interaction count. Side effects include UI updates and config mutation.
  * @param[in] ctx {ExtensionCommandContext} Active command context.
  * @param[in,out] config {UseReqConfig} Mutable configuration object.
  * @return {Promise<void>} Promise resolved when the menu closes.
- * @satisfies REQ-008, REQ-151, REQ-152, REQ-153, REQ-154, REQ-160, REQ-193, REQ-195, REQ-248, REQ-253, REQ-345, REQ-346, REQ-347, REQ-348, REQ-349
+ * @satisfies REQ-008, REQ-151, REQ-152, REQ-153, REQ-154, REQ-160, REQ-193, REQ-195, REQ-248, REQ-253, REQ-345, REQ-346, REQ-347, REQ-348, REQ-349, REQ-835, REQ-836
  */
 async function configureStaticCheckMenu(
   ctx: ExtensionCommandContext,
@@ -6003,7 +6002,7 @@ function buildSrcDirRemovalChoices(config: UseReqConfig): PiUsereqSettingsMenuCh
 
 /**
  * @brief Runs the top-level pi-usereq configuration menu.
- * @details Anchors runtime path state to the live bootstrap cwd, loads the merged local (`.usereq.config`) and global (`~/.config/pi-usereq/config.json`) config, performs one yielding async context-file measurement warm pass so menu renders resolve through stat-signed cache hits instead of first-measurement encodes, exposes docs/test/source/automatic-commit/worktree/static-check/startup-tool/notification/debug actions through the shared settings-menu renderer, forces worktree disablement when automatic git commit is disabled, prevents locked row edits, persists default-pruned local and global changes on each edit and exit, closes immediately after `Show local configuration` or `Show global configuration`, and refreshes the single-line status bar. Runtime depends on user interaction count. Side effects include UI updates, local and global config writes, active-tool changes, and editor text updates.
+ * @details Anchors runtime path state to the live bootstrap cwd, loads the merged local (`.usereq.config`) and global (`~/.config/pi-usereq/config.json`) config, performs one yielding async context-file measurement warm pass so menu renders resolve through stat-signed cache hits instead of first-measurement encodes, exposes docs/test/source/automatic-commit/worktree/static-check/startup-tool/notification/debug actions through the shared settings-menu renderer, forces worktree disablement when automatic git commit is disabled, prevents locked row edits, persists the complete local and global configuration on each edit and exit, closes immediately after `Show local configuration` or `Show global configuration`, and refreshes the single-line status bar. Runtime depends on user interaction count. Side effects include UI updates, local and global config writes, active-tool changes, and editor text updates.
  * @param[in] pi {ExtensionAPI} Active extension API instance.
  * @param[in] ctx {ExtensionCommandContext} Active command context.
  * @param[in,out] statusController {PiUsereqStatusController} Mutable status controller.

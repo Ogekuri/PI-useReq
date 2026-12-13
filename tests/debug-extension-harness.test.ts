@@ -12,7 +12,7 @@ import {
   type OfflineContractSnapshot,
 } from "../scripts/lib/extension-debug-harness.js";
 import { buildParityReport, type SdkContractSnapshot } from "../scripts/lib/sdk-smoke.js";
-import { loadConfig } from "../src/core/config.js";
+import { loadConfig, saveGlobalConfig } from "../src/core/config.js";
 import { PI_USEREQ_STATUS_HOOK_NAMES } from "../src/core/extension-status.js";
 import {
   buildPiHostVersionWarningMessage,
@@ -280,7 +280,8 @@ test("replayCommand captures prompt command payloads", async () => {
   try {
     const config = loadConfig(projectBase);
     config.GIT_WORKTREE_ENABLED = "disable";
-    saveFixtureConfigs(projectBase, config);
+    // Every local save now persists the complete `.usereq.config`; persist only the global scope so the fixture repository stays clean for slash-command git validation.
+    saveGlobalConfig(config);
     const report = await replayCommand("req-analyze", "Inspect src/index.ts for prompt coverage", projectBase);
 
     assert.equal(report.effectiveCtxCwd, projectBase);
