@@ -5,7 +5,7 @@
  * @satisfies TST-317, TST-318, TST-319, TST-320, TST-321, TST-322, TST-323, TST-324, TST-325, TST-326, TST-327, TST-328
  */
 
-import test from "node:test";
+import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -17,7 +17,11 @@ import { buildPromptReplacementPaths, getDefaultConfig } from "../src/core/confi
 import { enforceContextOccupancyLimit } from "../src/core/context-file-size.js";
 import { extractSatisfiedRequirementIds, parseDoxygenComment, structureDoxygenFields } from "../src/core/doxygen-parser.js";
 import { formatNextWorkflowContinueCommandTable, NEXT_WORKFLOW_COMMAND_NAMES } from "../src/core/next-workflow.js";
-import { runPiNotifyEffectsForOutcome, setPiNotifySpawnForTests } from "../src/core/pi-notify.js";
+import {
+  runPiNotifyEffectsForOutcome,
+  setPiNotifyHttpsRequestForTests,
+  setPiNotifySpawnForTests,
+} from "../src/core/pi-notify.js";
 import { PI_USEREQ_CUSTOM_TOOL_NAMES } from "../src/core/pi-usereq-tools.js";
 import { PROMPT_COMMAND_FILE_REQUEST_NAMES } from "../src/core/prompt-command-args.js";
 import { PROMPT_COMMAND_NAMES } from "../src/core/prompt-command-catalog.js";
@@ -35,6 +39,42 @@ import { NO_SOURCE_STATIC_CHECK_RESULT } from "../src/core/source-presence.js";
 import { runProjectTests, runSrsLint, runSrsLookup, runSrsTrace } from "../src/core/srs-tools.js";
 import { runReferences, SUPPORTED_EXTENSIONS } from "../src/core/tool-runner.js";
 import piUsereqExtension from "../src/index.js";
+
+let originalHome: string | undefined;
+let isolatedTestHome: string | undefined;
+let capturedHttpsRequests = 0;
+
+before(() => {
+  originalHome = process.env.HOME;
+  isolatedTestHome = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-srs-tools-home-"));
+  process.env.HOME = isolatedTestHome;
+  capturedHttpsRequests = 0;
+  setPiNotifyHttpsRequestForTests((() => {
+    capturedHttpsRequests += 1;
+    return {
+      on() {
+        return this;
+      },
+      write() {},
+      end() {},
+    } as never;
+  }) as never);
+  setPiNotifySpawnForTests((() => ({ once() {}, unref() {} }) as never) as never);
+});
+
+after(() => {
+  setPiNotifyHttpsRequestForTests(undefined);
+  setPiNotifySpawnForTests(undefined);
+  if (originalHome === undefined) {
+    delete process.env.HOME;
+  } else {
+    process.env.HOME = originalHome;
+  }
+  if (isolatedTestHome !== undefined) {
+    fs.rmSync(isolatedTestHome, { recursive: true, force: true });
+    isolatedTestHome = undefined;
+  }
+});
 
 function createTempGitRepo(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -563,52 +603,57 @@ test("extension dispatches at most one bounded JSON-repair followUp turn before 
     piUsereqExtension(fakePi as never);
 
     const sessionDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-json-repair-sess-"));
-    const sessionFile = path.join(sessionDir, ".fake-session.jsonl");
-    fs.writeFileSync(sessionFile, JSON.stringify({ type: "session", version: 3, id: "s1", timestamp: "2026-01-01T00:00:00Z", cwd: repo }) + "\n", "utf8");
-    const notifications: Array<{ msg: string; level: string }> = [];
-    const ctx = {
-      cwd: repo,
-      hasUI: true,
-      ui: {
-        notify: (msg: string, level: string) => notifications.push({ msg, level }),
-        setStatus: () => {},
-        theme: { fg: (_t: string, s: string) => s, bold: (s: string) => s },
-      },
-      switchSession: async () => ({ cancelled: false }),
-      sessionManager: {
-        getSessionFile: () => sessionFile,
-        getSessionDir: () => sessionDir,
-        getBranch: () => [],
-        getCwd: () => repo,
-      },
-      getContextUsage: () => undefined,
-    };
+    try {
+      const sessionFile = path.join(sessionDir, ".fake-session.jsonl");
+      fs.writeFileSync(sessionFile, JSON.stringify({ type: "session", version: 3, id: "s1", timestamp: "2026-01-01T00:00:00Z", cwd: repo }) + "\n", "utf8");
+      const notifications: Array<{ msg: string; level: string }> = [];
+      const ctx = {
+        cwd: repo,
+        hasUI: true,
+        ui: {
+          notify: (msg: string, level: string) => notifications.push({ msg, level }),
+          setStatus: () => {},
+          theme: { fg: (_t: string, s: string) => s, bold: (s: string) => s },
+        },
+        switchSession: async () => ({ cancelled: false }),
+        sessionManager: {
+          getSessionFile: () => sessionFile,
+          getSessionDir: () => sessionDir,
+          getBranch: () => [],
+          getCwd: () => repo,
+        },
+        getContextUsage: () => undefined,
+      };
 
-    const emit = async (name: string, event: unknown) => {
-      for (const fn of hooks.get(name) ?? []) {
-        await fn(event, ctx);
-      }
-    };
+      const emit = async (name: string, event: unknown) => {
+        for (const fn of hooks.get(name) ?? []) {
+          await fn(event, ctx);
+        }
+      };
 
-    await emit("session_start", { reason: "startup" });
-    await commands.get("req-analyze")!.handler("Inspect repo", ctx);
-    assert.equal(sentMessages.length, 0);
+      await emit("session_start", { reason: "startup" });
+      await commands.get("req-analyze")!.handler("Inspect repo", ctx);
+      assert.equal(sentMessages.length, 0);
 
-    await emit("agent_start", {});
-    // First agent_end with invalid prose -> triggers exactly 1 followUp repair turn
-    await emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Forgot JSON!" }] }],
-    });
-    assert.equal(sentMessages.length, 1, "expected 1 automatic JSON-repair followUp message");
-    assert.deepEqual(sentMessages[0]?.options, { deliverAs: "followUp" });
+      await emit("agent_start", {});
+      // First agent_end with invalid prose -> triggers exactly 1 followUp repair turn
+      await emit("agent_end", {
+        messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Forgot JSON!" }] }],
+      });
+      assert.equal(sentMessages.length, 1, "expected 1 automatic JSON-repair followUp message");
+      assert.deepEqual(sentMessages[0]?.options, { deliverAs: "followUp" });
 
-    // Second agent_end also invalid -> MUST NOT dispatch a second repair turn
-    await emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Still no JSON!" }] }],
-    });
-    assert.equal(sentMessages.length, 1, "repair follow-up must be bounded to 1 attempt");
-    await emit("agent_settled", {});
-    assert.ok(notifications.some((n) => n.msg.includes("not exactly one valid JSON object")));
+      // Second agent_end also invalid -> MUST NOT dispatch a second repair turn
+      await emit("agent_end", {
+        messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Still no JSON!" }] }],
+      });
+      assert.equal(sentMessages.length, 1, "repair follow-up must be bounded to 1 attempt");
+      await emit("agent_settled", {});
+      assert.ok(notifications.some((n) => n.msg.includes("not exactly one valid JSON object")));
+      assert.equal(capturedHttpsRequests, 0, "isolated tests must never emit real Pushover HTTPS requests");
+    } finally {
+      fs.rmSync(sessionDir, { recursive: true, force: true });
+    }
   } finally {
     process.chdir(previousCwd);
     fs.rmSync(repo, { recursive: true, force: true });
@@ -647,7 +692,7 @@ test("contract fixes cover implement file-request, Continue command header, %%PR
     });
     assert.equal(capturedNotifyCommands[0], "echo change|change");
   } finally {
-    setPiNotifySpawnForTests(undefined);
+    setPiNotifySpawnForTests((() => ({ once() {}, unref() {} }) as never) as never);
   }
 
   assert.match(NO_SOURCE_STATIC_CHECK_RESULT, /returns SUCCESS/);
