@@ -1,8 +1,21 @@
 # Changelog
 
-## [0.111.1](https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.111.1) - 2026-12-13
+## [0.111.2](https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.111.2) - 2026-12-13
 ### ⛰️  Features
-- Add .usereq.conf file.
+- Add .usereq.config file.
+
+### 🐛  Bug Fixes
+- Fix .usereq.conf file.
+
+### 🚜  Changes
+- BREAKING CHANGE: rename project-local config file to .usereq.conf [useReq] *(config)*
+  Rename PROJECT_CONFIG_FILENAME and every persisted reference to .usereq.conf.
+  Update SRS 0.0.215 (CTN-001, REQ-030, REQ-104, REQ-249, REQ-035, REQ-844,
+  REQ-952, REQ-953, REQ-533, REQ-835, REQ-836, REQ-954, REQ-955, REQ-956 and
+  their TST evidence), runtime model, symbol index, unit tests, README,
+  CHANGELOG, and .gitignore whitelist; zero old-name residues remain.
+  BREAKING: no migration; existing .usereq.config files are no longer read.
+  Verification: req-static-check OK (eslint+tsc); npm test 612/612 pass.
 
 ## [0.111.0](https://github.com/Ogekuri/PI-useReq/compare/v0.110.0..v0.111.0) - 2026-12-13
 ### 🚜  Changes
@@ -280,8 +293,8 @@
   skip duplicate pi-usereq extension activation when another pi-managed\n  installation already owns registration in the same pi host process,\n  removing the per-tool extension conflict diagnostics\n- allow same-installation re-activation across /new, /resume, /fork, and\n  /reload session rebinds and release the claim on activation failure\n- repair the agent-bin pi-usereq launcher after every successful\n  same-source upgrade child so the management CLI never stays dangling\n- add reproducer tests plus WORKFLOW.md and REFERENCES.md updates
 
 ### 🚜  Changes
-- BREAKING CHANGE: Move directories and static-check to project-local .usereq.conf with default pruning [useReq] *(config)*
-  Persist docs-dir, tests-dir, src-dir, and static-check in <base-path>/.usereq.conf anchored to live cwd (CTN-001, REQ-104, REQ-249, REQ-955).; Prune default-equal values from both .usereq.conf and ~/.config/pi-usereq/config.json on save and remove .usereq.conf when empty (REQ-954, REQ-956).; Restore Local/Global config CLI scopes and Show local/global configuration menu actions without legacy migration (PRJ-010, REQ-314, REQ-533, REQ-952, REQ-953).; Remove --prj-base/--base from /req-audit and anchor it to live cwd project base (REQ-843, REQ-844).; Update SRS (REQUIREMENTS.md), runtime model (WORKFLOW.md), symbol index (REFERENCES.md), and unit tests (607/607 pass).
+- BREAKING CHANGE: Move directories and static-check to project-local .usereq.config with default pruning [useReq] *(config)*
+  Persist docs-dir, tests-dir, src-dir, and static-check in <base-path>/.usereq.config anchored to live cwd (CTN-001, REQ-104, REQ-249, REQ-955).; Prune default-equal values from both .usereq.config and ~/.config/pi-usereq/config.json on save and remove .usereq.config when empty (REQ-954, REQ-956).; Restore Local/Global config CLI scopes and Show local/global configuration menu actions without legacy migration (PRJ-010, REQ-314, REQ-533, REQ-952, REQ-953).; Remove --prj-base/--base from /req-audit and anchor it to live cwd project base (REQ-843, REQ-844).; Update SRS (REQUIREMENTS.md), runtime model (WORKFLOW.md), symbol index (REFERENCES.md), and unit tests (607/607 pass).
 - Gate prompt finalization and retention printout on run ownership [useReq] *(lifecycle)*
   Add REQ-948..951 scoping terminal agent-event finalization to runs owned by the active /req-* prompt orchestration and scope REQ-882 candidate recording to prompt-owned runs. The agent_end handler now requires activeRunBelongsToPrompt (with process-scoped recovery) before candidate recording, so plain sessions over an error-retained request never finalize, never transition workflow state, and never print the final context-retention notification with the Next-Workflow and /req-continue tables. Settlement keeps consuming only ownership-gated candidates, preserving the agent_settled rebind recovery. Update WORKFLOW.md call traces and REFERENCES.md.
 - Substitute running version token and use YAML front matter descriptions [useReq] *(prompt-front-matter)*
@@ -2249,7 +2262,7 @@
 - \[0.109.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.0
 - \[0.110.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.110.0
 - \[0.111.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.111.0
-- \[0.111.1\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.111.1
+- \[0.111.2\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.111.2
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2360,4 +2373,4 @@
 [0.109.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.108.0..v0.109.0
 [0.110.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.110.0
 [0.111.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.110.0..v0.111.0
-[0.111.1]: https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.111.1
+[0.111.2]: https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.111.2
