@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.111.1](https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.111.1) - 2026-12-13
+### ⛰️  Features
+- Add .usereq.config file.
+
 ## [0.111.0](https://github.com/Ogekuri/PI-useReq/compare/v0.110.0..v0.111.0) - 2026-12-13
 ### 🚜  Changes
 - Exclude pi client identity from git tracking for push protection [useReq] *(gitignore)*
@@ -2245,6 +2249,7 @@
 - \[0.109.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.0
 - \[0.110.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.110.0
 - \[0.111.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.111.0
+- \[0.111.1\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.111.1
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2355,3 +2360,4 @@
 [0.109.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.108.0..v0.109.0
 [0.110.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.110.0
 [0.111.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.110.0..v0.111.0
+[0.111.1]: https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.111.1
