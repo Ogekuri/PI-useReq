@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.111.0](https://github.com/Ogekuri/PI-useReq/compare/v0.110.0..v0.111.0) - 2026-12-13
+### 🚜  Changes
+- Exclude pi client identity from git tracking for push protection [useReq] *(gitignore)*
+  Add REQ-957/REQ-958/TST-316: exclude the upstream pi CLI Google OAuth client
+  identity path from git tracking via a .gitignore rule, keep it synchronized
+  into the working tree as an ignored local reference (REQ-390 match intact),
+  and never stage it through the updater (git add -- without --force).
+  Untrack pi.dev-src/pi/packages/coding-agent/src/core/client-identity.ts with
+  git rm --cached so its bytes stay locally as read-only reference (CTN-017).
+  Add tests/pi-cli-reference-tracking.test.ts covering the rule, the untracked
+  state, and the non-forcing staging contract.
+- Derive prompt test expectations from bundled resources [useReq] *(tests)*
+  Make prompt-rendering tests transparent to upstream PI-Prompts updates (TST-315): derive commit-instruction markers and the %%PROMPT%% expansion line from the bundled instruction files at runtime, verify version substitution on the rendered front-matter region instead of the upstream-volatile cli-usereq key spelling, and drop hardcoded instruction literals. Fixes the pre-release-check gate failure caused by the prompts v0.13.2 front-matter restructure.
+- Raise minimum pi CLI to 1.10.0 for src/docs update [useReq] *(pi-host-version)*
+  Impact analysis of the pi CLI 1.8.0 -> 1.10.0 update on pi-usereq: the extension-facing surface change is additive (pi.registerPendingNamespace/pi.getPendingNamespaces, ToolInfo.outputSchema, live before_agent_start system-prompt model identity); the codemode inlineBudget default 0 and prompt-section listing do not affect pi-usereq (only default direct-exposure tools); sendMessage/sendUserMessage/switchSession/appendEntry contracts and SessionManager are unchanged, so REQ-940/941 keep their 1.8.0 anchor. No runtime regression found.
+  Raise MINIMUM_SUPPORTED_PI_HOST_VERSION and the @earendil-works peer ranges to 1.10.0 (REQ-457, REQ-458, REQ-460); SRS 0.0.212 updates REQ-457/458/460, section 5.2, and the evidence table. README minimum statement aligned; REFERENCES.md regenerated unchanged.
+- Update bundled read-only PI cli source code and docs from v1.8.0 to v1.10.0 [useReq] *(pi-cli-src-docs-update)*
+- Update bundled prompts from v0.13.0 to v0.13.2 [useReq] *(prompts)*
+- Mark bundled prompts read-only, updater manual-only [useReq] *(requirements)*
+  Add CTN-031..033: src/resources/{prompts,instructions,templates} are externally maintained (PI-Prompts) read-only content; scripts/prompts-update.sh is reserved for manual operator runs and must never be invoked automatically by extension commands, agent tools, prompts, workflows, or agentic flows.
+  Reword REQ-398 so the no-confirmation gate applies only once the updater is invoked manually by an operator.
+  Add TST-313/TST-314 and the guard suite tests/read-only-bundled-resources.test.ts verifying the updater stays unreferenced by src/, scripts/, .github/, package.json and the resource trees exist only under src/resources.
+  Update SRS section 5.1 observed model; no source change required.
+- BREAKING CHANGE: Persist full config payloads, stop pruning defaults [useReq] *(config)*
+  Save every configuration parameter on each write: absent parameters materialize from documented defaults while pre-existing persisted values stay intact (menu saves, --enable-static-check, --here/--base repair, --set/--unset).
+  Bootstrap a missing global config.json with the complete default global payload.
+  Reset static code checker and the static-check Reset defaults persist the restored defaults.
+  Remove pruning helpers and rename saveConfigWithDefaultPruning to saveConfig.
+  Update requirements (REQ-104, REQ-249, REQ-348, REQ-534, REQ-693, REQ-831, REQ-832, REQ-834, REQ-835, REQ-836, REQ-954, REQ-956, DES-043, TSTs), tests, README, WORKFLOW.md, REFERENCES.md.
+
 ## [0.110.0](https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.110.0) - 2026-12-12
 ### ⛰️  Features
 - Add Google_Go_Style_Guide.md file.
@@ -2214,6 +2244,7 @@
 - \[0.108.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.108.0
 - \[0.109.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.0
 - \[0.110.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.110.0
+- \[0.111.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.111.0
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2323,3 +2354,4 @@
 [0.108.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.107.0..v0.108.0
 [0.109.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.108.0..v0.109.0
 [0.110.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.110.0
+[0.111.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.110.0..v0.111.0
