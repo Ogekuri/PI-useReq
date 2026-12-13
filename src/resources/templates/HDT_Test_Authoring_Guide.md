@@ -24,6 +24,8 @@ Guiding principle: **maximize diagnostic value and maintainability without proce
 ## 2) Choose the Mode: Generator vs Refactorer
 You MUST explicitly choose one of these modes before authoring.
 
+> **Agentic Direct-Edit Workflow Integration (`PI-Prompts`):** When this guide is used inside an agentic workflow that directly modifies repository files and returns a structured JSON result, apply all HDT principles directly by creating/updating test files in the repository and summarize the static analysis, test matrix, executed commands, counts, and quality checks inside the JSON `verification_delta` field — do NOT emit the standalone 5–7 Markdown deliverables in chat output.
+
 ### Mode A — **Generator** (Create New Tests)
 Use **Generator** when:
 - No tests exist for the target scope, OR
@@ -78,14 +80,14 @@ Tests MUST NOT depend on:
 - Global mutable state shared across tests
 
 ### 4.2 Isolation Requirements
-You MUST isolate:
-- **Network** calls (mock/stub)
-- **Filesystem** access (use temp fakes or mock; never touch real user paths)
-- **Databases** (use in‑memory fakes or mocks; never real DB)
+You MUST isolate tests from real external and user-owned resources:
+- **Network** calls (mock/stub; never contact real remote endpoints)
+- **Filesystem** access (never touch real user paths, home directories, or tracked repository fixtures in place; isolated ephemeral temporary directories and disposable temporary git repositories under `/tmp` or framework temp-dir fixtures ARE permitted and recommended for CLI, filesystem, and git workflow tests)
+- **Databases** (use in‑memory fakes or mocks; never real external DBs)
 - **External services** (always mock)
 - **OS / process** state (env vars, cwd, etc.) where relevant
 
-No test may rely on state left behind by another test.
+No test may rely on state left behind by another test, and every test using temporary directories under `/tmp` MUST clean up or rely on framework-managed temp directories.
 
 ### 4.3 Behavior over Implementation
 - Prefer **behavioral assertions** (inputs → outputs / observable effects).
@@ -127,6 +129,8 @@ Before writing or refactoring tests, you MUST produce:
 
 ## 6) Repo Layout and Naming Conventions
 ### 6.1 Recommended Layout
+- **Existing repositories:** Preserve the existing directory layout and naming conventions under `%%TEST_PATH%%`; place new or updated tests alongside the existing suite layout rather than reorganizing existing test trees.
+- **Greenfield test suites:** When no test suite exists yet, organize tests by dependency level:
 ```
 tests/
   unit/
@@ -143,7 +147,7 @@ Use clear test names:
 ---
 
 ## 7) Generator Mode: Required Workflow and Output Contract
-When in **Generator** mode, you MUST deliver the following artifacts **in this exact order**.
+When in **Generator** mode for standalone chat authoring, deliver the following artifacts in order. Inside a direct-edit agentic JSON workflow (`PI-Prompts`), apply steps 7.1–7.5 directly to the repository test files and report the concise summary in `verification_delta` instead of emitting standalone Markdown documents.
 
 ### 7.1 Static Analysis Artifact
 Include:
@@ -186,7 +190,7 @@ At minimum:
 ---
 
 ## 8) Refactorer Mode: Required Workflow and Output Contract
-When in **Refactorer** mode, you MUST deliver the following artifacts **in this exact order**.
+When in **Refactorer** mode for standalone chat authoring, deliver the following artifacts in order. Inside a direct-edit agentic JSON workflow (`PI-Prompts`), apply steps 8.1–8.7 directly to the repository test files and report the concise summary in `verification_delta` instead of emitting standalone Markdown documents.
 
 ### 8.1 Audit Artifact (what’s wrong & why)
 Identify:
@@ -274,38 +278,8 @@ Only if truly necessary:
 
 ---
 
-## 12) Operational Templates (Copy/Paste Prompts)
-
-### 12.1 Generator Mode Prompt Template
-**Task:** Create HDT unit tests (Generator mode)  
-**Lang/Framework:** `{{LANG}} / {{TEST_FRAMEWORK}}`  
-**Scope:** `{{TARGET_SCOPE}}`  
-**Constraints:** `{{CONSTRAINTS}}`  
-**Source Code:**  
-```text
-{{SOURCE_CODE}}
-```  
-**Required output:** Follow the Generator workflow and artifact order in Sections 7 and 5.
-
-### 12.2 Refactorer Mode Prompt Template
-**Task:** Refactor HDT unit tests (Refactorer mode)  
-**Lang/Framework:** `{{LANG}} / {{TEST_FRAMEWORK}}`  
-**Scope:** `{{TARGET_SCOPE}}`  
-**Constraints:** `{{CONSTRAINTS}}`  
-**Source Code:**  
-```text
-{{SOURCE_CODE}}
-```  
-**Existing Tests:**  
-```text
-{{EXISTING_TESTS}}
-```  
-**Required output:** Follow the Refactorer workflow and artifact order in Sections 8 and 5.
-
----
-
-## 13) Final Self‑Check (Mandatory)
-Before outputting test code, verify:
+## 12) Final Self‑Check (Mandatory)
+Before finalizing test code, verify:
 
 - [ ] Mode correctly chosen (Generator vs Refactorer)
 - [ ] Static analysis completed (UUTs, call graph, levels, external deps)

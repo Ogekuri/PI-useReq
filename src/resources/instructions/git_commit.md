@@ -16,4 +16,4 @@
       - Commit messages MUST NOT include unnecessary carriage return (`\r`) or line feed (`\n`) characters for fixed-width paragraph alignment.
       - Include main features added, requirements changes, or a bug-fix description adding a multi-line comment (maximum 10 lines).
          - Do not include the 'Co-authored-by' trailer or any AI attribution. A GPG-signed commit is not required.
-   - Confirm the repo is clean with the `git-status` tool. If the command returns an error code or prints any text containing "ERROR", include the exact diagnostic "WARNING: Request completed with unclean git repository!" in `outcome` and emit the complete JSON response with `result` set to `error`.
+   - Confirm the repo is clean by executing the linear command `git status --porcelain` via `bash`. Treat the repository as dirty if the command exits with a non-zero status code or produces any non-empty output (excluding documented disposable debug-log paths, if any); in that case, include the exact diagnostic "WARNING: Request completed with unclean git repository!" in `outcome` and emit the complete JSON response with `result` set to `error`.
