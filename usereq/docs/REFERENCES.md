@@ -112,7 +112,7 @@ import {
 
 ### fn `function applyEnableStaticCheckSpecs(projectBase: string, specs: string[]): UseReqConfig` (L227-250)
 - @brief Applies repeatable `--enable-static-check` specifications to project-local config.
-- @details Parses each specification, validates command-backed entries before persistence, appends only non-duplicate identities in argument order, preserves existing per-language checker lists, forces each targeted language enable flag to `enable`, and writes the merged complete config once to `<base-path>/.usereq.config` (including default-equal values) after all validations succeed. Runtime is O(s + e) plus PATH probing where s is spec count and e is existing entry count. Side effects include one project-local config write.
+- @details Parses each specification, validates command-backed entries before persistence, appends only non-duplicate identities in argument order, preserves existing per-language checker lists, forces each targeted language enable flag to `enable`, and writes the merged complete config once to `<base-path>/.usereq.conf` (including default-equal values) after all validations succeed. Runtime is O(s + e) plus PATH probing where s is spec count and e is existing entry count. Side effects include one project-local config write.
 - @param[in] projectBase {string} Candidate project root path.
 - @param[in] specs {string[]} Raw `--enable-static-check` specifications in CLI order.
 - @return {UseReqConfig} Persisted merged configuration.
@@ -1020,7 +1020,7 @@ import { buildLanguageSpecs } from "./source-analyzer.js";
 # config-cli-schema.ts | TypeScript | 1811L | 49 symbols | 5 imports | 56 comments
 > Path: `src/core/config-cli-schema.ts`
 - @brief Defines the canonical configuration CLI schema plus typed path operations.
-- @details Supplies one strict schema for the additive `--get`, `--set`, `--unset`, `--print`, and `--info` commands over the `Local` (`<base-path>/.usereq.config`) and `Global` (`~/.config/pi-usereq/config.json`) configuration scopes. Defaults derive from `getDefaultConfig(...)` and enum domains derive from the existing configuration inventories, so the CLI never keeps a diverging parameter list. The module resolves case-sensitive colon paths, parses typed input, validates whole payloads, projects payloads onto the schema, and builds complete-payload write projections for in-memory scope mutations. Runtime is O(n) in schema node count plus payload size. No filesystem writes occur here.
+- @details Supplies one strict schema for the additive `--get`, `--set`, `--unset`, `--print`, and `--info` commands over the `Local` (`<base-path>/.usereq.conf`) and `Global` (`~/.config/pi-usereq/config.json`) configuration scopes. Defaults derive from `getDefaultConfig(...)` and enum domains derive from the existing configuration inventories, so the CLI never keeps a diverging parameter list. The module resolves case-sensitive colon paths, parses typed input, validates whole payloads, projects payloads onto the schema, and builds complete-payload write projections for in-memory scope mutations. Runtime is O(n) in schema node count plus payload size. No filesystem writes occur here.
 - @satisfies REQ-533, REQ-535, REQ-536, REQ-541, REQ-545, REQ-546, REQ-551, REQ-556, REQ-561, REQ-562, REQ-693, REQ-954, REQ-955
 
 ## Imports
@@ -1036,7 +1036,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 
 - type `export type ConfigScope = "local" | "global";` (L24)
 - @brief Enumerates the supported configuration scopes.
-- @details Distinguishes the project-local `<base-path>/.usereq.config` scope (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) from the cross-project global `~/.config/pi-usereq/config.json` scope. The alias is compile-time only and introduces no runtime cost.
+- @details Distinguishes the project-local `<base-path>/.usereq.conf` scope (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) from the cross-project global `~/.config/pi-usereq/config.json` scope. The alias is compile-time only and introduces no runtime cost.
 - @satisfies REQ-533, REQ-955
 - type `export type ConfigValueKind =` (L31)
 - @brief Enumerates supported parameter value kinds.
@@ -1129,7 +1129,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 
 ### fn `export function getConfigSchema(): ConfigSchemaSection[]` (L460-759)
 - @brief Builds the complete canonical configuration schema tree.
-- @details Composes the `Global` (`~/.config/pi-usereq/config.json`) and `Local` (`<base-path>/.usereq.config`) scopes in persisted-key order, placing `docs-dir`, `tests-dir`, `src-dir`, and the fixed-schema `static-check` dictionary branches under `Local`, and memoizes the result. Runtime is O(n) on the first call in schema size and O(1) afterwards. No external state is mutated beyond the module-local cache.
+- @details Composes the `Global` (`~/.config/pi-usereq/config.json`) and `Local` (`<base-path>/.usereq.conf`) scopes in persisted-key order, placing `docs-dir`, `tests-dir`, `src-dir`, and the fixed-schema `static-check` dictionary branches under `Local`, and memoizes the result. Runtime is O(n) on the first call in schema size and O(1) afterwards. No external state is mutated beyond the module-local cache.
 - @return {ConfigSchemaSection[]} Top-level schema sections.
 - @satisfies REQ-533, REQ-541, REQ-562, REQ-955
 
@@ -1469,7 +1469,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 # config-cli.ts | TypeScript | 860L | 37 symbols | 7 imports | 42 comments
 > Path: `src/core/config-cli.ts`
 - @brief Implements the additive pi-usereq configuration CLI.
-- @details Dispatches the leading `--print`, `--info`, `--print-raw`, `--get`, `--set`, `--unset`, and `--write-config` commands over the canonical configuration schema. Loads the `Local` (`<base-path>/.usereq.config`) and `Global` (`~/.config/pi-usereq/config.json`) scopes through the shared configuration loader, bootstraps a missing global JSON file with the complete default global payload, renders `--print` and `--info` through one deterministic tree renderer, persists mutations through an atomic same-directory temporary-file replace that writes the complete schema-projected scope payload while preserving pre-existing persisted values of untouched parameters (never removing default-equal values or the `.usereq.config` file), and materializes absent effective defaults through `--write-config` without ever overwriting persisted values. Existing menu, prompt-command, and agent-tool behavior is untouched. Runtime is dominated by configuration I/O plus O(n) rendering in node count. Side effects include global-config bootstrapping and atomic configuration writes.
+- @details Dispatches the leading `--print`, `--info`, `--print-raw`, `--get`, `--set`, `--unset`, and `--write-config` commands over the canonical configuration schema. Loads the `Local` (`<base-path>/.usereq.conf`) and `Global` (`~/.config/pi-usereq/config.json`) scopes through the shared configuration loader, bootstraps a missing global JSON file with the complete default global payload, renders `--print` and `--info` through one deterministic tree renderer, persists mutations through an atomic same-directory temporary-file replace that writes the complete schema-projected scope payload while preserving pre-existing persisted values of untouched parameters (never removing default-equal values or the `.usereq.conf` file), and materializes absent effective defaults through `--write-config` without ever overwriting persisted values. Existing menu, prompt-command, and agent-tool behavior is untouched. Runtime is dominated by configuration I/O plus O(n) rendering in node count. Side effects include global-config bootstrapping and atomic configuration writes.
 - @satisfies PRJ-010, DES-032, DES-034, DES-043, REQ-532, REQ-533, REQ-534, REQ-537, REQ-538, REQ-540, REQ-541, REQ-544, REQ-548, REQ-549, REQ-550, REQ-551, REQ-552, REQ-553, REQ-554, REQ-555, REQ-557, REQ-558, REQ-559, REQ-560, REQ-563, REQ-689, REQ-690, REQ-691, REQ-692, REQ-693, REQ-954, REQ-955, REQ-956
 
 ## Imports
@@ -1646,7 +1646,7 @@ import { ReqError } from "./errors.js";
 
 ### fn `function resolveScopeWritePath(scope: ConfigScope, base: string): string` (L463-465)
 - @brief Resolves the persisted file path owned by one scope.
-- @details Uses `getProjectConfigPath(base)` (`<base-path>/.usereq.config`) for `local` and `getGlobalConfigPath()` (`~/.config/pi-usereq/config.json`) for `global`. Runtime is O(p) in path length. No external state is mutated.
+- @details Uses `getProjectConfigPath(base)` (`<base-path>/.usereq.conf`) for `local` and `getGlobalConfigPath()` (`~/.config/pi-usereq/config.json`) for `global`. Runtime is O(p) in path length. No external state is mutated.
 - @param[in] scope {ConfigScope} Configuration scope.
 - @param[in] base {string} Absolute project base path.
 - @return {string} Absolute configuration file path.
@@ -1709,7 +1709,7 @@ import { ReqError } from "./errors.js";
 
 ### fn `function persistScopeMutation(` (L660-677)
 - @brief Validates, projects, and atomically persists one mutated scope as a complete payload.
-- @details Applies scope policy, checks cross-field constraints, projects the payload onto the canonical schema, validates every leaf, reads the raw persisted payload, builds the complete write payload that preserves present untouched chains verbatim and materializes every mutated or absent chain from the post-mutation payload (never removing default-equal values or deleting `.usereq.config`), and writes only the owning file when the resulting payload differs from the persisted payload. Runtime is dominated by configuration I/O. Side effects include conditional directory creation and atomic file replacement.
+- @details Applies scope policy, checks cross-field constraints, projects the payload onto the canonical schema, validates every leaf, reads the raw persisted payload, builds the complete write payload that preserves present untouched chains verbatim and materializes every mutated or absent chain from the post-mutation payload (never removing default-equal values or deleting `.usereq.conf`), and writes only the owning file when the resulting payload differs from the persisted payload. Runtime is dominated by configuration I/O. Side effects include conditional directory creation and atomic file replacement.
 - @param[in] base {string} Absolute project base path.
 - @param[in] target {ConfigTarget} Resolved mutation target.
 - @param[in] payload {Record<string, unknown>} Mutated scope payload.
@@ -1761,7 +1761,7 @@ import { ReqError } from "./errors.js";
 
 ### fn `function runWriteConfigCommand(base: string): void` (L775-786)
 - @brief Executes one `--write-config` command.
-- @details Loads the effective global and local payloads, reads the raw persisted payload of each scope, merges the effective default value into every schema parameter chain absent from that raw payload while preserving persisted values, unknown keys, and key order, skips files whose merged payload equals the raw payload, and atomically persists the global scope before the local `.usereq.config` scope. Runtime is dominated by configuration I/O plus O(n) schema walking. Side effects include conditional atomic configuration writes.
+- @details Loads the effective global and local payloads, reads the raw persisted payload of each scope, merges the effective default value into every schema parameter chain absent from that raw payload while preserving persisted values, unknown keys, and key order, skips files whose merged payload equals the raw payload, and atomically persists the global scope before the local `.usereq.conf` scope. Runtime is dominated by configuration I/O plus O(n) schema walking. Side effects include conditional atomic configuration writes.
 - @param[in] base {string} Absolute project base path.
 - @return {void} No return value.
 - @throws {ReqError} Throws when a persisted configuration file is malformed or a write fails.
@@ -1829,7 +1829,7 @@ import { ReqError } from "./errors.js";
 # config.ts | TypeScript | 888L | 39 symbols | 10 imports | 52 comments
 > Path: `src/core/config.ts`
 - @brief Loads, normalizes, merges, and persists split local and global pi-usereq configuration.
-- @details Defines the effective configuration schema, split project-local (`<base-path>/.usereq.config`) and global (`~/.config/pi-usereq/config.json`) persistence contracts that persist every parameter on each save (materializing absent parameters from documented defaults and never pruning default-equal values), JSON serialization helpers, and prompt placeholder expansion paths. Runtime is dominated by filesystem reads and writes plus linear normalization over configured entries. Side effects include complete config-file persistence under `<base-path>/.usereq.config` and `~/.config/pi-usereq/config.json`.
+- @details Defines the effective configuration schema, split project-local (`<base-path>/.usereq.conf`) and global (`~/.config/pi-usereq/config.json`) persistence contracts that persist every parameter on each save (materializing absent parameters from documented defaults and never pruning default-equal values), JSON serialization helpers, and prompt placeholder expansion paths. Runtime is dominated by filesystem reads and writes plus linear normalization over configured entries. Side effects include complete config-file persistence under `<base-path>/.usereq.conf` and `~/.config/pi-usereq/config.json`.
 - @satisfies REQ-954, REQ-956
 
 ## Imports
@@ -1862,7 +1862,7 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 
 ### iface `export interface UseReqLocalConfig` (L99-104)
 - @brief Defines the project-local persisted configuration subset.
-- @details Captures the project-scoped directory (`docs-dir`, `tests-dir`, `src-dir`) and `static-check` configuration persisted in `<base-path>/.usereq.config`. The interface is compile-time only and introduces no runtime side effects.
+- @details Captures the project-scoped directory (`docs-dir`, `tests-dir`, `src-dir`) and `static-check` configuration persisted in `<base-path>/.usereq.conf`. The interface is compile-time only and introduces no runtime side effects.
 - @satisfies CTN-001, REQ-104, REQ-249, REQ-955
 
 ### iface `export interface UseReqGlobalConfig` (L111-150)
@@ -1872,7 +1872,7 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 
 - iface `export interface UseReqConfig extends UseReqLocalConfig, UseReqGlobalConfig {}` (L157)
 - @brief Defines the effective merged pi-usereq configuration schema.
-- @details Combines the project-local `<base-path>/.usereq.config` subset (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) and the cross-project global `~/.config/pi-usereq/config.json` subset while excluding runtime-derived path metadata. The interface is compile-time only and introduces no runtime side effects.
+- @details Combines the project-local `<base-path>/.usereq.conf` subset (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) and the cross-project global `~/.config/pi-usereq/config.json` subset while excluding runtime-derived path metadata. The interface is compile-time only and introduces no runtime side effects.
 - @satisfies CTN-001, CTN-018, REQ-955
 ### fn `export function normalizeContextFilesFlag(value: unknown): boolean` (L189-191)
 - @brief Normalizes one persisted context-file injection flag.
@@ -1948,9 +1948,9 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 
 ### fn `export function getProjectConfigPath(projectBase: string): string` (L380-382)
 - @brief Computes the per-project local config file path.
-- @details Joins the resolved project base with `.usereq.config` through the shared runtime path helper so CLI and extension code use one canonical project-local persistence location. Time complexity is O(p) in path length. No I/O side effects occur.
+- @details Joins the resolved project base with `.usereq.conf` through the shared runtime path helper so CLI and extension code use one canonical project-local persistence location. Time complexity is O(p) in path length. No I/O side effects occur.
 - @param[in] projectBase {string} Absolute or relative project base path.
-- @return {string} Absolute project-local config file path (`<base-path>/.usereq.config`).
+- @return {string} Absolute project-local config file path (`<base-path>/.usereq.conf`).
 - @satisfies CTN-001, REQ-030
 
 ### fn `export function getGlobalConfigPath(): string` (L390-392)
@@ -1975,7 +1975,7 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 
 ### fn `function normalizeLocalConfigPayload(data: Record<string, unknown>): UseReqLocalConfig` (L429-437)
 - @brief Normalizes one raw persisted project-local configuration payload.
-- @details Normalizes `docs-dir`, `tests-dir`, `src-dir`, and `static-check` from the supplied `<base-path>/.usereq.config` payload, defaulting absent or invalid fields to documented defaults and ignoring any non-local keys without migration. Runtime is O(l + c + p). No external state is mutated.
+- @details Normalizes `docs-dir`, `tests-dir`, `src-dir`, and `static-check` from the supplied `<base-path>/.usereq.conf` payload, defaulting absent or invalid fields to documented defaults and ignoring any non-local keys without migration. Runtime is O(l + c + p). No external state is mutated.
 - @param[in] data {Record<string, unknown>} Raw persisted local configuration payload.
 - @return {UseReqLocalConfig} Normalized local configuration.
 - @satisfies CTN-001, REQ-104, REQ-249, REQ-316, REQ-955
@@ -2017,10 +2017,10 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 
 ### fn `function loadLocalConfig(projectBase: string): UseReqLocalConfig` (L627-629)
 - @brief Loads and sanitizes the persisted project-local configuration.
-- @details Returns local defaults when `<base-path>/.usereq.config` is absent. Otherwise parses the local JSON payload and normalizes `docs-dir`, `tests-dir`, `src-dir`, and `static-check`. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
+- @details Returns local defaults when `<base-path>/.usereq.conf` is absent. Otherwise parses the local JSON payload and normalizes `docs-dir`, `tests-dir`, `src-dir`, and `static-check`. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
 - @param[in] projectBase {string} Absolute or relative project base path.
 - @return {UseReqLocalConfig} Sanitized project-local configuration.
-- @throws {ReqError} Throws with exit code `11` when `.usereq.config` contains invalid JSON or a non-object payload.
+- @throws {ReqError} Throws with exit code `11` when `.usereq.conf` contains invalid JSON or a non-object payload.
 - @satisfies CTN-001, REQ-104, REQ-249, REQ-955
 
 ### fn `function loadGlobalConfig(): UseReqGlobalConfig` (L638-640)
@@ -2032,8 +2032,8 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 
 ### fn `export function loadConfig(projectBase: string): UseReqConfig` (L650-655)
 - @brief Loads and sanitizes the effective merged configuration for one project base.
-- @details Reads project-local directory and static-check overrides from `<base-path>/.usereq.config` and cross-project settings from `~/.config/pi-usereq/config.json`, returning their sanitized composition. Runtime is O(n) in combined local and global config size. Side effects are limited to filesystem reads.
-- @param[in] projectBase {string} Absolute or relative project base path anchoring `.usereq.config`.
+- @details Reads project-local directory and static-check overrides from `<base-path>/.usereq.conf` and cross-project settings from `~/.config/pi-usereq/config.json`, returning their sanitized composition. Runtime is O(n) in combined local and global config size. Side effects are limited to filesystem reads.
+- @param[in] projectBase {string} Absolute or relative project base path anchoring `.usereq.conf`.
 - @return {UseReqConfig} Sanitized effective configuration.
 - @throws {ReqError} Throws with exit code `11` when either persisted file contains invalid JSON or a non-object payload.
 - @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-955
@@ -2074,7 +2074,7 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 - @satisfies CTN-018, REQ-533, REQ-561, REQ-955
 
 ### fn `export function saveLocalConfig(projectBase: string, config: UseReqConfig): void` (L783-785)
-- @brief Persists the complete project-local configuration to `<base-path>/.usereq.config`.
+- @brief Persists the complete project-local configuration to `<base-path>/.usereq.conf`.
 - @details Projects the local configuration subset (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) through the complete normalized projection and writes the full JSON payload, creating the file even when every value equals its documented default and never deleting default-equal keys or the file itself. Runtime is O(n) in serialized config size. Side effects include directory creation and file overwrite.
 - @param[in] projectBase {string} Absolute or relative project base path.
 - @param[in] config {UseReqConfig} Effective configuration object to persist.
@@ -2090,8 +2090,8 @@ import { makeRelativeIfContainsProject } from "./utils.js";
 
 ### fn `export function saveConfig(projectBase: string, config: UseReqConfig): void` (L806-809)
 - @brief Persists both project-local and global configuration scopes completely.
-- @details Writes the complete `docs-dir`, `tests-dir`, `src-dir`, and `static-check` payload into `<base-path>/.usereq.config` and the complete cross-project global payload into `~/.config/pi-usereq/config.json`, so absent parameters materialize from documented defaults and default-equal values stay persisted. Runtime is O(n) in config size. Side effects include local and global configuration writes.
-- @param[in] projectBase {string} Absolute or relative project base path anchoring `.usereq.config`.
+- @details Writes the complete `docs-dir`, `tests-dir`, `src-dir`, and `static-check` payload into `<base-path>/.usereq.conf` and the complete cross-project global payload into `~/.config/pi-usereq/config.json`, so absent parameters materialize from documented defaults and default-equal values stay persisted. Runtime is O(n) in config size. Side effects include local and global configuration writes.
+- @param[in] projectBase {string} Absolute or relative project base path anchoring `.usereq.conf`.
 - @param[in] config {UseReqConfig} Effective configuration object to persist.
 - @return {void} No return value.
 - @satisfies CTN-001, CTN-018, REQ-104, REQ-249, REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836, REQ-954, REQ-955, REQ-956
@@ -4838,9 +4838,9 @@ import type { UseReqConfig } from "./config.js";
 
 ### fn `export function getProjectConfigPath(basePath: string): string` (L249-251)
 - @brief Computes the absolute project-local config path under one project base.
-- @details Joins the resolved `basePath` with `PROJECT_CONFIG_FILENAME` (`.usereq.config`) so CLI, extension menus, and runtime path facts resolve one canonical project-local configuration location. Runtime is O(p) in path length. No external state is mutated.
+- @details Joins the resolved `basePath` with `PROJECT_CONFIG_FILENAME` (`.usereq.conf`) so CLI, extension menus, and runtime path facts resolve one canonical project-local configuration location. Runtime is O(p) in path length. No external state is mutated.
 - @param[in] basePath {string} Absolute or relative project base path.
-- @return {string} Absolute project-local config-file path (`<base-path>/.usereq.config`).
+- @return {string} Absolute project-local config-file path (`<base-path>/.usereq.conf`).
 - @satisfies CTN-001, REQ-030
 
 ### fn `export function getGlobalConfigPath(): string` (L259-261)
@@ -4919,7 +4919,7 @@ import type { UseReqConfig } from "./config.js";
 
 ### fn `export function buildRuntimePathContext(` (L473-482)
 - @brief Builds the absolute runtime path context for one base path, context path, and configuration.
-- @details Derives static `install-path`, `git-path`, `parent-path`, and `base-dir`, resolves static `config-path` to the project-local `<base-path>/.usereq.config` file, preserves the dynamic `context-path`, and resolves docs/tests/source absolute paths against `context-path` so worktree-backed execution uses the active checkout. Runtime is O(s + p) where s is configured source-directory count and p is aggregate path length. No external state is mutated.
+- @details Derives static `install-path`, `git-path`, `parent-path`, and `base-dir`, resolves static `config-path` to the project-local `<base-path>/.usereq.conf` file, preserves the dynamic `context-path`, and resolves docs/tests/source absolute paths against `context-path` so worktree-backed execution uses the active checkout. Runtime is O(s + p) where s is configured source-directory count and p is aggregate path length. No external state is mutated.
 - @param[in] basePath {string} Static base path.
 - @param[in] contextPath {string} Dynamic context path.
 - @param[in] config {Pick<UseReqConfig, "docs-dir" | "tests-dir" | "src-dir">} Effective relative directory configuration.
@@ -6697,7 +6697,7 @@ import type { PiUsereqWorkflowState } from "./extension-status.js";
 # req-audit-command.ts | TypeScript | 304L | 12 symbols | 7 imports | 27 comments
 > Path: `src/core/req-audit-command.ts`
 - @brief Implements the specialized non-agentic `req-audit` slash-command workflow.
-- @details Audits the operating-system installation of the executables used by the configured static checkers that delegate execution to the command line (`Command` module entries invoked as external commands). The workflow anchors the audited project base to the live bootstrap cwd through the shared project-base resolution (rejecting command arguments), loads the effective static-check configuration of that project base from `<base-path>/.usereq.config` without mutating persisted configuration, resolves every configured `Command` checker executable through the shared static-check executable resolution used by static-check execution, and renders one rounded table of every configured static checker grouped by language with columns `language`, `static-check`, and `installed`, framing it with the rounded `╭┬╮`/`╰┴╯` corners and the double-line `╞╪╡` header separator, capping the static-check column at the fixed 120 display-column wrap target that is further bounded by the detected terminal width, and wrapping over-wide static-check cells into border-aligned continuation rows so very long checker command lines split across two or more physical rows with aligned borders inside the pi CLI main-window notification payload. The workflow performs no LLM-session initialization, dispatches no prompt message, and creates no worktree. Runtime is dominated by executable resolution probing (explicit path plus PATH scans). Side effects are limited to filesystem reads and subprocess-free existence/access probes.
+- @details Audits the operating-system installation of the executables used by the configured static checkers that delegate execution to the command line (`Command` module entries invoked as external commands). The workflow anchors the audited project base to the live bootstrap cwd through the shared project-base resolution (rejecting command arguments), loads the effective static-check configuration of that project base from `<base-path>/.usereq.conf` without mutating persisted configuration, resolves every configured `Command` checker executable through the shared static-check executable resolution used by static-check execution, and renders one rounded table of every configured static checker grouped by language with columns `language`, `static-check`, and `installed`, framing it with the rounded `╭┬╮`/`╰┴╯` corners and the double-line `╞╪╡` header separator, capping the static-check column at the fixed 120 display-column wrap target that is further bounded by the detected terminal width, and wrapping over-wide static-check cells into border-aligned continuation rows so very long checker command lines split across two or more physical rows with aligned borders inside the pi CLI main-window notification payload. The workflow performs no LLM-session initialization, dispatches no prompt message, and creates no worktree. Runtime is dominated by executable resolution probing (explicit path plus PATH scans). Side effects are limited to filesystem reads and subprocess-free existence/access probes.
 - @satisfies DES-049, REQ-843, REQ-844, REQ-845, REQ-846, REQ-847, REQ-848, REQ-934, REQ-935
 
 ## Imports
@@ -8847,7 +8847,7 @@ import { hasAnalyzableSourceFiles, NO_SOURCE_STATIC_CHECK_RESULT, writeNoSourceP
 
 ### fn `export function loadAndRepairConfig(projectBase: string): UseReqConfig` (L229-234)
 - @brief Loads the merged configuration and persists the complete normalized local and global payloads.
-- @details Resolves the base path, normalizes persisted docs/tests/source directories into project-relative form, writes the complete local payload to `<base-path>/.usereq.config` plus the complete global payload to `~/.config/pi-usereq/config.json` so absent parameters materialize from documented defaults and default-equal values stay persisted, and returns the in-memory result without persisting runtime-derived path metadata. Runtime is dominated by config I/O. Side effects include complete config persistence.
+- @details Resolves the base path, normalizes persisted docs/tests/source directories into project-relative form, writes the complete local payload to `<base-path>/.usereq.conf` plus the complete global payload to `~/.config/pi-usereq/config.json` so absent parameters materialize from documented defaults and default-equal values stay persisted, and returns the in-memory result without persisting runtime-derived path metadata. Runtime is dominated by config I/O. Side effects include complete config persistence.
 - @param[in] projectBase {string} Candidate project root.
 - @return {UseReqConfig} Normalized effective configuration.
 - @satisfies CTN-001, CTN-012, REQ-146, REQ-954, REQ-955, REQ-956
@@ -9190,7 +9190,7 @@ cost.
 
 ### fn `function loadPromptRunBaseConfig(projectBase: string): UseReqConfig` (L388-390)
 - @brief Loads the effective configuration anchored at one exact prompt-run project base.
-- @details Reads the split project-local (`<projectBase>/.usereq.config`) and global (`~/.config/pi-usereq/config.json`) configuration through `loadConfig(...)` anchored at the supplied absolute `projectBase`, without consulting the shared runtime path state. Runtime is dominated by config I/O. Side effects are limited to filesystem reads.
+- @details Reads the split project-local (`<projectBase>/.usereq.conf`) and global (`~/.config/pi-usereq/config.json`) configuration through `loadConfig(...)` anchored at the supplied absolute `projectBase`, without consulting the shared runtime path state. Runtime is dominated by config I/O. Side effects are limited to filesystem reads.
 - @param[in] projectBase {string} Absolute original project base path recorded in the prompt execution plan.
 - @return {UseReqConfig} Effective configuration anchored at the exact supplied project base.
 - @satisfies REQ-416, REQ-421
@@ -9247,7 +9247,7 @@ cost.
 
 ### fn `function saveProjectConfig(cwd: string, config: UseReqConfig): void` (L552-555)
 - @brief Persists the complete effective configuration from the extension runtime.
-- @details Resolves the project base, normalizes configured directory paths into project-relative form, and delegates split persistence to `saveConfig` so the complete `docs-dir`, `tests-dir`, `src-dir`, and `static-check` payload persists in `<base-path>/.usereq.config` and the complete cross-project global payload persists in `~/.config/pi-usereq/config.json`, materializing absent parameters from documented defaults, keeping default-equal values, and never serializing runtime-derived path metadata. Runtime is O(n) in config size. Side effects include local and global config-file writes.
+- @details Resolves the project base, normalizes configured directory paths into project-relative form, and delegates split persistence to `saveConfig` so the complete `docs-dir`, `tests-dir`, `src-dir`, and `static-check` payload persists in `<base-path>/.usereq.conf` and the complete cross-project global payload persists in `~/.config/pi-usereq/config.json`, materializing absent parameters from documented defaults, keeping default-equal values, and never serializing runtime-derived path metadata. Runtime is O(n) in config size. Side effects include local and global config-file writes.
 - @param[in] cwd {string} Current working directory.
 - @param[in] config {UseReqConfig} Effective configuration to persist.
 - @return {void} No return value.
@@ -9255,7 +9255,7 @@ cost.
 
 ### fn `function formatLocalConfigPathForMenu(cwd: string): string` (L564-568)
 - @brief Formats the current local config path for top-level menu display.
-- @details Resolves `<base-path>/.usereq.config` from the cwd-derived project base through the shared runtime-path formatter so the `Show local configuration` row uses the documented `~`-relative display contract. Runtime is O(p) in path length. No external state is mutated.
+- @details Resolves `<base-path>/.usereq.conf` from the cwd-derived project base through the shared runtime-path formatter so the `Show local configuration` row uses the documented `~`-relative display contract. Runtime is O(p) in path length. No external state is mutated.
 - @param[in] cwd {string} Current working directory.
 - @return {string} `~`-relative or absolute local config-path display value.
 - @satisfies REQ-953
@@ -9311,7 +9311,7 @@ cost.
 
 ### fn `function writePersistedLocalConfigToEditor(` (L717-723)
 - @brief Writes the already-persisted local configuration file text into the editor.
-- @details Reads the complete `<base-path>/.usereq.config` payload from disk after the caller has saved any pending local and global configuration changes, then forwards that exact persisted text into the editor. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
+- @details Reads the complete `<base-path>/.usereq.conf` payload from disk after the caller has saved any pending local and global configuration changes, then forwards that exact persisted text into the editor. Runtime is O(n) in serialized config size. Side effects include filesystem reads and editor-text mutation.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
 - @param[in] cwd {string} Current working directory.
 - @return {void} No return value.
@@ -9960,7 +9960,7 @@ registration and status updates.
 
 ### fn `function registerReqAuditCommand(` (L4275-4327)
 - @brief Registers the specialized non-agentic `req-audit` slash command.
-- @details Registers the dedicated static-checker installation-audit command that auto-recovers terminal `error` or `warning` workflow state to `idle` before the startability gate, rejects in-flight invocation by transitioning workflow state to `error`, rejects any supplied command arguments (`--prj-base` / `--base` are removed), anchors the audited project base to the live bootstrap cwd using the shared `getProjectBase(commandCwd)` resolution, loads the effective static-check configuration of that project base from `<base-path>/.usereq.config` without mutating persisted configuration, records `audit` as the active request, transitions workflow state through `checking|running|done`, verifies every configured `Command` checker executable through the shared static-check executable resolution, emits the context-retention notification first through the stale-context-safe deferred-delivery helper and then delivers the audit table grouped by language with `language`, `static-check`, and `installed` columns merged with one outcome line counting the audited configured checkers and missing executables as exactly one final info UI notification through the same helper so the pi CLI collapsing status line that keeps only the last back-to-back info notification visible never hides the audit content, without starting an LLM session, dispatching a prompt message, or creating a worktree, dispatches no command-notify, sound, or Pushover prompt-end effect, and returns to `audit ➔ done`. Runtime is dominated by executable resolution probing. Side effects include command registration, status-controller mutation, filesystem reads, and UI notifications.
+- @details Registers the dedicated static-checker installation-audit command that auto-recovers terminal `error` or `warning` workflow state to `idle` before the startability gate, rejects in-flight invocation by transitioning workflow state to `error`, rejects any supplied command arguments (`--prj-base` / `--base` are removed), anchors the audited project base to the live bootstrap cwd using the shared `getProjectBase(commandCwd)` resolution, loads the effective static-check configuration of that project base from `<base-path>/.usereq.conf` without mutating persisted configuration, records `audit` as the active request, transitions workflow state through `checking|running|done`, verifies every configured `Command` checker executable through the shared static-check executable resolution, emits the context-retention notification first through the stale-context-safe deferred-delivery helper and then delivers the audit table grouped by language with `language`, `static-check`, and `installed` columns merged with one outcome line counting the audited configured checkers and missing executables as exactly one final info UI notification through the same helper so the pi CLI collapsing status line that keeps only the last back-to-back info notification visible never hides the audit content, without starting an LLM session, dispatching a prompt message, or creating a worktree, dispatches no command-notify, sound, or Pushover prompt-end effect, and returns to `audit ➔ done`. Runtime is dominated by executable resolution probing. Side effects include command registration, status-controller mutation, filesystem reads, and UI notifications.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
 - @param[in,out] statusController {PiUsereqStatusController} Mutable status controller.
 - @return {void} No return value.
@@ -10180,7 +10180,7 @@ registration and status updates.
 
 ### fn `async function configurePiUsereq(` (L6012-6275)
 - @brief Runs the top-level pi-usereq configuration menu.
-- @details Anchors runtime path state to the live bootstrap cwd, loads the merged local (`.usereq.config`) and global (`~/.config/pi-usereq/config.json`) config, performs one yielding async context-file measurement warm pass so menu renders resolve through stat-signed cache hits instead of first-measurement encodes, exposes docs/test/source/automatic-commit/worktree/static-check/startup-tool/notification/debug actions through the shared settings-menu renderer, forces worktree disablement when automatic git commit is disabled, prevents locked row edits, persists the complete local and global configuration on each edit and exit, closes immediately after `Show local configuration` or `Show global configuration`, and refreshes the single-line status bar. Runtime depends on user interaction count. Side effects include UI updates, local and global config writes, active-tool changes, and editor text updates.
+- @details Anchors runtime path state to the live bootstrap cwd, loads the merged local (`.usereq.conf`) and global (`~/.config/pi-usereq/config.json`) config, performs one yielding async context-file measurement warm pass so menu renders resolve through stat-signed cache hits instead of first-measurement encodes, exposes docs/test/source/automatic-commit/worktree/static-check/startup-tool/notification/debug actions through the shared settings-menu renderer, forces worktree disablement when automatic git commit is disabled, prevents locked row edits, persists the complete local and global configuration on each edit and exit, closes immediately after `Show local configuration` or `Show global configuration`, and refreshes the single-line status bar. Runtime depends on user interaction count. Side effects include UI updates, local and global config writes, active-tool changes, and editor text updates.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
 - @param[in,out] statusController {PiUsereqStatusController} Mutable status controller.

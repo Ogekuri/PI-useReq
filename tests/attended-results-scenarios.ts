@@ -453,7 +453,7 @@ function buildProjectScenarios(): AttendedScenario[] {
           postAssert: () => {
             const defaultConfig = getDefaultConfig(projectBase);
             const localPayload = readProjectConfigJson(projectBase) as unknown as Record<string, unknown>;
-            assert.ok(localPayload, "expected .usereq.config to persist non-default static-check entry");
+            assert.ok(localPayload, "expected .usereq.conf to persist non-default static-check entry");
             assert.equal((localPayload["static-check"] as Record<string, any>).Python.enabled, "enable");
             assert.deepEqual((localPayload["static-check"] as Record<string, any>).Python.checkers, [
               ...defaultConfig["static-check"].Python.checkers,

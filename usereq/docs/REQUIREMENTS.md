@@ -1,7 +1,7 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.214"
+version: "0.0.215"
 date: "2026-12-13"
 author: "OpenAI Codex"
 scope:
@@ -53,7 +53,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **PRJ-010**: MUST expose an additive configuration CLI with `--get`, `--set`, `--unset`, `--print`, `--info`, `--print-raw`, and `--write-config` over the `Local` and `Global` JSON scopes.
 
 ### 2.2 Project Constraints
-- **CTN-001**: MUST persist project-local directory and static-check configuration in `<base-path>/.usereq.config` anchored to the live cwd, defaulting to `docs-dir=usereq/docs`, `tests-dir=tests`, and `src-dir=["src"]`.
+- **CTN-001**: MUST persist project-local directory and static-check configuration in `<base-path>/.usereq.conf` anchored to the live cwd, defaulting to `docs-dir=usereq/docs`, `tests-dir=tests`, and `src-dir=["src"]`.
 - **CTN-018**: MUST persist cross-project global configuration in `~/.config/pi-usereq/config.json` with default `AUTO_GIT_COMMIT=enable`, `GIT_WORKTREE_ENABLED=enable`, and `GIT_WORKTREE_PREFIX=PI-useReq-`, excluding `docs-dir`, `tests-dir`, `src-dir`, and `static-check`.
 - **CTN-002**: MUST collect project-wide source files through `git ls-files --cached --others --exclude-standard`; non-git project scans therefore fail instead of falling back to directory walking.
 - **CTN-003**: MUST limit project-wide source discovery to extensions listed in `STATIC_CHECK_EXT_TO_LANG`; analyzer-only aliases such as `.cc`, `.cxx`, `.hpp`, and `.exs` remain undiscoverable.
@@ -218,7 +218,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-841**: MUST default the configurable embedded pi CLI tool `tool_search` to disabled until a persisted `enabled-tools` selection explicitly enables it.
 - **REQ-842**: MUST register `req-audit` as a dedicated non-agentic extension command with description `Audit the installation of configured static checker executables` and MUST NOT depend on a bundled prompt Markdown file.
 - **REQ-843**: MUST make `req-audit` anchor the audited project base to the live bootstrap cwd using the shared project-base resolution and reject command arguments.
-- **REQ-844**: MUST make `req-audit` load the effective static-check configuration of the resolved project base from the local `.usereq.config` scope without mutating persisted configuration.
+- **REQ-844**: MUST make `req-audit` load the effective static-check configuration of the resolved project base from the local `.usereq.conf` scope without mutating persisted configuration.
 - **REQ-845**: MUST make `req-audit` verify every configured `Command` checker executable through the shared explicit-path plus `PATH` resolution used by static-check execution.
 - **REQ-846**: MUST make `req-audit` render one table of every configured static checker grouped by language with columns `language`, `static-check`, and `installed` reporting the per-entry executable verification outcome.
 - **REQ-847**: MUST make `req-audit` deliver the rendered table through the stale-context-safe UI-notification channel and MUST NOT start an LLM session, dispatch a prompt message, or create a worktree.
@@ -239,7 +239,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-008**: MUST provide a `Language static code checkers` submenu that adds, views, confirms-before-removes, resets local Command checker entries, and toggles local per-language enablement.
 - **REQ-160**: MUST hardcode `Command` as the only user-configurable static-check module and omit module-selection UI from static-check configuration menus.
 - **REQ-248**: MUST render 20 per-language static-check toggle rows between `Reset static code checker` and `Reset defaults`, with right-aligned `on|off` values derived from persisted local enablement.
-- **REQ-249**: MUST persist `static-check.<language>.enabled` (`enable|disable`) and `static-check.<language>.checkers` arrays for every language in `<base-path>/.usereq.config`, including entries equal to shipped defaults.
+- **REQ-249**: MUST persist `static-check.<language>.enabled` (`enable|disable`) and `static-check.<language>.checkers` arrays for every language in `<base-path>/.usereq.conf`, including entries equal to shipped defaults.
 - **REQ-250**: MUST default `static-check.C` and `static-check.C++` checker arrays to documented `cppcheck`, `clang-format`, `clang-tidy`, and `flawfinder` Command entries.
 - **REQ-251**: MUST default `static-check.Python`, `JavaScript`, and `TypeScript` checker arrays to documented `pyright`, `ruff`, `bandit`, `node --check`, `eslint`, and `tsc` Command entries.
 - **REQ-853**: MUST default `static-check.Rust` checker array to documented `cargo clippy` and `cargo geiger` Command entries.
@@ -456,18 +456,18 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-866**: MUST skip a configured checker entry whose `Command` executable is unavailable on the system during `req-static-check` or `req-files-static-check` execution and continue with the next configured checker entry.
 - **REQ-867**: MUST NOT fail a `req-static-check` or `req-files-static-check` run because a configured checker executable is unavailable, and MUST derive the aggregate exit status only from executed checkers.
 - **REQ-868**: MUST record each unavailable-checker skip from `req-static-check` or `req-files-static-check` as at most one deterministic residual stderr diagnostic per checker entry per run naming the skipped command and target language.
-- **REQ-030**: MUST set static `base-path` from the bootstrap cwd and static `config-path` to `<base-path>/.usereq.config`.
+- **REQ-030**: MUST set static `base-path` from the bootstrap cwd and static `config-path` to `<base-path>/.usereq.conf`.
 - **REQ-317**: MUST set static `global-config-path` to `~/.config/pi-usereq/config.json`.
 - **REQ-259**: MUST set dynamic `context-path` from the bootstrap cwd and keep it aligned with `ctx.cwd`.
 - **REQ-103**: MUST resolve static `install-path` from the executing extension entry module.
 - **REQ-269**: MUST derive static `template-path` and `guidelines-path` as `<install-path>/resources/{templates,guidelines}`.
-- **REQ-104**: MUST persist `docs-dir`, `tests-dir`, and `src-dir` as trailing-slash-free relative paths in `<base-path>/.usereq.config` on every save, including values equal to defaults.
+- **REQ-104**: MUST persist `docs-dir`, `tests-dir`, and `src-dir` as trailing-slash-free relative paths in `<base-path>/.usereq.conf` on every save, including values equal to defaults.
 - **REQ-105**: MUST derive static `git-path` from `base-path` only when it equals `base-path` or ancestors it.
 - **REQ-270**: MUST derive static `parent-path` as the parent of `git-path` and static `base-dir` as `base-path` relative to `git-path`.
 - **REQ-106**: MUST make prompt `%%GUIDELINES_FILES%%`, `%%GUIDELINES_PATH%%`, and `%%TEMPLATE_PATH%%` resolve from static installation resources.
 - **REQ-107**: MUST express prompt-visible absolute paths under user home with `~` and without trailing `/`.
-- **REQ-952**: MUST make the `pi-usereq` menu expose `Show local configuration`, save pending local and global config, close the active menu tree, and write persisted `<base-path>/.usereq.config` text to the editor.
-- **REQ-953**: MUST render the `show-local-config` current value as the `~`-relative `<base-path>/.usereq.config` path using the settings-list `dim` value style.
+- **REQ-952**: MUST make the `pi-usereq` menu expose `Show local configuration`, save pending local and global config, close the active menu tree, and write persisted `<base-path>/.usereq.conf` text to the editor.
+- **REQ-953**: MUST render the `show-local-config` current value as the `~`-relative `<base-path>/.usereq.conf` path using the settings-list `dim` value style.
 - **REQ-318**: MUST make the `pi-usereq` menu expose `Show global configuration`, save pending local and global configuration, close the active menu tree, and write persisted `~/.config/pi-usereq/config.json` text to the editor.
 - **REQ-319**: MUST render the `show-global-config` current value as the `~`-relative global config path using the settings-list `dim` value style.
 - **REQ-032**: MUST inject a pi.dev governance block into rendered prompts when `docs/pi.dev/coding-agent-docs/` exists under the project base, without requiring the manifest file.
@@ -478,7 +478,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-274**: MUST make that block require validation against `pi.dev-src/` when `docs/pi.dev/coding-agent-docs/` guidance is ambiguous for extension-to-pi-client interface behavior.
 - **REQ-275**: MUST make that block require validation against `pi.dev-src/` for bug fixes or problem resolution influenced by extension-to-pi-client interface implementations.
 - **REQ-378**: MUST make that block declare `pi.dev-src/` the read-only pi CLI client reference and source-of-truth for new implementations, source-code modifications, and bug fixes.
-- **REQ-035**: MUST parse repeatable `--enable-static-check LANG=Command,CMD[,PARAM...]` CLI options before command dispatch and merge resulting entries into persisted local `<base-path>/.usereq.config` checker lists.
+- **REQ-035**: MUST parse repeatable `--enable-static-check LANG=Command,CMD[,PARAM...]` CLI options before command dispatch and merge resulting entries into persisted local `<base-path>/.usereq.conf` checker lists.
 - **REQ-253**: MUST set local `static-check.<language>.enabled=enable` whenever guided or CLI `--enable-static-check` entry creation targets that language.
 - **REQ-036**: MUST preserve existing local `static-check` checker entries, append non-duplicate `--enable-static-check` entries in argument order, and treat canonical language, module, cmd, and params as the duplicate identity.
 - **REQ-037**: MUST reject `--enable-static-check` `Command` entries whose executable is unresolvable via explicit path or `PATH` and MUST NOT modify persisted local or global configuration when validation fails.
@@ -749,7 +749,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-529**: MUST right-pad every `--ver`/`--version` report label with spaces to the fixed 18-character `Current Installed ` column width so `:` separators and version numbers align vertically.
 - **REQ-531**: MUST emit one stderr warning without changing the exit code when a non-forced successful upgrade child leaves the re-read installation version equal to the starting version.
 - **REQ-532**: MUST keep the `pi-usereq` configuration menu, `req-*` slash commands, and agent tools observationally unchanged while adding the configuration CLI.
-- **REQ-533**: MUST resolve configuration CLI section `Local` from `<base-path>/.usereq.config` (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) and section `Global` from `~/.config/pi-usereq/config.json` (all remaining settings).
+- **REQ-533**: MUST resolve configuration CLI section `Local` from `<base-path>/.usereq.conf` (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) and section `Global` from `~/.config/pi-usereq/config.json` (all remaining settings).
 - **REQ-534**: MUST create missing global configuration directories and initialize a missing global JSON file with the complete default global payload before any configuration CLI command, without overwriting an existing file.
 - **REQ-535**: MUST validate every configuration CLI write against the strict schema before mutation and MUST fail without partial mutation.
 - **REQ-536**: MUST parse configuration CLI input into the schema type and MUST keep JSON numbers and booleans as typed values.
@@ -1009,11 +1009,11 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-832**: MUST write the default-enabled selection as the persisted global `enabled-tools` array instead of removing that entry.
 - **REQ-833**: MUST persist the empty `enabled-tools` selection when Disable all configurable tools disables every configurable tool.
 - **REQ-834**: MUST make every `Reset defaults` action in the Enable tools menus re-apply and persist the default-enabled `enabled-tools` selection in global configuration.
-- **REQ-835**: MUST make `Reset static code checker` persist every per-language `enabled` flag and `checkers` array restored to its documented default in `<base-path>/.usereq.config`.
-- **REQ-836**: MUST make the static-check subtree `Reset defaults` persist every per-language `enabled` flag and `checkers` array restored to its documented default in `<base-path>/.usereq.config`.
-- **REQ-954**: MUST persist every configuration parameter of the saved scope into `<base-path>/.usereq.config` and `~/.config/pi-usereq/config.json` on every save, materializing absent parameters from documented defaults and preserving pre-existing persisted values.
-- **REQ-955**: MUST persist `docs-dir`, `tests-dir`, `src-dir`, and `static-check` exclusively in `<base-path>/.usereq.config` and MUST ignore those keys if present in `~/.config/pi-usereq/config.json`.
-- **REQ-956**: MUST create `<base-path>/.usereq.config` whenever a local save stores default-only values and MUST NOT delete that file or any default-equal parameter.
+- **REQ-835**: MUST make `Reset static code checker` persist every per-language `enabled` flag and `checkers` array restored to its documented default in `<base-path>/.usereq.conf`.
+- **REQ-836**: MUST make the static-check subtree `Reset defaults` persist every per-language `enabled` flag and `checkers` array restored to its documented default in `<base-path>/.usereq.conf`.
+- **REQ-954**: MUST persist every configuration parameter of the saved scope into `<base-path>/.usereq.conf` and `~/.config/pi-usereq/config.json` on every save, materializing absent parameters from documented defaults and preserving pre-existing persisted values.
+- **REQ-955**: MUST persist `docs-dir`, `tests-dir`, `src-dir`, and `static-check` exclusively in `<base-path>/.usereq.conf` and MUST ignore those keys if present in `~/.config/pi-usereq/config.json`.
+- **REQ-956**: MUST create `<base-path>/.usereq.conf` whenever a local save stores default-only values and MUST NOT delete that file or any default-equal parameter.
 - **REQ-957**: MUST exclude `pi.dev-src/pi/packages/coding-agent/src/core/client-identity.ts` from git tracking through a `.gitignore` rule so the upstream Google OAuth client identity never enters repository history.
 - **REQ-958**: MUST keep synchronizing the REQ-957 excluded path into the working tree as an ignored local reference, preserving the REQ-390 file-set match, and MUST NOT force-add it when staging.
 - **REQ-837**: MUST mark the status controller disposed at `session_shutdown` and MUST NOT restart its live elapsed ticker from a later transition on that disposed controller.
@@ -1028,13 +1028,13 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-060**: MUST verify prompt rendering replaces `%%PROMPT%%` and expands `%%COMMIT%%` from rendered `git_commit.md` or `git_read-only.md` according to `AUTO_GIT_COMMIT`, excluding the verbatim `%%CONTEXT_FILES%%` block from placeholder-absence assertions.
 - **TST-003**: MUST verify standalone `files-tokens` outputs match committed expected-result fixtures, `--test-static-check` command outputs match archived fixtures, and `files-summarize`, `files-compress`, plus `files-find` preserve leading source tabs.
 - **TST-004**: MUST verify project `tokens` outputs match committed expected-result fixtures, verify `files-static-check` plus `static-check` against archived fixtures, and verify `summarize`, `compress`, plus `find` preserve leading source tabs.
-- **TST-005**: MUST verify the configuration menu saves non-default `docs-dir` in `<base-path>/.usereq.config` and non-default `AUTO_GIT_COMMIT`, `GIT_WORKTREE_ENABLED`, and `GIT_WORKTREE_PREFIX` globally immediately after each change.
-- **TST-084**: MUST verify local `.usereq.config` persistence trims trailing `/`, keeps `docs-dir`, `tests-dir`, and `src-dir` relative, and persists default-equal directory values.
+- **TST-005**: MUST verify the configuration menu saves non-default `docs-dir` in `<base-path>/.usereq.conf` and non-default `AUTO_GIT_COMMIT`, `GIT_WORKTREE_ENABLED`, and `GIT_WORKTREE_PREFIX` globally immediately after each change.
+- **TST-084**: MUST verify local `.usereq.conf` persistence trims trailing `/`, keeps `docs-dir`, `tests-dir`, and `src-dir` relative, and persists default-equal directory values.
 - **TST-046**: MUST verify `Language static code checkers` omits module selection, raw-spec actions, supported-language reference actions, and hides `Pylance` and `Ruff` from user-configurable actions.
-- **TST-077**: MUST verify `Language static code checkers` renders 20 per-language `on|off` toggle rows between `Reset static code checker` and `Reset defaults`, and persists toggle changes only in `<base-path>/.usereq.config`.
-- **TST-078**: MUST verify default configuration resolves documented per-language `enabled` flags and checker lists for `C`, `C++`, `Python`, `JavaScript`, and `TypeScript`, and persists every static-check entry, including default-equal entries, in `<base-path>/.usereq.config`.
-- **TST-108**: MUST verify guided static-check entry addition updates local `.usereq.config` checker lists and sets the targeted enable flag to `enable`, and guided removal updates local `.usereq.config` checker lists.
-- **TST-112**: MUST verify `--enable-static-check` stores the complete merged static-check configuration in `<base-path>/.usereq.config`, including default-equal languages, and preserves enablement according to the documented defaulting rules.
+- **TST-077**: MUST verify `Language static code checkers` renders 20 per-language `on|off` toggle rows between `Reset static code checker` and `Reset defaults`, and persists toggle changes only in `<base-path>/.usereq.conf`.
+- **TST-078**: MUST verify default configuration resolves documented per-language `enabled` flags and checker lists for `C`, `C++`, `Python`, `JavaScript`, and `TypeScript`, and persists every static-check entry, including default-equal entries, in `<base-path>/.usereq.conf`.
+- **TST-108**: MUST verify guided static-check entry addition updates local `.usereq.conf` checker lists and sets the targeted enable flag to `enable`, and guided removal updates local `.usereq.conf` checker lists.
+- **TST-112**: MUST verify `--enable-static-check` stores the complete merged static-check configuration in `<base-path>/.usereq.conf`, including default-equal languages, and preserves enablement according to the documented defaulting rules.
 - **TST-079**: MUST verify `req-files-static-check` and `req-static-check` execute zero checkers and expose empty configured-checker lists when the target language `enabled=disable`.
 - **TST-006**: MUST verify `session_start` activates configured startup tools, resets workflow state to `idle` for `startup|reload`, restores persisted terminal state for `new`, and updates the single-line `pi-usereq` status bar.
 - **TST-031**: MUST verify the status bar renders runtime `<extension>:v<version>` before `status`, omits `current-path`, `base`, `docs`, `src`, `tests`, `git`, and `tools`, and preserves documented field-value theme separation.
@@ -1060,7 +1060,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-050**: MUST verify `PI_NOTIFY_CMD` placeholder substitution including `%%RESULT%%` plus `%%OUTPUT%%` and routing honor global notify enable plus completed/interrupted/failed notify toggles.
 - **TST-034**: MUST verify `ctx.getContextUsage()` snapshots refresh status updates and `elapsed` timers accumulate executed orchestrations across escape-triggered cancellation.
 - **TST-255**: MUST verify `running_timer` restarts per orchestration, `context_timer` resets only on empty-context orchestration starts, and `session_timer` accumulates without reset.
-- **TST-109**: MUST verify `Show local configuration` and `Show global configuration` save pending local and global configuration, close the active menu tree, and write persisted `<base-path>/.usereq.config` or `~/.config/pi-usereq/config.json` text into the editor.
+- **TST-109**: MUST verify `Show local configuration` and `Show global configuration` save pending local and global configuration, close the active menu tree, and write persisted `<base-path>/.usereq.conf` or `~/.config/pi-usereq/config.json` text into the editor.
 - **TST-111**: MUST verify `Show local configuration` and `Show global configuration` render `~`-relative local and global config paths with the settings-list `dim` value style.
 - **TST-063**: MUST verify elapsed timers survive `session_start` reason `new`, reset to zero on `session_start` reason `startup`, and close an in-flight orchestration on `session_start` reason `reload`.
 - **TST-045**: MUST verify default configuration enables auto git commit, disables debug, notify, and Pushover globally, initializes sound to `none`, and persists the documented notify and Pushover templates.
@@ -1256,8 +1256,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-221**: MUST verify the Next-Workflow array is cleared immediately before prompt dispatch of a `new` agentic flow and preserved when slash-command pre-checks fail.
 - **TST-225**: MUST verify final-output JSON parsing accepts bare, prose-wrapped, fenced, and prose-plus-fenced JSON objects, rejects non-JSON, object-free, and multi-object outputs, rejects missing or invalid `result`, `summary`, and `next_commands`, and tolerates absent optional report fields.
 - **TST-226**: MUST verify notification `%%OUTPUT%%` resolution uses the final-output JSON `summary` for completed outcomes and keeps the raw output for unparseable completed outputs.
-- **TST-227**: MUST verify `--write-config` materializes only absent schema defaults into the `Local` (`.usereq.config`) and `Global` scopes while preserving every persisted value, emits no stdout on success, and fails with one stderr diagnostic.
-- **TST-228**: MUST verify `--set` and `--unset` persist the complete schema-projected payload in both `.usereq.config` and global config while preserving pre-existing persisted values and effective reads.
+- **TST-227**: MUST verify `--write-config` materializes only absent schema defaults into the `Local` (`.usereq.conf`) and `Global` scopes while preserving every persisted value, emits no stdout on success, and fails with one stderr diagnostic.
+- **TST-228**: MUST verify `--set` and `--unset` persist the complete schema-projected payload in both `.usereq.conf` and global config while preserving pre-existing persisted values and effective reads.
 - **TST-229**: MUST verify extension activation registers `req-result-json-validator` outside slash-command surfaces with default-enabled configurable-tool configuration and documented custom-tool ordering.
 - **TST-230**: MUST verify `req-result-json-validator` places one monolithic markdown verdict in `content[0].text` for valid inline content, invalid inline content with line and column diagnostics, and file-path inputs while restricting `details` to execution metadata.
 - **TST-231**: MUST verify `req-result-json-validator` rejects requests supplying neither `content` nor `files` with one deterministic diagnostic without throwing.
@@ -1298,7 +1298,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-267**: MUST verify a successful reused-worktree run restores the main base-path session, merges the reused branch, and deletes the reused worktree.
 - **TST-268**: MUST verify Enable all configurable tools persists the default-enabled `enabled-tools` tuple when the effective selection equals the default-enabled selection.
 - **TST-269**: MUST verify Disable all configurable tools persists the empty `enabled-tools` selection and Enable tools `Reset defaults` actions persist the default-enabled global `enabled-tools` selection.
-- **TST-270**: MUST verify static-check resets persist every restored-default per-language `enabled` flag and `checkers` array in `<base-path>/.usereq.config` while preserving unrelated persisted keys.
+- **TST-270**: MUST verify static-check resets persist every restored-default per-language `enabled` flag and `checkers` array in `<base-path>/.usereq.conf` while preserving unrelated persisted keys.
 - **TST-271**: MUST verify a controller disposed by a switch-triggered `session_shutdown` never restarts its ticker after the post-handoff `running` transition while still rendering and persisting that transition.
 - **TST-276**: MUST verify `req-audit` reports one `installed` verification row for every configured `Command` checker entry of the shipped default inventory, including `tsc`, `bandit`, `clang-tidy`, and `flawfinder`.
 - **TST-277**: MUST verify the shipped default inventory sets `flawfinder --minlevel=3 --error-level=3 --singleline --columns --quiet --dataonly --omittime`, `bandit -q -r -f custom --msg-template '{abspath}:{line}:{col}: {severity} [{test_id}] (confidence={confidence}) {msg}'`, and the JavaScript `scan-by-dir` TRUE `eslint --format stylish --no-color` entry.
@@ -1308,9 +1308,9 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-307**: MUST verify default-config payload validation rejects non-object payloads, non-string or duplicate languages, non-object checker maps, and invalid checker entries with diagnostics naming the exact file path.
 - **TST-291**: MUST verify project and explicit-file static-check print one `# Static-Check(...)` header naming the executed command and its complete argument vector for every executed checker, including successful invocations.
 - **TST-292**: MUST verify every executed checker block prints its captured command output, when non-empty, fenced between one ```` ``` ```` line and one ```` ``` ```` line, between the header and the `Result: OK` or `Result: ERROR` line, and terminates with exactly one trailing empty line.
-- **TST-295**: MUST verify the configuration CLI schema exposes `Local` (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) backed by `<base-path>/.usereq.config` and `Global` backed by `~/.config/pi-usereq/config.json`.
+- **TST-295**: MUST verify the configuration CLI schema exposes `Local` (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) backed by `<base-path>/.usereq.conf` and `Global` backed by `~/.config/pi-usereq/config.json`.
 - **TST-296**: MUST verify the `pi-usereq` menu exposes `Show local configuration` and `Show global configuration` and persists complete local and global configuration files including default-equal values.
-- **TST-312**: MUST verify complete persistence writes default-equal values into both `<base-path>/.usereq.config` and `~/.config/pi-usereq/config.json` and keeps them when restored to defaults.
+- **TST-312**: MUST verify complete persistence writes default-equal values into both `<base-path>/.usereq.conf` and `~/.config/pi-usereq/config.json` and keeps them when restored to defaults.
 - **TST-313**: MUST verify that `scripts/prompts-update.sh` exists and that no tracked file under `src/`, `scripts/` except the updater itself, `.github/`, or `package.json` references the updater.
 - **TST-314**: MUST verify that `src/resources/prompts`, `src/resources/instructions`, and `src/resources/templates` exist as non-empty directory trees and that no `src/prompts`, `src/instructions`, or `src/templates` directory exists.
 - **TST-315**: MUST derive prompt-rendering and commit-instruction test expectations from the bundled resource files and the installation manifest at test runtime without asserting bundled front-matter key spellings, prompt versions, or instruction literals.
@@ -1330,11 +1330,11 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - `src/core/source-analyzer.ts` defines `SourceElement`, language specs, extraction heuristics, Doxygen attachment, and Markdown rendering support.
 - `src/core/generate-markdown.ts`, `src/core/compress.ts`, and `src/core/find-constructs.ts` share analyzer and compressor logic to produce reusable Markdown outputs.
 - `src/core/static-check.ts` maps languages/extensions, parses Command-only enable specs, resolves inputs, dispatches modular checker classes per file, dispatches recursive directory-scan invocations for `scan-by-dir` Command entries, consumes the recognized `tsc` `--ignoreConfig` pseudo-parameter during per-file `Command` dispatch so it never reaches the `tsc` executable, and prints one command block naming every executed checker invocation with its result, captured output, and one trailing empty line.
-- `src/core/config.ts`, `src/core/resources.ts`, `src/core/prompts.ts`, and `src/core/req-references-command.ts` provide split local (`.usereq.config`) and global (`~/.config/pi-usereq/config.json`) complete config persistence, installation-owned bundled-resource resolution, bundled-prompt rendering, and direct `req-references` slash-command orchestration.
+- `src/core/config.ts`, `src/core/resources.ts`, `src/core/prompts.ts`, and `src/core/req-references-command.ts` provide split local (`.usereq.conf`) and global (`~/.config/pi-usereq/config.json`) complete config persistence, installation-owned bundled-resource resolution, bundled-prompt rendering, and direct `req-references` slash-command orchestration.
 - `src/core/prompt-front-matter.ts` parses the leading YAML front-matter block of bundled prompts into top-level scalars, extracts the first body `# ` heading, and resolves the prompt-command description through the front-matter `description`, body-heading, and generated-label fallback chain.
 - `src/core/agent-final-output.ts` extracts the one embedded JSON object from the terminal agent output and parses it as one validated final-output JSON object, renders its markdown report sections, and stores the process-scoped captured report consumed by the final context-retention notification.
 - `src/core/next-workflow.ts` provides Next-Workflow command capture from the parsed final-output JSON `next_commands` array, process-scoped Next-Workflow array storage, rounded-table rendering for the Next-Workflow and `/req-continue` command tables, ordinal selection, and `/req-continue` handler dispatch helpers.
-- `src/core/config-cli-schema.ts`, `src/core/config-cli-render.ts`, and `src/core/config-cli.ts` provide the additive configuration CLI schema, deterministic tree plus table rendering, and CLI dispatch over the `Local` (`.usereq.config`) and `Global` scopes, plus `--write-config` absent-default materialization and complete-payload mutation persistence.
+- `src/core/config-cli-schema.ts`, `src/core/config-cli-render.ts`, and `src/core/config-cli.ts` provide the additive configuration CLI schema, deterministic tree plus table rendering, and CLI dispatch over the `Local` (`.usereq.conf`) and `Global` scopes, plus `--write-config` absent-default materialization and complete-payload mutation persistence.
 - `src/core/doxygen-parser.ts` normalizes Doxygen tags reused by source references and construct search output.
 - `src/core/source-presence.ts` detects analyzable source presence from the configured `src-dir` git file inventory, writes the documented no-source placeholder payloads for `REFERENCES.md` and `WORKFLOW.md`, and declares the exact static-check no-source result payload.
 - `scripts/debug-extension.ts`, `scripts/pi-usereq-debug.sh`, and `scripts/lib/*.ts` provide the standalone extension debug harness, bash wrapper, recording adapters, offline replay, SDK parity probing, and usage-manual rendering.
@@ -1468,7 +1468,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | PRJ-004 | `src/core/prompt-command-runtime.ts` :: `validatePromptGitState`, `buildPromptWorktreeName`, `createPromptWorktree`, and `finalizePromptCommandExecution`; `src/core/req-references-command.ts` :: `prepareReqReferencesCommandExecution` and `executeReqReferencesCommandExecution` :: keep git orchestration internal to slash-command execution. |
 | PRJ-005 | `src/core/resources.ts` :: `ensureBundledResourcesAccessible` :: validates installation-owned `resources/{prompts,instructions,templates,guidelines}` directories; bundled tree exists under `src/resources/{prompts,instructions,templates,guidelines}`. |
 | PRJ-011 | `src/index.ts` :: `registerReqWtdCommand` :: registers the dedicated `req-wtd` worktree-disposal command; `src/core/req-wtd-command.ts` :: `prepareReqWtdCommandExecution` plus `executeReqWtdCommandExecution` :: restore base-path, switch the main branch, and force-remove the resolved target worktree plus its branch. |
-| CTN-001 | `src/core/config.ts` :: `getProjectConfigPath`, `getDefaultConfig`, and `saveConfig` :: resolves `<base-path>/.usereq.config`, defaults `usereq/docs`, `tests`, and `["src"]`, and persists the complete local directory plus static-check payload. |
+| CTN-001 | `src/core/config.ts` :: `getProjectConfigPath`, `getDefaultConfig`, and `saveConfig` :: resolves `<base-path>/.usereq.conf`, defaults `usereq/docs`, `tests`, and `["src"]`, and persists the complete local directory plus static-check payload. |
 | CTN-002 | `src/core/tool-runner.ts` :: `collectSourceFiles` :: executes `git -C <projectBase> ls-files --cached --others --exclude-standard` and fails on non-zero status. |
 | CTN-003 | `src/core/tool-runner.ts` :: `SUPPORTED_EXTENSIONS = new Set(Object.keys(STATIC_CHECK_EXT_TO_LANG))`; `src/core/source-analyzer.ts` :: alias assignments `specs.cc = specs.cpp`, `specs.cxx = specs.cpp`, `specs.hpp = specs.cpp`, `specs.exs = specs.elixir`. |
 | CTN-004 | `src/core/tool-runner.ts` :: `runProjectStaticCheck` :: defines `fixtureRoots` with `tests/fixtures` and `${testsDirRel}/fixtures`, then filters matching files out before execution. |
@@ -1591,13 +1591,13 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-021 | `src/core/static-check.ts` :: `parseEnableStaticCheck` :: explicit `ReqError` branches reject missing `=`, missing `Command`, missing `cmd`, unknown language, and non-Command modules. |
 | REQ-892 | `src/core/static-check.ts` :: `dispatchStaticCheckForFile` :: default branch rejects non-`Command` modules with exit status `1`. |
 | REQ-023 | `src/core/static-check.ts` :: `isStaticCheckEntryExecutableAvailable` plus `resolveCheckerExecutable` :: explicit-path then `PATH` probing gates every configured `Command` entry before dispatch. |
-| REQ-030 | `src/index.ts` :: `loadProjectConfig` :: resolves the project base from cwd and normalizes the loaded config without persisting runtime-derived path metadata; `src/core/path-context.ts` :: `buildRuntimePathContext` :: resolves `config-path` to `<base-path>/.usereq.config`. |
+| REQ-030 | `src/index.ts` :: `loadProjectConfig` :: resolves the project base from cwd and normalizes the loaded config without persisting runtime-derived path metadata; `src/core/path-context.ts` :: `buildRuntimePathContext` :: resolves `config-path` to `<base-path>/.usereq.conf`. |
 | REQ-318 | `src/index.ts` :: `registerConfigCommands` plus `writePersistedGlobalConfigToEditor` :: the `show-global-config` action saves pending local and global configuration and writes the persisted `~/.config/pi-usereq/config.json` text into the editor. |
-| REQ-952 | `src/index.ts` :: `configurePiUsereq` plus `writePersistedLocalConfigToEditor` :: the `show-local-config` action saves pending local and global configuration and writes the persisted `<base-path>/.usereq.config` text (or `{}` when absent) into the editor. |
-| REQ-953 | `src/index.ts` :: `formatLocalConfigPathForMenu` plus `buildPiUsereqMenuChoices` :: renders `show-local-config` with the `~`-relative `<base-path>/.usereq.config` path and `dim` tone. |
-| REQ-954 | `src/core/config.ts` :: `saveLocalConfig`, `saveGlobalConfig`, and `saveConfig` :: persist the complete normalized scope payloads, including default-equal values, into both `.usereq.config` and `~/.config/pi-usereq/config.json`. |
-| REQ-955 | `src/core/config.ts` :: `loadLocalConfig`, `loadGlobalConfig`, `buildPersistedLocalConfig`, and `buildPersistedGlobalConfig` :: scopes `docs-dir`, `tests-dir`, `src-dir`, and `static-check` exclusively to `<base-path>/.usereq.config` and ignores those keys in global config. |
-| REQ-956 | `src/core/config.ts` :: `saveLocalConfig` :: always writes the complete `<base-path>/.usereq.config` payload, including default-only values, and never deletes the file. |
+| REQ-952 | `src/index.ts` :: `configurePiUsereq` plus `writePersistedLocalConfigToEditor` :: the `show-local-config` action saves pending local and global configuration and writes the persisted `<base-path>/.usereq.conf` text (or `{}` when absent) into the editor. |
+| REQ-953 | `src/index.ts` :: `formatLocalConfigPathForMenu` plus `buildPiUsereqMenuChoices` :: renders `show-local-config` with the `~`-relative `<base-path>/.usereq.conf` path and `dim` tone. |
+| REQ-954 | `src/core/config.ts` :: `saveLocalConfig`, `saveGlobalConfig`, and `saveConfig` :: persist the complete normalized scope payloads, including default-equal values, into both `.usereq.conf` and `~/.config/pi-usereq/config.json`. |
+| REQ-955 | `src/core/config.ts` :: `loadLocalConfig`, `loadGlobalConfig`, `buildPersistedLocalConfig`, and `buildPersistedGlobalConfig` :: scopes `docs-dir`, `tests-dir`, `src-dir`, and `static-check` exclusively to `<base-path>/.usereq.conf` and ignores those keys in global config. |
+| REQ-956 | `src/core/config.ts` :: `saveLocalConfig` :: always writes the complete `<base-path>/.usereq.conf` payload, including default-only values, and never deletes the file. |
 | REQ-324 | `src/index.ts` :: `notifyDebugToolCommandResult` :: delivers the wrapped `content[0].text` through `notifyContextSafely(...)` and never calls `ctx.ui.setEditorText(...)`; `executeDebugToolCommand` :: routes every `debug-*` wrapper through that helper. |
 | REQ-894 | `src/index.ts` :: `notifyDebugToolCommandResult` :: severity `info` for `details.execution.code` `0` and `error` otherwise. |
 | REQ-895 | `src/index.ts` :: `registerDebugToolCommands` :: registers `Run <tool> and notify the tool output in the main window` descriptions naming `compress`, `references`, `static-check`, `summarize`, and `tokens`. |
@@ -2017,9 +2017,9 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-307 | `tests/static-check-default-config.test.ts` :: validation assertions :: malformed payloads, duplicate or non-string languages, and invalid checker entries raise `ReqError` diagnostics naming the exact file path. |
 | TST-291 | `tests/static-check-config-scan.test.ts` and `tests/static-check-output.test.ts` :: executed-command header assertions :: every executed checker prints one `# Static-Check(...)` header naming the command and its complete argument vector, including successful invocations. |
 | TST-292 | `tests/static-check-output.test.ts` and `tests/static-check-config-scan.test.ts` :: block-shape assertions :: captured command output fenced between ```` ``` ```` lines between the header and the `Result: OK` or `Result: ERROR` line, fence-free empty-evidence blocks, one trailing empty line per block, and execution-order block sequencing. |
-| TST-295 | `tests/config-cli.test.ts` :: schema and path assertions verify `Local` (`docs-dir`, `tests-dir`, `src-dir`, `static-check` in `.usereq.config`) and `Global` (`~/.config/pi-usereq/config.json`). |
+| TST-295 | `tests/config-cli.test.ts` :: schema and path assertions verify `Local` (`docs-dir`, `tests-dir`, `src-dir`, `static-check` in `.usereq.conf`) and `Global` (`~/.config/pi-usereq/config.json`). |
 | TST-296 | `tests/extension-registration.test.ts` :: top-level menu inventory exposes `Show local configuration` and `Show global configuration` and persists complete local and global configuration files including default-equal values. |
-| TST-312 | `tests/extension-registration.test.ts` and `tests/config-cli-write-config.test.ts` :: complete-persistence assertions confirm default-equal parameters are written into `.usereq.config` and `~/.config/pi-usereq/config.json` and kept when restored to defaults. |
+| TST-312 | `tests/extension-registration.test.ts` and `tests/config-cli-write-config.test.ts` :: complete-persistence assertions confirm default-equal parameters are written into `.usereq.conf` and `~/.config/pi-usereq/config.json` and kept when restored to defaults. |
 | TST-297 | `tests/static-check-activation.test.ts` :: fixture layout assertions :: one supported source file per canonical language in both `src` and `tests` plus explicit per-file targets over all twenty languages. |
 | TST-298 | `tests/static-check-activation.test.ts` :: pre-flight audit assertions :: every configured checker row reports `installed` `yes`, `missingCount` is zero, and `checkDefaultCheckersAvailability` returns no missing command. |
 | TST-299 | `tests/static-check-activation.test.ts` :: project static-check activation assertions :: per-language invocation records cover per-file, scan-by-dir, scan-by-crate, and scan-by-config external commands with complete configured-entry coverage. |

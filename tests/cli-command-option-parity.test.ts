@@ -101,7 +101,7 @@ function getFixtureTagFilter(filePath: string): string {
 
 /**
  * @brief Returns the persisted project-local static-check config for one language.
- * @details Reads the raw `<projectBase>/.usereq.config` JSON so tests can assert enable-flag and checker persistence exactly as written. Runtime is O(n) in config file size. Side effects are limited to filesystem reads.
+ * @details Reads the raw `<projectBase>/.usereq.conf` JSON so tests can assert enable-flag and checker persistence exactly as written. Runtime is O(n) in config file size. Side effects are limited to filesystem reads.
  * @param[in] projectBase {string} Fixture project root.
  * @param[in] language {string} Canonical language key.
  * @return {Record<string, unknown> | undefined} Persisted language config object when present.
@@ -114,7 +114,7 @@ function getStaticCheckLanguageConfig(projectBase: string, language: string): Re
 
 /**
  * @brief Returns the persisted project-local static-check entries for one language.
- * @details Reads the raw `<projectBase>/.usereq.config` JSON and extracts the `checkers` array so tests can assert entry order and duplicate suppression exactly as written. Runtime is O(n) in config file size. Side effects are limited to filesystem reads.
+ * @details Reads the raw `<projectBase>/.usereq.conf` JSON and extracts the `checkers` array so tests can assert entry order and duplicate suppression exactly as written. Runtime is O(n) in config file size. Side effects are limited to filesystem reads.
  * @param[in] projectBase {string} Fixture project root.
  * @param[in] language {string} Canonical language key.
  * @return {Array<Record<string, unknown>>} Persisted local checker-entry array or an empty array.
@@ -597,7 +597,7 @@ const TARGET_CASES: TargetParityCase[] = [
       );
       assert.equal(result.status, 1);
       assert.match(result.stderr, /not an executable program/);
-      assert.ok(!fs.existsSync(path.join(projectBase, ".usereq.config")));
+      assert.ok(!fs.existsSync(path.join(projectBase, ".usereq.conf")));
       assert.deepEqual(readGlobalConfigJson(), originalGlobalConfig);
 
       const removedModule = runNodeCli(
@@ -606,7 +606,7 @@ const TARGET_CASES: TargetParityCase[] = [
       );
       assert.equal(removedModule.status, 1);
       assert.match(removedModule.stderr, /unknown module/i);
-      assert.ok(!fs.existsSync(path.join(projectBase, ".usereq.config")));
+      assert.ok(!fs.existsSync(path.join(projectBase, ".usereq.conf")));
       assert.deepEqual(readGlobalConfigJson(), originalGlobalConfig);
     },
   },

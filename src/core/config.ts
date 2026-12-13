@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Loads, normalizes, merges, and persists split local and global pi-usereq configuration.
- * @details Defines the effective configuration schema, split project-local (`<base-path>/.usereq.config`) and global (`~/.config/pi-usereq/config.json`) persistence contracts that persist every parameter on each save (materializing absent parameters from documented defaults and never pruning default-equal values), JSON serialization helpers, and prompt placeholder expansion paths. Runtime is dominated by filesystem reads and writes plus linear normalization over configured entries. Side effects include complete config-file persistence under `<base-path>/.usereq.config` and `~/.config/pi-usereq/config.json`.
+ * @details Defines the effective configuration schema, split project-local (`<base-path>/.usereq.conf`) and global (`~/.config/pi-usereq/config.json`) persistence contracts that persist every parameter on each save (materializing absent parameters from documented defaults and never pruning default-equal values), JSON serialization helpers, and prompt placeholder expansion paths. Runtime is dominated by filesystem reads and writes plus linear normalization over configured entries. Side effects include complete config-file persistence under `<base-path>/.usereq.conf` and `~/.config/pi-usereq/config.json`.
  * @satisfies REQ-954, REQ-956
  */
 
@@ -93,7 +93,7 @@ export interface StaticCheckLanguageConfig {
 
 /**
  * @brief Defines the project-local persisted configuration subset.
- * @details Captures the project-scoped directory (`docs-dir`, `tests-dir`, `src-dir`) and `static-check` configuration persisted in `<base-path>/.usereq.config`. The interface is compile-time only and introduces no runtime side effects.
+ * @details Captures the project-scoped directory (`docs-dir`, `tests-dir`, `src-dir`) and `static-check` configuration persisted in `<base-path>/.usereq.conf`. The interface is compile-time only and introduces no runtime side effects.
  * @satisfies CTN-001, REQ-104, REQ-249, REQ-955
  */
 export interface UseReqLocalConfig {
@@ -151,7 +151,7 @@ export interface UseReqGlobalConfig {
 
 /**
  * @brief Defines the effective merged pi-usereq configuration schema.
- * @details Combines the project-local `<base-path>/.usereq.config` subset (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) and the cross-project global `~/.config/pi-usereq/config.json` subset while excluding runtime-derived path metadata. The interface is compile-time only and introduces no runtime side effects.
+ * @details Combines the project-local `<base-path>/.usereq.conf` subset (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) and the cross-project global `~/.config/pi-usereq/config.json` subset while excluding runtime-derived path metadata. The interface is compile-time only and introduces no runtime side effects.
  * @satisfies CTN-001, CTN-018, REQ-955
  */
 export interface UseReqConfig extends UseReqLocalConfig, UseReqGlobalConfig {}
@@ -372,9 +372,9 @@ export function normalizeGitWorktreePrefix(value: unknown): string {
 }
 /**
  * @brief Computes the per-project local config file path.
- * @details Joins the resolved project base with `.usereq.config` through the shared runtime path helper so CLI and extension code use one canonical project-local persistence location. Time complexity is O(p) in path length. No I/O side effects occur.
+ * @details Joins the resolved project base with `.usereq.conf` through the shared runtime path helper so CLI and extension code use one canonical project-local persistence location. Time complexity is O(p) in path length. No I/O side effects occur.
  * @param[in] projectBase {string} Absolute or relative project base path.
- * @return {string} Absolute project-local config file path (`<base-path>/.usereq.config`).
+ * @return {string} Absolute project-local config file path (`<base-path>/.usereq.conf`).
  * @satisfies CTN-001, REQ-030
  */
 export function getProjectConfigPath(projectBase: string): string {
@@ -421,7 +421,7 @@ function normalizePersistedDirArray(value: unknown): string[] {
 
 /**
  * @brief Normalizes one raw persisted project-local configuration payload.
- * @details Normalizes `docs-dir`, `tests-dir`, `src-dir`, and `static-check` from the supplied `<base-path>/.usereq.config` payload, defaulting absent or invalid fields to documented defaults and ignoring any non-local keys without migration. Runtime is O(l + c + p). No external state is mutated.
+ * @details Normalizes `docs-dir`, `tests-dir`, `src-dir`, and `static-check` from the supplied `<base-path>/.usereq.conf` payload, defaulting absent or invalid fields to documented defaults and ignoring any non-local keys without migration. Runtime is O(l + c + p). No external state is mutated.
  * @param[in] data {Record<string, unknown>} Raw persisted local configuration payload.
  * @return {UseReqLocalConfig} Normalized local configuration.
  * @satisfies CTN-001, REQ-104, REQ-249, REQ-316, REQ-955
@@ -618,10 +618,10 @@ function normalizeStaticCheckConfig(value: unknown): Record<string, StaticCheckL
 
 /**
  * @brief Loads and sanitizes the persisted project-local configuration.
- * @details Returns local defaults when `<base-path>/.usereq.config` is absent. Otherwise parses the local JSON payload and normalizes `docs-dir`, `tests-dir`, `src-dir`, and `static-check`. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
+ * @details Returns local defaults when `<base-path>/.usereq.conf` is absent. Otherwise parses the local JSON payload and normalizes `docs-dir`, `tests-dir`, `src-dir`, and `static-check`. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
  * @param[in] projectBase {string} Absolute or relative project base path.
  * @return {UseReqLocalConfig} Sanitized project-local configuration.
- * @throws {ReqError} Throws with exit code `11` when `.usereq.config` contains invalid JSON or a non-object payload.
+ * @throws {ReqError} Throws with exit code `11` when `.usereq.conf` contains invalid JSON or a non-object payload.
  * @satisfies CTN-001, REQ-104, REQ-249, REQ-955
  */
 function loadLocalConfig(projectBase: string): UseReqLocalConfig {
@@ -641,8 +641,8 @@ function loadGlobalConfig(): UseReqGlobalConfig {
 
 /**
  * @brief Loads and sanitizes the effective merged configuration for one project base.
- * @details Reads project-local directory and static-check overrides from `<base-path>/.usereq.config` and cross-project settings from `~/.config/pi-usereq/config.json`, returning their sanitized composition. Runtime is O(n) in combined local and global config size. Side effects are limited to filesystem reads.
- * @param[in] projectBase {string} Absolute or relative project base path anchoring `.usereq.config`.
+ * @details Reads project-local directory and static-check overrides from `<base-path>/.usereq.conf` and cross-project settings from `~/.config/pi-usereq/config.json`, returning their sanitized composition. Runtime is O(n) in combined local and global config size. Side effects are limited to filesystem reads.
+ * @param[in] projectBase {string} Absolute or relative project base path anchoring `.usereq.conf`.
  * @return {UseReqConfig} Sanitized effective configuration.
  * @throws {ReqError} Throws with exit code `11` when either persisted file contains invalid JSON or a non-object payload.
  * @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-955
@@ -773,7 +773,7 @@ export function getPersistedGlobalConfigPayload(config: UseReqConfig): Record<st
 }
 
 /**
- * @brief Persists the complete project-local configuration to `<base-path>/.usereq.config`.
+ * @brief Persists the complete project-local configuration to `<base-path>/.usereq.conf`.
  * @details Projects the local configuration subset (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) through the complete normalized projection and writes the full JSON payload, creating the file even when every value equals its documented default and never deleting default-equal keys or the file itself. Runtime is O(n) in serialized config size. Side effects include directory creation and file overwrite.
  * @param[in] projectBase {string} Absolute or relative project base path.
  * @param[in] config {UseReqConfig} Effective configuration object to persist.
@@ -797,8 +797,8 @@ export function saveGlobalConfig(config: UseReqConfig): void {
 
 /**
  * @brief Persists both project-local and global configuration scopes completely.
- * @details Writes the complete `docs-dir`, `tests-dir`, `src-dir`, and `static-check` payload into `<base-path>/.usereq.config` and the complete cross-project global payload into `~/.config/pi-usereq/config.json`, so absent parameters materialize from documented defaults and default-equal values stay persisted. Runtime is O(n) in config size. Side effects include local and global configuration writes.
- * @param[in] projectBase {string} Absolute or relative project base path anchoring `.usereq.config`.
+ * @details Writes the complete `docs-dir`, `tests-dir`, `src-dir`, and `static-check` payload into `<base-path>/.usereq.conf` and the complete cross-project global payload into `~/.config/pi-usereq/config.json`, so absent parameters materialize from documented defaults and default-equal values stay persisted. Runtime is O(n) in config size. Side effects include local and global configuration writes.
+ * @param[in] projectBase {string} Absolute or relative project base path anchoring `.usereq.conf`.
  * @param[in] config {UseReqConfig} Effective configuration object to persist.
  * @return {void} No return value.
  * @satisfies CTN-001, CTN-018, REQ-104, REQ-249, REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836, REQ-954, REQ-955, REQ-956

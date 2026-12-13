@@ -489,12 +489,12 @@ test("configuration CLI renders deterministic print and info trees", () => {
 });
 
 /**
- * @brief Verifies the configuration CLI schema exposes `Global` and `Local` scopes backed by `~/.config/pi-usereq/config.json` and `<base-path>/.usereq.config`.
- * @details Asserts `getConfigSchema()` holds `Global` (context files, tools, git, debug, notifications) and `Local` (`docs-dir`, `tests-dir`, `src-dir`, `static-check`), asserts `Global:docs-dir` and `Global:static-check` are rejected, asserts `Local` mutations persist the complete `<base-path>/.usereq.config` payload including default-equal values and keep the file when values are restored to defaults, and asserts no `.pi-usereq.json` is ever created. Runtime is dominated by subprocess execution. Side effects are limited to temporary configuration files.
+ * @brief Verifies the configuration CLI schema exposes `Global` and `Local` scopes backed by `~/.config/pi-usereq/config.json` and `<base-path>/.usereq.conf`.
+ * @details Asserts `getConfigSchema()` holds `Global` (context files, tools, git, debug, notifications) and `Local` (`docs-dir`, `tests-dir`, `src-dir`, `static-check`), asserts `Global:docs-dir` and `Global:static-check` are rejected, asserts `Local` mutations persist the complete `<base-path>/.usereq.conf` payload including default-equal values and keep the file when values are restored to defaults, and asserts no `.pi-usereq.json` is ever created. Runtime is dominated by subprocess execution. Side effects are limited to temporary configuration files.
  * @return {void} No return value.
  * @satisfies TST-295, REQ-533, REQ-954, REQ-955, REQ-956, TST-312
  */
-test("configuration CLI schema exposes Global and Local (.usereq.config) scopes", () => {
+test("configuration CLI schema exposes Global and Local (.usereq.conf) scopes", () => {
   const projectBase = createTempDir("pi-usereq-config-cli-schema-scope-");
   const schema = getConfigSchema();
   assert.deepEqual(schema.map((section) => section.path), ["Global", "Local"]);
@@ -532,12 +532,12 @@ test("configuration CLI schema exposes Global and Local (.usereq.config) scopes"
 });
 
 /**
- * @brief Verifies project-local `.usereq.config` ignores misplaced global keys and global config ignores misplaced local directory/static-check keys.
- * @details Writes misplaced `docs-dir`, `tests-dir`, `src-dir`, and `static-check` values into `~/.config/pi-usereq/config.json`, asserts `loadConfig(projectBase)` resolves shipped defaults instead of reading them from global config, and verifies `--set` mutations persist the complete `.usereq.config` payload while keeping default-equal values instead of pruning them. Runtime is O(n) in config size. Side effects are limited to temporary configuration files.
+ * @brief Verifies project-local `.usereq.conf` ignores misplaced global keys and global config ignores misplaced local directory/static-check keys.
+ * @details Writes misplaced `docs-dir`, `tests-dir`, `src-dir`, and `static-check` values into `~/.config/pi-usereq/config.json`, asserts `loadConfig(projectBase)` resolves shipped defaults instead of reading them from global config, and verifies `--set` mutations persist the complete `.usereq.conf` payload while keeping default-equal values instead of pruning them. Runtime is O(n) in config size. Side effects are limited to temporary configuration files.
  * @return {void} No return value.
  * @satisfies REQ-954, REQ-955, REQ-956, TST-312
  */
-test("local .usereq.config and global config enforce strict scope isolation and complete persistence", () => {
+test("local .usereq.conf and global config enforce strict scope isolation and complete persistence", () => {
   const projectBase = createTempDir("pi-usereq-config-scope-isolation-");
   fs.writeFileSync(
     getGlobalConfigPath(),
@@ -566,7 +566,7 @@ test("local .usereq.config and global config enforce strict scope isolation and 
     getPersistedLocalConfigPayload({ ...getDefaultConfig(projectBase), "tests-dir": "spec", "src-dir": ["app", "src"] }),
   );
 
-  // Setting values equal to defaults keeps them persisted inside the complete .usereq.config payload.
+  // Setting values equal to defaults keeps them persisted inside the complete .usereq.conf payload.
   runSuccessful(projectBase, ["--set", "Local:tests-dir", "tests"]);
   assert.deepEqual(
     JSON.parse(fs.readFileSync(getProjectConfigPath(projectBase), "utf8")),

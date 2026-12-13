@@ -280,7 +280,7 @@ test("replayCommand captures prompt command payloads", async () => {
   try {
     const config = loadConfig(projectBase);
     config.GIT_WORKTREE_ENABLED = "disable";
-    // Every local save now persists the complete `.usereq.config`; persist only the global scope so the fixture repository stays clean for slash-command git validation.
+    // Every local save now persists the complete `.usereq.conf`; persist only the global scope so the fixture repository stays clean for slash-command git validation.
     saveGlobalConfig(config);
     const report = await replayCommand("req-analyze", "Inspect src/index.ts for prompt coverage", projectBase);
 

@@ -169,10 +169,10 @@ type RegisteredShortcut = { description?: string; handler: (ctx: any) => Promise
 
 /**
  * @brief Builds the expected complete persisted project-local payload for one fixture project.
- * @details Composes the documented defaults for the supplied project base, applies the top-level effective-config overrides, and projects the complete `.usereq.config` payload so persistence assertions compare the whole file content including default-equal values. Runtime is O(l + c) in language and checker count. Side effects are limited to the bootstrap-loaded static-check default-config accessor.
+ * @details Composes the documented defaults for the supplied project base, applies the top-level effective-config overrides, and projects the complete `.usereq.conf` payload so persistence assertions compare the whole file content including default-equal values. Runtime is O(l + c) in language and checker count. Side effects are limited to the bootstrap-loaded static-check default-config accessor.
  * @param[in] projectBase {string} Fixture project root.
  * @param[in] overrides {Partial<UseReqConfig>} Top-level effective-config overrides.
- * @return {Record<string, unknown>} Expected complete `.usereq.config` payload.
+ * @return {Record<string, unknown>} Expected complete `.usereq.conf` payload.
  */
 function expectedLocalConfig(projectBase: string, overrides: Partial<UseReqConfig> = {}): Record<string, unknown> {
   return getPersistedLocalConfigPayload({ ...getDefaultConfig(projectBase), ...overrides });
@@ -191,7 +191,7 @@ function expectedGlobalConfig(projectBase: string, overrides: Partial<UseReqConf
 
 /**
  * @brief Applies targeted effective-config overrides inside one test project.
- * @details Loads the merged local/global config, merges the supplied top-level overrides, rewrites the complete local (`.usereq.config`) and global (`~/.config/pi-usereq/config.json`) files, and commits `.usereq.config` when the fixture is a git repository so git-cleanliness prechecks stay green. Runtime is O(n) in config size plus optional git subprocess cost. Side effects include filesystem reads, file writes, and conditional git commits.
+ * @details Loads the merged local/global config, merges the supplied top-level overrides, rewrites the complete local (`.usereq.conf`) and global (`~/.config/pi-usereq/config.json`) files, and commits `.usereq.conf` when the fixture is a git repository so git-cleanliness prechecks stay green. Runtime is O(n) in config size plus optional git subprocess cost. Side effects include filesystem reads, file writes, and conditional git commits.
  * @param[in] projectBase {string} Fixture project root.
  * @param[in] overrides {Record<string, unknown>} Top-level config overrides.
  * @return {void} No return value.
@@ -221,7 +221,7 @@ function writeProjectConfigOverrides(projectBase: string, overrides: Record<stri
       env: gitEnv,
     });
     if (diffCheck.status === 1) {
-      spawnSync("git", ["commit", "-m", "test: update .usereq.config", "--", relativeLocalPath], {
+      spawnSync("git", ["commit", "-m", "test: update .usereq.conf", "--", relativeLocalPath], {
         cwd: projectBase,
         encoding: "utf8",
         env: gitEnv,
@@ -711,7 +711,7 @@ function buildExpectedNotifyBasePath(cwd: string): string {
 
 /**
  * @brief Formats the expected `Show local configuration` path value.
- * @details Resolves `<cwd>/.usereq.config` and rewrites a leading home-directory prefix to `~` so top-level menu assertions match the documented display-only substitution without changing stored paths. Runtime is O(p) in path length. No external state is mutated.
+ * @details Resolves `<cwd>/.usereq.conf` and rewrites a leading home-directory prefix to `~` so top-level menu assertions match the documented display-only substitution without changing stored paths. Runtime is O(p) in path length. No external state is mutated.
  * @param[in] cwd {string} Project base path.
  * @return {string} `~`-relative or absolute local config-path display string.
  */
@@ -2129,7 +2129,7 @@ test("debug tool commands register main-window descriptions and notify failures 
   }
 });
 
-test("configuration menu saves the complete project-local .usereq.config including default-equal values", async () => {
+test("configuration menu saves the complete project-local .usereq.conf including default-equal values", async () => {
   const cwd = createTempDir("pi-usereq-menu-");
   const pi = createFakePi();
   piUsereqExtension(pi);
@@ -2150,7 +2150,7 @@ test("configuration menu saves the complete project-local .usereq.config includi
   assert.equal(loadConfig(cwd)["docs-dir"], DEFAULT_DOCS_DIR);
 });
 
-test("configuration menu persists trailing-slash-free relative directory values in .usereq.config", async () => {
+test("configuration menu persists trailing-slash-free relative directory values in .usereq.conf", async () => {
   const cwd = createTempDir("pi-usereq-menu-path-contracts-");
   const pi = createFakePi();
   piUsereqExtension(pi);
@@ -2256,7 +2256,7 @@ test("configuration menus expose the documented row ordering with Show local and
   ]);
   assert.ok(
     renderedMenu.includes(`<dim>${buildExpectedShowLocalConfigPath(cwd)}</dim>`),
-    "Show local configuration must render the dim local .usereq.config path",
+    "Show local configuration must render the dim local .usereq.conf path",
   );
   const showGlobalChoice = ctx.__state.selectCalls[0]?.choices?.find(
     (choice: { id?: string; value?: string; valueTone?: string }) => choice.id === "show-global-config",
@@ -9944,7 +9944,7 @@ test("enable-all persists the full configurable tool selection and Enable tools 
   assert.equal(fs.existsSync(path.join(cwd, ".pi-usereq.json")), false);
 });
 
-test("static-check reset persists restored-default per-language enabled flags and checker arrays in the local .usereq.config", async () => {
+test("static-check reset persists restored-default per-language enabled flags and checker arrays in the local .usereq.conf", async () => {
   const cwd = createTempDir("pi-usereq-menu-static-prune-");
   const customizedConfig = getDefaultConfig(cwd);
   customizedConfig["docs-dir"] = "docs/custom";
@@ -11286,7 +11286,7 @@ test("configuration menu can toggle per-language static-check enablement", async
   );
 
   const localConfig = readProjectConfigJson(cwd);
-  assert.ok(localConfig, "expected .usereq.config to persist the static-check toggle");
+  assert.ok(localConfig, "expected .usereq.conf to persist the static-check toggle");
   assert.equal((localConfig["static-check"] as Record<string, any>).Python.enabled, "disable");
   assert.deepEqual((localConfig["static-check"] as Record<string, any>).Python.checkers, getDefaultConfig(cwd)["static-check"].Python.checkers);
   assert.equal(Object.hasOwn(readGlobalConfigJson(), "static-check"), false);
@@ -11315,7 +11315,7 @@ test("configuration menu can add guided static-check entries for explicit suppor
   );
 
   const localConfig = readProjectConfigJson(cwd);
-  assert.ok(localConfig, "expected .usereq.config to persist guided static-check entry");
+  assert.ok(localConfig, "expected .usereq.conf to persist guided static-check entry");
   assert.equal((localConfig["static-check"] as Record<string, any>).Ruby.enabled, "enable");
   assert.deepEqual((localConfig["static-check"] as Record<string, any>).Ruby.checkers, [
     { module: "Command", cmd: "rubocop", params: ["--format", "simple", "--no-color"] },

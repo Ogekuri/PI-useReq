@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Implements the additive pi-usereq configuration CLI.
- * @details Dispatches the leading `--print`, `--info`, `--print-raw`, `--get`, `--set`, `--unset`, and `--write-config` commands over the canonical configuration schema. Loads the `Local` (`<base-path>/.usereq.config`) and `Global` (`~/.config/pi-usereq/config.json`) scopes through the shared configuration loader, bootstraps a missing global JSON file with the complete default global payload, renders `--print` and `--info` through one deterministic tree renderer, persists mutations through an atomic same-directory temporary-file replace that writes the complete schema-projected scope payload while preserving pre-existing persisted values of untouched parameters (never removing default-equal values or the `.usereq.config` file), and materializes absent effective defaults through `--write-config` without ever overwriting persisted values. Existing menu, prompt-command, and agent-tool behavior is untouched. Runtime is dominated by configuration I/O plus O(n) rendering in node count. Side effects include global-config bootstrapping and atomic configuration writes.
+ * @details Dispatches the leading `--print`, `--info`, `--print-raw`, `--get`, `--set`, `--unset`, and `--write-config` commands over the canonical configuration schema. Loads the `Local` (`<base-path>/.usereq.conf`) and `Global` (`~/.config/pi-usereq/config.json`) scopes through the shared configuration loader, bootstraps a missing global JSON file with the complete default global payload, renders `--print` and `--info` through one deterministic tree renderer, persists mutations through an atomic same-directory temporary-file replace that writes the complete schema-projected scope payload while preserving pre-existing persisted values of untouched parameters (never removing default-equal values or the `.usereq.conf` file), and materializes absent effective defaults through `--write-config` without ever overwriting persisted values. Existing menu, prompt-command, and agent-tool behavior is untouched. Runtime is dominated by configuration I/O plus O(n) rendering in node count. Side effects include global-config bootstrapping and atomic configuration writes.
  * @satisfies PRJ-010, DES-032, DES-034, DES-043, REQ-532, REQ-533, REQ-534, REQ-537, REQ-538, REQ-540, REQ-541, REQ-544, REQ-548, REQ-549, REQ-550, REQ-551, REQ-552, REQ-553, REQ-554, REQ-555, REQ-557, REQ-558, REQ-559, REQ-560, REQ-563, REQ-689, REQ-690, REQ-691, REQ-692, REQ-693, REQ-954, REQ-955, REQ-956
  */
 
@@ -454,7 +454,7 @@ function loadConfigCliState(base: string): ConfigScopeState {
 
 /**
  * @brief Resolves the persisted file path owned by one scope.
- * @details Uses `getProjectConfigPath(base)` (`<base-path>/.usereq.config`) for `local` and `getGlobalConfigPath()` (`~/.config/pi-usereq/config.json`) for `global`. Runtime is O(p) in path length. No external state is mutated.
+ * @details Uses `getProjectConfigPath(base)` (`<base-path>/.usereq.conf`) for `local` and `getGlobalConfigPath()` (`~/.config/pi-usereq/config.json`) for `global`. Runtime is O(p) in path length. No external state is mutated.
  * @param[in] scope {ConfigScope} Configuration scope.
  * @param[in] base {string} Absolute project base path.
  * @return {string} Absolute configuration file path.
@@ -648,7 +648,7 @@ function validateCrossFieldConstraints(scope: ConfigScope, payload: Record<strin
 
 /**
  * @brief Validates, projects, and atomically persists one mutated scope as a complete payload.
- * @details Applies scope policy, checks cross-field constraints, projects the payload onto the canonical schema, validates every leaf, reads the raw persisted payload, builds the complete write payload that preserves present untouched chains verbatim and materializes every mutated or absent chain from the post-mutation payload (never removing default-equal values or deleting `.usereq.config`), and writes only the owning file when the resulting payload differs from the persisted payload. Runtime is dominated by configuration I/O. Side effects include conditional directory creation and atomic file replacement.
+ * @details Applies scope policy, checks cross-field constraints, projects the payload onto the canonical schema, validates every leaf, reads the raw persisted payload, builds the complete write payload that preserves present untouched chains verbatim and materializes every mutated or absent chain from the post-mutation payload (never removing default-equal values or deleting `.usereq.conf`), and writes only the owning file when the resulting payload differs from the persisted payload. Runtime is dominated by configuration I/O. Side effects include conditional directory creation and atomic file replacement.
  * @param[in] base {string} Absolute project base path.
  * @param[in] target {ConfigTarget} Resolved mutation target.
  * @param[in] payload {Record<string, unknown>} Mutated scope payload.
@@ -766,7 +766,7 @@ function runPrintRawCommand(base: string): void {
 
 /**
  * @brief Executes one `--write-config` command.
- * @details Loads the effective global and local payloads, reads the raw persisted payload of each scope, merges the effective default value into every schema parameter chain absent from that raw payload while preserving persisted values, unknown keys, and key order, skips files whose merged payload equals the raw payload, and atomically persists the global scope before the local `.usereq.config` scope. Runtime is dominated by configuration I/O plus O(n) schema walking. Side effects include conditional atomic configuration writes.
+ * @details Loads the effective global and local payloads, reads the raw persisted payload of each scope, merges the effective default value into every schema parameter chain absent from that raw payload while preserving persisted values, unknown keys, and key order, skips files whose merged payload equals the raw payload, and atomically persists the global scope before the local `.usereq.conf` scope. Runtime is dominated by configuration I/O plus O(n) schema walking. Side effects include conditional atomic configuration writes.
  * @param[in] base {string} Absolute project base path.
  * @return {void} No return value.
  * @throws {ReqError} Throws when a persisted configuration file is malformed or a write fails.

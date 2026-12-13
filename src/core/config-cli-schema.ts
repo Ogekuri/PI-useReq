@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Defines the canonical configuration CLI schema plus typed path operations.
- * @details Supplies one strict schema for the additive `--get`, `--set`, `--unset`, `--print`, and `--info` commands over the `Local` (`<base-path>/.usereq.config`) and `Global` (`~/.config/pi-usereq/config.json`) configuration scopes. Defaults derive from `getDefaultConfig(...)` and enum domains derive from the existing configuration inventories, so the CLI never keeps a diverging parameter list. The module resolves case-sensitive colon paths, parses typed input, validates whole payloads, projects payloads onto the schema, and builds complete-payload write projections for in-memory scope mutations. Runtime is O(n) in schema node count plus payload size. No filesystem writes occur here.
+ * @details Supplies one strict schema for the additive `--get`, `--set`, `--unset`, `--print`, and `--info` commands over the `Local` (`<base-path>/.usereq.conf`) and `Global` (`~/.config/pi-usereq/config.json`) configuration scopes. Defaults derive from `getDefaultConfig(...)` and enum domains derive from the existing configuration inventories, so the CLI never keeps a diverging parameter list. The module resolves case-sensitive colon paths, parses typed input, validates whole payloads, projects payloads onto the schema, and builds complete-payload write projections for in-memory scope mutations. Runtime is O(n) in schema node count plus payload size. No filesystem writes occur here.
  * @satisfies REQ-533, REQ-535, REQ-536, REQ-541, REQ-545, REQ-546, REQ-551, REQ-556, REQ-561, REQ-562, REQ-693, REQ-954, REQ-955
  */
 
@@ -18,7 +18,7 @@ import { PI_NOTIFY_SOUND_LEVELS } from "./pi-notify.js";
 
 /**
  * @brief Enumerates the supported configuration scopes.
- * @details Distinguishes the project-local `<base-path>/.usereq.config` scope (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) from the cross-project global `~/.config/pi-usereq/config.json` scope. The alias is compile-time only and introduces no runtime cost.
+ * @details Distinguishes the project-local `<base-path>/.usereq.conf` scope (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) from the cross-project global `~/.config/pi-usereq/config.json` scope. The alias is compile-time only and introduces no runtime cost.
  * @satisfies REQ-533, REQ-955
  */
 export type ConfigScope = "local" | "global";
@@ -453,7 +453,7 @@ function createStaticCheckLanguageSections(): ConfigSchemaSection[] {
 
 /**
  * @brief Builds the complete canonical configuration schema tree.
- * @details Composes the `Global` (`~/.config/pi-usereq/config.json`) and `Local` (`<base-path>/.usereq.config`) scopes in persisted-key order, placing `docs-dir`, `tests-dir`, `src-dir`, and the fixed-schema `static-check` dictionary branches under `Local`, and memoizes the result. Runtime is O(n) on the first call in schema size and O(1) afterwards. No external state is mutated beyond the module-local cache.
+ * @details Composes the `Global` (`~/.config/pi-usereq/config.json`) and `Local` (`<base-path>/.usereq.conf`) scopes in persisted-key order, placing `docs-dir`, `tests-dir`, `src-dir`, and the fixed-schema `static-check` dictionary branches under `Local`, and memoizes the result. Runtime is O(n) on the first call in schema size and O(1) afterwards. No external state is mutated beyond the module-local cache.
  * @return {ConfigSchemaSection[]} Top-level schema sections.
  * @satisfies REQ-533, REQ-541, REQ-562, REQ-955
  */

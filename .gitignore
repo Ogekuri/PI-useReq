@@ -39,7 +39,7 @@
 !scripts/**/*.sh
 !scripts/**/*.js
 !scripts/**/*.ts
-!.usereq.config
+!.usereq.conf
 !usereq/
 !usereq/docs/
 !usereq/docs/**/*.md

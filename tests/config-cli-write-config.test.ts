@@ -1,7 +1,7 @@
 /**
  * @file
  * @brief Verifies the `--write-config` default-materialization and `--set`/`--unset` complete-payload persistence contracts.
- * @details Covers absent-default materialization across the `Global` (`~/.config/pi-usereq/config.json`) and `Local` (`<base-path>/.usereq.config`) scopes, persisted-value and unknown-key preservation, idempotent skipping of complete files, operand rejection, and complete-payload `--set` plus `--unset` persistence that materializes every absent parameter from documented defaults, preserves pre-existing persisted values of untouched parameters, and keeps values restored to their documented defaults persisted. Runtime is dominated by subprocess CLI invocations over isolated temporary project and global configuration files. Side effects are limited to temporary project, home, and configuration files.
+ * @details Covers absent-default materialization across the `Global` (`~/.config/pi-usereq/config.json`) and `Local` (`<base-path>/.usereq.conf`) scopes, persisted-value and unknown-key preservation, idempotent skipping of complete files, operand rejection, and complete-payload `--set` plus `--unset` persistence that materializes every absent parameter from documented defaults, preserves pre-existing persisted values of untouched parameters, and keeps values restored to their documented defaults persisted. Runtime is dominated by subprocess CLI invocations over isolated temporary project and global configuration files. Side effects are limited to temporary project, home, and configuration files.
  * @satisfies TST-227, TST-228, TST-296, TST-312
  */
 
@@ -36,8 +36,8 @@ function writePartialGlobalConfig(payload: Record<string, unknown>): void {
 }
 
 /**
- * @brief Verifies absent-default materialization across both `Global` and `Local` (`.usereq.config`) scopes with persisted-value preservation.
- * @details Overwrites the global file with one partial payload carrying a custom value and an unknown key, runs `--write-config`, and asserts the global file gains only absent global defaults (without local keys) while `<base-path>/.usereq.config` gains local directory and static-check defaults. Runtime is dominated by subprocess execution. Side effects are limited to temporary configuration files.
+ * @brief Verifies absent-default materialization across both `Global` and `Local` (`.usereq.conf`) scopes with persisted-value preservation.
+ * @details Overwrites the global file with one partial payload carrying a custom value and an unknown key, runs `--write-config`, and asserts the global file gains only absent global defaults (without local keys) while `<base-path>/.usereq.conf` gains local directory and static-check defaults. Runtime is dominated by subprocess execution. Side effects are limited to temporary configuration files.
  * @return {void} No return value.
  * @satisfies TST-227
  */
@@ -67,7 +67,7 @@ test("write-config materializes only absent defaults across global and local sco
   assert.equal(Object.hasOwn(globalPayload, "static-check"), false);
 
   const localPayload = readProjectConfigJson(projectBase);
-  assert.ok(localPayload, "expected --write-config to create .usereq.config");
+  assert.ok(localPayload, "expected --write-config to create .usereq.conf");
   assert.equal(localPayload["docs-dir"], "usereq/docs");
   assert.equal(localPayload["tests-dir"], "tests");
   assert.deepEqual(localPayload["src-dir"], ["src"]);
@@ -80,7 +80,7 @@ test("write-config materializes only absent defaults across global and local sco
 
 /**
  * @brief Verifies idempotent skipping of already complete configuration files.
- * @details Runs `--write-config` twice and asserts the second run leaves both persisted global and local `.usereq.config` files byte-identical while emitting no stdout. Runtime is dominated by subprocess execution. Side effects are limited to temporary configuration files.
+ * @details Runs `--write-config` twice and asserts the second run leaves both persisted global and local `.usereq.conf` files byte-identical while emitting no stdout. Runtime is dominated by subprocess execution. Side effects are limited to temporary configuration files.
  * @return {void} No return value.
  * @satisfies TST-227
  */
@@ -110,8 +110,8 @@ test("write-config rejects operands with one stderr diagnostic", () => {
 });
 
 /**
- * @brief Verifies complete-payload `--set` and `--unset` persistence over local `.usereq.config` and global config.
- * @details Overwrites the global file with one single-key custom payload, then asserts a local mutation writes the complete `.usereq.config` payload with the mutated value while the untouched global file stays byte-identical, a global mutation writes the complete global payload preserving the custom pre-existing value, `--unset` keeps every parameter persisted with its documented default instead of removing it, and effective reads return the documented defaults. Runtime is dominated by subprocess execution. Side effects are limited to temporary configuration files.
+ * @brief Verifies complete-payload `--set` and `--unset` persistence over local `.usereq.conf` and global config.
+ * @details Overwrites the global file with one single-key custom payload, then asserts a local mutation writes the complete `.usereq.conf` payload with the mutated value while the untouched global file stays byte-identical, a global mutation writes the complete global payload preserving the custom pre-existing value, `--unset` keeps every parameter persisted with its documented default instead of removing it, and effective reads return the documented defaults. Runtime is dominated by subprocess execution. Side effects are limited to temporary configuration files.
  * @return {void} No return value.
  * @satisfies TST-228, TST-312, REQ-693, REQ-954, REQ-956
  */
