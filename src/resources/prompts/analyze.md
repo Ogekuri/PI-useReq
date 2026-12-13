@@ -1,9 +1,9 @@
 ---
 description: "Analyze a request against project requirements and source evidence; select applicable follow-up workflows."
 argument-hint: "Describe the question or investigation."
-version: "0.12.24"
+version: "0.13.2"
 compatibility:
-  cli-usereq: "%%PIUSEREQVERSION%%"
+  pi-usereq: "%%PIUSEREQVERSION%%"
 usage: >
   Provide the question to investigate and relevant context.
   Produces a read-only evidence-backed report and identifies required follow-up workflows.
