@@ -59,6 +59,12 @@
 .github/prompts/
 .github/skills/
 
+# Exlude the upstream pi CLI Google OAuth client identity (public-by-design credential):
+# the updater keeps synchronizing it into the working tree as a git-ignored local
+# reference, but it is never tracked so GitHub push protection never rejects
+# pushes carrying it (REQ-957)
+pi.dev-src/pi/packages/coding-agent/src/core/client-identity.ts
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

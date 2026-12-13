@@ -1,7 +1,7 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.213"
+version: "0.0.214"
 date: "2026-12-13"
 author: "OpenAI Codex"
 scope:
@@ -1014,6 +1014,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-954**: MUST persist every configuration parameter of the saved scope into `<base-path>/.usereq.config` and `~/.config/pi-usereq/config.json` on every save, materializing absent parameters from documented defaults and preserving pre-existing persisted values.
 - **REQ-955**: MUST persist `docs-dir`, `tests-dir`, `src-dir`, and `static-check` exclusively in `<base-path>/.usereq.config` and MUST ignore those keys if present in `~/.config/pi-usereq/config.json`.
 - **REQ-956**: MUST create `<base-path>/.usereq.config` whenever a local save stores default-only values and MUST NOT delete that file or any default-equal parameter.
+- **REQ-957**: MUST exclude `pi.dev-src/pi/packages/coding-agent/src/core/client-identity.ts` from git tracking through a `.gitignore` rule so the upstream Google OAuth client identity never enters repository history.
+- **REQ-958**: MUST keep synchronizing the REQ-957 excluded path into the working tree as an ignored local reference, preserving the REQ-390 file-set match, and MUST NOT force-add it when staging.
 - **REQ-837**: MUST mark the status controller disposed at `session_shutdown` and MUST NOT restart its live elapsed ticker from a later transition on that disposed controller.
 - **REQ-838**: MUST keep persisting workflow-state and elapsed-timer transitions driven on a disposed controller into the process-scoped store so the replacement controller adopts them.
 - **REQ-839**: MUST let the replacement-session controller own live elapsed ticking after a switch-triggered `session_shutdown`, so its terminal transitions are never overwritten by a disposed initiating controller ticker.
@@ -1312,6 +1314,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-313**: MUST verify that `scripts/prompts-update.sh` exists and that no tracked file under `src/`, `scripts/` except the updater itself, `.github/`, or `package.json` references the updater.
 - **TST-314**: MUST verify that `src/resources/prompts`, `src/resources/instructions`, and `src/resources/templates` exist as non-empty directory trees and that no `src/prompts`, `src/instructions`, or `src/templates` directory exists.
 - **TST-315**: MUST derive prompt-rendering and commit-instruction test expectations from the bundled resource files and the installation manifest at test runtime without asserting bundled front-matter key spellings, prompt versions, or instruction literals.
+- **TST-316**: MUST verify `.gitignore` excludes the REQ-957 path from git tracking, `git check-ignore` matches it, the path is untracked, and the updater stages without `--force`.
 - **TST-297**: MUST seed one supported source file for every canonical static-check language in both `src` and `tests` directories of the static-check activation fixture so directory and per-file activation are both exercised.
 - **TST-298**: MUST verify the static-check activation pre-flight audit resolves every configured multi-language checker executable as installed before any dispatch scenario executes.
 - **TST-299**: MUST verify project static-check over the activation fixture activates every configured checker of every language across per-file, scan-by-dir, scan-by-crate, and scan-by-config dispatch modes with complete external-command coverage.
@@ -1336,7 +1339,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - `src/core/source-presence.ts` detects analyzable source presence from the configured `src-dir` git file inventory, writes the documented no-source placeholder payloads for `REFERENCES.md` and `WORKFLOW.md`, and declares the exact static-check no-source result payload.
 - `scripts/debug-extension.ts`, `scripts/pi-usereq-debug.sh`, and `scripts/lib/*.ts` provide the standalone extension debug harness, bash wrapper, recording adapters, offline replay, SDK parity probing, and usage-manual rendering.
 - `scripts/prompts-update.sh` provides the bundled-resource updater that synchronizes instructions, prompts, and templates from the latest PI-Prompts release into `src/resources`; the updater is reserved for manual operator execution and nothing under `src/`, `scripts/`, `.github/`, or `package.json` invokes it.
-- `scripts/pi-cli-update-src-docs.sh` provides the pi CLI reference updater that synchronizes read-only `pi.dev-src/pi` sources and `docs/pi.dev/` documentation from the latest pi CLI release, applies the automatic version-sorted update gate without user confirmation, and stages the synchronized targets plus both version markers into exactly one commit on the current branch.
+- `scripts/pi-cli-update-src-docs.sh` provides the pi CLI reference updater that synchronizes read-only `pi.dev-src/pi` sources and `docs/pi.dev/` documentation from the latest pi CLI release, applies the automatic version-sorted update gate without user confirmation, and stages the synchronized targets plus both version markers into exactly one commit on the current branch; the upstream Google OAuth client identity file `pi.dev-src/pi/packages/coding-agent/src/core/client-identity.ts` stays synchronized into the working tree as a git-ignored local reference and is never staged, so GitHub push protection never rejects repository pushes for that credential.
 - `scripts/build.sh` provides the reproducible release packaging process that validates the toolchain, removes every previous-build `dist/*.tgz` entry plus the emptied `dist/` directory, verifies that no stale `dist/*.tgz` entry survived that cleanup before preparing the dependency tree, runs the strict compilation gate, packs the npm distribution tarball into `dist/`, verifies plus summarizes the produced artifact, and removes every temporary or intermediate repository entry created by the run.
 - `scripts/pre-release-check.sh` provides the official pre-release verification gate executing environment preflight, clean dependency install, strict type-check, the full test suite, and release packaging plus validation inside one `TMPDIR` temporary build directory from the repository root, then removes repository entries its stages created, including intermediate files, while keeping `node_modules`, every `dist/` entry, and every pre-existing entry; it performs no `dist/` operation, verifies no `dist/` content, and removes its temporary build directory on every exit path.
 
@@ -1881,6 +1884,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-949 | `src/index.ts` :: `handleExtensionStatusEvent` :: terminal runs without prompt ownership skip candidate recording, candidate consumption, prompt-end effects dispatch, and workflow-state transitions. |
 | REQ-950 | `src/index.ts` :: every `notifyContextRetentionReminder(...)` and `notifyAgentFinalOutputBlockedGate(...)` call site :: reachable only from `/req-*` prompt-orchestration terminal finalization or specialized `/req-*` command handlers. |
 | REQ-951 | `src/index.ts` :: `handleExtensionStatusEvent` :: runs without prompt ownership never reach `finalizePromptOrchestration(...)` or the retention emission, so plain sessions print no retention notification. |
+| REQ-957 | `.gitignore` :: exclusion rule `pi.dev-src/pi/packages/coding-agent/src/core/client-identity.ts` in the exclude-specific-files section :: the upstream Google OAuth client identity path is never tracked; `git ls-files` reports it absent from the index. |
+| REQ-958 | `scripts/pi-cli-update-src-docs.sh` :: `sync_directory(...)` keeps replacing `pi.dev-src/pi` with the upstream tree so the excluded path stays in the working tree; `commit_update(...)` stages through `git add --` without `--force`, so the ignored path is never staged. |
 
 ### 8.4 TST Evidence
 | ID | Evidence |
@@ -2025,6 +2030,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-315 | `tests/prompt-rendering.test.ts` :: prompt-rendering and commit-instruction assertions derive comparison literals from bundled prompts, instructions, and the installation manifest at test runtime with no bundled front-matter key-spelling, prompt-version, or instruction-literal coupling. |
 | TST-310 | `tests/prompt-front-matter.test.ts` :: `parsePromptFrontMatter extracts top-level scalars, strips surrounding quotes, and ignores nested mappings and block scalars` plus `parsePromptFrontMatter handles CRLF delimiters and reports absent blocks without mutation` :: top-level scalar extraction, quote stripping, nested-mapping and block-scalar exclusion, CRLF input, and absent-block cases. |
 | TST-311 | `tests/prompt-front-matter.test.ts` :: `readPromptBodyHeading ignores front-matter comment lines and returns the first body heading`, `resolvePromptDescription applies the front-matter, heading, and generated-label fallback chain`, and `bundled prompt description resolution prefers the front-matter description scalar over the body heading` :: description precedence, body-heading fallback, comment-line immunity, and generated-label fallback. |
+| TST-316 | `tests/pi-cli-reference-tracking.test.ts` :: `.gitignore` excludes the credential-bearing client identity path, `git check-ignore` matches the exclusion rule, `git ls-files` reports the path untracked, and `scripts/pi-cli-update-src-docs.sh` stages through `git add --` without `--force`. |
 
 ## 9. Performance Notes
 - Project static-check executes `scan-by-dir` Command checkers (`cppcheck`, `ruff`, `eslint`, `gosec`) as one recursive invocation per checker entry over the configured source and test directories instead of one process per file.
