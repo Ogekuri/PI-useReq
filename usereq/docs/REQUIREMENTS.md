@@ -1,7 +1,7 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.210"
+version: "0.0.211"
 date: "2026-12-13"
 author: "OpenAI Codex"
 scope:
@@ -83,6 +83,9 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **CTN-028**: MUST keep `package.json` `version` semver-valid and identical to both root-package `version` fields inside `package-lock.json`.
 - **CTN-029**: MUST declare a `prepublishOnly` package script executing the full `npm test` suite for source-directory `npm publish` runs, while pre-built tarball publication bypasses package scripts.
 - **CTN-030**: MUST pin `.github/workflows/release-npm.yml` composite actions to Node24-native releases: `actions/checkout@v5`, `actions/setup-node@v5`, `mikepenz/release-changelog-builder-action@v6`, and `softprops/action-gh-release@v3`.
+- **CTN-031**: MUST treat every file under `src/resources/prompts`, `src/resources/instructions`, and `src/resources/templates` as externally maintained read-only content and MUST NOT create, edit, or delete any of them.
+- **CTN-032**: MUST treat the external GitHub project `https://github.com/Ogekuri/PI-Prompts` as the sole maintainer of the `src/resources/prompts`, `src/resources/instructions`, and `src/resources/templates` content.
+- **CTN-033**: MUST limit every update of the read-only bundled resources to manual operator runs of `scripts/prompts-update.sh` and MUST NOT invoke the updater automatically from extension commands, agent tools, bundled prompts, workflows, or any agentic flow.
 
 ## 3. Requirements
 
@@ -578,7 +581,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-395**: MUST write the resolved latest release version into both `docs/pi.dev/pi-cli-version.txt` and `pi.dev-src/pi-cli-version.txt` after successful synchronization.
 - **REQ-396**: MUST read the stored PI-Prompts version from `src/resources/pi-prompts-version.txt` and MUST treat a missing or empty file as `unknown`.
 - **REQ-397**: MUST print the resolved latest PI-Prompts release version and the stored version to stdout before the synchronization gate decision.
-- **REQ-398**: MUST synchronize automatically without user confirmation when the stored version is `unknown` or the resolved latest version is greater than the stored version under version-sorted comparison.
+- **REQ-398**: MUST synchronize without requesting interactive confirmation, once invoked manually by an operator, when the stored version is `unknown` or the resolved latest version is greater than the stored version under version-sorted comparison.
 - **REQ-399**: MUST write the resolved latest release version into `src/resources/pi-prompts-version.txt` after successful synchronization.
 - **REQ-751**: MUST terminate with exit code 0 without modifying any repository content when the resolved latest version is lower than or equal to the stored version.
 - **REQ-752**: MUST abort with a diagnostic when the repository root is not inside a git work tree before any synchronization modification.
@@ -1306,6 +1309,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-295**: MUST verify the configuration CLI schema exposes `Local` (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) backed by `<base-path>/.usereq.config` and `Global` backed by `~/.config/pi-usereq/config.json`.
 - **TST-296**: MUST verify the `pi-usereq` menu exposes `Show local configuration` and `Show global configuration` and persists complete local and global configuration files including default-equal values.
 - **TST-312**: MUST verify complete persistence writes default-equal values into both `<base-path>/.usereq.config` and `~/.config/pi-usereq/config.json` and keeps them when restored to defaults.
+- **TST-313**: MUST verify that `scripts/prompts-update.sh` exists and that no tracked file under `src/`, `scripts/` except the updater itself, `.github/`, or `package.json` references the updater.
+- **TST-314**: MUST verify that `src/resources/prompts`, `src/resources/instructions`, and `src/resources/templates` exist as non-empty directory trees and that no `src/prompts`, `src/instructions`, or `src/templates` directory exists.
 - **TST-297**: MUST seed one supported source file for every canonical static-check language in both `src` and `tests` directories of the static-check activation fixture so directory and per-file activation are both exercised.
 - **TST-298**: MUST verify the static-check activation pre-flight audit resolves every configured multi-language checker executable as installed before any dispatch scenario executes.
 - **TST-299**: MUST verify project static-check over the activation fixture activates every configured checker of every language across per-file, scan-by-dir, scan-by-crate, and scan-by-config dispatch modes with complete external-command coverage.
@@ -1329,7 +1334,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - `src/core/doxygen-parser.ts` normalizes Doxygen tags reused by source references and construct search output.
 - `src/core/source-presence.ts` detects analyzable source presence from the configured `src-dir` git file inventory, writes the documented no-source placeholder payloads for `REFERENCES.md` and `WORKFLOW.md`, and declares the exact static-check no-source result payload.
 - `scripts/debug-extension.ts`, `scripts/pi-usereq-debug.sh`, and `scripts/lib/*.ts` provide the standalone extension debug harness, bash wrapper, recording adapters, offline replay, SDK parity probing, and usage-manual rendering.
-- `scripts/prompts-update.sh` provides the bundled-resource updater that synchronizes instructions, prompts, and templates from the latest PI-Prompts release into `src/resources`.
+- `scripts/prompts-update.sh` provides the bundled-resource updater that synchronizes instructions, prompts, and templates from the latest PI-Prompts release into `src/resources`; the updater is reserved for manual operator execution and nothing under `src/`, `scripts/`, `.github/`, or `package.json` invokes it.
 - `scripts/pi-cli-update-src-docs.sh` provides the pi CLI reference updater that synchronizes read-only `pi.dev-src/pi` sources and `docs/pi.dev/` documentation from the latest pi CLI release, applies the automatic version-sorted update gate without user confirmation, and stages the synchronized targets plus both version markers into exactly one commit on the current branch.
 - `scripts/build.sh` provides the reproducible release packaging process that validates the toolchain, removes every previous-build `dist/*.tgz` entry plus the emptied `dist/` directory, verifies that no stale `dist/*.tgz` entry survived that cleanup before preparing the dependency tree, runs the strict compilation gate, packs the npm distribution tarball into `dist/`, verifies plus summarizes the produced artifact, and removes every temporary or intermediate repository entry created by the run.
 - `scripts/pre-release-check.sh` provides the official pre-release verification gate executing environment preflight, clean dependency install, strict type-check, the full test suite, and release packaging plus validation inside one `TMPDIR` temporary build directory from the repository root, then removes repository entries its stages created, including intermediate files, while keeping `node_modules`, every `dist/` entry, and every pre-existing entry; it performs no `dist/` operation, verifies no `dist/` content, and removes its temporary build directory on every exit path.
