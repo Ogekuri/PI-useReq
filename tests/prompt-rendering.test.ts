@@ -6,7 +6,7 @@ import path from "node:path";
 import { buildPromptReplacementPaths, getDefaultConfig } from "../src/core/config.js";
 import { buildRuntimePathContext, buildRuntimePathFacts } from "../src/core/path-context.js";
 import { renderPrompt } from "../src/core/prompts.js";
-import { ensureBundledResourcesAccessible, listBundledPromptNames, readBundledPrompt } from "../src/core/resources.js";
+import { ensureBundledResourcesAccessible, listBundledPromptNames, readBundledInstruction, readBundledPrompt } from "../src/core/resources.js";
 
 /**
  * @brief Escapes regular-expression metacharacters for literal-path assertions.
@@ -54,7 +54,10 @@ test("prompt rendering replaces dynamic placeholders, expands commit instruction
   assert.match(rendered, /req\/docs/);
   assert.match(rendered, new RegExp(escapeRegExp(runtimePathFacts.template_path)));
   assert.match(rendered, /`src\/`, `scripts\/`, `\.github\/workflows\/`/);
-  assert.match(rendered, /runtime-substituted token `write`/);
+  const commitInstruction = readBundledInstruction("git_commit");
+  const promptTokenLine = firstLineContaining(commitInstruction, "%%PROMPT%%");
+  assert.notEqual(promptTokenLine, "", "bundled git_commit instruction lacks a %%PROMPT%% token");
+  assert.match(rendered, new RegExp(escapeRegExp(promptTokenLine.split("%%PROMPT%%").join("write"))));
   assert.doesNotMatch(rendered, /%%ARGS%%|%%DOC_PATH%%|%%GUIDELINES_FILES%%|%%TEMPLATE_PATH%%|%%SRC_PATHS%%|%%TEST_PATH%%|%%CONTEXT_PATH%%|%%INSTALLATION_PATH%%|%%CONFIG_PATH%%|%%PROMPT%%|%%COMMIT%%|%%PIUSEREQVERSION%%/);
 });
 
@@ -68,6 +71,27 @@ test("prompt rendering replaces dynamic placeholders, expands commit instruction
 function readOptionalMarker(projectBase: string, relativePath: string): string {
   const filePath = path.join(projectBase, relativePath);
   return fs.existsSync(filePath) ? fs.readFileSync(filePath, "utf8").trim() : "";
+}
+
+/**
+ * @brief Extracts the first non-empty line of one bundled instruction as its distinctive marker.
+ * @details Derives the comparison literal from the bundled resource itself so upstream instruction rewording never invalidates selection assertions per TST-315. Runtime is O(n) in instruction length. No external state is mutated.
+ * @param[in] instructionText {string} Raw bundled instruction content.
+ * @return {string} Trimmed first non-empty line, or the empty string when the instruction is blank.
+ */
+function firstNonEmptyLine(instructionText: string): string {
+  return (instructionText.split("\n").find((line) => line.trim() !== "") ?? "").trim();
+}
+
+/**
+ * @brief Extracts the first non-empty line of one text payload carrying the requested literal.
+ * @details Derives the expected substitution line from the bundled resource itself so the `%%PROMPT%%` expansion assertion stays independent from upstream instruction wording per TST-315. Runtime is O(n) in text length. No external state is mutated.
+ * @param[in] text {string} Raw payload scanned line by line.
+ * @param[in] needle {string} Literal the selected line must contain.
+ * @return {string} Trimmed first matching non-empty line, or the empty string when no line matches.
+ */
+function firstLineContaining(text: string, needle: string): string {
+  return (text.split("\n").find((line) => line.includes(needle) && line.trim() !== "") ?? "").trim();
 }
 
 test("prompt rendering preserves the YAML front matter and substitutes the running installation version", () => {
@@ -90,15 +114,17 @@ test("prompt rendering preserves the YAML front matter and substitutes the runni
     assert.ok(rawHeader.includes("%%PIUSEREQVERSION%%"), `bundled prompt ${promptName} lacks the version token`);
 
     const rendered = renderPrompt(promptName, "Sample request", projectBase, config);
+    const renderedHeader = rendered.match(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/)?.[0] ?? "";
 
     assert.ok(rendered.startsWith(rawHeader.split("%%PIUSEREQVERSION%%").join(packageVersion)), `rendered ${promptName} does not preserve its front matter`);
-    assert.ok(rendered.includes(`cli-usereq: "${packageVersion}"`), `rendered ${promptName} does not carry the running installation version`);
+    assert.notEqual(renderedHeader, "", `rendered ${promptName} lost its YAML front-matter block`);
+    assert.ok(renderedHeader.includes(packageVersion), `rendered ${promptName} does not carry the running installation version`);
     assert.doesNotMatch(rendered, /%%PIUSEREQVERSION%%/);
     if (promptsMarkerVersion !== "" && promptsMarkerVersion !== packageVersion) {
-      assert.equal(rendered.includes(`cli-usereq: "${promptsMarkerVersion}"`), false);
+      assert.equal(renderedHeader.includes(promptsMarkerVersion), false);
     }
     if (piHostVersion !== "" && piHostVersion !== packageVersion) {
-      assert.equal(rendered.includes(`cli-usereq: "${piHostVersion}"`), false);
+      assert.equal(renderedHeader.includes(piHostVersion), false);
     }
   }
 });
@@ -112,8 +138,13 @@ test("prompt rendering injects the bundled read-only git instruction when auto g
   config["context-files-references"] = false;
   config["context-files-workflow"] = false;
   const rendered = renderPrompt("write", "Build a CLI parser", projectBase, config);
-  assert.match(rendered, /Git Read-Only Restriction/);
-  assert.doesNotMatch(rendered, /git commit -m/);
+  const readOnlyMarker = firstNonEmptyLine(readBundledInstruction("git_read-only"));
+  const commitMarker = firstNonEmptyLine(readBundledInstruction("git_commit"));
+  assert.notEqual(readOnlyMarker, "", "bundled git_read-only instruction is empty");
+  assert.notEqual(commitMarker, "", "bundled git_commit instruction is empty");
+  assert.notEqual(readOnlyMarker, commitMarker, "bundled git instructions share the same first line");
+  assert.match(rendered, new RegExp(escapeRegExp(readOnlyMarker)));
+  assert.doesNotMatch(rendered, new RegExp(escapeRegExp(commitMarker)));
   assert.doesNotMatch(rendered, /%%COMMIT%%/);
 });
 

@@ -1,7 +1,7 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.212"
+version: "0.0.213"
 date: "2026-12-13"
 author: "OpenAI Codex"
 scope:
@@ -1311,6 +1311,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-312**: MUST verify complete persistence writes default-equal values into both `<base-path>/.usereq.config` and `~/.config/pi-usereq/config.json` and keeps them when restored to defaults.
 - **TST-313**: MUST verify that `scripts/prompts-update.sh` exists and that no tracked file under `src/`, `scripts/` except the updater itself, `.github/`, or `package.json` references the updater.
 - **TST-314**: MUST verify that `src/resources/prompts`, `src/resources/instructions`, and `src/resources/templates` exist as non-empty directory trees and that no `src/prompts`, `src/instructions`, or `src/templates` directory exists.
+- **TST-315**: MUST derive prompt-rendering and commit-instruction test expectations from the bundled resource files and the installation manifest at test runtime without asserting bundled front-matter key spellings, prompt versions, or instruction literals.
 - **TST-297**: MUST seed one supported source file for every canonical static-check language in both `src` and `tests` directories of the static-check activation fixture so directory and per-file activation are both exercised.
 - **TST-298**: MUST verify the static-check activation pre-flight audit resolves every configured multi-language checker executable as installed before any dispatch scenario executes.
 - **TST-299**: MUST verify project static-check over the activation fixture activates every configured checker of every language across per-file, scan-by-dir, scan-by-crate, and scan-by-config dispatch modes with complete external-command coverage.
@@ -2020,7 +2021,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-300 | `tests/static-check-activation.test.ts` :: explicit-file static-check activation assertions :: every configured checker entry of each targeted file language executes once per targeted file. |
 | TST-304 | `tests/extension-registration.test.ts` :: `no req-* or debug-* command writes the editor text` :: parameter-less `req-continue`, `req-print-result`, `req-audit`, and `debug-tokens` emit notification-channel output while the editor text stays empty. |
 | TST-080 | `tests/extension-registration.test.ts` :: `extension registers prompt and config commands while exposing tool capabilities only as tools` :: asserts the `req-analyze` description equals the bundled front-matter `description` scalar and differs from the `# ` heading. |
-| TST-309 | `tests/prompt-rendering.test.ts` :: `prompt rendering preserves the YAML front matter and substitutes the running installation version` :: asserts `cli-usereq: "<package.json version>"`, front-matter retention, and absence of `%%PIUSEREQVERSION%%`, the PI-Prompts marker version, and the pi host version. |
+| TST-309 | `tests/prompt-rendering.test.ts` :: `prompt rendering preserves the YAML front matter and substitutes the running installation version` :: asserts rendered front-matter retention carrying the `package.json` version and absence of `%%PIUSEREQVERSION%%`, the PI-Prompts marker version, and the pi host version. |
+| TST-315 | `tests/prompt-rendering.test.ts` :: prompt-rendering and commit-instruction assertions derive comparison literals from bundled prompts, instructions, and the installation manifest at test runtime with no bundled front-matter key-spelling, prompt-version, or instruction-literal coupling. |
 | TST-310 | `tests/prompt-front-matter.test.ts` :: `parsePromptFrontMatter extracts top-level scalars, strips surrounding quotes, and ignores nested mappings and block scalars` plus `parsePromptFrontMatter handles CRLF delimiters and reports absent blocks without mutation` :: top-level scalar extraction, quote stripping, nested-mapping and block-scalar exclusion, CRLF input, and absent-block cases. |
 | TST-311 | `tests/prompt-front-matter.test.ts` :: `readPromptBodyHeading ignores front-matter comment lines and returns the first body heading`, `resolvePromptDescription applies the front-matter, heading, and generated-label fallback chain`, and `bundled prompt description resolution prefers the front-matter description scalar over the body heading` :: description precedence, body-heading fallback, comment-line immunity, and generated-label fallback. |
 
