@@ -16,11 +16,18 @@ const EXT_LANG_MAP: Record<string, string> = {
   ".py": "python",
   ".js": "javascript",
   ".mjs": "javascript",
+  ".cjs": "javascript",
+  ".jsx": "javascript",
   ".ts": "typescript",
+  ".tsx": "typescript",
+  ".mts": "typescript",
+  ".cts": "typescript",
   ".rs": "rust",
   ".go": "go",
   ".c": "c",
   ".cpp": "cpp",
+  ".cc": "cpp",
+  ".cxx": "cpp",
   ".h": "c",
   ".hpp": "cpp",
   ".java": "java",
@@ -31,10 +38,13 @@ const EXT_LANG_MAP: Record<string, string> = {
   ".scala": "scala",
   ".lua": "lua",
   ".sh": "shell",
+  ".bash": "shell",
+  ".zsh": "shell",
   ".pl": "perl",
   ".hs": "haskell",
   ".zig": "zig",
   ".ex": "elixir",
+  ".exs": "elixir",
   ".cs": "csharp",
 };
 
@@ -260,8 +270,164 @@ function normalizeRetainedLineIndentation(line: string, preserveIndent: boolean)
 }
 
 /**
+ * @brief Determines whether a `/` at `pos` in a JS/TS line begins a regular-expression literal.
+ * @details Inspects the preceding non-whitespace token: expression-opening punctuation or unary/control keywords permit a regex literal, whereas identifiers, numbers, and closing delimiters indicate division. Runtime is O(n) in prefix length.
+ * @param[in] line {string} Source line being scanned.
+ * @param[in] pos {number} Index of the candidate `/` character.
+ * @return {boolean} `true` when `/` begins a regex literal.
+ * @satisfies REQ-012
+ */
+function canStartJsRegexLiteral(line: string, pos: number): boolean {
+  const before = line.slice(0, pos).trimEnd();
+  if (before === "") {
+    return true;
+  }
+  const lastChar = before[before.length - 1]!;
+  if ("([=,;:!?&|+-*~^%{}<>".includes(lastChar)) {
+    return true;
+  }
+  const wordMatch = before.match(/(?:^|[^\w$])([A-Za-z_$][\w$]*)$/);
+  if (!wordMatch) {
+    return false;
+  }
+  return [
+    "return",
+    "case",
+    "throw",
+    "in",
+    "of",
+    "typeof",
+    "void",
+    "delete",
+    "await",
+    "yield",
+    "new",
+    "else",
+    "do",
+  ].includes(wordMatch[1]!);
+}
+
+/**
+ * @brief Strips JS/TS single-line and multi-line comments from one line while tracking regex and template literals.
+ * @details Preserves code inside single-quoted strings, double-quoted strings, multi-line backtick template literals, and regex literals (including `[...]` character classes and escaped slashes) so `/*` or `//` inside them never corrupt or swallow executable code. Runtime is O(n) in line length.
+ * @param[in] line {string} Raw source line.
+ * @param[in] state {{ inMultiComment: boolean; inTemplateLiteral: boolean }} Persistent cross-line lexer state.
+ * @return {{ text: string; inMultiComment: boolean; inTemplateLiteral: boolean }} Comment-stripped line text and updated lexer state.
+ * @satisfies REQ-012
+ */
+function stripJsTsCommentsFromLine(
+  line: string,
+  state: { inMultiComment: boolean; inTemplateLiteral: boolean },
+): { text: string; inMultiComment: boolean; inTemplateLiteral: boolean } {
+  let inMultiComment = state.inMultiComment;
+  let inTemplateLiteral = state.inTemplateLiteral;
+  let out = "";
+  let i = 0;
+
+  while (i < line.length) {
+    if (inMultiComment) {
+      const endIdx = line.indexOf("*/", i);
+      if (endIdx === -1) {
+        return { text: out, inMultiComment: true, inTemplateLiteral };
+      }
+      i = endIdx + 2;
+      inMultiComment = false;
+      continue;
+    }
+
+    if (inTemplateLiteral) {
+      const ch = line[i]!;
+      if (ch === "\\" && i + 1 < line.length) {
+        out += line.slice(i, i + 2);
+        i += 2;
+        continue;
+      }
+      out += ch;
+      if (ch === "`") {
+        inTemplateLiteral = false;
+      }
+      i += 1;
+      continue;
+    }
+
+    const ch = line[i]!;
+    const next = line[i + 1];
+
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      out += ch;
+      i += 1;
+      while (i < line.length) {
+        const cur = line[i]!;
+        if (cur === "\\" && i + 1 < line.length) {
+          out += line.slice(i, i + 2);
+          i += 2;
+          continue;
+        }
+        out += cur;
+        i += 1;
+        if (cur === quote) {
+          break;
+        }
+      }
+      continue;
+    }
+
+    if (ch === "`") {
+      out += ch;
+      inTemplateLiteral = true;
+      i += 1;
+      continue;
+    }
+
+    if (ch === "/" && next === "/") {
+      break;
+    }
+
+    if (ch === "/" && next === "*") {
+      inMultiComment = true;
+      i += 2;
+      continue;
+    }
+
+    if (ch === "/" && canStartJsRegexLiteral(out, out.length)) {
+      out += ch;
+      i += 1;
+      let inCharClass = false;
+      while (i < line.length) {
+        const cur = line[i]!;
+        if (cur === "\\" && i + 1 < line.length) {
+          out += line.slice(i, i + 2);
+          i += 2;
+          continue;
+        }
+        out += cur;
+        i += 1;
+        if (cur === "[") {
+          inCharClass = true;
+        } else if (cur === "]") {
+          inCharClass = false;
+        } else if (cur === "/" && !inCharClass) {
+          while (i < line.length && /[a-zA-Z]/.test(line[i]!)) {
+            out += line[i]!;
+            i += 1;
+          }
+          break;
+        }
+      }
+      continue;
+    }
+
+    out += ch;
+    i += 1;
+  }
+
+  return { text: out, inMultiComment, inTemplateLiteral };
+}
+
+/**
  * @brief Compresses in-memory source text into the structured compression model.
- * @details Removes blank lines and comments, preserves shebangs, respects string-literal boundaries, retains full leading indentation for indentation-significant languages, preserves leading-tab indentation for other languages, and emits both structured line entries and a rendered text excerpt whose every line is prefixed with its original source line number. Runtime is O(n) in source length. No external state is mutated.
+ * @details Removes blank lines and comments, preserves shebangs, respects string-literal, JS/TS regex-literal, and multi-line template-literal boundaries, retains full leading indentation for indentation-significant languages, preserves leading-tab indentation for other languages, and emits both structured line entries and a rendered text excerpt whose every line is prefixed with its original source line number. Runtime is O(n) in source length. No external state is mutated.
  * @param[in] source {string} Raw source text.
  * @param[in] language {string} Canonical compression language identifier.
  * @return {CompressedSourceResult} Structured compression result.
@@ -279,6 +445,48 @@ export function compressSourceDetailed(source: string, language: string): Compre
   const preserveIndent = INDENT_SIGNIFICANT.has(langKey);
   const lines = source.split("\n");
   const retainedEntries: Array<[number, string]> = [];
+
+  if (
+    langKey === "javascript"
+    || langKey === "js"
+    || langKey === "typescript"
+    || langKey === "ts"
+  ) {
+    let lexerState = { inMultiComment: false, inTemplateLiteral: false };
+    for (let index = 0; index < lines.length; index += 1) {
+      const rawLine = lines[index] ?? "";
+      if (index === 0 && rawLine.trim().startsWith("#!")) {
+        retainedEntries.push([1, rawLine.trim()]);
+        continue;
+      }
+      const result = stripJsTsCommentsFromLine(rawLine, lexerState);
+      lexerState = {
+        inMultiComment: result.inMultiComment,
+        inTemplateLiteral: result.inTemplateLiteral,
+      };
+      const normalized = normalizeRetainedLineIndentation(result.text, preserveIndent).replace(/[ \t]+$/g, "");
+      if (normalized) {
+        retainedEntries.push([index + 1, normalized]);
+      }
+    }
+    const compressedLines = retainedEntries.map(([sourceLineNumber, text], outputIndex) =>
+      buildCompressedLineEntry(text, sourceLineNumber, outputIndex + 1),
+    );
+    const sourceLineCount = countLogicalLines(source);
+    const sourceStartLineNumber = compressedLines[0]?.source_line_number ?? 0;
+    const sourceEndLineNumber = compressedLines[compressedLines.length - 1]?.source_line_number ?? 0;
+    return {
+      language_id: langKey,
+      source_line_count: sourceLineCount,
+      source_start_line_number: sourceStartLineNumber,
+      source_end_line_number: sourceEndLineNumber,
+      source_line_range: [sourceStartLineNumber, sourceEndLineNumber],
+      compressed_line_count: compressedLines.length,
+      removed_line_count: Math.max(sourceLineCount - compressedLines.length, 0),
+      compressed_lines: compressedLines,
+      compressed_source_text: formatCompressedSourceText(compressedLines),
+    };
+  }
 
   let inMultiComment = false;
   const multiCommentStart = spec.multiCommentStart;

@@ -19,7 +19,7 @@ import {
 import { countFilesMetrics, formatPackSummary } from "./token-counter.js";
 import { compressFiles } from "./compress-files.js";
 import { searchConstructsInFiles } from "./find-constructs.js";
-import { generateMarkdown } from "./generate-markdown.js";
+import { generateCompactReferencesMarkdown, generateMarkdown } from "./generate-markdown.js";
 import {
   STATIC_CHECK_EXT_TO_LANG,
   buildStaticCheckEntryIdentity,
@@ -57,7 +57,21 @@ export const EXCLUDED_DIRS = new Set<string>();
  * @brief Lists source-file extensions accepted by collection and tool workflows.
  * @details Derived from static-check language support so every collected source file can be mapped to a canonical language. Membership checks are O(1).
  */
-export const SUPPORTED_EXTENSIONS = new Set(Object.keys(STATIC_CHECK_EXT_TO_LANG));
+export const SUPPORTED_EXTENSIONS = new Set([
+  ...Object.keys(STATIC_CHECK_EXT_TO_LANG),
+  ".h",
+  ".hpp",
+  ".cc",
+  ".cxx",
+  ".tsx",
+  ".jsx",
+  ".cjs",
+  ".mts",
+  ".cts",
+  ".exs",
+  ".bash",
+  ".zsh",
+]);
 
 /**
  * @brief Creates a successful tool result payload.
@@ -341,11 +355,23 @@ export function runReferences(projectBase: string, config?: UseReqConfig, verbos
     writeNoSourcePlaceholderDocument(base, effectiveConfig, "REFERENCES.md");
     return ok("success\n");
   }
+  const [resolvedBase, srcDirs] = resolveProjectSrcDirs(base, effectiveConfig);
+  const files = collectSourceFiles(srcDirs, resolvedBase);
+  if (files.length === 0) {
+    writeNoSourcePlaceholderDocument(base, effectiveConfig, "REFERENCES.md");
+    return ok("success\n");
+  }
   const docsDir = effectiveConfig["docs-dir"].replace(/[/\\]+$/, "");
   const referencesPath = path.join(base, docsDir, "REFERENCES.md");
-  const summarizeResult = runSummarize(base, effectiveConfig, verbose);
-  fs.writeFileSync(referencesPath, summarizeResult.stdout, "utf8");
-  return ok("success\n");
+  const requirementsPath = path.join(base, docsDir, "REQUIREMENTS.md");
+  try {
+    const filesStructure = formatFilesStructureMarkdown(files, resolvedBase);
+    const compactMarkdown = generateCompactReferencesMarkdown(files, verbose, resolvedBase, requirementsPath);
+    fs.writeFileSync(referencesPath, `${filesStructure}\n\n${compactMarkdown}\n`, "utf8");
+    return ok("success\n");
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error), 1);
+  }
 }
 
 /**

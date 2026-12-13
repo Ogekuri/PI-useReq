@@ -164,31 +164,16 @@ function normalizeAgentFinalOutputCommands(value: unknown): AgentFinalOutputComm
  * @return {string} The extracted JSON object substring when exactly one exists; otherwise the trimmed input text unchanged.
  * @satisfies REQ-710, REQ-711
  */
+function isFinalOutputCandidateShape(value: Record<string, unknown>): boolean {
+  return "result" in value && "summary" in value && "next_commands" in value;
+}
+
 function extractFinalOutputJsonObject(agentOutputText: string): string {
   const trimmed = agentOutputText.trim();
-  const candidates: string[] = [];
-  let insideString = false;
-  let escapedCharacter = false;
+  const candidates: Array<{ raw: string; parsed: Record<string, unknown> }> = [];
   let index = 0;
   while (index < trimmed.length) {
-    const character = trimmed[index];
-    if (insideString) {
-      if (escapedCharacter) {
-        escapedCharacter = false;
-      } else if (character === "\\") {
-        escapedCharacter = true;
-      } else if (character === '"') {
-        insideString = false;
-      }
-      index += 1;
-      continue;
-    }
-    if (character === '"') {
-      insideString = true;
-      index += 1;
-      continue;
-    }
-    if (character !== "{") {
+    if (trimmed[index] !== "{") {
       index += 1;
       continue;
     }
@@ -237,11 +222,20 @@ function extractFinalOutputJsonObject(agentOutputText: string): string {
       parsedCandidate = undefined;
     }
     if (isPlainJsonObject(parsedCandidate)) {
-      candidates.push(candidate);
+      candidates.push({ raw: candidate, parsed: parsedCandidate });
+      index = candidateEnd + 1;
+    } else {
+      index += 1;
     }
-    index = candidateEnd + 1;
   }
-  return candidates.length === 1 ? candidates[0] : trimmed;
+  if (candidates.length === 1) {
+    return candidates[0]!.raw;
+  }
+  const finalOutputCandidates = candidates.filter((entry) => isFinalOutputCandidateShape(entry.parsed));
+  if (finalOutputCandidates.length === 1) {
+    return finalOutputCandidates[0]!.raw;
+  }
+  return trimmed;
 }
 
 /**

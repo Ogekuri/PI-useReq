@@ -92,38 +92,58 @@ const PI_DEV_SOURCE_PROMPT_PATH = "pi.dev-src/pi-mono";
  */
 const PI_DEV_SOURCE_ROOT_PROMPT_PATH = "pi.dev-src";
 /**
- * @brief Defines the injected pi.dev governance guidance block.
- * @details The block requires read-only handling for documentation and pi client sources, mandatory read-only pi CLI client reference usage plus source-of-truth handling for new implementations, source-code modifications, and bug fixes, coding-agent-document review, coding-agent-document compliance, optional manifest-referenced document handling, and pi client source validation for ambiguous or bug-fix interface work. Construction happens once at module load. Access complexity is O(1).
- * @satisfies CTN-017, CTN-023, CTN-024, REQ-033, REQ-034, REQ-108, REQ-273, REQ-274, REQ-275, REQ-378
+ * @brief Resolves the active pi CLI client source directory path inside one project root.
+ * @details Prefers `pi.dev-src/pi` when that directory exists under `projectBase` and falls back to `pi.dev-src/pi-mono` otherwise. Runtime is O(1).
+ * @param[in] projectBase {string} Absolute project root.
+ * @return {string} Repository-relative pi client source path.
+ * @satisfies REQ-962
  */
-const PI_DEV_CONFORMANCE_BLOCK = [
-  "- Treat every path under `docs/` as read-only; do NOT modify "
-    + "any documentation file, including those under `docs/pi.dev/`.",
-  "- Treat every path under `pi.dev-src/` as read-only; do NOT modify "
-    + `\`${PI_DEV_SOURCE_PROMPT_PATH}\` or any other pi client source.`,
-  `- Every file under \`${PI_DEV_SOURCE_ROOT_PROMPT_PATH}/\` is a pi CLI client `
-    + "source: it MAY and MUST be used as read-only reference material "
-    + "during analysis, implementation, verification, and bug fixing.",
-  `- Treat \`${PI_DEV_SOURCE_ROOT_PROMPT_PATH}/\` as the source-of-truth (SoT) `
-    + "for new implementations, source-code modifications, and bug fixes; "
-    + "derive pi-client-facing behavior from it without modifying it "
-    + "in any way.",
-  "- If the task creates or modifies software that interfaces with the "
-    + `pi.dev CLI, review \`${PI_DEV_CODING_AGENT_DOCS_PROMPT_PATH}/\` `
-    + "before analysis, implementation, verification, or bug fixing.",
-  `- Treat \`${PI_DEV_CODING_AGENT_DOCS_PROMPT_PATH}/\` as the `
-    + "authoritative read-only interface contract; new or modified "
-    + "pi.dev CLI integrations MUST comply with the APIs they describe.",
-  `- If \`${PI_DEV_CODING_AGENT_DOCS_PROMPT_PATH}/\` guidance is `
-    + "ambiguous for extension-to-pi-client interface behavior, validate "
-    + `the produced source code by analyzing \`${PI_DEV_SOURCE_PROMPT_PATH}\`.`,
-  "- For bug fixes or problem resolution influenced by extension-to-pi-client "
-    + "interface implementations, validate the produced source code by "
-    + `analyzing \`${PI_DEV_SOURCE_PROMPT_PATH}\`.`,
-  `- If \`${PI_DEV_MANIFEST_PROMPT_PATH}\` exists under \`${PI_DEV_DOCS_PROMPT_PATH}/\`, `
-    + "treat every document path it references as part of the read-only "
-    + "interface contract.",
-].join("\n");
+function resolvePiDevSourcePromptPath(projectBase: string): string {
+  const modernPath = path.join(projectBase, "pi.dev-src", "pi");
+  if (fs.existsSync(modernPath) && fs.statSync(modernPath).isDirectory()) {
+    return "pi.dev-src/pi";
+  }
+  return PI_DEV_SOURCE_PROMPT_PATH;
+}
+
+/**
+ * @brief Builds the injected pi.dev governance guidance block for one project root.
+ * @details Scopes the read-only documentation mandate strictly to `docs/pi.dev/` so projects storing their own SRS under `docs/` stay unblocked, and references the resolved pi client source path (`pi.dev-src/pi` when present, else `pi.dev-src/pi-mono`). Runtime is O(1).
+ * @param[in] projectBase {string} Absolute project root.
+ * @return {string} Markdown bullet block.
+ * @satisfies CTN-017, CTN-023, CTN-024, REQ-033, REQ-034, REQ-108, REQ-273, REQ-274, REQ-275, REQ-378, REQ-962
+ */
+function formatPiDevConformanceBlock(projectBase: string): string {
+  const piDevSourcePath = resolvePiDevSourcePromptPath(projectBase);
+  return [
+    `- Treat every path under \`${PI_DEV_DOCS_PROMPT_PATH}/\` as read-only; do NOT modify `
+      + `any documentation file under \`${PI_DEV_DOCS_PROMPT_PATH}/\`.`,
+    "- Treat every path under `pi.dev-src/` as read-only; do NOT modify "
+      + `\`${piDevSourcePath}\` or any other pi client source.`,
+    `- Every file under \`${PI_DEV_SOURCE_ROOT_PROMPT_PATH}/\` is a pi CLI client `
+      + "source: it MAY and MUST be used as read-only reference material "
+      + "during analysis, implementation, verification, and bug fixing.",
+    `- Treat \`${PI_DEV_SOURCE_ROOT_PROMPT_PATH}/\` as the source-of-truth (SoT) `
+      + "for new implementations, source-code modifications, and bug fixes; "
+      + "derive pi-client-facing behavior from it without modifying it "
+      + "in any way.",
+    "- If the task creates or modifies software that interfaces with the "
+      + `pi.dev CLI, review \`${PI_DEV_CODING_AGENT_DOCS_PROMPT_PATH}/\` `
+      + "before analysis, implementation, verification, or bug fixing.",
+    `- Treat \`${PI_DEV_CODING_AGENT_DOCS_PROMPT_PATH}/\` as the `
+      + "authoritative read-only interface contract; new or modified "
+      + "pi.dev CLI integrations MUST comply with the APIs they describe.",
+    `- If \`${PI_DEV_CODING_AGENT_DOCS_PROMPT_PATH}/\` guidance is `
+      + "ambiguous for extension-to-pi-client interface behavior, validate "
+      + `the produced source code by analyzing \`${piDevSourcePath}\`.`,
+    "- For bug fixes or problem resolution influenced by extension-to-pi-client "
+      + "interface implementations, validate the produced source code by "
+      + `analyzing \`${piDevSourcePath}\`.`,
+    `- If \`${PI_DEV_MANIFEST_PROMPT_PATH}\` exists under \`${PI_DEV_DOCS_PROMPT_PATH}/\`, `
+      + "treat every document path it references as part of the read-only "
+      + "interface contract.",
+  ].join("\n");
+}
 
 /**
  * @brief Builds the conditional pi.dev governance block for one rendered prompt.
@@ -131,7 +151,7 @@ const PI_DEV_CONFORMANCE_BLOCK = [
  * @param[in] promptName {string} Bundled prompt identifier.
  * @param[in] projectBase {string} Absolute project root used for coding-agent-docs directory existence checks.
  * @return {string} Markdown bullet block or the empty string when injection is not applicable.
- * @satisfies CTN-023, CTN-024, REQ-032, REQ-033, REQ-034, REQ-108, REQ-273, REQ-274, REQ-275, REQ-378
+ * @satisfies CTN-023, CTN-024, REQ-032, REQ-033, REQ-034, REQ-108, REQ-273, REQ-274, REQ-275, REQ-378, REQ-962
  */
 function buildPiDevConformanceBlock(promptName: string, projectBase: string): string {
   if (!PI_DEV_AWARE_PROMPT_NAMES.has(promptName)) {
@@ -141,7 +161,7 @@ function buildPiDevConformanceBlock(promptName: string, projectBase: string): st
   if (!fs.existsSync(codingAgentDocsPath) || !fs.statSync(codingAgentDocsPath).isDirectory()) {
     return "";
   }
-  return PI_DEV_CONFORMANCE_BLOCK;
+  return formatPiDevConformanceBlock(projectBase);
 }
 
 /**
@@ -192,27 +212,49 @@ export function resolvePromptCommandFlowKind(workflowState: PiUsereqWorkflowStat
 }
 
 /**
+ * @brief Computes a backtick fence strictly longer than any backtick run in `content`.
+ * @details Guarantees injected markdown files containing four or more consecutive backticks cannot break out of their enclosing code fence. Runtime is O(n) in content length.
+ * @param[in] content {string} Raw document content.
+ * @return {string} Backtick fence of length at least 4.
+ * @satisfies REQ-330
+ */
+function computeSafeBacktickFence(content: string): string {
+  let maxRun = 3;
+  for (const match of content.matchAll(/`+/g)) {
+    if (match[0].length > maxRun) {
+      maxRun = match[0].length;
+    }
+  }
+  return "`".repeat(maxRun + 1);
+}
+
+/**
  * @brief Builds the markdown block that replaces the `%%CONTEXT_FILES%%` prompt token.
- * @details Iterates the documented `REQUIREMENTS.md`, `REFERENCES.md`, `WORKFLOW.md` order, skips disabled flags and missing files without error, and renders each remaining file as a file-name heading, an HTML `<file name="<docs-dir>/<filename>">` reference with `%%DOC_PATH%%` pre-substituted, and the raw file content inside four-backtick `markdown` fences. Runtime is O(n) in aggregate context-file size. Side effects are limited to filesystem reads.
- * @param[in] projectBase {string} Absolute project root used to resolve the configured docs directory.
+ * @details Iterates the documented `REQUIREMENTS.md`, `REFERENCES.md`, `WORKFLOW.md` order from the active execution `contextPath` (omitting `REFERENCES.md` and `WORKFLOW.md` for `write`), skips disabled flags and missing files without error, and renders each file as a heading, `<file name="<docs-dir>/<filename>">`, content inside a dynamic backtick `markdown` fence, and a closing `</file>` tag. Runtime is O(n) in aggregate context-file size.
+ * @param[in] contextPath {string} Absolute active execution path used to resolve the configured docs directory.
  * @param[in] config {UseReqConfig} Effective project configuration supplying the docs directory and context-file flags.
+ * @param[in] promptName {string} Bundled prompt identifier used for prompt-scoped relevance filtering.
  * @return {string} Rendered markdown block, or the empty string when no enabled context file exists.
  * @satisfies REQ-329, REQ-330, REQ-331, REQ-332
  */
-function buildContextFilesBlock(projectBase: string, config: UseReqConfig): string {
+function buildContextFilesBlock(contextPath: string, config: UseReqConfig, promptName = ""): string {
   const normalizedDocsDir = normalizeRelativeDirContract(config["docs-dir"]) || DEFAULT_DOCS_DIR;
   const sections: string[] = [];
   for (const { flagKey, fileName } of CONTEXT_FILE_DESCRIPTORS) {
     if (!config[flagKey]) {
       continue;
     }
-    const filePath = path.join(projectBase, normalizedDocsDir, fileName);
+    if (promptName === "write" && fileName !== "REQUIREMENTS.md") {
+      continue;
+    }
+    const filePath = path.join(contextPath, normalizedDocsDir, fileName);
     if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
       continue;
     }
     const content = fs.readFileSync(filePath, "utf8");
+    const fence = computeSafeBacktickFence(content);
     sections.push(
-      `### ${fileName}\n\n<file name="${normalizedDocsDir}/${fileName}">\n\`\`\`\`markdown\n${content}\n\`\`\`\``,
+      `### ${fileName}\n\n<file name="${normalizedDocsDir}/${fileName}">\n${fence}markdown\n${content}\n${fence}\n</file>`,
     );
   }
   return sections.join("\n\n");
@@ -234,19 +276,26 @@ export function adaptPromptForInternalTools(text: string): string {
 }
 
 /**
- * @brief Applies literal placeholder replacements to bundled prompt markdown.
- * @details Replaces every placeholder token using split/join semantics so all occurrences are updated without regex escaping. Time complexity O(t*n) where t is replacement count and n is prompt length.
+ * @brief Applies single-pass literal placeholder replacements to bundled prompt markdown.
+ * @details Scans `%%[A-Z0-9_]+%%` tokens in one pass so replacement values containing literal placeholder text are never re-expanded by subsequent entries. Time complexity is O(n) in prompt length.
  * @param[in] text {string} Prompt markdown containing placeholder tokens.
  * @param[in] replacements {Record<string, string>} Token-to-value map.
- * @return {string} Prompt markdown with all placeholder tokens expanded.
+ * @return {string} Prompt markdown with all mapped placeholder tokens expanded once.
  * @satisfies REQ-002
  */
 export function applyReplacements(text: string, replacements: Record<string, string>): string {
-  let updated = text;
-  for (const [token, replacement] of Object.entries(replacements)) {
-    updated = updated.split(token).join(replacement);
+  const keys = Object.keys(replacements);
+  if (keys.length === 0) {
+    return text;
   }
-  return updated;
+  const pattern = new RegExp(
+    keys
+      .sort((left, right) => right.length - left.length)
+      .map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join("|"),
+    "g",
+  );
+  return text.replace(pattern, (matched) => replacements[matched] ?? matched);
 }
 
 /**
@@ -378,8 +427,10 @@ export function renderPrompt(
 ): string {
   const contextPath = executionPlan?.contextPath ?? projectBase;
   const prompt = readBundledPrompt(promptName);
-  const replacements = {
-    ...buildPromptReplacements(promptName, args, projectBase, contextPath, config),
+  const templateReplacements = {
+    ...buildPromptReplacementPaths(projectBase, contextPath, config),
+    "%%PROMPT%%": promptName,
+    "%%PIUSEREQVERSION%%": getInstallationPackageMetadata().version,
     "%%COMMIT%%": renderBundledCommitInstruction(
       promptName,
       args,
@@ -388,9 +439,9 @@ export function renderPrompt(
       config,
     ),
   };
-  const rendered = applyReplacements(prompt, replacements);
+  const renderedTemplate = applyReplacements(prompt, templateReplacements);
   const withExecutionBlock = injectPromptExecutionBlock(
-    rendered,
+    renderedTemplate,
     promptName as PromptCommandName,
     executionPlan,
   );
@@ -400,8 +451,11 @@ export function renderPrompt(
     projectBase,
   );
   const adapted = adaptPromptForInternalTools(withPiDevConformance);
-  const contextFilesBlock = flowKind === "new" ? buildContextFilesBlock(projectBase, config) : "";
-  return adapted.split("%%CONTEXT_FILES%%").join(contextFilesBlock);
+  const contextFilesBlock = flowKind === "new" ? buildContextFilesBlock(contextPath, config, promptName) : "";
+  return applyReplacements(adapted, {
+    "%%ARGS%%": args,
+    "%%CONTEXT_FILES%%": contextFilesBlock,
+  });
 }
 
 /**
@@ -441,7 +495,7 @@ export function renderPromptCommandSummary(
     .join(", ");
   const totalContextTokens = contextFileSizes ? sumEnabledContextFileTokens(config, contextFileSizes) : 0;
   const contextFiles = (contextSegments || "none")
-    + (contextSegments && totalContextTokens > 0
+    + (flowKind === "new" && contextSegments && totalContextTokens > 0
       ? ` ${computeContextOccupancyFacts(totalContextTokens, maxContextTokens).suffix}`
       : "");
   const enabledLanguages = DEFAULT_STATIC_CHECK_LANGUAGES

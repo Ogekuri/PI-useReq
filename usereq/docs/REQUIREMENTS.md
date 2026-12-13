@@ -1,7 +1,7 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.215"
+version: "0.0.216"
 date: "2026-12-13"
 author: "OpenAI Codex"
 scope:
@@ -98,6 +98,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **DES-048**: MUST implement dedicated `req-wtd` worktree-disposal orchestration in `src/core/req-wtd-command.ts`, reusing shared base-path restoration helpers without starting an LLM session or creating a worktree.
 - **DES-049**: MUST implement dedicated `req-audit` static-checker installation auditing in `src/core/req-audit-command.ts` outside `src/index.ts` business logic without starting an LLM session or creating a worktree.
 - **DES-050**: MUST implement bundled prompt YAML front-matter parsing, body-heading extraction, and command-description fallback resolution in `src/core/prompt-front-matter.ts` outside `src/index.ts` business logic.
+- **DES-051**: MUST implement the SRS-native `req-srs-lookup`, `req-trace`, `req-srs-lint`, and `req-test` agent tools in `src/core/srs-tools.ts` outside `src/index.ts` business logic.
+- **DES-052**: MUST implement dedicated non-agentic `req-renumber` ID-renumbering, `@satisfies` synchronization, `REFERENCES.md` refresh, and guarded commit orchestration in `src/core/req-renumber-command.ts` without starting an LLM session or creating a worktree.
 - **DES-004**: MUST implement modular static-check execution through debug-capable `StaticCheckBase` and user-facing `StaticCheckCommand`, selected by `dispatchStaticCheckForFile`.
 - **DES-005**: MUST centralize project file collection, token counting, summary generation, reference-file generation, compression, construct search, and static-check execution in `src/core/tool-runner.ts`.
 - **DES-006**: MUST reuse shared markdown and text renderers for CLI and agent-tool compression plus construct-search outputs, preserving source-leading tabs in emitted excerpts instead of dedicated agent-tool JSON payload builders.
@@ -140,7 +142,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 
 ### 3.2 Functions
 - **REQ-001**: MUST access bundled prompts, git execution instructions, templates, and guidelines from `<installation-path>/resources` without requiring user-home resource copies before prompt or tool execution.
-- **REQ-002**: MUST replace `%%DOC_PATH%%`, `%%GUIDELINES_*%%`, `%%TEMPLATE_PATH%%`, `%%SRC_PATHS%%`, and `%%TEST_PATH%%` when rendering prompts.
+- **REQ-002**: MUST replace `%%DOC_PATH%%`, `%%GUIDELINES_*%%`, `%%TEMPLATE_PATH%%`, `%%SRC_PATHS%%`, and `%%TEST_PATH%%` via single-pass substitution before splicing `%%ARGS%%` so substituted arguments are never re-expanded or rewritten.
 - **REQ-266**: MUST replace `%%PROJECT_BASE%%`, `%%CONTEXT_PATH%%`, `%%INSTALLATION_PATH%%`, `%%CONFIG_PATH%%`, and `%%ARGS%%` when rendering prompts.
 - **REQ-003**: MUST rewrite legacy `req --...` prompt text references to surviving internal tool names and slash-command-owned runtime behaviors.
 - **REQ-004**: MUST register bundled prompt-backed `req-<prompt>` commands using the YAML front-matter `description` scalar as command description, run prompt preflight/worktree orchestration, and send rendered prompt content as a user message.
@@ -155,13 +157,13 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-214**: MUST preprocess bundled `git_commit.md` and `git_read-only.md` with the same runtime token-replacement rules used for prompts before injecting them through `%%COMMIT%%`.
 - **REQ-005**: MUST expose `req-files-tokens`, `req-files-summarize`, `req-files-compress`, and `req-files-search` only through agent-tool registration.
 - **REQ-044**: MUST expose `req-summarize`, `req-references`, `req-compress`, `req-search`, `req-tokens`, `req-files-static-check`, and `req-static-check` only through agent-tool registration.
-- **REQ-293**: MUST make `req-references` scan configured `src-dir` files, generate the same file-structure-plus-summary markdown as `req-summarize`, and overwrite `<base-path>/<docs-dir>/REFERENCES.md`.
+- **REQ-293**: MUST make `req-references` scan configured `src-dir` files, generate compact per-file reference markdown (omitting `@details` and duplicate tables) plus a `## Requirement Traceability Index`, and overwrite `<base-path>/<docs-dir>/REFERENCES.md`.
 - **REQ-294**: MUST make `req-references` return `success` through `content[0].text` after `REFERENCES.md` is overwritten and MUST NOT return generated reference markdown to the LLM.
 - **REQ-295**: MUST make `req-references` return `error: <diagnostic>` through `content[0].text` when source discovery, markdown generation, or `REFERENCES.md` writing fails.
 - **REQ-296**: MUST preserve `req-references` `details` as `execution` metadata only, with numeric `code` and optional normalized residual diagnostics.
 - **REQ-297**: MUST register `req-references` with machine-oriented descriptions describing configured `src-dir` plus `docs-dir` scope, overwrite behavior, status-only text contract, and stable failure conditions.
 - **REQ-735**: MUST prefix every extension-owned agent-tool name with `req-` so registered tool names stay unique and collision-free against embedded and third-party pi CLI tools.
-- **REQ-736**: MUST register the configurable custom-tool inventory as exactly `req-files-tokens`, `req-files-summarize`, `req-files-compress`, `req-files-search`, `req-summarize`, `req-references`, `req-compress`, `req-search`, `req-tokens`, `req-files-static-check`, `req-static-check`, and `req-result-json-validator`.
+- **REQ-736**: MUST register the configurable custom-tool inventory as exactly `req-files-tokens`, `req-files-summarize`, `req-files-compress`, `req-files-search`, `req-summarize`, `req-references`, `req-compress`, `req-search`, `req-tokens`, `req-files-static-check`, `req-static-check`, `req-result-json-validator`, `req-srs-lookup`, `req-trace`, `req-srs-lint`, and `req-test`.
 - **REQ-737**: MUST keep the `req-references` agent tool and the dedicated `req-references` slash command as distinct registrations that share the name across separate command and tool registries.
 - **REQ-046**: MUST implement a recording extension API supporting `registerCommand`, `registerTool`, `on`, `getAllTools`, `getActiveTools`, `setActiveTools`, and `sendUserMessage`, and preserve stable registration order in serialized snapshots.
 - **REQ-047**: MUST implement a recording command context UI supporting `select`, `input`, `notify`, `setStatus`, and `setEditorText`, and serialize queued inputs plus emitted UI side effects.
@@ -406,7 +408,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-173**: MUST optimize every affected agent-tool response by reusing Python-compatible monolithic renderer structure, preserving source-leading tabs in source-derived text, and omitting mirrored JSON bodies, duplicate facts, and caller-known request echoes.
 - **REQ-010**: MUST count tokens with `js-tiktoken` `cl100k_base`, count characters and lines, and make `req-files-tokens` return the Python-compatible pack-summary text through `content[0].text`.
 - **REQ-011**: MUST make `req-files-summarize` analyze supported source files and return the Python-compatible summary markdown through `content[0].text`.
-- **REQ-012**: MUST compress supported source files by removing comments and blank lines, preserving full indentation for Python, Haskell, and Elixir, preserving leading-tab indentation for other languages, and prefixing every retained line with its original source line number.
+- **REQ-012**: MUST compress supported source files by removing comments and blank lines without corrupting JS/TS regex or multi-line template literals, preserving indentation per language rules, and prefixing every retained line with its original source line number.
 - **REQ-013**: MUST search explicit files by tag filter and name regex, then return Python-compatible markdown matches with signatures, line ranges, Doxygen bullets, and as-is code excerpts.
 - **REQ-014**: MUST make `req-summarize` scan configured `src-dir` files and return the Python-compatible file-structure-plus-summary markdown through `content[0].text`.
 - **REQ-015**: MUST make CLI project-scope compression scan configured `src-dir` files and emit Python-compatible compressed markdown blocks for every supported file.
@@ -521,8 +523,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-326**: MUST add a top-level `Context Files` row to the `pi-usereq` menu between `Unit tests directory` and `Auto git commit`.
 - **REQ-327**: MUST expose a `Context Files` submenu with separate enable toggles for `REQUIREMENTS.md`, `REFERENCES.md`, and `WORKFLOW.md` in that order.
 - **REQ-328**: MUST persist `context-files-requirements`, `context-files-references`, and `context-files-workflow` as boolean flags in global configuration, each defaulting to enabled.
-- **REQ-329**: MUST replace the `%%CONTEXT_FILES%%` prompt token with one markdown section per enabled context file in the order `REQUIREMENTS.md`, `REFERENCES.md`, `WORKFLOW.md` only when the command resolves a `new` agentic flow.
-- **REQ-330**: MUST render each `%%CONTEXT_FILES%%` section as the file-name heading, an HTML `<file name="<docs-dir>/<filename>">` reference with `%%DOC_PATH%%` pre-substituted, and the raw file content inside four-backtick `markdown` fences.
+- **REQ-329**: MUST replace `%%CONTEXT_FILES%%` from the active execution context path in `REQUIREMENTS.md`, `REFERENCES.md`, `WORKFLOW.md` order on `new` flows only, omitting `REFERENCES.md` and `WORKFLOW.md` for `write`.
+- **REQ-330**: MUST render each `%%CONTEXT_FILES%%` section as the file-name heading, `<file name="<docs-dir>/<filename>">`, raw content inside a backtick `markdown` fence strictly longer than any content fence, and a closing `</file>` tag.
 - **REQ-331**: MUST omit the `%%CONTEXT_FILES%%` section for any disabled flag or missing context file without surfacing an error.
 - **REQ-332**: MUST inject `%%CONTEXT_FILES%%` content verbatim after every other prompt replacement so literal `%%...%%` tokens inside context files are not substituted.
 - **REQ-652**: MUST replace the `%%CONTEXT_FILES%%` token with the empty string when the command resolves a `continue` agentic flow so no context-file content is injected.
@@ -603,8 +605,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-405**: MUST append the occupancy suffix after the last enabled file segment of the top-level `Context Files` summary value.
 - **REQ-406**: MUST compute each `Context Files` submenu row occupancy suffix from that row's measured file token count against the selected model max input context or the documented fallback.
 - **REQ-407**: MUST append the occupancy suffix after the last enabled context-file segment of the command invocation summary `context files` field.
-- **REQ-408**: MUST run a context-occupancy early check in every bundled prompt-backed `req-<prompt>` command after git validation and before worktree preparation and prompt dispatch.
-- **REQ-409**: MUST abort bundled prompt-backed `req-<prompt>` orchestration with workflow state `error` when the early-check enabled context-file token total strictly exceeds the selected model max input context tokens or the documented 1,000,000-token fallback when that max is unknown.
+- **REQ-408**: MUST run a context-occupancy early check in every bundled prompt-backed `req-<prompt>` command on `new` agentic flows after git validation and before worktree preparation, skipping it on `continue` flows where context files are not injected.
+- **REQ-409**: MUST abort `new`-flow prompt orchestration with workflow state `error` when enabled context-file tokens plus supplied prompt/argument/headroom tokens strictly exceed the selected model max input context or the 1,000,000-token fallback.
 - **REQ-410**: MUST surface one early-check error diagnostic listing every enabled existing context file as `name(<chars>c/<tokens>t)`, the aggregate token total, and the occupancy suffix.
 - **REQ-411**: MUST create no worktree and dispatch no prompt message when the context-occupancy early check fails.
 - **REQ-412**: MUST omit a `Context Files` submenu row occupancy suffix when that row's measured file token count is zero.
@@ -670,7 +672,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-586**: MUST NOT execute worktree merge or worktree deletion when the parsed final-output JSON carries `result` equal to `error` or violates the mandatory-field contract.
 - **REQ-587**: MUST park workflow state `error`, retain the worktree, and emit one blocked-gate notification per REQ-796 when the parsed final-output JSON carries `result` equal to `error`.
 - **REQ-588**: MUST park workflow state `error`, retain the worktree, and emit one blocked-gate notification per REQ-796 carrying the JSON-contract diagnostic when the final agent output violates the final-output JSON contract.
-- **REQ-589**: MUST treat a terminal agent run whose final assistant message exposes no text content block as merge-eligible.
+- **REQ-589**: MUST evaluate the merge gate strictly against the inspected assistant text (`finalOutputInspectionText`) and MUST classify empty inspected assistant output as `invalid` rather than merge-eligible.
 - **REQ-590**: MUST render `status:warning` with theme `error` plus terminal blink when supported, matching the `status:error` rendering.
 - **REQ-469**: MUST resolve the notification `%%OUTPUT%%` for completed prompt-end outcomes from the `summary` field of the parsed final-output JSON.
 - **REQ-470**: MUST keep the notification `%%OUTPUT%%` at the raw final agent output for completed prompt-end outcomes whose output parses to no final-output JSON.
@@ -907,8 +909,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-707**: MUST validate every supplied `files` entry as UTF-8 text and MUST report unreadable file entries as failed records without aborting remaining entries.
 - **REQ-708**: MUST keep `req-result-json-validator` `details` limited to `execution` metadata and MUST NOT mirror request echoes or verdict content there.
 - **REQ-709**: MUST register `req-result-json-validator` with a machine-oriented description declaring it the sole validator of the final output JSON message and prohibiting generic JSON format validation.
-- **REQ-710**: MUST perform the final-output extraction deterministically by stripping surrounding non-JSON text and optional markdown code fences around the first balanced top-level JSON object.
-- **REQ-711**: MUST reject final agent outputs containing no JSON object or more than one JSON object with the existing final-output JSON-contract diagnostic.
+- **REQ-710**: MUST extract the final-output JSON object by scanning top-level balanced braces with string escaping active only inside candidate JSON objects, selecting the unique candidate carrying `result`, `summary`, and `next_commands` when auxiliary JSON snippets appear in prose.
+- **REQ-711**: MUST reject final agent outputs containing no valid JSON object or more than one final-output JSON candidate with the existing final-output JSON-contract diagnostic.
 - **REQ-712**: MUST emit one markdown report notification for every terminal agentic prompt-run outcome with a parsed final-output report, including `result` `error` outcomes and `warning` terminal outcomes.
 - **REQ-713**: MUST render every markdown report notification with ANSI escape sequences producing colored terminal output.
 - **REQ-714**: MUST render each `## **<Label>**` markdown report heading with intense-yellow ANSI color.
@@ -932,14 +934,14 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-725**: MUST frame the table with `╭╮╰╯│─┬┴`, the double-line header separator `╞══╪══╡`, and `├──┼──┤` row separators.
 - **REQ-796**: MUST deliver every blocked-gate terminal notification as one `info`-severity UI notification composing the ANSI report printout, one blank line, and the intense-red `ERROR: ` terminal diagnostic, omitting absent parts.
 - **REQ-797**: MUST deliver every `error`-severity notification whose message begins with an `ERROR: ` or `Error: ` marker after leading ANSI escape sequences at `info` severity.
-- **REQ-726**: MUST validate every parsed JSON object against the orchestration final-output mandatory-field contract: `result` exactly `ok` or `error`, `summary` string, and `next_commands` array.
+- **REQ-726**: MUST validate every parsed JSON object against the orchestration final-output contract: `result` in `ok|error`, `summary` string of at most 1010 Unicode code points, `next_commands` array of `{command, text}` objects naming allowed commands, and string types for present optional report fields.
 - **REQ-727**: MUST mark each verdict record with a final-output contract verdict and list every mandatory-field violation with the violated field name and expected domain.
 - **REQ-728**: MUST classify every parsed JSON root that is not an object as final-output contract invalid with one root-type issue in the verdict record.
 - **REQ-729**: MUST wrap each Next-Workflow table `Text` cell at whitespace boundaries into lines of at most the effective `Text` column wrap target, hard-breaking any single word longer than that target across multiple lines.
 - **REQ-730**: MUST render every wrapped `Text` cell line as one physical table row whose remaining cells stay empty.
 - **REQ-731**: MUST compute every Next-Workflow and `/req-continue` table column width from the maximum display width over the header and all rendered cell lines.
 - **REQ-732**: MUST apply the same ANSI markdown colorizer used for the report sections to the rendered Next-Workflow command table text.
-- **REQ-733**: MUST render the `/req-continue` command table with `Continue comand`, `Workflow`, and `Text` columns, one row per captured entry in capture order, framed like the Next-Workflow table.
+- **REQ-733**: MUST render the `/req-continue` command table with `Continue command`, `Workflow`, and `Text` columns, one row per captured entry in capture order, framed like the Next-Workflow table.
 - **REQ-734**: MUST render each `/req-continue` table row with the `/req-continue <ordinal>` command, the uppercase workflow name without the `req-` prefix, and `N/A` for absent input text.
 - **REQ-738**: MUST deliver the captured Next-Workflow command table rendered with the Next-Workflow section table syntax as one UI notification when `req-continue` runs without a parameter.
 - **REQ-739**: MUST make parameter-less `req-continue` execute only the printing operation as exactly one notification without workflow dispatch, workflow-state transition, or Next-Workflow array mutation.
@@ -967,7 +969,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-778**: MUST allow `req-print-result` execution from every workflow state without workflow dispatch, startability gate, workflow-state transition, or captured-state mutation.
 - **REQ-779**: MUST reject `req-print-result` with one deterministic error notification and MUST NOT mutate any captured state when no final-output notification message is retained.
 - **REQ-780**: MUST keep `req-print-result` eligible inside the Next-Workflow array and delegable through its registered `/req-continue` handler.
-- **REQ-781**: MUST resolve the user-request text of the `analyze`, `change`, `check`, `cover`, `fix`, `new`, `readme`, `refactor`, and `write` bundled prompt commands from raw command input before prompt-command execution preparation.
+- **REQ-781**: MUST resolve the user-request text of the `analyze`, `change`, `check`, `cover`, `fix`, `implement`, `new`, `readme`, `refactor`, and `write` bundled prompt commands from raw command input before prompt-command execution preparation.
 - **REQ-782**: MUST replace `%%ARGS%%` with one fixed placeholder stating that the user input no specific request when the command input is empty or whitespace-only.
 - **REQ-783**: MUST treat command input whose first non-whitespace character is `@` as a user-request file reference and MUST load the referenced file content as the `%%ARGS%%` replacement text.
 - **REQ-784**: MUST extract the referenced file path after `@` from one double-quoted span, one single-quoted span, or the entire remaining input, and MUST unescape every `\X` sequence to the literal character `X`.
@@ -1020,6 +1022,25 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-838**: MUST keep persisting workflow-state and elapsed-timer transitions driven on a disposed controller into the process-scoped store so the replacement controller adopts them.
 - **REQ-839**: MUST let the replacement-session controller own live elapsed ticking after a switch-triggered `session_shutdown`, so its terminal transitions are never overwritten by a disposed initiating controller ticker.
 - **REQ-942**: MUST distribute the Google Rust Style Guide as the bundled guideline resource `Google_Rust_Style_Guide.md` under `src/resources/guidelines` and install it under `<installation-path>/resources/guidelines`.
+- **REQ-959**: MUST verify in `verifyPromptCommandClosureArtifacts` that `git status --porcelain` inside the execution worktree has no residual changes (excluding extension-owned debug logs) before merging or deleting the worktree, retaining dirty worktrees in `error`.
+- **REQ-960**: MUST inspect the `git stash pop` exit status after stash-assisted fast-forward merge and return merge failure with a conflict diagnostic while retaining the worktree whenever `stash pop` fails.
+- **REQ-961**: MUST cache resolved runtime git branch names per `cwd` with bounded TTL and invalidation on lifecycle boundaries so high-frequency streaming hooks do not spawn repeated synchronous git subprocesses per token.
+- **REQ-962**: MUST restrict the `PI_DEV_CONFORMANCE_BLOCK` read-only documentation rule to `docs/pi.dev/` rather than all of `docs/` and resolve `pi.dev-src/pi` when present before falling back to `pi.dev-src/pi-mono`.
+- **REQ-963**: MUST extract TypeScript class methods, top-level constants, visibility modifiers, full multi-line signatures, full multi-line ES imports, and unbounded block spans (without fixed 300-line/200-line lookahead caps) in `SourceAnalyzer`.
+- **REQ-964**: MUST anchor `DOXYGEN_TAG_PATTERN` at comment line starts with trailing word boundaries, support nested braces in `@param` types, and extract custom uppercase `<PREFIX>-<DIGITS>` requirement IDs from `@satisfies`.
+- **REQ-965**: MUST include `.h`, `.hpp`, `.tsx`, `.jsx`, `.cjs`, `.mts`, `.cts`, `.cc`, `.cxx`, `.exs`, `.bash`, and `.zsh` in `SUPPORTED_EXTENSIONS` and source language extension maps.
+- **REQ-966**: MUST append a deterministic `## Requirement Traceability Index` section to compact `REFERENCES.md` mapping each requirement ID to implementing `file#symbol (Lstart-end)` pointers and reporting uncovered SRS IDs plus orphan `@satisfies` IDs.
+- **REQ-967**: MUST filter `%%GUIDELINES_FILES%%` to `RFC2119.md` plus style guides matching languages detected in configured `src-dir`, falling back to all enabled languages when no source files exist.
+- **REQ-968**: MUST expose the `req-srs-lookup` agent tool to query `<docs-dir>/REQUIREMENTS.md` by IDs or ID ranges, prefix, section, or text/regex pattern and report the next available ID per prefix.
+- **REQ-969**: MUST expose the `req-trace` agent tool to compute live bidirectional traceability across `REQUIREMENTS.md`, `src-dir` `@satisfies` tags, and `tests-dir` references in `summary`, `full`, `uncovered`, or `orphans` modes.
+- **REQ-970**: MUST expose the `req-srs-lint` agent tool to validate `REQUIREMENTS.md` deterministically for duplicate IDs, forbidden `"shall"`, missing RFC 2119 keywords, >35-word bullets, malformed IDs, and broken internal cross-references.
+- **REQ-971**: MUST expose the `req-test` agent tool to execute project unit tests (auto-detected or explicit command/pattern) with a finite timeout and bounded output truncation.
+- **REQ-972**: MUST register `req-renumber` as a dedicated non-agentic extension command outside `PROMPT_COMMAND_NAMES` that renumbers each requirement prefix independently in document order, atomically updates internal cross-references and `@satisfies` tags in `src-dir`/`tests-dir`, refreshes `REFERENCES.md`, and commits when `AUTO_GIT_COMMIT=enable`.
+- **REQ-973**: MUST keep `req-renumber` eligible inside the Next-Workflow array and delegable through `/req-continue`.
+- **REQ-974**: MUST dispatch at most one bounded automatic JSON-repair follow-up turn (`deliverAs: "followUp"`) when a completed agentic prompt run produces `invalid` final-output JSON before parking the worktree in `error`.
+- **REQ-975**: MUST substitute `%%PROMPT%%` identically to `%%PROMT%%` in `pi-notify` command and Pushover templates.
+- **REQ-976**: MUST forward `resolvedLevel` rather than raw `level` when `notifyContextSafely` enqueues a deferred notification after a stale-context error.
+- **REQ-977**: MUST emit grammatically valid static-check-specific wording in `NO_SOURCE_STATIC_CHECK_RESULT` (`returns SUCCESS` without reference-extraction copy-paste).
 
 ## 4. Test Requirements
 - **TST-172**: MUST execute automated tests using repository-owned fixtures and test doubles without requiring an installed Python interpreter, external req application, or upstream source checkout.
@@ -1319,7 +1340,19 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-298**: MUST verify the static-check activation pre-flight audit resolves every configured multi-language checker executable as installed before any dispatch scenario executes.
 - **TST-299**: MUST verify project static-check over the activation fixture activates every configured checker of every language across per-file, scan-by-dir, scan-by-crate, and scan-by-config dispatch modes with complete external-command coverage.
 - **TST-300**: MUST verify explicit-file static-check over the activation fixture activates every configured checker entry of each targeted file language once per file with complete external-command coverage.
-- **TST-308**: MUST verify the bundled `Google_Rust_Style_Guide.md` guideline resource is readable from the installation path and enumerated by prompt guideline replacement.
+- **TST-308**: MUST verify the bundled `Google_Rust_Style_Guide.md` guideline resource is readable from the installation path and enumerated by prompt guideline replacement when Rust is in scope or no source files exist.
+- **TST-317**: MUST verify `resolvePromptCommandMergeGate` rejects empty inspected output as `invalid` and `handleExtensionStatusEvent` evaluates `finalOutputInspectionText` rather than empty `agentEndOutputText`.
+- **TST-318**: MUST verify worktree closure rejects dirty worktrees before merge/deletion and surfaces `git stash pop` conflicts as merge failures retaining the worktree.
+- **TST-319**: MUST verify runtime git branch caching avoids redundant git subprocess spawns across repeated status renders and honors explicit invalidation.
+- **TST-320**: MUST verify `compressSourceDetailed` preserves JS/TS regex literals containing `/*` or `//` and multi-line template literals without swallowing executable lines.
+- **TST-321**: MUST verify `renderPrompt` applies single-pass placeholder replacement (preventing `%%ARGS%%` token expansion), closes `<file>` tags with dynamic backtick fences, scopes `PI_DEV_CONFORMANCE_BLOCK` to `docs/pi.dev/`, and filters `%%GUIDELINES_FILES%%` to active project languages.
+- **TST-322**: MUST verify `SourceAnalyzer`, `doxygen-parser`, and compact `runReferences` extract TS methods/constants/visibility/multi-line imports/unbounded blocks, resist backticked `@tag` prose corruption, support extended source extensions, and emit `## Requirement Traceability Index`.
+- **TST-323**: MUST verify `req-srs-lookup`, `req-trace`, `req-srs-lint`, and `req-test` execute deterministically on fixture repositories and register in the configurable custom-tool inventory.
+- **TST-324**: MUST verify non-agentic `/req-renumber` renumbers each prefix independently in document order, updates internal cross-references and `@satisfies` tags collision-free, refreshes `REFERENCES.md`, and commits cleanly.
+- **TST-325**: MUST verify context-occupancy early check skips `continue` flows, incorporates extra prompt/args/headroom tokens on `new` flows, and skips `REFERENCES.md`/`WORKFLOW.md` injection for `write`.
+- **TST-326**: MUST verify `extractFinalOutputJsonObject` ignores stray prose quotes and auxiliary JSON snippets while rejecting multi-final-output texts, and `req-result-json-validator` checks `summary` length, `next_commands` element schema, and optional string fields.
+- **TST-327**: MUST verify `handleExtensionStatusEvent` dispatches at most one bounded JSON-repair follow-up turn for `invalid` completed outputs before parking the worktree in `error`.
+- **TST-328**: MUST verify `implement` resolves `@file`/empty user requests, `/req-continue` renders `Continue command`, `pi-notify` expands `%%PROMPT%%`, and `NO_SOURCE_STATIC_CHECK_RESULT` uses clean static-check wording.
 
 ## 5. Observed Component Model
 

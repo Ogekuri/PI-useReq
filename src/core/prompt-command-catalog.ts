@@ -21,7 +21,6 @@ export const PROMPT_COMMAND_NAMES = [
   "readme",
   "recreate",
   "refactor",
-  "renumber",
   "workflow",
   "write",
 ] as const;

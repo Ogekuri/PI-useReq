@@ -6,7 +6,14 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { SourceAnalyzer, formatMarkdown } from "./source-analyzer.js";
+import {
+  SourceAnalyzer,
+  buildRequirementTraceabilityIndex,
+  extractFileTraceEntries,
+  formatCompactMarkdown,
+  formatMarkdown,
+  type SourceSymbolTraceEntry,
+} from "./source-analyzer.js";
 
 /**
  * @brief Maps filename extensions to analyzer language identifiers.
@@ -16,11 +23,18 @@ const EXT_LANG_MAP: Record<string, string> = {
   ".py": "python",
   ".js": "javascript",
   ".mjs": "javascript",
+  ".cjs": "javascript",
+  ".jsx": "javascript",
   ".ts": "typescript",
+  ".tsx": "typescript",
+  ".mts": "typescript",
+  ".cts": "typescript",
   ".rs": "rust",
   ".go": "go",
   ".c": "c",
   ".cpp": "cpp",
+  ".cc": "cpp",
+  ".cxx": "cpp",
   ".h": "c",
   ".hpp": "cpp",
   ".java": "java",
@@ -31,10 +45,13 @@ const EXT_LANG_MAP: Record<string, string> = {
   ".scala": "scala",
   ".lua": "lua",
   ".sh": "shell",
+  ".bash": "shell",
+  ".zsh": "shell",
   ".pl": "perl",
   ".hs": "haskell",
   ".zig": "zig",
   ".ex": "elixir",
+  ".exs": "elixir",
   ".cs": "csharp",
 };
 
@@ -117,4 +134,92 @@ export function generateMarkdown(filePaths: string[], verbose = false, outputBas
   }
   if (verbose) console.error(`\n  Processed: ${okCount} ok, ${failCount} failed`);
   return markdownParts.join("\n\n---\n\n");
+}
+
+/**
+ * @brief Collects symbol-to-requirement traceability entries across explicit source files.
+ * @details Reuses `SourceAnalyzer` to analyze and enrich every supported source file and returns the combined traceability entries for `REFERENCES.md` and `req-trace`. Runtime is O(F + S).
+ * @param[in] filePaths {string[]} Explicit source file paths to analyze.
+ * @param[in] outputBase {string | undefined} Optional project base used to normalize displayed file paths.
+ * @return {SourceSymbolTraceEntry[]} Combined symbol traceability records.
+ * @satisfies REQ-966, REQ-969
+ */
+export function collectSourceSymbolTraceability(
+  filePaths: string[],
+  outputBase?: string,
+): SourceSymbolTraceEntry[] {
+  const analyzer = new SourceAnalyzer();
+  const resolvedOutputBase = outputBase ? path.resolve(outputBase) : undefined;
+  const entries: SourceSymbolTraceEntry[] = [];
+  for (const filePath of filePaths) {
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+      continue;
+    }
+    const language = detectLanguage(filePath);
+    if (!language) {
+      continue;
+    }
+    try {
+      const elements = analyzer.analyze(filePath, language);
+      analyzer.enrich(elements, language, filePath);
+      entries.push(...extractFileTraceEntries(elements, formatOutputPath(filePath, resolvedOutputBase)));
+    } catch {
+      // Skip unreadable or unparseable files without aborting traceability collection.
+    }
+  }
+  return entries;
+}
+
+/**
+ * @brief Generates compact reference markdown plus a Requirement Traceability Index for `REFERENCES.md`.
+ * @details Emits one compact symbol table per file (omitting `@details` and duplicate index tables) followed by `## Requirement Traceability Index` mapping requirement IDs to implementing symbols and surfacing uncovered/orphan IDs. Runtime is O(F + S).
+ * @param[in] filePaths {string[]} Source file paths to index.
+ * @param[in] verbose {boolean} When `true`, emit progress diagnostics to stderr.
+ * @param[in] outputBase {string | undefined} Project base for relative display paths.
+ * @param[in] requirementsPath {string | undefined} Optional path to `REQUIREMENTS.md` for uncovered/orphan reporting.
+ * @return {string} Compact reference markdown with traceability index.
+ * @throws {Error} Throws when no valid source files can be processed.
+ * @satisfies REQ-293, REQ-966
+ */
+export function generateCompactReferencesMarkdown(
+  filePaths: string[],
+  verbose = false,
+  outputBase?: string,
+  requirementsPath?: string,
+): string {
+  const analyzer = new SourceAnalyzer();
+  const markdownParts: string[] = [];
+  const allTraceEntries: SourceSymbolTraceEntry[] = [];
+  const resolvedOutputBase = outputBase ? path.resolve(outputBase) : undefined;
+
+  for (const filePath of filePaths) {
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+      continue;
+    }
+    const language = detectLanguage(filePath);
+    if (!language) {
+      continue;
+    }
+    try {
+      const elements = analyzer.analyze(filePath, language);
+      const spec = analyzer.specs[language.toLowerCase().trim().replace(/^\./, "")];
+      analyzer.enrich(elements, language, filePath);
+      const fileContent = fs.readFileSync(filePath, "utf8");
+      const totalLines = fileContent === ""
+        ? 0
+        : fileContent.split(/\r?\n/).length - (fileContent.endsWith("\n") ? 1 : 0);
+      const displayPath = formatOutputPath(filePath, resolvedOutputBase);
+      markdownParts.push(formatCompactMarkdown(elements, displayPath, spec.name, totalLines));
+      allTraceEntries.push(...extractFileTraceEntries(elements, displayPath));
+      if (verbose) console.error(`  OK    ${filePath}`);
+    } catch (error) {
+      if (verbose) console.error(`  FAIL  ${filePath} (${error instanceof Error ? error.message : String(error)})`);
+    }
+  }
+
+  if (markdownParts.length === 0) {
+    throw new Error("No valid source files processed");
+  }
+  const traceIndex = buildRequirementTraceabilityIndex(allTraceEntries, requirementsPath);
+  return `${markdownParts.join("\n\n")}\n\n---\n\n${traceIndex}`;
 }

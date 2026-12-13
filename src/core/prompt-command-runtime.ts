@@ -795,6 +795,7 @@ function verifyPromptCommandSessionTarget(
  */
 function verifyPromptCommandClosureArtifacts(
   plan: PromptCommandExecutionPlan,
+  config?: UseReqConfig,
 ): void {
   if (!plan.worktreePath || !plan.worktreeDir || !plan.worktreeRootPath) {
     return;
@@ -822,6 +823,39 @@ function verifyPromptCommandClosureArtifacts(
     mismatchLines.push(`branch=missing(${plan.branchName})`);
   }
   if (mismatchLines.length === 0) {
+    const worktreeStatus = runCapture(["git", "status", "--porcelain"], normalizedWorktreePath);
+    if (worktreeStatus.error || worktreeStatus.status !== 0) {
+      throw new ReqError(
+        `ERROR: Unable to inspect worktree cleanliness at ${normalizedWorktreePath} before merge.`,
+        1,
+      );
+    }
+    const ignoredPrefixes = new Set<string>();
+    if (config) {
+      const configuredLogPath = path.isAbsolute(config.DEBUG_PROMPTS_LOG_PATH)
+        ? path.normalize(config.DEBUG_PROMPTS_LOG_PATH)
+        : path.resolve(plan.basePath, config.DEBUG_PROMPTS_LOG_PATH);
+      const relativeLogPath = path.relative(normalizedWorktreePath, configuredLogPath);
+      if (relativeLogPath !== "" && !relativeLogPath.startsWith("..") && !path.isAbsolute(relativeLogPath)) {
+        ignoredPrefixes.add(relativeLogPath.split(path.sep).join("/"));
+      }
+    }
+    const dirtyLines = worktreeStatus.stdout
+      .split(/\r?\n/)
+      .map((line) => line.trimEnd())
+      .filter((line) => line !== "")
+      .filter((line) => {
+        const statusPath = (line.slice(3).split(" -> ").at(-1)?.split(path.sep).join("/") ?? "").replace(/\/+$/u, "");
+        return ![...ignoredPrefixes].some(
+          (prefix) => statusPath === prefix || statusPath.startsWith(`${prefix}/`),
+        );
+      });
+    if (dirtyLines.length > 0) {
+      throw new ReqError(
+        `ERROR: Execution worktree ${plan.worktreeDir} contains uncommitted changes; retaining worktree to prevent data loss.`,
+        1,
+      );
+    }
     return;
   }
   throw new ReqError(
@@ -973,11 +1007,6 @@ const PROMPT_REQUIRED_DOCS: Record<PromptCommandName, readonly PromptRequiredDoc
     { fileName: "WORKFLOW.md", promptCommand: "/req-workflow" },
     { fileName: "REFERENCES.md", promptCommand: "/req-references" },
   ],
-  renumber: [
-    { fileName: "REQUIREMENTS.md", promptCommand: "/req-write" },
-    { fileName: "WORKFLOW.md", promptCommand: "/req-workflow" },
-    { fileName: "REFERENCES.md", promptCommand: "/req-references" },
-  ],
   workflow: [],
   write: [],
 };
@@ -1120,8 +1149,8 @@ function finalizePromptCommandMerge(
     ["git", "merge", "--ff-only", plan.branchName],
     plan.basePath,
   );
-  const mergeSucceeded = !mergeResult.error && mergeResult.status === 0;
-  const errorMessage = mergeSucceeded
+  let mergeSucceeded = !mergeResult.error && mergeResult.status === 0;
+  let errorMessage = mergeSucceeded
     ? undefined
     : `Fast-forward merge failed for worktree ${worktreeDir}.`;
   let stashPopStatus: number | null | undefined;
@@ -1129,7 +1158,12 @@ function finalizePromptCommandMerge(
   if (usedStash) {
     const stashPopResult = runCapture(["git", "stash", "pop"], plan.basePath);
     stashPopStatus = stashPopResult.status;
-    if (mergeSucceeded) {
+    const stashPopFailed = Boolean(stashPopResult.error) || stashPopResult.status !== 0;
+    if (stashPopFailed) {
+      mergeSucceeded = false;
+      const stashDetail = stashPopResult.stderr.trim() || stashPopResult.stdout.trim() || "conflict restoring stashed changes";
+      errorMessage = `ERROR: git stash pop failed after merge for worktree ${worktreeDir}: ${stashDetail}`;
+    } else if (mergeSucceeded) {
       warningMessage = "WARNING: Restored base-path changes after merge; base-path is not clean.";
     }
   }
@@ -2063,6 +2097,8 @@ export function preparePromptCommandExecution(
   originalModel?: PromptCommandModelSelection,
   originalThinkingLevel?: string,
   maxContextTokens?: number | undefined,
+  flowKind: "new" | "continue" = "new",
+  extraContextTokens = 0,
 ): PromptCommandExecutionPlan {
   const gitWorktreeEnabled = resolveEffectiveGitWorktreeEnabled(
     config.AUTO_GIT_COMMIT,
@@ -2075,7 +2111,21 @@ export function preparePromptCommandExecution(
     reusedWorktree ? reusedWorktree.basePath : projectBase,
     config,
   );
-  enforceContextOccupancyLimit(config, measureContextFileSizes(projectBase, config), maxContextTokens);
+  if (flowKind === "new") {
+    const effectiveConfigForOccupancy = promptName === "write"
+      ? {
+          ...config,
+          "context-files-references": false,
+          "context-files-workflow": false,
+        }
+      : config;
+    enforceContextOccupancyLimit(
+      effectiveConfigForOccupancy,
+      measureContextFileSizes(projectBase, config),
+      maxContextTokens,
+      extraContextTokens,
+    );
+  }
   const reuseCurrentSessionFile = isUsablePromptSessionFile(currentSessionFile, projectBase);
   setRuntimeGitPath(reusedWorktree ? reusedWorktree.gitRoot : gitPath);
   const runIdentity = reusedWorktree
@@ -2478,7 +2528,7 @@ export async function finalizePromptCommandExecution(
   let activeContext = ctx;
   let verificationErrorMessage: string | undefined;
   try {
-    verifyPromptCommandClosureArtifacts(plan);
+    verifyPromptCommandClosureArtifacts(plan, debugOptions?.config);
     if (plan.worktreePath && plan.worktreeDir && plan.worktreeRootPath) {
       preservePromptCommandExecutionTranscript(plan);
     }
@@ -2594,7 +2644,7 @@ export function resolvePromptCommandMergeGate(
   finalOutput: AgentFinalOutputParse = parseAgentFinalOutput(agentOutputText),
 ): PromptCommandStatusMarker {
   if (agentOutputText.trim().length === 0) {
-    return "ok";
+    return "invalid";
   }
   if (!finalOutput.ok) {
     return "invalid";

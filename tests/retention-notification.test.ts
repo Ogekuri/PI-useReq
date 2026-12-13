@@ -128,8 +128,8 @@ test("retention notification merges report, table, retention line, and continue 
     message.includes(`\u001b[${ANSI_INTENSE_YELLOW}m33%\u001b[0m`),
     "percentage segment must print in intense yellow",
   );
-  assert.ok(message.includes("\u001b[0m\n\n╭─────────────────┬"), "the /req-continue table must follow one blank line after the retention line");
-  assert.ok(message.includes("│ /req-continue 2 │ FIX      │ short text │"), "the citation row must carry the invokable command and workflow name");
+  assert.ok(message.includes("\u001b[0m\n\n╭──────────────────┬"), "the /req-continue table must follow one blank line after the retention line");
+  assert.ok(message.includes("│ /req-continue 2  │ FIX      │ short text │"), "the citation row must carry the invokable command and workflow name");
   assert.equal(message.split("│ Summary │").length - 1, 1, "the report must appear exactly once");
   assert.ok(!message.includes("## **"), "no plain-markdown report duplicate may survive");
 });
@@ -148,7 +148,7 @@ test("retention notification without captures prints only the retention payload"
   const tablesOnly = buildContextRetentionNotificationMessage(undefined, undefined, buildEntryFixtures());
   assert.ok(tablesOnly.startsWith("╭────┬"));
   assert.ok(tablesOnly.includes("Context retained. Start a new session"));
-  assert.ok(tablesOnly.includes("│ /req-continue 1 │ WORKFLOW │ N/A        │"));
+  assert.ok(tablesOnly.includes("│ /req-continue 1  │ WORKFLOW │ N/A        │"));
   assert.ok(!tablesOnly.includes("│ Summary │"));
 });
 

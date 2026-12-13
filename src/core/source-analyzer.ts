@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { formatDoxygenFieldsAsMarkdown, parseDoxygenComment } from "./doxygen-parser.js";
+import { extractSatisfiedRequirementIds, formatDoxygenFieldsAsMarkdown, parseDoxygenComment } from "./doxygen-parser.js";
 
 /**
  * @brief Enumerates the normalized source-element kinds emitted by the analyzer.
@@ -301,6 +301,8 @@ export function buildLanguageSpecs(): Record<string, LanguageSpec> {
       [ElementType.CLASS, re(String.raw`^(\s*(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+(\w+))`)],
       [ElementType.FUNCTION, re(String.raw`^(\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s+(\w+)\s*)`)],
       [ElementType.FUNCTION, re(String.raw`^(\s*(?:export\s+)?(?:const|let|var)\s+(\w+)\s*(?::\s*[^=]+)?\s*=\s*(?:async\s+)?(?:function|\([^)]*\)\s*(?::\s*[^=]+)?\s*=>|[a-zA-Z_]\w*\s*=>))`)],
+      [ElementType.METHOD, re(String.raw`^(\s+(?:(?:public|private|protected|static|readonly|override|abstract|async)\s+)*(?:get\s+|set\s+)?(?!if\b|for\b|while\b|switch\b|catch\b|else\b|do\b|try\b|return\b|throw\b|new\b|function\b)([a-zA-Z_$]\w*)\s*(?:<[^>]*>)?\s*(?:\([^)]*\)\s*(?::\s*[^={\n;]+)?\s*\{|\([^)\n]*$))`)],
+      [ElementType.CONSTANT, re(String.raw`^(\s*(?:export\s+)?const\s+([A-Z][A-Z_0-9]+)\s*(?::\s*[^=]+)?\s*=)`)],
       [ElementType.NAMESPACE, re(String.raw`^(\s*(?:export\s+)?(?:declare\s+)?namespace\s+(\w+))`)],
       [ElementType.MODULE, re(String.raw`^(\s*(?:export\s+)?(?:declare\s+)?module\s+(\w+))`)],
       [ElementType.IMPORT, re(String.raw`^(\s*import\s+(.+))`)],
@@ -704,21 +706,57 @@ export class SourceAnalyzer {
           ElementType.TYPEDEF,
           ElementType.PROPERTY,
         ]);
-        const blockEnd = singleLineTypes.has(elementType)
+        let blockEnd = singleLineTypes.has(elementType)
           ? lineNum
           : this.findBlockEnd(lines, index, normalizedLanguage, stripped);
-        const extractLines = lines.slice(index, blockEnd).map((value) => value);
-        const clipped = extractLines.length > 5 ? [...extractLines.slice(0, 4), "    ..."] : extractLines;
+        let extractText: string;
+        if (
+          elementType === ElementType.IMPORT
+          && (normalizedLanguage === "typescript" || normalizedLanguage === "ts" || normalizedLanguage === "javascript" || normalizedLanguage === "js")
+          && stripped.includes("{")
+          && !/\bfrom\s+['"]/.test(stripped)
+        ) {
+          let importEnd = index;
+          while (importEnd + 1 < lines.length && importEnd - index < 100) {
+            importEnd += 1;
+            const candidate = (lines[importEnd] ?? "").trim();
+            if (/\bfrom\s+['"]/.test(candidate) || candidate.endsWith(";")) {
+              break;
+            }
+          }
+          blockEnd = importEnd + 1;
+          extractText = lines
+            .slice(index, blockEnd)
+            .map((value) => value.trim())
+            .join(" ")
+            .replace(/\s+/g, " ");
+        } else {
+          const extractLines = lines.slice(index, blockEnd).map((value) => value);
+          const clipped = extractLines.length > 15 ? [...extractLines.slice(0, 14), "    ..."] : extractLines;
+          extractText = clipped.join("\n");
+        }
         elements.push(new SourceElement({
           elementType,
           lineStart: lineNum,
           lineEnd: blockEnd,
-          extract: clipped.join("\n"),
+          extract: extractText,
           name: name?.trim(),
         }));
         break;
       }
     });
+
+    if (normalizedLanguage === "typescript" || normalizedLanguage === "ts") {
+      const classRanges = elements
+        .filter((element) => element.elementType === ElementType.CLASS)
+        .map((element) => [element.lineStart, element.lineEnd] as const);
+      return elements.filter((element) => {
+        if (element.elementType !== ElementType.METHOD) {
+          return true;
+        }
+        return classRanges.some(([start, end]) => element.lineStart > start && element.lineEnd <= end);
+      });
+    }
 
     return elements;
   }
@@ -784,7 +822,31 @@ export class SourceAnalyzer {
     const skipTypes = new Set([ElementType.COMMENT_SINGLE, ElementType.COMMENT_MULTI, ElementType.IMPORT, ElementType.DECORATOR]);
     for (const element of elements) {
       if (skipTypes.has(element.elementType)) continue;
-      let signature = normalizeSourceLineForExtraction(element.extract.split("\n")[0] ?? "");
+      const rawLines = element.extract.split("\n");
+      let signature = normalizeSourceLineForExtraction(rawLines[0] ?? "");
+      if (
+        (element.elementType === ElementType.FUNCTION || element.elementType === ElementType.METHOD)
+        && rawLines.length > 1
+      ) {
+        let openParens = (signature.match(/\(/g) ?? []).length;
+        let closeParens = (signature.match(/\)/g) ?? []).length;
+        if (openParens > closeParens) {
+          const joinedParts = [signature];
+          for (let lineIdx = 1; lineIdx < Math.min(rawLines.length, 14); lineIdx += 1) {
+            const part = (rawLines[lineIdx] ?? "").trim();
+            if (!part || part === "...") {
+              break;
+            }
+            joinedParts.push(part);
+            openParens += (part.match(/\(/g) ?? []).length;
+            closeParens += (part.match(/\)/g) ?? []).length;
+            if (closeParens >= openParens && (part.includes("{") || part.includes("=>") || part.endsWith(";"))) {
+              break;
+            }
+          }
+          signature = joinedParts.join(" ").replace(/\s+/g, " ");
+        }
+      }
       for (const suffix of [" {", "{", ":", ";"]) {
         if (signature.endsWith(suffix) && !signature.endsWith("::")) {
           signature = signature.slice(0, -suffix.length).trimEnd();
@@ -884,6 +946,12 @@ export class SourceAnalyzer {
       if (/\bfileprivate\b/.test(signature)) return "fpriv";
       if (/\b(?:public|open)\b/.test(signature)) return "pub";
       return undefined;
+    }
+    if (["typescript", "ts", "javascript", "js"].includes(language)) {
+      if (/\bprivate\b/.test(signature)) return "priv";
+      if (/\bprotected\b/.test(signature)) return "prot";
+      if (/^\s*export\b|\bpublic\b/.test(signature)) return "pub";
+      return "priv";
     }
     if (["cpp", "cc", "cxx", "h", "hpp"].includes(language)) {
       if (/\bpublic\b/.test(signature)) return "pub";
@@ -1119,14 +1187,16 @@ export class SourceAnalyzer {
         let commentText = associatedComment.commentSource || associatedComment.extract;
         if (
           associatedComment.name !== "inline" &&
-          associatedComment.lineEnd < element.lineStart &&
-          Object.keys(parseDoxygenComment(commentText)).length > 0
+          associatedComment.lineEnd < element.lineStart
         ) {
           const mergedComments: SourceElement[] = [associatedComment];
           let currentStart = associatedComment.lineStart;
           while (true) {
             const contiguousCandidates = commentElements.filter(
-              (comment) => comment.name !== "inline" && comment.lineEnd === currentStart - 1,
+              (comment) =>
+                comment.name !== "inline"
+                && comment.lineEnd === currentStart - 1
+                && !isFileLevelComment(comment),
             );
             if (contiguousCandidates.length === 0) break;
             const previousComment = contiguousCandidates.sort((a, b) => (b.lineEnd - a.lineEnd) || (b.lineStart - a.lineStart))[0];
@@ -1259,7 +1329,7 @@ export class SourceAnalyzer {
     if (["python", "py"].includes(language)) {
       const indent = firstLine.length - firstLine.trimStart().length;
       let end = startIndex + 1;
-      while (end < Math.min(lines.length, startIndex + 200)) {
+      while (end < lines.length) {
         const line = (lines[end] ?? "").replace(/[\r\n]+$/, "");
         if (!line.trim()) {
           end += 1;
@@ -1279,7 +1349,7 @@ export class SourceAnalyzer {
     if (["ruby", "rb", "elixir", "ex", "exs", "lua"].includes(language)) {
       const indent = firstLine.length - firstLine.trimStart().length;
       let end = startIndex + 1;
-      while (end < Math.min(lines.length, startIndex + 200)) {
+      while (end < lines.length) {
         const line = (lines[end] ?? "").replace(/[\r\n]+$/, "");
         if ((line.trim() === "end" || line.trim().startsWith("end ")) && (line.length - line.trimStart().length) <= indent) {
           return end + 1;
@@ -1292,7 +1362,7 @@ export class SourceAnalyzer {
     if (["haskell", "hs"].includes(language)) {
       const indent = firstLine.length - firstLine.trimStart().length;
       let end = startIndex + 1;
-      while (end < Math.min(lines.length, startIndex + 100)) {
+      while (end < lines.length) {
         const line = (lines[end] ?? "").replace(/[\r\n]+$/, "");
         if (!line.trim()) {
           end += 1;
@@ -1328,7 +1398,7 @@ export class SourceAnalyzer {
     let stringDelimiter: string | undefined;
     let recentCode = "";
     let end = startIndex;
-    while (end < Math.min(lines.length, startIndex + 300)) {
+    while (end < lines.length) {
       const line = (lines[end] ?? "").replace(/[\r\n]+$/, "");
       let index = 0;
       while (index < line.length) {
@@ -1846,6 +1916,228 @@ export function formatMarkdown(
       out.push(`|\`${name}\`|${kind}|${visibility}|${lines}|${signature}|`);
     });
     out.push("");
+  }
+
+  return out.join(os.EOL);
+}
+
+/**
+ * @brief Describes one symbol-to-requirement traceability record extracted from source analysis.
+ * @details Links a source file, qualified symbol name, line range, and satisfied requirement IDs for `REFERENCES.md` and `req-trace`.
+ * @satisfies REQ-966
+ */
+export interface SourceSymbolTraceEntry {
+  filePath: string;
+  symbolName: string;
+  kind: string;
+  lines: string;
+  brief: string;
+  satisfies: string[];
+}
+
+/**
+ * @brief Escapes pipe characters and newlines for compact Markdown table cells.
+ * @param[in] text {string} Raw cell text.
+ * @return {string} Single-line escaped Markdown cell text.
+ */
+function escapeCompactTableCell(text: string): string {
+  return text.replace(/\r?\n/g, " ").replace(/\s+/g, " ").replace(/\|/g, "\\|").trim();
+}
+
+/**
+ * @brief Extracts a compact module specifier from one import statement line.
+ * @param[in] importLine {string} Normalized import statement text.
+ * @return {string} Module path or compact import token.
+ */
+function extractCompactImportTarget(importLine: string): string {
+  const fromMatch = importLine.match(/\bfrom\s+["']([^"']+)["']/);
+  if (fromMatch?.[1]) {
+    return fromMatch[1];
+  }
+  const bareMatch = importLine.match(/^\s*import\s+["']([^"']+)["']/);
+  if (bareMatch?.[1]) {
+    return bareMatch[1];
+  }
+  const trimmed = importLine.replace(/^\s*(?:import|from|use|include|#include|require)\s+/i, "").replace(/;$/, "").trim();
+  return trimmed.length > 60 ? `${trimmed.slice(0, 57)}...` : trimmed;
+}
+
+/**
+ * @brief Extracts traceability entries for all symbols (plus file-level `@satisfies`) in one analyzed file.
+ * @details Collects qualified symbol names, kinds, line ranges, `@brief` summaries, and `@satisfies` requirement IDs so both compact `REFERENCES.md` generation and `req-trace` share one authoritative source. Runtime is O(n) in element count.
+ * @param[in] elements {SourceElement[]} Enriched source elements for one file.
+ * @param[in] filePath {string} Display file path relative to project base.
+ * @return {SourceSymbolTraceEntry[]} Ordered traceability entries.
+ * @satisfies REQ-966, REQ-969
+ */
+export function extractFileTraceEntries(elements: SourceElement[], filePath: string): SourceSymbolTraceEntry[] {
+  const skipTypes = new Set([
+    ElementType.COMMENT_SINGLE,
+    ElementType.COMMENT_MULTI,
+    ElementType.IMPORT,
+    ElementType.DECORATOR,
+  ]);
+  const entries: SourceSymbolTraceEntry[] = [];
+  const fileDoxygen = collectFileLevelDoxygenFields(elements);
+  const fileSatisfies = extractSatisfiedRequirementIds(fileDoxygen.satisfies);
+  if (fileSatisfies.length > 0) {
+    entries.push({
+      filePath,
+      symbolName: "<file>",
+      kind: "file",
+      lines: "1",
+      brief: (fileDoxygen.brief?.[0] ?? "").trim(),
+      satisfies: fileSatisfies,
+    });
+  }
+  const definitions = elements
+    .filter((element) => !skipTypes.has(element.elementType))
+    .sort((left, right) => left.lineStart - right.lineStart);
+  for (const element of definitions) {
+    const symbolName = element.parentName ? `${element.parentName}.${element.name ?? "?"}` : (element.name ?? "?");
+    const kind = mdKind(element);
+    const lines = element.lineStart === element.lineEnd ? `L${element.lineStart}` : `L${element.lineStart}-${element.lineEnd}`;
+    const doxygen = collectElementDoxygenFields(element);
+    const briefRaw = doxygen.brief?.[0] ?? "";
+    const brief = briefRaw.length > 140 ? `${briefRaw.slice(0, 137)}...` : briefRaw;
+    const satisfies = extractSatisfiedRequirementIds(doxygen.satisfies);
+    entries.push({ filePath, symbolName, kind, lines, brief, satisfies });
+  }
+  return entries;
+}
+
+/**
+ * @brief Renders one file's compact reference markdown for `REFERENCES.md`.
+ * @details Emits a concise file header, optional file `@brief` and `@satisfies`, a one-line import list, and one deduplicated symbol table (`Symbol | Kind | Vis | Lines | Brief | Satisfies`) omitting verbose `@details`, `@param`/`@return` repetition, and duplicate index tables. Runtime is O(n) in element count.
+ * @param[in] elements {SourceElement[]} Enriched source elements.
+ * @param[in] filePath {string} Display file path.
+ * @param[in] specName {string} Human-readable language name.
+ * @param[in] totalLines {number} Total source line count.
+ * @return {string} Compact markdown block for the file.
+ * @satisfies REQ-293, REQ-963
+ */
+export function formatCompactMarkdown(
+  elements: SourceElement[],
+  filePath: string,
+  specName: string,
+  totalLines: number,
+): string {
+  const out: string[] = [];
+  const skipTypes = new Set([
+    ElementType.COMMENT_SINGLE,
+    ElementType.COMMENT_MULTI,
+    ElementType.IMPORT,
+    ElementType.DECORATOR,
+  ]);
+  const definitions = elements
+    .filter((element) => !skipTypes.has(element.elementType))
+    .sort((left, right) => left.lineStart - right.lineStart);
+  const imports = elements
+    .filter((element) => element.elementType === ElementType.IMPORT)
+    .sort((left, right) => left.lineStart - right.lineStart);
+  const fileDoxygen = collectFileLevelDoxygenFields(elements);
+  const fileBrief = fileDoxygen.brief?.[0]?.trim();
+  const fileSatisfies = extractSatisfiedRequirementIds(fileDoxygen.satisfies);
+
+  out.push(`## \`${filePath}\` (${specName}, ${totalLines}L, ${definitions.length} symbols)`);
+  if (fileBrief) {
+    out.push(`> ${escapeCompactTableCell(fileBrief)}`);
+  }
+  if (fileSatisfies.length > 0) {
+    out.push(`> Satisfies: ${fileSatisfies.join(", ")}`);
+  }
+  if (imports.length > 0) {
+    const importTargets = [...new Set(imports.map((imp) => extractCompactImportTarget(imp.extract)).filter(Boolean))];
+    if (importTargets.length > 0) {
+      out.push(`> Imports: ${importTargets.map((target) => `\`${target}\``).join(", ")}`);
+    }
+  }
+  if (definitions.length > 0) {
+    out.push("");
+    out.push("| Symbol | Kind | Vis | Lines | Brief | Satisfies |");
+    out.push("|---|---|---|---|---|---|");
+    for (const element of definitions) {
+      const symbolName = element.parentName ? `${element.parentName}.${element.name ?? "?"}` : (element.name ?? "?");
+      const kind = mdKind(element);
+      const visibility = element.visibility ?? "";
+      const lines = element.lineStart === element.lineEnd ? `${element.lineStart}` : `${element.lineStart}-${element.lineEnd}`;
+      const doxygen = collectElementDoxygenFields(element);
+      const briefRaw = doxygen.brief?.[0] ?? "";
+      const brief = escapeCompactTableCell(briefRaw.length > 140 ? `${briefRaw.slice(0, 137)}...` : briefRaw);
+      const satisfies = extractSatisfiedRequirementIds(doxygen.satisfies).join(", ");
+      out.push(`|\`${symbolName}\`|${kind}|${visibility}|${lines}|${brief}|${satisfies}|`);
+    }
+  }
+  return out.join(os.EOL);
+}
+
+/**
+ * @brief Renders the `## Requirement Traceability Index` section for compact `REFERENCES.md`.
+ * @details Aggregates `REQ-ID -> file#symbol (Lstart-end)` mappings from all analyzed files and, when `requirementsPath` exists, reports both uncovered SRS IDs (0 `@satisfies` links) and orphan `@satisfies` IDs absent from `REQUIREMENTS.md`. Runtime is O(n log n) in requirement links.
+ * @param[in] entries {readonly SourceSymbolTraceEntry[]} Traceability entries collected across all project source files.
+ * @param[in] requirementsPath {string | undefined} Optional path to `<docs-dir>/REQUIREMENTS.md`.
+ * @return {string} Rendered markdown section.
+ * @satisfies REQ-966
+ */
+export function buildRequirementTraceabilityIndex(
+  entries: readonly SourceSymbolTraceEntry[],
+  requirementsPath?: string,
+): string {
+  const reqToSymbols = new Map<string, string[]>();
+  for (const entry of entries) {
+    for (const reqId of entry.satisfies) {
+      const pointer = `\`${entry.filePath}#${entry.symbolName} (${entry.lines})\``;
+      const list = reqToSymbols.get(reqId) ?? [];
+      if (!list.includes(pointer)) {
+        list.push(pointer);
+      }
+      reqToSymbols.set(reqId, list);
+    }
+  }
+
+  const srsIds = new Set<string>();
+  if (requirementsPath && fs.existsSync(requirementsPath) && fs.statSync(requirementsPath).isFile()) {
+    const srsContent = fs.readFileSync(requirementsPath, "utf8");
+    for (const match of srsContent.matchAll(/^[ \t]*-[ \t]+\*\*([A-Z]{2,6}-\d+)\*\*:/gm)) {
+      if (match[1]) {
+        srsIds.add(match[1]);
+      }
+    }
+  }
+
+  const sortedMappedIds = [...reqToSymbols.keys()].sort((left, right) => left.localeCompare(right, undefined, { numeric: true }));
+  const out: string[] = [
+    "## Requirement Traceability Index",
+    "",
+  ];
+  if (sortedMappedIds.length === 0) {
+    out.push("No `@satisfies` links detected in analyzed source files.");
+  } else {
+    out.push("| Requirement | Implementing Symbols |");
+    out.push("|---|---|");
+    for (const reqId of sortedMappedIds) {
+      const pointers = reqToSymbols.get(reqId) ?? [];
+      out.push(`| \`${reqId}\` | ${pointers.join(", ")} |`);
+    }
+  }
+
+  if (srsIds.size > 0) {
+    const uncovered = [...srsIds]
+      .filter((id) => !reqToSymbols.has(id))
+      .sort((left, right) => left.localeCompare(right, undefined, { numeric: true }));
+    const orphans = sortedMappedIds.filter((id) => !srsIds.has(id));
+    out.push("");
+    out.push(`### Uncovered SRS Requirements (${uncovered.length})`);
+    out.push(uncovered.length > 0 ? uncovered.map((id) => `\`${id}\``).join(", ") : "None.");
+    out.push("");
+    out.push(`### Orphan \`@satisfies\` IDs (${orphans.length})`);
+    if (orphans.length === 0) {
+      out.push("None.");
+    } else {
+      for (const orphanId of orphans) {
+        out.push(`- \`${orphanId}\`: ${(reqToSymbols.get(orphanId) ?? []).join(", ")}`);
+      }
+    }
   }
 
   return out.join(os.EOL);

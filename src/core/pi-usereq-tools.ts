@@ -21,6 +21,10 @@ export const PI_USEREQ_CUSTOM_TOOL_NAMES = [
   "req-tokens",
   "req-files-static-check",
   "req-static-check",
+  "req-srs-lookup",
+  "req-trace",
+  "req-srs-lint",
+  "req-test",
 ] as const;
 
 /**
@@ -85,6 +89,10 @@ export const PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES = [
   "req-tokens",
   "req-files-static-check",
   "req-static-check",
+  "req-srs-lookup",
+  "req-trace",
+  "req-srs-lint",
+  "req-test",
   ...PI_USEREQ_DEFAULT_EMBEDDED_TOOL_NAMES,
 ] as const;
 

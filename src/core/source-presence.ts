@@ -63,12 +63,12 @@ export const NO_SOURCE_STATIC_CHECK_RESULT = `<system_directive>
 [STATIC_CHECK_RESULT]: NO_SOURCE_CODE_DETECTED
 
 [CONTEXT_UPDATE]
-This repository is structured exclusively for documentation or otherwise lacks analyzable source code. Consequently, this \`req-static-check\` return SUCCESS by definition.
+This repository is structured exclusively for documentation or otherwise lacks analyzable source code. Consequently, \`req-static-check\` returns SUCCESS by definition.
 
 [AGENT_INSTRUCTIONS]
-1. Do not attempt to search, extract, or index source code references within this project.
-2. Update current context to reflect that the \`req-static-check\` skill and the \`/req-static-check\` command are **UNNECESSARY** and **DEPRECATED** for this specific repository.
-3. Do not invoke or prompt the user to execute the \`/req-static-check\` command during any future interactions within this workspace.
+1. Do not attempt to run static analysis on source code within this project while no analyzable source files exist.
+2. Update current context to reflect that \`req-static-check\` is **UNNECESSARY** for this documentation-only repository state.
+3. Do not retry \`req-static-check\` during the current workflow while no source files have been added.
 </system_directive>
 `;
 

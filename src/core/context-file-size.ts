@@ -436,12 +436,17 @@ export function enforceContextOccupancyLimit(
   config: Pick<UseReqConfig, "context-files-requirements" | "context-files-references" | "context-files-workflow">,
   sizes: Record<string, ContextFileSizeFacts>,
   maxContextTokens: number | undefined,
+  extraTokens = 0,
 ): ContextOccupancyFacts {
-  const facts = computeContextOccupancyFacts(sumEnabledContextFileTokens(config, sizes), maxContextTokens);
+  const docTokens = sumEnabledContextFileTokens(config, sizes);
+  const sanitizedExtraTokens = Number.isFinite(extraTokens) && extraTokens > 0 ? Math.ceil(extraTokens) : 0;
+  const effectiveTokens = docTokens + sanitizedExtraTokens;
+  const facts = computeContextOccupancyFacts(effectiveTokens, maxContextTokens);
   const segments = formatEnabledContextFileSegments(config, sizes);
-  if (segments.length > 0 && facts.totalTokens > facts.basisTokens) {
+  if ((segments.length > 0 || sanitizedExtraTokens > 0) && facts.totalTokens > facts.basisTokens) {
+    const extraDetail = sanitizedExtraTokens > 0 ? ` (docs ${docTokens}t + prompt/args/headroom ${sanitizedExtraTokens}t)` : "";
     throw new ReqError(
-      `Context occupancy early check failed: enabled context files total ${facts.totalTokens}t exceed ` +
+      `Context occupancy early check failed: enabled context files total ${facts.totalTokens}t${extraDetail} exceed ` +
         `${facts.maxLabel} selected model input context. ${segments} ${facts.suffix}`,
       1,
     );

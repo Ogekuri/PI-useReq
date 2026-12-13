@@ -22,6 +22,7 @@ export const PROMPT_COMMAND_FILE_REQUEST_NAMES = [
   "check",
   "cover",
   "fix",
+  "implement",
   "new",
   "readme",
   "refactor",

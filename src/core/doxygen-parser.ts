@@ -51,9 +51,32 @@ const NON_PARAM_TAG_ALTERNATION = [...NON_PARAM_TAGS]
  * @details Captures `@param` plus optional direction modifiers separately from all other approved tags so downstream parsing can normalize them into deterministic keys. Regex evaluation is linear in comment size under expected inputs.
  */
 const DOXYGEN_TAG_PATTERN = new RegExp(
-  String.raw`[@\\](?:(param)(\[[^\]]+\])?|(${NON_PARAM_TAG_ALTERNATION}))`,
+  String.raw`(?:^|(?<=[\s<(]))[@\\](?:(param)(\[[^\]]+\])?|(${NON_PARAM_TAG_ALTERNATION}))(?=\s|$)`,
   "g",
 );
+
+/**
+ * @brief Collects character index ranges enclosed in inline markdown backticks.
+ * @details Identifies balanced single-backtick spans within one cleaned comment string so Doxygen tag matching ignores prose references such as `` `@param` `` or `` `@satisfies` `` while preserving multi-tag single-line comments. Runtime is O(n) in text length.
+ * @param[in] text {string} Cleaned comment text.
+ * @return {Array<[number, number]>} Inclusive-start, exclusive-end index ranges of inline backtick spans.
+ * @satisfies REQ-965
+ */
+function findInlineBacktickRanges(text: string): Array<[number, number]> {
+  const ranges: Array<[number, number]> = [];
+  let start = -1;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text[i] === "`") {
+      if (start === -1) {
+        start = i;
+      } else {
+        ranges.push([start, i + 1]);
+        start = -1;
+      }
+    }
+  }
+  return ranges;
+}
 
 /**
  * @brief Represents parsed Doxygen fields grouped by normalized tag name.
@@ -113,7 +136,11 @@ export function parseDoxygenComment(commentText: string): DoxygenFieldMap {
 
   const result: DoxygenFieldMap = {};
   const text = stripCommentDelimiters(commentText.replace(/\r\n/g, "\n").replace(/\r/g, "\n"));
-  const matches = [...text.matchAll(DOXYGEN_TAG_PATTERN)];
+  const backtickRanges = findInlineBacktickRanges(text);
+  const matches = [...text.matchAll(DOXYGEN_TAG_PATTERN)].filter((match) => {
+    const pos = match.index ?? -1;
+    return !backtickRanges.some(([start, end]) => pos >= start && pos < end);
+  });
   if (matches.length === 0) {
     return {};
   }
@@ -225,27 +252,62 @@ export function countDoxygenFieldValues(doxygenFields: DoxygenFieldMap): number 
  */
 function structureDoxygenParameterValue(value: string, direction: StructuredDoxygenParamDirection): StructuredDoxygenParameterEntry {
   const trimmed = value.trim();
-  const preferredMatch = trimmed.match(/^([^\s{}]+)(?:\s+\{([^}]+)\})?(?:\s+(.+))?$/);
-  if (preferredMatch) {
-    const [, parameterName, valueType, description] = preferredMatch;
-    if (parameterName) {
-      return {
-        direction,
-        parameter_name: parameterName,
-        value_type: valueType,
-        description: description?.trim() || undefined,
-      };
+  const extractBalancedBraceType = (input: string, openIdx: number): { typeText: string; endIdx: number } | undefined => {
+    if (input[openIdx] !== "{") {
+      return undefined;
+    }
+    let depth = 0;
+    for (let index = openIdx; index < input.length; index += 1) {
+      const ch = input[index];
+      if (ch === "{") {
+        depth += 1;
+      } else if (ch === "}") {
+        depth -= 1;
+        if (depth === 0) {
+          return { typeText: input.slice(openIdx + 1, index).trim(), endIdx: index };
+        }
+      }
+    }
+    return undefined;
+  };
+
+  if (trimmed.startsWith("{")) {
+    const typeSpan = extractBalancedBraceType(trimmed, 0);
+    if (typeSpan) {
+      const rest = trimmed.slice(typeSpan.endIdx + 1).trim();
+      const nameMatch = rest.match(/^([^\s{}]+)(?:\s+([\s\S]+))?$/);
+      if (nameMatch?.[1]) {
+        return {
+          direction,
+          parameter_name: nameMatch[1],
+          value_type: typeSpan.typeText,
+          description: nameMatch[2]?.trim() || undefined,
+        };
+      }
     }
   }
 
-  const alternateMatch = trimmed.match(/^\{([^}]+)\}\s+([^\s{}]+)(?:\s+(.+))?$/);
-  if (alternateMatch) {
-    const [, valueType, parameterName, description] = alternateMatch;
+  const leadingNameMatch = trimmed.match(/^([^\s{}]+)(?:\s+([\s\S]+))?$/);
+  if (leadingNameMatch?.[1]) {
+    const parameterName = leadingNameMatch[1];
+    const remainder = leadingNameMatch[2]?.trim() ?? "";
+    if (remainder.startsWith("{")) {
+      const typeSpan = extractBalancedBraceType(remainder, 0);
+      if (typeSpan) {
+        const description = remainder.slice(typeSpan.endIdx + 1).trim();
+        return {
+          direction,
+          parameter_name: parameterName,
+          value_type: typeSpan.typeText,
+          description: description || undefined,
+        };
+      }
+    }
     return {
       direction,
       parameter_name: parameterName,
-      value_type: valueType,
-      description: description?.trim() || undefined,
+      value_type: undefined,
+      description: remainder || undefined,
     };
   }
 
@@ -274,8 +336,15 @@ function splitCommaSeparatedDoxygenValues(values: string[] | undefined): string[
  * @param[in] values {string[] | undefined} Raw `@satisfies` values.
  * @return {string[]} Normalized requirement IDs in declaration order.
  */
-function extractSatisfiedRequirementIds(values: string[] | undefined): string[] {
-  const matches = (values ?? []).flatMap((value) => value.match(/\b(?:PRJ|CTN|DES|REQ|TST)-\d+\b/g) ?? []);
+/**
+ * @brief Extracts normalized requirement IDs from raw `@satisfies` values.
+ * @details Matches standard (`PRJ`, `CTN`, `DES`, `REQ`, `TST`) and custom uppercase `<PREFIX>-<DIGITS>` requirement IDs in declaration order. Runtime is O(n) in aggregate text length.
+ * @param[in] values {string[] | undefined} Raw `@satisfies` values.
+ * @return {string[]} Normalized requirement IDs in declaration order.
+ * @satisfies REQ-964
+ */
+export function extractSatisfiedRequirementIds(values: string[] | undefined): string[] {
+  const matches = (values ?? []).flatMap((value) => value.match(/\b[A-Z]{2,6}-\d+\b/g) ?? []);
   return [...new Set(matches)];
 }
 

@@ -212,13 +212,13 @@ test("next-workflow continue command table prints one invokable command row per 
   assert.equal(
     rendered,
     [
-      "╭─────────────────┬──────────┬────────────────────────────────────╮",
-      "│ Continue comand │ Workflow │ Text                               │",
-      "╞═════════════════╪══════════╪════════════════════════════════════╡",
-      "│ /req-continue 1 │ FIX      │ Fix the flaky retry  .. rator loop │",
-      "├─────────────────┼──────────┼────────────────────────────────────┤",
-      "│ /req-continue 2 │ CHECK    │ N/A                                │",
-      "╰─────────────────┴──────────┴────────────────────────────────────╯",
+      "╭──────────────────┬──────────┬────────────────────────────────────╮",
+      "│ Continue command │ Workflow │ Text                               │",
+      "╞══════════════════╪══════════╪════════════════════════════════════╡",
+      "│ /req-continue 1  │ FIX      │ Fix the flaky retry  .. rator loop │",
+      "├──────────────────┼──────────┼────────────────────────────────────┤",
+      "│ /req-continue 2  │ CHECK    │ N/A                                │",
+      "╰──────────────────┴──────────┴────────────────────────────────────╯",
     ].join("\n"),
   );
   assert.equal(formatNextWorkflowContinueCommandTable([]), "");

@@ -68,23 +68,62 @@ export function resolveRuntimeGitPath(executionPath: string): string | undefined
 }
 
 /**
+ * @brief Stores the bounded TTL for cached runtime git branch lookups.
+ * @details Prevents high-frequency status-bar hooks such as `message_update` from spawning repeated synchronous git subprocesses per streaming token while keeping branch switches fresh. Access complexity is O(1).
+ * @satisfies REQ-961
+ */
+const GIT_BRANCH_CACHE_TTL_MS = 2000;
+
+interface CachedGitBranchEntry {
+  branchName: string;
+  expiresAt: number;
+}
+
+const gitBranchCache = new Map<string, CachedGitBranchEntry>();
+
+/**
+ * @brief Clears cached runtime git branch entries for one path or all paths.
+ * @details Allows lifecycle boundaries and tests to force an immediate fresh git branch probe after branch switches or worktree transitions. Runtime is O(1) for targeted invalidation or O(n) for full clear.
+ * @param[in] executionPath {string | undefined} Optional execution path to invalidate; clears all entries when omitted.
+ * @return {void} No return value.
+ * @satisfies REQ-961
+ */
+export function invalidateRuntimeGitBranchCache(executionPath?: string): void {
+  if (executionPath === undefined) {
+    gitBranchCache.clear();
+    return;
+  }
+  gitBranchCache.delete(path.resolve(executionPath));
+}
+
+/**
  * @brief Resolves the active branch name for one runtime execution path.
- * @details Resolves the enclosing git work tree from the supplied execution path, reads `git branch --show-current`, and falls back to `unknown` when the path is outside git or HEAD has no branch name. Runtime is dominated by git execution. Side effects include subprocess creation.
+ * @details Serves fresh cached branch names per normalized `executionPath` within the bounded TTL so high-frequency streaming hooks avoid repeated synchronous git spawns; on cache miss, resolves the enclosing git work tree, reads `git branch --show-current`, falls back to `unknown`, and caches the result. Runtime is O(1) on cache hit; dominated by git execution on miss.
  * @param[in] executionPath {string} Runtime execution path.
  * @return {string} Active branch name or `unknown` when unavailable.
- * @satisfies REQ-121, REQ-283
+ * @satisfies REQ-121, REQ-283, REQ-961
  */
 export function resolveRuntimeGitBranchName(executionPath: string): string {
-  const gitRoot = resolveRuntimeGitPath(executionPath);
-  if (!gitRoot) {
-    return "unknown";
+  const normalizedPath = path.resolve(executionPath);
+  const now = Date.now();
+  const cached = gitBranchCache.get(normalizedPath);
+  if (cached && now < cached.expiresAt) {
+    return cached.branchName;
   }
-  const result = runGitCapture(["git", "branch", "--show-current"], gitRoot);
-  if (result.error || result.status !== 0) {
-    return "unknown";
+  const gitRoot = resolveRuntimeGitPath(normalizedPath);
+  let branchName = "unknown";
+  if (gitRoot) {
+    const result = runGitCapture(["git", "branch", "--show-current"], gitRoot);
+    if (!result.error && result.status === 0) {
+      const trimmed = result.stdout.trim();
+      branchName = trimmed === "" ? "unknown" : trimmed;
+    }
   }
-  const branchName = result.stdout.trim();
-  return branchName === "" ? "unknown" : branchName;
+  if (gitBranchCache.size >= 64) {
+    gitBranchCache.clear();
+  }
+  gitBranchCache.set(normalizedPath, { branchName, expiresAt: now + GIT_BRANCH_CACHE_TTL_MS });
+  return branchName;
 }
 
 

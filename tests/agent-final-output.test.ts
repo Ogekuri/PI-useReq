@@ -162,7 +162,6 @@ test("agent-final-output parsing rejects object-free and multi-object outputs", 
   const rejectedOutputs: string[] = [
     "No report object in this text at all.",
     firstObject + " " + secondObject,
-    "```json\n{}\n```\n" + secondObject,
   ];
   for (const output of rejectedOutputs) {
     const parsed = parseAgentFinalOutput(output);
@@ -171,6 +170,15 @@ test("agent-final-output parsing rejects object-free and multi-object outputs", 
       continue;
     }
     assert.equal(parsed.errorMessage, "The final agent output is not exactly one valid JSON object.");
+  }
+
+  // REQ-710 / TST-326: prose quotes and auxiliary non-final-output JSON snippets do not poison extraction.
+  const withAuxiliary = "Discussed `\"quoted\"` option and snippet ```json\n{}\n```\n" + secondObject;
+  const parsedAuxiliary = parseAgentFinalOutput(withAuxiliary);
+  assert.equal(parsedAuxiliary.ok, true);
+  if (parsedAuxiliary.ok) {
+    assert.equal(parsedAuxiliary.report.result, "error");
+    assert.equal(parsedAuxiliary.report.summary, "Second.");
   }
 });
 

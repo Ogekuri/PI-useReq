@@ -101,6 +101,7 @@ import {
   type PiUsereqStartupToolName,
 } from "./core/pi-usereq-tools.js";
 import {
+  CONTEXT_OCCUPANCY_FALLBACK_CONTEXT_WINDOW_TOKENS,
   computeContextOccupancyFacts,
   formatConfigMenuContextOccupancySuffix,
   formatContextFileSize,
@@ -111,6 +112,7 @@ import {
   type ContextFileName,
   type ContextFileSizeFacts,
 } from "./core/context-file-size.js";
+import { countTextTokensAndChars } from "./core/token-counter.js";
 import {
   PROMPT_COMMAND_SUMMARY_CUSTOM_TYPE,
   renderPrompt,
@@ -140,6 +142,17 @@ import {
   executeReqReferencesCommandExecution,
   prepareReqReferencesCommandExecution,
 } from "./core/req-references-command.js";
+import {
+  REQ_RENUMBER_COMMAND_DESCRIPTION,
+  executeReqRenumberCommandExecution,
+  prepareReqRenumberCommandExecution,
+} from "./core/req-renumber-command.js";
+import {
+  runProjectTests,
+  runSrsLint,
+  runSrsLookup,
+  runSrsTrace,
+} from "./core/srs-tools.js";
 import {
   REQ_AUDIT_COMMAND_DESCRIPTION,
   assertReqAuditNoArgs,
@@ -209,7 +222,7 @@ import {
 import { PROMPT_COMMAND_NAMES } from "./core/prompt-command-catalog.js";
 import { resolvePromptCommandUserRequest } from "./core/prompt-command-args.js";
 import { hasAnalyzableSourceFiles, writeNoSourcePlaceholderDocument } from "./core/source-presence.js";
-import { resolveRuntimeGitPath } from "./core/runtime-project-paths.js";
+import { invalidateRuntimeGitBranchCache, resolveRuntimeGitPath } from "./core/runtime-project-paths.js";
 import {
   clearPersistedPromptCommandFinalizationSnapshot,
   clearPersistedPromptCommandRuntimeState,
@@ -237,6 +250,7 @@ import {
   appendCommandReportEntry,
   buildCommandReportErrorEntryData,
   buildReqReferencesCommandReportEntryData,
+  buildReqRenumberCommandReportEntryData,
   registerCommandReportEntryRenderer,
 } from "./core/command-report-entry.js";
 import { ReqError } from "./core/errors.js";
@@ -1319,7 +1333,7 @@ function notifyContextSafely(
     return true;
   } catch (error) {
     if (isStaleExtensionContextError(error)) {
-      enqueueDeferredNotification(message, level);
+      enqueueDeferredNotification(message, resolvedLevel);
       return false;
     }
     throw error;
@@ -1756,6 +1770,7 @@ async function finalizePromptOrchestration(
   }
   clearPendingPromptFinalization(statusController.state);
   clearPersistedPromptCommandFinalizationSnapshot();
+  clearPromptJsonRepairAttempt(promptRequest);
   if (candidate.outcome === "completed" && worktreeBacked && candidate.statusMarker === "ok") {
     if (transitionThroughMerging) {
       const debugConfig = statusController.config;
@@ -1895,6 +1910,7 @@ async function finalizeMatchedPromptSuccess(
         ? { config: debugConfig, workflowState: statusController.state.workflowState }
         : undefined,
     );
+    invalidateRuntimeGitBranchCache();
     promptContext = (finalization.activeContext ?? promptContext) as typeof ctx;
     if (finalization.cleanupSucceeded && !finalization.errorMessage) {
       await reapplyCapturedPromptModelSelection(
@@ -2074,6 +2090,77 @@ function buildAgentFinalOutputInspectionText(event: unknown): string {
   return "";
 }
 
+const MAX_JSON_REPAIR_FOLLOW_UP_ATTEMPTS = 1;
+const promptJsonRepairAttempts = new Map<string, number>();
+
+/**
+ * @brief Computes the stable per-run key used to bound automatic JSON-repair follow-ups.
+ * @param[in] request {PiUsereqPromptRequest} Active prompt request.
+ * @return {string} Deterministic key identifying the active prompt orchestration run.
+ * @satisfies REQ-974
+ */
+function buildPromptJsonRepairKey(request: PiUsereqPromptRequest): string {
+  return `${path.resolve(request.executionSessionFile)}::${path.resolve(request.worktreeDir ?? request.basePath)}::${request.promptName}`;
+}
+
+/**
+ * @brief Clears tracked automatic JSON-repair attempts for one prompt run or all runs.
+ * @param[in] request {PiUsereqPromptRequest | undefined} Specific prompt request to clear, or undefined to clear all.
+ * @return {void} No return value.
+ * @satisfies REQ-974
+ */
+function clearPromptJsonRepairAttempt(request?: PiUsereqPromptRequest): void {
+  if (request === undefined) {
+    promptJsonRepairAttempts.clear();
+    return;
+  }
+  promptJsonRepairAttempts.delete(buildPromptJsonRepairKey(request));
+}
+
+/**
+ * @brief Builds the single-turn follow-up prompt instructing the model to re-emit a valid final-output JSON object.
+ * @param[in] parseResult {AgentFinalOutputParse} Failed final-output parse result.
+ * @return {string} Concise repair instruction message.
+ * @satisfies REQ-974
+ */
+function buildJsonRepairFollowUpMessage(parseResult: AgentFinalOutputParse): string {
+  const diagnostic = parseResult.ok ? "invalid final-output JSON" : parseResult.errorMessage;
+  return [
+    `Your previous final response failed final-output JSON validation: ${diagnostic}`,
+    "Do NOT re-run work that is already committed. Call `req-result-json-validator` on your corrected payload, then emit ONLY one valid JSON object with mandatory fields `result` (\"ok\" or \"error\"), `summary` (string, <= 1010 chars), and `next_commands` (array of `{command, text}` objects).",
+  ].join("\n");
+}
+
+/**
+ * @brief Attempts to queue at most one bounded JSON-repair follow-up turn for an invalid completed run.
+ * @param[in] pi {ExtensionAPI} Active extension API instance.
+ * @param[in] request {PiUsereqPromptRequest} Active prompt request.
+ * @param[in] parseResult {AgentFinalOutputParse} Failed final-output parse result.
+ * @return {boolean} `true` when one follow-up repair message was dispatched; `false` otherwise.
+ * @satisfies REQ-974
+ */
+function maybeDispatchJsonRepairFollowUp(
+  pi: ExtensionAPI,
+  request: PiUsereqPromptRequest,
+  parseResult: AgentFinalOutputParse,
+): boolean {
+  const key = buildPromptJsonRepairKey(request);
+  const attempts = promptJsonRepairAttempts.get(key) ?? 0;
+  if (attempts >= MAX_JSON_REPAIR_FOLLOW_UP_ATTEMPTS) {
+    return false;
+  }
+  if (typeof pi.sendUserMessage !== "function") {
+    return false;
+  }
+  promptJsonRepairAttempts.set(key, attempts + 1);
+  try {
+    pi.sendUserMessage(buildJsonRepairFollowUpMessage(parseResult), { deliverAs: "followUp" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * @brief Handles one intercepted pi lifecycle hook for pi-usereq status updates.
  * @note Completed-run reports stay private candidates until the terminal agent event; invalid or failed terminal runs preserve existing captures. No timer or absent event transitions the workflow out of `running`.
@@ -2101,6 +2188,14 @@ async function handleExtensionStatusEvent(
   const preservePromptCommandStateOnShutdown = hookName === "session_shutdown"
     ? shouldPreservePromptCommandStateOnShutdown(statusController.state)
     : false;
+  if (
+    hookName === "session_start"
+    || hookName === "agent_start"
+    || hookName === "agent_end"
+    || hookName === "tool_execution_end"
+  ) {
+    invalidateRuntimeGitBranchCache();
+  }
   if (hookName === "session_start") {
     ensureBundledResourcesAccessible();
     const startupCwd = resolveLiveBootstrapCwd(ctx.cwd);
@@ -2122,6 +2217,7 @@ async function handleExtensionStatusEvent(
       clearNextWorkflowCommands();
       clearRetainedResultMessage();
       clearActivePromptDebugRunIdentity();
+      clearPromptJsonRepairAttempt();
     }
     const missingCheckers = checkDefaultCheckersAvailability(config);
     if (missingCheckers.length > 0) {
@@ -2294,7 +2390,7 @@ async function handleExtensionStatusEvent(
         event as { messages: AgentEndEvent["messages"] },
       );
       const finalOutputParse = parseAgentFinalOutput(finalOutputInspectionText);
-      const statusMarker = resolvePromptCommandMergeGate(agentEndOutputText, finalOutputParse);
+      const statusMarker = resolvePromptCommandMergeGate(finalOutputInspectionText, finalOutputParse);
       const terminalCandidate = buildPromptTerminalCandidate(
         completionPromptRequest,
         outcome,
@@ -2302,6 +2398,9 @@ async function handleExtensionStatusEvent(
         statusMarker,
         agentEndOutputText,
       );
+      const dispatchedJsonRepair = outcome === "completed"
+        && statusMarker === "invalid"
+        && maybeDispatchJsonRepairFollowUp(pi, completionPromptRequest, finalOutputParse);
       const shouldFinalizeMatchedSuccess = outcome === "completed"
         && completionPromptRequest.worktreeDir !== undefined
         && statusMarker === "ok";
@@ -2319,6 +2418,7 @@ async function handleExtensionStatusEvent(
           },
           {
             should_finalize_matched_success: shouldFinalizeMatchedSuccess,
+            dispatched_json_repair: dispatchedJsonRepair,
             worktree_dir: completionPromptRequest.worktreeDir,
             event_context_has_switch_session: typeof (ctx as ExtensionCommandContext).switchSession === "function",
           },
@@ -2326,16 +2426,15 @@ async function handleExtensionStatusEvent(
       }
       if (deferTerminalOutcomeToSettle) {
         // `agent_end` is not a final-idle signal on `agent_settled` hosts: retries, overflow
-        // compaction recovery, and queued work start another agent run after it while the same
-        // prompt orchestration stays in flight, and the extension cannot distinguish a terminal
-        // failure from a failure the host will retry. Record the run outcome plus the inspected
-        // status marker, blocked message, report, and output text as the terminal candidate and
-        // keep the workflow `running`; `agent_settled` performs the only terminal workflow-state
-        // transition and the single prompt-end effects dispatch.
+        // compaction recovery, and queued work (including the bounded JSON-repair follow-up)
+        // start another agent run after it while the same prompt orchestration stays in flight.
+        // Always record the latest candidate so settlement still finalizes safely if no follow-up
+        // run executes.
         recordPromptTerminalCandidate(statusController, completionPromptRequest, terminalCandidate);
-      } else {
+      } else if (!dispatchedJsonRepair) {
         // Legacy hosts never emit `agent_settled`, so no idle-waiting `switchSession` deadlock
-        // exists; this `agent_end` is the terminal agent event (REQ-465) and finalizes directly.
+        // exists; this `agent_end` is the terminal agent event (REQ-465) and finalizes directly
+        // unless one bounded JSON-repair follow-up turn was just queued (REQ-974).
         await finalizePromptOrchestration(
           pi,
           statusController,
@@ -4160,7 +4259,9 @@ function registerReqWtdCommand(
         clearPendingPromptFinalization(statusController.state);
         clearPersistedPromptCommandRuntimeState();
         clearPersistedPromptCommandFinalizationSnapshot();
+        clearPromptJsonRepairAttempt();
       }
+      invalidateRuntimeGitBranchCache();
 
       if (executionResult.errorMessage) {
         setPiUsereqWorkflowState(statusController, "error", wtdContext);
@@ -4262,6 +4363,69 @@ function registerReqReferencesCommand(
     handler: referencesCommandHandler,
   });
   registerNextWorkflowCommandHandler("req-references", referencesCommandHandler);
+}
+
+/**
+ * @brief Registers the specialized non-agentic `req-renumber` slash command.
+ * @details Deterministically renumbers every requirement prefix independently in document order inside `REQUIREMENTS.md`, atomically updates internal cross-references and `@satisfies` tags across `src-dir` and `tests-dir`, refreshes `REFERENCES.md`, and creates one guarded commit when `AUTO_GIT_COMMIT=enable` without starting an LLM session or creating a worktree. Runtime is O(F + S). Side effects include command registration, SRS/source/test/REFERENCES writes, optional git commit, session-entry persistence, and UI notifications.
+ * @param[in] pi {ExtensionAPI} Active extension API instance.
+ * @param[in,out] statusController {PiUsereqStatusController} Mutable status controller.
+ * @return {void} No return value.
+ * @satisfies DES-052, REQ-200, REQ-221, REQ-224, REQ-663, REQ-972, REQ-973
+ */
+function registerReqRenumberCommand(
+  pi: ExtensionAPI,
+  statusController: PiUsereqStatusController,
+): void {
+  const renumberCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> => {
+    void args;
+    autoRecoverTerminalReqCommandState(statusController, ctx);
+    if (!isPiUsereqWorkflowStartable(statusController.state.workflowState)) {
+      rejectNonIdleReqCommand(statusController, ctx);
+    }
+    const commandCwd = resolveLiveBootstrapCwd(ctx.cwd);
+    syncContextCwdMirror(ctx, commandCwd);
+    bootstrapRuntimePathState(commandCwd, {
+      gitPath: resolveRuntimeGitPath(commandCwd),
+    });
+    const projectBase = getProjectBase(commandCwd);
+    const config = loadProjectConfig(commandCwd);
+    setPiUsereqStatusConfig(statusController, config);
+    statusController.state.pendingPromptRequest = undefined;
+    statusController.state.activePromptRequest = undefined;
+    setPiUsereqWorkflowRequest(statusController, "renumber", ctx);
+    setPiUsereqWorkflowState(statusController, "checking", ctx);
+    try {
+      const executionPlan = prepareReqRenumberCommandExecution(projectBase, config);
+      setPiUsereqWorkflowState(statusController, "running", ctx);
+      const executionResult = executeReqRenumberCommandExecution(executionPlan, config);
+      invalidateRuntimeGitBranchCache();
+      setPiUsereqWorkflowState(statusController, "done", ctx);
+      const requirementsDisplayPath = formatRuntimePathForDisplay(executionResult.requirementsPath);
+      appendCommandReportEntry(pi, buildReqRenumberCommandReportEntryData(executionResult));
+      notifyContextSafely(
+        ctx,
+        executionResult.changedRequirementsCount > 0
+          ? `SUCCESS: req-renumber renumbered ${executionResult.changedRequirementsCount} requirement ID(s) in ${requirementsDisplayPath}, synced ${executionResult.updatedTraceabilityFiles.length} traceability file(s), and ${executionResult.commitCreated ? `committed "${executionResult.commitMessage}"` : "skipped commit"}.`
+          : `SUCCESS: req-renumber verified ${requirementsDisplayPath}; all requirement IDs are already sequentially numbered per prefix.`,
+        "info",
+      );
+      notifyContextRetentionReminder(statusController, ctx, false);
+    } catch (error) {
+      statusController.state.pendingPromptRequest = undefined;
+      statusController.state.activePromptRequest = undefined;
+      setPiUsereqWorkflowState(statusController, "error", ctx);
+      const message = error instanceof Error ? error.message : String(error);
+      appendCommandReportEntry(pi, buildCommandReportErrorEntryData("req-renumber", message));
+      notifyContextSafely(ctx, message, "error");
+      throw error;
+    }
+  };
+  pi.registerCommand("req-renumber", {
+    description: REQ_RENUMBER_COMMAND_DESCRIPTION,
+    handler: renumberCommandHandler,
+  });
+  registerNextWorkflowCommandHandler("req-renumber", renumberCommandHandler);
 }
 
 /**
@@ -4494,6 +4658,10 @@ function registerPromptCommands(
               return;
             }
           }
+          const extraContextTokens = promptFlowKind === "new"
+            ? countTextTokensAndChars(`${readBundledPrompt(promptName)}\n${userRequest.requestText}`).tokens
+              + Math.ceil((maxContextTokens ?? CONTEXT_OCCUPANCY_FALLBACK_CONTEXT_WINDOW_TOKENS) * 0.1)
+            : 0;
           executionPlan = preparePromptCommandExecution(
             promptName,
             userRequest.requestText,
@@ -4509,7 +4677,11 @@ function registerPromptCommands(
             originalModel,
             originalThinkingLevel,
             maxContextTokens,
+            promptFlowKind,
+            extraContextTokens,
           );
+          clearPromptJsonRepairAttempt(executionPlan);
+          invalidateRuntimeGitBranchCache();
           const content = renderPrompt(
             promptName,
             userRequest.requestText,
@@ -4987,13 +5159,134 @@ function registerAgentTools(pi: ExtensionAPI): void {
       "Input contract: optional content string plus optional files[]; the tool fails with a deterministic diagnostic when neither is supplied. Scope is the agent's final output JSON message only, independent of project configuration.",
       "Output contract: monolithic markdown verdict in content[0].text with one `@@@ <label> | JSON` record per input carrying Result, the Final-output contract marker, mandatory-field issue bullets, root type, structural counts, parser line/column diagnostics for invalid JSON, and character plus cl100k_base token facts; details.execution preserves only exit code and residual diagnostics.",
       "Behavior contract: invalid JSON is reported as an invalid verdict record and never throws; unreadable file entries surface as failed records without aborting remaining entries.",
-      "Content contract: every parsed record is validated against the orchestration final-output mandatory fields — result exactly \"ok\" or \"error\", summary string, next_commands array — so valid JSON lacking these fields is reported contract-invalid; absent optional report fields are tolerated.",
+      "Content contract: every parsed record is validated against the orchestration final-output mandatory fields — result exactly \"ok\" or \"error\", summary string <= 1010 Unicode code points, next_commands array of `{command, text}` objects with allowed commands — so valid JSON lacking these fields is reported contract-invalid; absent optional report fields are tolerated.",
       "Usage contract: use this tool ONLY to validate the complete final output JSON message immediately before emitting it. Do NOT use it for generic JSON validation: it imposes mandatory-field content constraints beyond syntax, so arbitrary JSON documents, configuration payloads, fixtures, and intermediate data fail the contract even when syntactically valid.",
     ],
     renderResult: buildStructuredToolRenderResult("req-result-json-validator"),
     parameters: resultJsonValidatorSchema,
     async execute(_toolCallId, params) {
       return executeMonolithicTool(() => runResultJsonValidator(params));
+    },
+  });
+
+  const srsLookupSchema = Type.Object(
+    {
+      ids: Type.Optional(Type.Array(Type.String({ description: "Exact requirement ID (e.g. REQ-001) or inclusive range (e.g. REQ-100..REQ-120)" }))),
+      prefix: Type.Optional(Type.String({ description: "Requirement prefix filter (e.g. REQ, DES, TST)" })),
+      section: Type.Optional(Type.String({ description: "Case-insensitive section heading substring filter" })),
+      query: Type.Optional(Type.String({ description: "Case-insensitive JavaScript RegExp filter matched against ID, section, and requirement text" })),
+      include_next_ids: Type.Optional(Type.Boolean({ description: "Include next available ID per prefix (defaults to true)" })),
+      limit: Type.Optional(Type.Integer({ minimum: 1, description: "Maximum requirements returned (defaults to 100)" })),
+    },
+    {
+      description: "Input contract: optional ids[], prefix, section, query, include_next_ids, and limit. Scope: `<docs-dir>/REQUIREMENTS.md`. Output contract: compact filtered markdown requirements plus next available IDs per prefix in content[0].text.",
+    },
+  );
+
+  pi.registerTool({
+    name: "req-srs-lookup",
+    label: "req-srs-lookup",
+    description: "Scope: configured `<docs-dir>/REQUIREMENTS.md`. Query specific requirement IDs, ranges, prefixes, sections, or regex patterns and retrieve next available IDs per prefix without reading the entire SRS into context.",
+    promptSnippet: "Query requirements from REQUIREMENTS.md by ID/range, prefix, section, or regex and report next available IDs.",
+    promptGuidelines: [
+      "Prefer `req-srs-lookup` over reading all of `REQUIREMENTS.md` whenever you only need specific requirement IDs, a prefix slice, a section, or the next available ID per prefix.",
+      "Output contract: compact markdown grouped by section with line numbers (`L<n>`) and next available IDs per prefix.",
+    ],
+    renderResult: buildStructuredToolRenderResult("req-srs-lookup"),
+    parameters: srsLookupSchema,
+    async execute(_toolCallId, params) {
+      const contextPath = getRuntimeContextPath(process.cwd());
+      const projectBase = getProjectBase(contextPath);
+      const config = loadProjectConfig(projectBase);
+      return executeMonolithicTool(() => runSrsLookup(contextPath, params, config));
+    },
+  });
+
+  const srsTraceSchema = Type.Object(
+    {
+      ids: Type.Optional(Type.Array(Type.String({ description: "Optional requirement IDs or ranges to trace" }))),
+      file: Type.Optional(Type.String({ description: "Optional project-relative source file substring filter" })),
+      mode: Type.Optional(Type.Union([
+        Type.Literal("summary"),
+        Type.Literal("full"),
+        Type.Literal("uncovered"),
+        Type.Literal("orphans"),
+      ], { description: "Output detail mode (defaults to summary)" })),
+    },
+    {
+      description: "Input contract: optional ids[], file, and mode (summary|full|uncovered|orphans). Scope: live `<docs-dir>/REQUIREMENTS.md`, configured `src-dir`, and `tests-dir`. Output contract: bidirectional SRS-to-source-to-test traceability report in content[0].text.",
+    },
+  );
+
+  pi.registerTool({
+    name: "req-trace",
+    label: "req-trace",
+    description: "Scope: configured REQUIREMENTS.md, src-dir, and tests-dir. Build a live bidirectional traceability matrix mapping requirement IDs to `@satisfies` source symbols and test files, and detect uncovered or orphan requirement IDs.",
+    promptSnippet: "Compute live bidirectional traceability between REQUIREMENTS.md, source `@satisfies` tags, and tests.",
+    promptGuidelines: [
+      "Use `req-trace` to verify requirement coverage, detect uncovered or untested requirements, find orphan `@satisfies` tags, or inspect which requirements map to a specific source file.",
+      "Modes: `summary` (counts + orphans + uncovered sample), `uncovered` (all uncovered + untested IDs), `orphans` (all orphan `@satisfies` IDs), `full` (complete table).",
+    ],
+    renderResult: buildStructuredToolRenderResult("req-trace"),
+    parameters: srsTraceSchema,
+    async execute(_toolCallId, params) {
+      const contextPath = getRuntimeContextPath(process.cwd());
+      const projectBase = getProjectBase(contextPath);
+      const config = loadProjectConfig(projectBase);
+      return executeMonolithicTool(() => runSrsTrace(contextPath, params, config));
+    },
+  });
+
+  const srsLintSchema = Type.Object(
+    {},
+    {
+      description: "Input contract: no params. Scope: configured `<docs-dir>/REQUIREMENTS.md`. Output contract: deterministic SRS lint report checking duplicate IDs, forbidden `shall`, missing RFC 2119 keywords, >35-word bullets, malformed IDs, and broken internal cross-references.",
+    },
+  );
+
+  pi.registerTool({
+    name: "req-srs-lint",
+    label: "req-srs-lint",
+    description: "Scope: configured `<docs-dir>/REQUIREMENTS.md`. Deterministically lint the SRS for duplicate IDs, forbidden `shall`, missing RFC 2119 keywords, >35-word bullets, malformed ID formats, and broken internal cross-references.",
+    promptSnippet: "Deterministically lint REQUIREMENTS.md for ID integrity, RFC 2119 keywords, and broken cross-references.",
+    promptGuidelines: [
+      "Run `req-srs-lint` immediately after modifying `REQUIREMENTS.md` to verify mechanical SRS hygiene before moving to implementation or commit.",
+    ],
+    renderResult: buildStructuredToolRenderResult("req-srs-lint"),
+    parameters: srsLintSchema,
+    async execute() {
+      const contextPath = getRuntimeContextPath(process.cwd());
+      const projectBase = getProjectBase(contextPath);
+      const config = loadProjectConfig(projectBase);
+      return executeMonolithicTool(() => runSrsLint(contextPath, config));
+    },
+  });
+
+  const reqTestSchema = Type.Object(
+    {
+      command: Type.Optional(Type.String({ description: "Optional explicit test command vector (space-separated, no shell expansion); auto-detected when omitted" })),
+      pattern: Type.Optional(Type.String({ description: "Optional test file path or filter pattern" })),
+      timeout_ms: Type.Optional(Type.Integer({ minimum: 1000, maximum: 600000, description: "Execution timeout in milliseconds (defaults to 120000)" })),
+      max_output_chars: Type.Optional(Type.Integer({ minimum: 512, description: "Maximum output characters before head+tail truncation (defaults to 16000)" })),
+    },
+    {
+      description: "Input contract: optional command, pattern, timeout_ms, max_output_chars. Scope: active project working directory. Output contract: bounded markdown test execution verdict (PASS/FAIL/TIMEOUT) in content[0].text.",
+    },
+  );
+
+  pi.registerTool({
+    name: "req-test",
+    label: "req-test",
+    description: "Scope: active project working directory. Execute project unit tests (auto-detected or explicit command) with finite timeout and bounded output truncation, returning a structured PASS/FAIL/TIMEOUT verdict.",
+    promptSnippet: "Run project tests with timeout and bounded output truncation, returning a structured PASS/FAIL/TIMEOUT verdict.",
+    promptGuidelines: [
+      "Use `req-test` instead of unbounded `bash` test invocations to verify targeted or full test suites with automatic output truncation.",
+    ],
+    renderResult: buildStructuredToolRenderResult("req-test"),
+    parameters: reqTestSchema,
+    async execute(_toolCallId, params) {
+      const contextPath = getRuntimeContextPath(process.cwd());
+      return executeMonolithicTool(() => runProjectTests(contextPath, params));
     },
   });
 }
@@ -6318,6 +6611,7 @@ function activatePiUsereqExtension(pi: ExtensionAPI): void {
   }
   registerReqWtdCommand(pi, statusController);
   registerReqReferencesCommand(pi, statusController);
+  registerReqRenumberCommand(pi, statusController);
   registerReqContinueCommand(pi, statusController);
   registerReqPrintResultCommand(pi);
   registerReqAuditCommand(pi, statusController);

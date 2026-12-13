@@ -28,13 +28,26 @@ test("installed bundled resources remain readable from the installation path", (
   assert.ok(fs.existsSync(path.join(resourceRoot, "guidelines", "Google_Rust_Style_Guide.md")));
 });
 
-test("prompt guideline replacement enumerates the distributed Google Rust Style Guide", () => {
+test("prompt guideline replacement filters guidelines to active source languages and falls back when empty", () => {
   ensureBundledResourcesAccessible();
   const projectBase = process.cwd();
   const config = getDefaultConfig(projectBase);
   const replacements = buildPromptReplacementPaths(projectBase, projectBase, config);
   const guidelinesFiles = replacements["%%GUIDELINES_FILES%%"] ?? "";
-  assert.match(guidelinesFiles, /Google_Rust_Style_Guide\.md/);
+  // Active TS repo includes RFC2119 + TypeScript guideline and omits unused Rust guideline (REQ-967).
+  assert.match(guidelinesFiles, /RFC2119\.md/);
+  assert.match(guidelinesFiles, /Google_TypeScript_Style_Guide\.md/);
+  assert.doesNotMatch(guidelinesFiles, /Google_Rust_Style_Guide\.md/);
+
+  // Empty repo falls back to enabled language guidelines including Rust (TST-308 / TST-325).
+  const emptyRepo = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-empty-guidelines-"));
+  try {
+    const emptyConfig = getDefaultConfig(emptyRepo);
+    const emptyReplacements = buildPromptReplacementPaths(emptyRepo, emptyRepo, emptyConfig);
+    assert.match(emptyReplacements["%%GUIDELINES_FILES%%"] ?? "", /Google_Rust_Style_Guide\.md/);
+  } finally {
+    fs.rmSync(emptyRepo, { recursive: true, force: true });
+  }
 });
 
 test("prompt rendering replaces dynamic placeholders, expands commit instructions, and adapts req tool references", () => {
@@ -153,10 +166,10 @@ test("pi.dev-aware prompts inject read-only governance and interface-contract ma
   const projectBase = process.cwd();
   const config = getDefaultConfig(projectBase);
   const rendered = renderPrompt("new", "Add pi integration guidance", projectBase, config);
-  assert.match(rendered, /Treat every path under `docs\/` as read-only/);
-  assert.match(rendered, /do NOT modify any documentation file, including those under `docs\/pi\.dev\/`\./);
+  assert.match(rendered, /Treat every path under `docs\/pi\.dev\/` as read-only/);
+  assert.match(rendered, /do NOT modify any documentation file under `docs\/pi\.dev\/`\./);
   assert.match(rendered, /Treat every path under `pi\.dev-src\/` as read-only/);
-  assert.match(rendered, /do NOT modify `pi\.dev-src\/pi-mono` or any other pi client source\./);
+  assert.match(rendered, /do NOT modify `pi\.dev-src\/(?:pi|pi-mono)` or any other pi client source\./);
   assert.match(rendered, /review `docs\/pi\.dev\/coding-agent-docs\/` before analysis, implementation, verification, or bug fixing\./);
   assert.match(rendered, /`docs\/pi\.dev\/coding-agent-docs\/` as the authoritative read-only interface contract/);
   assert.match(rendered, /new or modified pi\.dev CLI integrations MUST comply with the APIs they describe\./);
@@ -175,19 +188,26 @@ test("pi.dev-aware prompts require pi client source validation for ambiguous or 
   const projectBase = process.cwd();
   const config = getDefaultConfig(projectBase);
   const rendered = renderPrompt("new", "Add pi integration guidance", projectBase, config);
-  assert.match(rendered, /If `docs\/pi\.dev\/coding-agent-docs\/` guidance is ambiguous for extension-to-pi-client interface behavior, validate the produced source code by analyzing `pi\.dev-src\/pi-mono`\./);
-  assert.match(rendered, /For bug fixes or problem resolution influenced by extension-to-pi-client interface implementations, validate the produced source code by analyzing `pi\.dev-src\/pi-mono`\./);
+  assert.match(rendered, /If `docs\/pi\.dev\/coding-agent-docs\/` guidance is ambiguous for extension-to-pi-client interface behavior, validate the produced source code by analyzing `pi\.dev-src\/(?:pi|pi-mono)`\./);
+  assert.match(rendered, /For bug fixes or problem resolution influenced by extension-to-pi-client interface implementations, validate the produced source code by analyzing `pi\.dev-src\/(?:pi|pi-mono)`\./);
 });
 
-test("prompt rendering injects context files only for the new agentic flow", () => {
+test("prompt rendering injects context files only for the new agentic flow and omits REFERENCES/WORKFLOW for write", () => {
   ensureBundledResourcesAccessible();
   const projectBase = process.cwd();
   const config = getDefaultConfig(projectBase);
-  const renderedNew = renderPrompt("write", "Build a CLI parser", projectBase, config, undefined, "new");
-  assert.match(renderedNew, /### REQUIREMENTS\.md/);
-  assert.match(renderedNew, /### REFERENCES\.md/);
-  assert.match(renderedNew, /### WORKFLOW\.md/);
-  assert.match(renderedNew, /<file name="usereq\/docs\/REQUIREMENTS\.md">/);
+  const renderedWriteNew = renderPrompt("write", "Build a CLI parser", projectBase, config, undefined, "new");
+  assert.match(renderedWriteNew, /### REQUIREMENTS\.md/);
+  assert.doesNotMatch(renderedWriteNew, /### REFERENCES\.md/);
+  assert.doesNotMatch(renderedWriteNew, /### WORKFLOW\.md/);
+  assert.match(renderedWriteNew, /<file name="usereq\/docs\/REQUIREMENTS\.md">/);
+  assert.match(renderedWriteNew, /<\/file>/);
+
+  const renderedAnalyzeNew = renderPrompt("analyze", "Inspect architecture", projectBase, config, undefined, "new");
+  assert.match(renderedAnalyzeNew, /### REQUIREMENTS\.md/);
+  assert.match(renderedAnalyzeNew, /### REFERENCES\.md/);
+  assert.match(renderedAnalyzeNew, /### WORKFLOW\.md/);
+
   const renderedContinue = renderPrompt("write", "Build a CLI parser", projectBase, config, undefined, "continue");
   assert.doesNotMatch(renderedContinue, /### REQUIREMENTS\.md/);
   assert.doesNotMatch(renderedContinue, /### REFERENCES\.md/);

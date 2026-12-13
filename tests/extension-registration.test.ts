@@ -1592,7 +1592,11 @@ test("req-references overwrites the configured REFERENCES.md and returns status-
     const referencesPath = path.join(docsDir, "REFERENCES.md");
     const writtenText = fs.readFileSync(referencesPath, "utf8");
     assert.equal(referencesResult.content?.[0]?.text ?? "", "success");
-    assert.equal(writtenText.trimEnd(), summarizeResult.content?.[0]?.text ?? "");
+    assert.match(writtenText, /# Files Structure/);
+    assert.match(writtenText, /## `src\/alpha\.ts`/);
+    assert.match(writtenText, /\| Symbol \| Kind \| Vis \| Lines \| Brief \| Satisfies \|/);
+    assert.match(writtenText, /## Requirement Traceability Index/);
+    assert.ok((summarizeResult.content?.[0]?.text ?? "").includes("alpha.ts"));
     assert.doesNotMatch(writtenText, /^stale$/m);
     assert.equal(referencesResult.details?.execution.code, 0);
     assert.deepEqual(referencesResult.details?.execution.stderr_lines, undefined);
@@ -2824,7 +2828,7 @@ test("prompt debug logging captures failing and successful prompt orchestration 
   });
   assert.equal(worktreeCommit.status, 0, worktreeCommit.stderr);
   await successPi.emit("agent_end", {
-    messages: [{ role: "assistant", stopReason: "end_turn" }],
+    messages: [{ role: "assistant", stopReason: "end_turn", content: [{ type: "text", text: buildFinalOutputText("Debug prompt succeeded.") }] }],
   }, successCtx);
   await successPi.emit("agent_settled", {}, successCtx);
   const successLogDir = path.join(successFixture.projectBase, "debug-logs");
@@ -4033,7 +4037,10 @@ test("req-references updates REFERENCES.md with a direct commit workflow and no 
     assert.equal(pi.sentUserMessages.length, 0);
     assert.equal(switchSessionCalls, 0);
     assert.deepEqual(createdWorktreeEntries, []);
-    assert.equal(writtenText.trimEnd(), summarizeResult.content?.[0]?.text ?? "");
+    assert.match(writtenText, /# Files Structure/);
+    assert.match(writtenText, /## `src\/alpha\.ts`/);
+    assert.match(writtenText, /## Requirement Traceability Index/);
+    assert.ok((summarizeResult.content?.[0]?.text ?? "").includes("alpha.ts"));
     assert.doesNotMatch(writtenText, /^stale$/m);
     assert.equal(lastCommitMessage, REQ_REFERENCES_COMMIT_MESSAGE);
     assert.deepEqual(committedPaths, ["docs/custom/REFERENCES.md"]);
@@ -4543,7 +4550,7 @@ test("req-change auto-recovers the error park and reuses the retained worktree t
     const commit = spawnSync("git", ["commit", "-m", "reused worktree change"], { cwd: executionBasePath, encoding: "utf8" });
     assert.equal(commit.status, 0, commit.stderr);
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
 
@@ -4659,7 +4666,7 @@ test("lost settlement facts never bleed into a successor reused-worktree orchest
     const commit = spawnSync("git", ["commit", "-m", "successor worktree change"], { cwd: executionBasePath, encoding: "utf8" });
     assert.equal(commit.status, 0, commit.stderr);
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
 
@@ -4757,7 +4764,7 @@ test("lifecycle before_agent_start re-verification preserves the reusable comman
     const commit = spawnSync("git", ["commit", "-m", "reused worktree change"], { cwd: executionBasePath, encoding: "utf8" });
     assert.equal(commit.status, 0, commit.stderr);
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, lifecycleCtx);
     await pi.emit("agent_settled", {}, lifecycleCtx);
 
@@ -5548,7 +5555,7 @@ test("prompt commands capture checking before handoff and running at prompt inje
     await pi.emit("before_agent_start", {}, ctx);
     await pi.emit("agent_start", {}, ctx);
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
   } finally {
     setPromptCommandPostCreateHookForTests(undefined);
@@ -5607,7 +5614,7 @@ test("req commands reject in-flight workflow state and transition to error", asy
     // flow still completes through its terminal agent events.
     await pi.emit("agent_start", {}, ctx);
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
     assert.equal(
@@ -5643,7 +5650,7 @@ test("req commands reject in-flight workflow state and transition to error", asy
 
     await pi.emit("agent_start", {}, ctx);
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
     assert.equal(
@@ -5736,7 +5743,7 @@ test("worktree-backed prompt finalization still succeeds after a busy-command re
     await pi.emit("before_agent_start", {}, ctx);
     await pi.emit("agent_start", {}, ctx);
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
 
@@ -5818,7 +5825,7 @@ test("workflow status renders request tokens and the done terminal default", asy
     );
     await pi.emit("agent_start", {}, ctx);
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
     assert.equal(
@@ -5851,7 +5858,7 @@ test("workflow status renders request tokens and the done terminal default", asy
     );
     await pi.emit("agent_start", {}, ctx);
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
     assert.equal(
@@ -6009,6 +6016,7 @@ test("worktree-enabled prompt commands merge successful runs, restore base-path,
       content?: Array<{ type?: string; text?: string }>;
     };
     assert.match(toolResult.content?.[0]?.text ?? "", /tool-relative\.ts/);
+    fs.rmSync(path.join(executionBasePath, "src", "tool-relative.ts"), { force: true });
     await pi.emit("agent_start", {}, ctx);
     fs.writeFileSync(path.join(executionBasePath, "src", "orchestrated.ts"), "export const ORCHESTRATED = 1;\n", "utf8");
     assert.equal(spawnSync("git", ["add", "src/orchestrated.ts"], { cwd: executionBasePath, encoding: "utf8" }).status, 0);
@@ -6016,7 +6024,7 @@ test("worktree-enabled prompt commands merge successful runs, restore base-path,
     assert.equal(commit.status, 0, commit.stderr);
 
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
 
@@ -6111,7 +6119,7 @@ test("worktree-backed successful closure stashes tracked base-path changes, merg
     fs.writeFileSync(worktreeBasePath, "worktree base dirty\n", "utf8");
 
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
 
@@ -6293,7 +6301,7 @@ test("prompt-command bootstrap ignores stale deleted-worktree session metadata o
     assert.equal(firstCommit.status, 0, firstCommit.stderr);
 
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
 
@@ -6343,7 +6351,7 @@ test("prompt-command bootstrap ignores stale deleted-worktree session metadata o
     assert.equal(secondCommit.status, 0, secondCommit.stderr);
 
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
 
@@ -6473,13 +6481,13 @@ test("worktree-backed finalization transitions through merging, error, and idle 
         "",
         "Context retained. Start a new session with a clean context (/new) before the next /req-* command.",
         "",
-        "╭─────────────────┬──────────┬────────────────────────────────────╮",
-        "│ Continue comand │ Workflow │ Text                               │",
-        "╞═════════════════╪══════════╪════════════════════════════════════╡",
-        "│ /req-continue 1 │ FIX      │ Fix the flaky retry  .. rator loop │",
-        "├─────────────────┼──────────┼────────────────────────────────────┤",
-        "│ /req-continue 2 │ CHECK    │ N/A                                │",
-        "╰─────────────────┴──────────┴────────────────────────────────────╯",
+        "╭──────────────────┬──────────┬────────────────────────────────────╮",
+        "│ Continue command │ Workflow │ Text                               │",
+        "╞══════════════════╪══════════╪════════════════════════════════════╡",
+        "│ /req-continue 1  │ FIX      │ Fix the flaky retry  .. rator loop │",
+        "├──────────────────┼──────────┼────────────────────────────────────┤",
+        "│ /req-continue 2  │ CHECK    │ N/A                                │",
+        "╰──────────────────┴──────────┴────────────────────────────────────╯",
       ].join("\n"),
     );
     assert.ok(!retentionNotifications[0]?.message.includes("## **"));
@@ -6655,7 +6663,7 @@ test("worktree-backed prompt commands use replacement-session callbacks for prom
     assert.equal(worktreeCommit.status, 0, worktreeCommit.stderr);
 
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, activeSessionCtx);
     await pi.emit("agent_settled", {}, activeSessionCtx);
 
@@ -6719,7 +6727,7 @@ test("worktree-backed prompt commands merge and delete the worktree when prompt 
             await Promise.resolve();
             await pi.emit("agent_start", {}, activeSessionCtx);
             await pi.emit("agent_end", {
-              messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+              messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
             }, activeSessionCtx);
             await pi.emit("agent_settled", {}, activeSessionCtx);
           }
@@ -6823,7 +6831,7 @@ test("worktree-backed prompt commands tolerate a rejecting summary sendMessage w
           await Promise.resolve();
           await pi.emit("agent_start", {}, activeSessionCtx);
           await pi.emit("agent_end", {
-            messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+            messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
           }, activeSessionCtx);
           await pi.emit("agent_settled", {}, activeSessionCtx);
         },
@@ -6888,7 +6896,7 @@ test("worktree-backed prompt commands merge and delete the worktree when prompt 
         Promise.resolve().then(async () => {
           await pi.emit("agent_start", {}, activeSessionCtx);
           await pi.emit("agent_end", {
-            messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+            messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
           }, activeSessionCtx);
           await pi.emit("agent_settled", {}, activeSessionCtx);
         });
@@ -7042,7 +7050,7 @@ test("worktree-backed prompt commands restore base-path when switchSession does 
     assert.equal(worktreeCommit.status, 0, worktreeCommit.stderr);
 
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, activeSessionCtx);
     await pi.emit("agent_settled", {}, activeSessionCtx);
 
@@ -7185,7 +7193,7 @@ test("worktree-backed prompt commands re-apply the captured model through the re
     await pi.emit("before_agent_start", {}, activeSessionCtx);
     await pi.emit("agent_start", {}, activeSessionCtx);
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, activeSessionCtx);
     await pi.emit("agent_settled", {}, activeSessionCtx);
 
@@ -7251,7 +7259,7 @@ test("worktree-backed prompt commands close successfully with realistic single-a
     assert.equal(commit.status, 0, commit.stderr);
 
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
 
@@ -7441,7 +7449,7 @@ test("worktree-backed closure succeeds when agent_end lifecycle contexts omit sw
     assert.equal(worktreeCommit.status, 0, worktreeCommit.stderr);
 
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, eventCtx);
     await pi.emit("agent_settled", {}, eventCtx);
 
@@ -7525,7 +7533,7 @@ test("worktree-backed closure defers the restore switch until agent_settled", as
     // agent_end must not block on the restore switch: it only classifies the
     // outcome and parks the workflow in `merging` until agent_settled.
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, eventCtx);
     assert.equal(fs.existsSync(executionBasePath), true);
 
@@ -7591,7 +7599,7 @@ test("worktree-backed closure finalizes at agent_end when the host lacks agent_s
     // On a legacy host the finalization must run at agent_end directly, with
     // no later agent_settled event needed.
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, eventCtx);
 
     assert.equal(process.cwd(), projectBase);
@@ -7673,7 +7681,7 @@ test("switch-triggered session_shutdown preserves prompt state for same-runtime 
     assert.equal(worktreeCommit.status, 0, worktreeCommit.stderr);
 
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
 
@@ -7755,7 +7763,7 @@ test("replacement-session runtime resynchronizes persisted running state before 
     assert.equal(reboundCommit.status, 0, reboundCommit.stderr);
 
     await reboundPi!.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, reboundCtx);
     await reboundPi!.emit("agent_settled", {}, reboundCtx);
 
@@ -7902,7 +7910,7 @@ test("replacement-session prompt delivery persists running before async sendUser
     assert.equal(reboundCommit.status, 0, reboundCommit.stderr);
 
     await reboundPi!.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, reboundCtx);
     await reboundPi!.emit("agent_settled", {}, reboundCtx);
 
@@ -8052,7 +8060,7 @@ test("replacement-session prompt delivery persists running before async sendUser
 
     await Promise.race([
       reboundPi!.emit("agent_end", {
-        messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+        messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
       }, reboundCtx),
       new Promise<never>((_resolve, reject) => {
         setTimeout(() => reject(new Error("agent_end timed out")), 1_000);
@@ -8128,7 +8136,7 @@ test("worktree-backed prompt execution survives switch-triggered extension rebin
     assert.equal(reboundCommit.status, 0, reboundCommit.stderr);
 
     await reboundPi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, reboundCtx);
     await reboundPi.emit("agent_settled", {}, reboundCtx);
 
@@ -8332,7 +8340,7 @@ test("worktree-backed successful merge stops before merge when fork-session veri
     ctx.switchSession = async (_sessionPath: string) => ({ cancelled: false });
 
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
 
@@ -8412,7 +8420,7 @@ test("worktree-backed closure merges from base-path when end-of-session timing a
     process.chdir(projectBase);
 
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, eventCtx);
     await pi.emit("agent_settled", {}, eventCtx);
 
@@ -8503,7 +8511,7 @@ test("worktree-backed closure merges from base-path when end-of-session timing a
     process.chdir(projectBase);
 
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, eventCtx);
     await pi.emit("agent_settled", {}, eventCtx);
 
@@ -9072,7 +9080,7 @@ test("orchestration elapsed timers tick live, restart per orchestration, and acc
         {
           role: "assistant",
           stopReason: "stop",
-          content: [],
+          content: [{ type: "text", text: buildFinalOutputText("Completed.") }],
         },
       ],
     }, ctx);
@@ -9164,7 +9172,7 @@ test("new agentic flow after /new restarts the context timer from zero on the em
         {
           role: "assistant",
           stopReason: "stop",
-          content: [],
+          content: [{ type: "text", text: buildFinalOutputText("Completed.") }],
         },
       ],
     }, firstCtx);
@@ -9205,7 +9213,7 @@ test("new agentic flow after /new restarts the context timer from zero on the em
         {
           role: "assistant",
           stopReason: "stop",
-          content: [],
+          content: [{ type: "text", text: buildFinalOutputText("Completed.") }],
         },
       ],
     }, newCtx);
@@ -9264,7 +9272,7 @@ test("new agentic flow after /new resets the context timer even when the command
         {
           role: "assistant",
           stopReason: "stop",
-          content: [],
+          content: [{ type: "text", text: buildFinalOutputText("Completed.") }],
         },
       ],
     }, firstCtx);
@@ -9330,7 +9338,7 @@ test("elapsed timers persist across new-session rebinding and reload closes in-f
         {
           role: "assistant",
           stopReason: "stop",
-          content: [],
+          content: [{ type: "text", text: buildFinalOutputText("Completed.") }],
         },
       ],
     }, firstCtx);
@@ -9420,7 +9428,7 @@ test("rebound runtime freezes elapsed timers adopted from a terminal orchestrati
         {
           role: "assistant",
           stopReason: "stop",
-          content: [],
+          content: [{ type: "text", text: buildFinalOutputText("Completed.") }],
         },
       ],
     }, initiatingCtx);
@@ -9857,9 +9865,13 @@ test("configuration menu orders tool toggles and can disable embedded builtin to
     "req-references",
     "req-result-json-validator",
     "req-search",
+    "req-srs-lint",
+    "req-srs-lookup",
     "req-static-check",
     "req-summarize",
+    "req-test",
     "req-tokens",
+    "req-trace",
     "req-files-compress",
     "req-files-search",
     "req-files-static-check",
@@ -10276,7 +10288,7 @@ test("prompt-end pushover renders unbounded minute durations for long uninterrup
     await pi.emit("agent_start", {}, ctx);
     nowMs = 21_600_000;
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
     assert.equal(recorder.requests.length, 1);
@@ -10302,7 +10314,7 @@ test("prompt-end pushover renders unbounded minute durations for long uninterrup
     await pi.emit("agent_start", {}, ctx);
     nowMs = 108_000_000;
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
     assert.equal(recorder.requests.length, 2);
@@ -10423,7 +10435,7 @@ test("agent_end pushover reports the aborted orchestration elapsed and keeps tim
     await pi.emit("agent_start", {}, ctx);
     nowMs = 120_000;
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
     assert.equal(recorder.requests.length, 1);
@@ -10494,7 +10506,7 @@ test("agent_end pushover suppresses unassociated prompt ends from pending, dupli
     // Pending prompt whose agent run never started: the terminal event belongs to no prompt run.
     await pi.commands.get("req-analyze")!.handler("Inspect src", ctx);
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     assert.equal(recorder.requests.length, 0);
     // The abandoned pending plan stays in the process-scoped prompt store (closure never ran);
@@ -10507,13 +10519,13 @@ test("agent_end pushover suppresses unassociated prompt ends from pending, dupli
     await pi.emit("agent_start", {}, ctx);
     nowMs = 5_000;
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
     assert.equal(recorder.requests.length, 1);
     // A duplicate terminal delivery of the already completed run must not push twice.
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     assert.equal(recorder.requests.length, 1);
 
@@ -10557,7 +10569,7 @@ test("agent_end pushover suppresses unassociated prompt ends from pending, dupli
     await pi.emit("agent_start", {}, eventCtx);
     nowMs = 15_000;
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, eventCtx);
     assert.equal(recorder.requests.length, 2);
   } finally {
@@ -10617,7 +10629,7 @@ test("agent_settled pushover reports the shared orchestration elapsed once acros
       await pi.emit("agent_start", {}, eventCtx);
       nowMs = 60_000;
       await pi.emit("agent_end", {
-        messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+        messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
       }, eventCtx);
       // REQ-883: the intermediate segment end dispatches no prompt-end effect.
       assert.equal(recorder.requests.length, 0);
@@ -10627,7 +10639,7 @@ test("agent_settled pushover reports the shared orchestration elapsed once acros
       await pi.emit("agent_start", {}, eventCtx);
       nowMs = 150_000;
       await pi.emit("agent_end", {
-        messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+        messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
       }, eventCtx);
       assert.equal(recorder.requests.length, 0);
 
@@ -10839,7 +10851,7 @@ test("prompt-end pushover requests honor global enable, event toggles, credentia
         {
           role: "assistant",
           stopReason: "stop",
-          content: [],
+          content: [{ type: "text", text: buildFinalOutputText("Completed.") }],
         },
       ],
     }, ctx);
@@ -10927,7 +10939,7 @@ test("pushover global enable controls status and suppresses delivery when disabl
         {
           role: "assistant",
           stopReason: "stop",
-          content: [],
+          content: [{ type: "text", text: buildFinalOutputText("Completed.") }],
         },
       ],
     }, ctx);
@@ -10983,7 +10995,7 @@ test("command notify routes through PI_NOTIFY_CMD placeholders and per-event tog
     await pi.emit("agent_start", {}, ctx);
     nowMs = 5_000;
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
 
@@ -11091,7 +11103,7 @@ test("sound routing honors the selected sound state and per-event toggles", asyn
     await pi.commands.get("req-analyze")!.handler("Inspect src/index.ts", ctx);
     await pi.emit("agent_start", {}, ctx);
     await pi.emit("agent_end", {
-      messages: [{ role: "assistant", stopReason: "stop", content: [] }],
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
     assert.deepEqual(recordedCommands, []);
@@ -11744,7 +11756,7 @@ test("status-marker closure retains the worktree and parks error when the final 
  * @throws {AssertionError} Throws when a text-less terminal message blocks the merge or retains the worktree.
  * @satisfies REQ-589, TST-188
  */
-test("status-marker closure stays merge-eligible when the final assistant message exposes no text block", async () => {
+test("status-marker closure retains the worktree and parks error when the final assistant message exposes no text block", async () => {
   const run = await startStatusMarkerClosureRun("status-no-text.ts");
   try {
     await run.emitAgentEnd([
@@ -11756,10 +11768,9 @@ test("status-marker closure stays merge-eligible when the final assistant messag
     ]);
     await run.pi.emit("agent_settled", {}, run.eventCtx);
 
-    assert.equal(process.cwd(), run.projectBase);
-    assert.ok(fs.existsSync(path.join(run.projectBase, "src", "status-no-text.ts")));
-    assert.equal(fs.existsSync(run.executionBasePath), false);
-    assert.notEqual(
+    assert.equal(fs.existsSync(run.executionBasePath), true);
+    assert.equal(fs.existsSync(path.join(run.projectBase, "src", "status-no-text.ts")), false);
+    assert.equal(
       spawnSync("git", ["show-ref", "--verify", "--quiet", `refs/heads/${run.worktreeName}`], {
         cwd: run.projectBase,
         encoding: "utf8",
@@ -11767,8 +11778,8 @@ test("status-marker closure stays merge-eligible when the final assistant messag
       0,
     );
     assert.ok(
-      run.recordedStatuses.some((status) => status.includes(buildExpectedFakeStatusFieldFragment("done", "change"))),
-      "expected a rendered idle workflow state for a text-less terminal message",
+      run.recordedStatuses.some((status) => status.includes(buildExpectedFakeStatusFieldFragment("error", "change"))),
+      "expected error workflow state for a text-less terminal message without valid final-output JSON",
     );
   } finally {
     run.cleanup();
@@ -11949,17 +11960,16 @@ test("status-marker closure captures the earlier final-output JSON when the term
  * @throws {AssertionError} Throws when the missing `messages` array aborts closure handling or captures stale state.
  * @satisfies REQ-444, REQ-589
  */
-test("status-marker closure stays merge-eligible when the agent_end payload carries no messages array", async () => {
+test("status-marker closure retains the worktree and parks error when the agent_end payload carries no messages array", async () => {
   resetNextWorkflowStateForTests();
   const run = await startStatusMarkerClosureRun("status-no-messages.ts");
   try {
     await run.pi.emit("agent_end", {}, run.eventCtx);
     await run.pi.emit("agent_settled", {}, run.eventCtx);
 
-    assert.equal(process.cwd(), run.projectBase);
-    assert.ok(fs.existsSync(path.join(run.projectBase, "src", "status-no-messages.ts")));
-    assert.equal(fs.existsSync(run.executionBasePath), false);
-    assert.notEqual(
+    assert.equal(fs.existsSync(run.executionBasePath), true);
+    assert.equal(fs.existsSync(path.join(run.projectBase, "src", "status-no-messages.ts")), false);
+    assert.equal(
       spawnSync("git", ["show-ref", "--verify", "--quiet", `refs/heads/${run.worktreeName}`], {
         cwd: run.projectBase,
         encoding: "utf8",
@@ -11967,8 +11977,8 @@ test("status-marker closure stays merge-eligible when the agent_end payload carr
       0,
     );
     assert.ok(
-      run.recordedStatuses.some((status) => status.includes(buildExpectedFakeStatusFieldFragment("done", "change"))),
-      "expected a rendered done workflow state for a messages-less terminal payload",
+      run.recordedStatuses.some((status) => status.includes(buildExpectedFakeStatusFieldFragment("error", "change"))),
+      "expected a rendered error workflow state for a messages-less terminal payload without valid JSON",
     );
     assert.equal(getNextWorkflowCommands().length, 0, "expected no captured Next-Workflow command");
     assert.equal(getCapturedAgentFinalOutputReport(), undefined, "expected no captured final-output report");
@@ -12375,13 +12385,13 @@ test("completed prompt run captures next-workflow commands and renders the repor
         "",
         "Context retained. Start a new session with a clean context (/new) before the next /req-* command.",
         "",
-        "╭─────────────────┬──────────┬────────────────────────────────────╮",
-        "│ Continue comand │ Workflow │ Text                               │",
-        "╞═════════════════╪══════════╪════════════════════════════════════╡",
-        "│ /req-continue 1 │ FIX      │ Fix the flaky retry  .. rator loop │",
-        "├─────────────────┼──────────┼────────────────────────────────────┤",
-        "│ /req-continue 2 │ CHECK    │ N/A                                │",
-        "╰─────────────────┴──────────┴────────────────────────────────────╯",
+        "╭──────────────────┬──────────┬────────────────────────────────────╮",
+        "│ Continue command │ Workflow │ Text                               │",
+        "╞══════════════════╪══════════╪════════════════════════════════════╡",
+        "│ /req-continue 1  │ FIX      │ Fix the flaky retry  .. rator loop │",
+        "├──────────────────┼──────────┼────────────────────────────────────┤",
+        "│ /req-continue 2  │ CHECK    │ N/A                                │",
+        "╰──────────────────┴──────────┴────────────────────────────────────╯",
       ].join("\n"),
     );
     assert.ok(!retentionNotifications[0]?.message.includes("3. /new"));

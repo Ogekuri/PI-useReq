@@ -843,6 +843,74 @@ export function normalizeConfigPaths(projectBase: string, config: UseReqConfig):
  * @return {Record<string, string>} Placeholder-to-string replacement map including runtime path tokens.
  * @satisfies REQ-002, REQ-103, REQ-106, REQ-107, CTN-011
  */
+const GUIDELINE_FILE_LANGUAGES: Record<string, readonly string[]> = {
+  "Google_C++_Style_Guide.md": ["C", "C++"],
+  "Google_Go_Style_Guide.md": ["Go"],
+  "Google_Python_Style_Guide.md": ["Python"],
+  "Google_Rust_Style_Guide.md": ["Rust"],
+  "Google_TypeScript_Style_Guide.md": ["TypeScript", "JavaScript"],
+};
+
+const SOURCE_EXT_TO_GUIDELINE_LANGUAGE: Record<string, string> = {
+  ".c": "C",
+  ".h": "C",
+  ".cpp": "C++",
+  ".cc": "C++",
+  ".cxx": "C++",
+  ".hpp": "C++",
+  ".go": "Go",
+  ".py": "Python",
+  ".rs": "Rust",
+  ".ts": "TypeScript",
+  ".tsx": "TypeScript",
+  ".mts": "TypeScript",
+  ".cts": "TypeScript",
+  ".js": "JavaScript",
+  ".jsx": "JavaScript",
+  ".mjs": "JavaScript",
+  ".cjs": "JavaScript",
+};
+
+/**
+ * @brief Detects which guideline-mapped languages are present under configured source directories.
+ * @details Performs a bounded recursive directory scan skipping `.git` and `node_modules` so `%%GUIDELINES_FILES%%` can include only relevant language style guides without introducing circular dependencies on `tool-runner.ts`. Runtime is O(F) in scanned file count.
+ * @param[in] basePath {string} Absolute project base directory.
+ * @param[in] srcDirs {readonly string[]} Normalized source directory paths relative to `basePath`.
+ * @return {Set<string>} Set of detected canonical language names (`C`, `C++`, `Go`, `Python`, `Rust`, `TypeScript`, `JavaScript`).
+ * @satisfies REQ-967
+ */
+function detectSourceGuidelineLanguages(basePath: string, srcDirs: readonly string[]): Set<string> {
+  const detected = new Set<string>();
+  const skipDirs = new Set([".git", "node_modules", "dist", "build", "target", ".venv"]);
+  const walk = (dirPath: string): void => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dirPath, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        if (!skipDirs.has(entry.name)) {
+          walk(path.join(dirPath, entry.name));
+        }
+      } else if (entry.isFile()) {
+        const lang = SOURCE_EXT_TO_GUIDELINE_LANGUAGE[path.extname(entry.name).toLowerCase()];
+        if (lang) {
+          detected.add(lang);
+        }
+      }
+    }
+  };
+  for (const srcDir of srcDirs) {
+    const absDir = path.isAbsolute(srcDir) ? srcDir : path.join(basePath, srcDir);
+    if (fs.existsSync(absDir) && fs.statSync(absDir).isDirectory()) {
+      walk(absDir);
+    }
+  }
+  return detected;
+}
+
 export function buildPromptReplacementPaths(
   basePath: string,
   contextPath: string,
@@ -850,13 +918,6 @@ export function buildPromptReplacementPaths(
 ): Record<string, string> {
   const runtimePathContext = buildRuntimePathContext(basePath, contextPath, config);
   const runtimePathFacts = buildRuntimePathFacts(runtimePathContext);
-  const guidelineEntries = fs.existsSync(runtimePathContext.guidelinesPath)
-    ? fs.readdirSync(runtimePathContext.guidelinesPath)
-        .filter((entry) => !entry.startsWith("."))
-        .map((entry) => formatRuntimePathForDisplay(path.join(runtimePathContext.guidelinesPath, entry)))
-        .sort((left, right) => left.localeCompare(right))
-    : [];
-
   const normalizedDocsDir = normalizeRelativeDirContract(config["docs-dir"])
     || DEFAULT_DOCS_DIR;
   const normalizedTestsDir = normalizeRelativeDirContract(config["tests-dir"])
@@ -867,6 +928,25 @@ export function buildPromptReplacementPaths(
   const effectiveSrcDir = normalizedSrcDir.length > 0
     ? normalizedSrcDir
     : [...DEFAULT_SRC_DIRS];
+  const detectedLanguages = detectSourceGuidelineLanguages(basePath, effectiveSrcDir);
+  const guidelineEntries = fs.existsSync(runtimePathContext.guidelinesPath)
+    ? fs.readdirSync(runtimePathContext.guidelinesPath)
+        .filter((entry) => !entry.startsWith("."))
+        .filter((entry) => {
+          const mappedLanguages = GUIDELINE_FILE_LANGUAGES[entry];
+          if (!mappedLanguages) {
+            return true;
+          }
+          if (detectedLanguages.size > 0) {
+            return mappedLanguages.some((language) => detectedLanguages.has(language));
+          }
+          return mappedLanguages.some(
+            (language) => config["static-check"][language]?.enabled === "enable",
+          );
+        })
+        .map((entry) => formatRuntimePathForDisplay(path.join(runtimePathContext.guidelinesPath, entry)))
+        .sort((left, right) => left.localeCompare(right))
+    : [];
   const srcValue = effectiveSrcDir.map((value) => `\`${value}/\``).join(", ");
   const testValue = `\`${normalizedTestsDir}/\``;
   const guidelinesValue = guidelineEntries.length > 0

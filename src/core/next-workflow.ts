@@ -18,6 +18,7 @@ import { PROMPT_COMMAND_NAMES } from "./prompt-command-catalog.js";
  */
 export const NEXT_WORKFLOW_SPECIALIZED_COMMAND_NAMES = [
   "req-references",
+  "req-renumber",
   "req-audit",
   "req-wtd",
   "req-print-result",
@@ -435,7 +436,7 @@ export function formatNextWorkflowContinueCommandTable(entries: readonly NextWor
   if (entries.length === 0) {
     return "";
   }
-  const headers = ["Continue comand", "Workflow", "Text"];
+  const headers = ["Continue command", "Workflow", "Text"];
   const rows = entries.map((entry, index) => [
     [`/req-continue ${index + 1}`],
     [entry.command.replace(/^req-/, "").toUpperCase()],

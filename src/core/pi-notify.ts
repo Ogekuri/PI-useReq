@@ -546,6 +546,7 @@ function buildPiNotifyRuntimeTemplateValues(
 ): Record<string, string> {
   return {
     "%%PROMT%%": request.promptName,
+    "%%PROMPT%%": request.promptName,
     "%%BASE%%": formatPiNotifyBasePath(request.basePath),
     "%%TIME%%": formatPiNotifyDuration(request.completionTimeMs),
     "%%ARGS%%": request.promptArgs,

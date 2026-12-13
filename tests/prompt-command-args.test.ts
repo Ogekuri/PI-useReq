@@ -59,8 +59,9 @@ test("resolvePromptCommandUserRequest substitutes the empty-input placeholder an
   // Arrange: covered and non-covered command names plus empty, whitespace-only, and inline inputs.
   assert.deepEqual(
     [...PROMPT_COMMAND_FILE_REQUEST_NAMES],
-    ["analyze", "change", "check", "cover", "fix", "new", "readme", "refactor", "write"],
+    ["analyze", "change", "check", "cover", "fix", "implement", "new", "readme", "refactor", "write"],
   );
+  assert.equal(isPromptCommandFileRequestName("implement"), true);
   assert.equal(isPromptCommandFileRequestName("change"), true);
   assert.equal(isPromptCommandFileRequestName("workflow"), false);
   assert.equal(isPromptCommandFileRequestName("create"), false);

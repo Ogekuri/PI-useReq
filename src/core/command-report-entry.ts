@@ -15,6 +15,7 @@ import { Text } from "@earendil-works/pi-tui";
 import type { Component } from "@earendil-works/pi-tui";
 import { formatRuntimePathForDisplay } from "./path-context.js";
 import type { ReqReferencesCommandExecutionResult } from "./req-references-command.js";
+import type { ReqRenumberCommandExecutionResult } from "./req-renumber-command.js";
 
 /**
  * @brief Declares the stable custom-entry type used for durable command execution reports.
@@ -104,6 +105,34 @@ export function buildReqReferencesCommandReportEntryData(
     level: "info",
     outcome: "success",
     lines: buildReqReferencesCommandReportLines(executionResult),
+  };
+}
+
+/**
+ * @brief Builds the durable report entry payload for one completed `req-renumber` run.
+ * @details Summarizes the updated SRS path, renumbered requirement count, synchronized traceability file count, and guarded git commit result. Runtime is O(n) in path length.
+ * @param[in] executionResult {ReqRenumberCommandExecutionResult} Per-operation outcome facts of the completed run.
+ * @return {CommandReportEntryData} Report entry payload for session persistence.
+ * @satisfies REQ-972
+ */
+export function buildReqRenumberCommandReportEntryData(
+  executionResult: ReqRenumberCommandExecutionResult,
+): CommandReportEntryData {
+  const requirementsDisplayPath = formatRuntimePathForDisplay(executionResult.requirementsPath);
+  return {
+    command: "req-renumber",
+    level: "info",
+    outcome: "success",
+    lines: [
+      "outcome: success",
+      `requirements file ${requirementsDisplayPath}: ${executionResult.changedRequirementsCount} requirement ID(s) renumbered`,
+      `traceability files updated: ${executionResult.updatedTraceabilityFiles.length}`,
+      `git commit: ${
+        executionResult.commitCreated
+          ? `created "${executionResult.commitMessage}"`
+          : "skipped (no changes or AUTO_GIT_COMMIT disabled)"
+      }`,
+    ],
   };
 }
 

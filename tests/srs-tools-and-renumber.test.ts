@@ -1,0 +1,656 @@
+/**
+ * @file
+ * @brief Verifies P0/P1 SRS workflow tools, deterministic `/req-renumber`, parser/compressor fixes, and final-output resilience.
+ * @details Covers TST-317 through TST-328 against the updated requirements in `usereq/docs/REQUIREMENTS.md`.
+ * @satisfies TST-317, TST-318, TST-319, TST-320, TST-321, TST-322, TST-323, TST-324, TST-325, TST-326, TST-327, TST-328
+ */
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { parseAgentFinalOutput } from "../src/core/agent-final-output.js";
+import { compressSource } from "../src/core/compress.js";
+import { buildPromptReplacementPaths, getDefaultConfig } from "../src/core/config.js";
+import { enforceContextOccupancyLimit } from "../src/core/context-file-size.js";
+import { extractSatisfiedRequirementIds, parseDoxygenComment, structureDoxygenFields } from "../src/core/doxygen-parser.js";
+import { formatNextWorkflowContinueCommandTable, NEXT_WORKFLOW_COMMAND_NAMES } from "../src/core/next-workflow.js";
+import { runPiNotifyEffectsForOutcome, setPiNotifySpawnForTests } from "../src/core/pi-notify.js";
+import { PI_USEREQ_CUSTOM_TOOL_NAMES } from "../src/core/pi-usereq-tools.js";
+import { PROMPT_COMMAND_FILE_REQUEST_NAMES } from "../src/core/prompt-command-args.js";
+import { PROMPT_COMMAND_NAMES } from "../src/core/prompt-command-catalog.js";
+import { preparePromptCommandExecution, resolvePromptCommandMergeGate } from "../src/core/prompt-command-runtime.js";
+import { renderPrompt } from "../src/core/prompts.js";
+import {
+  executeReqRenumberCommandExecution,
+  prepareReqRenumberCommandExecution,
+  renumberSrsContent,
+} from "../src/core/req-renumber-command.js";
+import { runResultJsonValidator } from "../src/core/result-json-validator.js";
+import { invalidateRuntimeGitBranchCache, resolveRuntimeGitBranchName } from "../src/core/runtime-project-paths.js";
+import { SourceAnalyzer } from "../src/core/source-analyzer.js";
+import { NO_SOURCE_STATIC_CHECK_RESULT } from "../src/core/source-presence.js";
+import { runProjectTests, runSrsLint, runSrsLookup, runSrsTrace } from "../src/core/srs-tools.js";
+import { runReferences, SUPPORTED_EXTENSIONS } from "../src/core/tool-runner.js";
+import piUsereqExtension from "../src/index.js";
+
+function createTempGitRepo(prefix: string): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  assert.equal(spawnSync("git", ["init", "-q"], { cwd: dir }).status, 0);
+  assert.equal(spawnSync("git", ["config", "user.name", "Test User"], { cwd: dir }).status, 0);
+  assert.equal(spawnSync("git", ["config", "user.email", "test@example.com"], { cwd: dir }).status, 0);
+  return dir;
+}
+
+function commitAll(dir: string, message: string): void {
+  assert.equal(spawnSync("git", ["add", "-A"], { cwd: dir }).status, 0);
+  const res = spawnSync("git", ["commit", "-q", "-m", message], { cwd: dir, encoding: "utf8" });
+  assert.equal(res.status, 0, res.stderr);
+}
+
+/**
+ * @satisfies TST-317, REQ-589
+ */
+test("merge gate rejects empty or whitespace-only final output instead of bypassing JSON validation", () => {
+  const emptyParse = parseAgentFinalOutput("");
+  assert.equal(emptyParse.ok, false);
+  assert.equal(resolvePromptCommandMergeGate("", emptyParse), "invalid");
+  assert.equal(resolvePromptCommandMergeGate("   \n\t  ", emptyParse), "invalid");
+
+  const okJson = JSON.stringify({ result: "ok", summary: "Done.", next_commands: [] });
+  const okParse = parseAgentFinalOutput(okJson);
+  assert.equal(resolvePromptCommandMergeGate(okJson, okParse), "ok");
+});
+
+/**
+ * @satisfies TST-318, REQ-961
+ */
+test("resolveRuntimeGitBranchName caches per cwd and reflects branch switches after invalidation", () => {
+  const repo = createTempGitRepo("pi-usereq-branch-cache-");
+  try {
+    fs.writeFileSync(path.join(repo, "README.md"), "# test\n", "utf8");
+    commitAll(repo, "init");
+    invalidateRuntimeGitBranchCache();
+    const initial = resolveRuntimeGitBranchName(repo);
+    assert.notEqual(initial, "");
+
+    assert.equal(spawnSync("git", ["checkout", "-q", "-b", "feature-cached-check"], { cwd: repo }).status, 0);
+    // Within TTL window, cached branch name is still returned without respawning git.
+    assert.equal(resolveRuntimeGitBranchName(repo), initial);
+
+    invalidateRuntimeGitBranchCache(repo);
+    assert.equal(resolveRuntimeGitBranchName(repo), "feature-cached-check");
+  } finally {
+    invalidateRuntimeGitBranchCache();
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @satisfies TST-319, REQ-012
+ */
+test("compressSource preserves code after JS/TS regex literals with /* or // and multi-line template literals", () => {
+  const sample = [
+    "// leading comment",
+    "export const REGEX_A = /\\/\\*not a comment\\*\\//g;",
+    "export const REGEX_B = /https?:\\/\\/example\\.com/;",
+    "export const AFTER_REGEX = 42;",
+    "export const TEMPLATE = `line one",
+    "/* not a block comment inside template */",
+    "// not a line comment inside template",
+    "line four`;",
+    "export const AFTER_TEMPLATE = 99;",
+  ].join("\n");
+
+  const compressed = compressSource(sample, ".ts");
+  assert.ok(compressed.includes("REGEX_A"), "REGEX_A should be preserved");
+  assert.ok(compressed.includes("AFTER_REGEX = 42"), "code after regex containing /* must survive");
+  assert.ok(compressed.includes("/* not a block comment inside template */"), "template literal contents must survive");
+  assert.ok(compressed.includes("AFTER_TEMPLATE = 99"), "code after multi-line template must survive");
+  assert.ok(!compressed.includes("leading comment"), "real line comment should be stripped");
+});
+
+/**
+ * @satisfies TST-320, REQ-329, REQ-330, REQ-962, REQ-963
+ */
+test("renderPrompt uses single-pass replacement, dynamic backtick fences, closing </file>, and reads from contextPath", () => {
+  const baseRepo = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-prompt-safe-base-"));
+  const wtRepo = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-prompt-safe-wt-"));
+  try {
+    for (const dir of [baseRepo, wtRepo]) {
+      fs.mkdirSync(path.join(dir, "req", "docs"), { recursive: true });
+      fs.mkdirSync(path.join(dir, "src"), { recursive: true });
+    }
+    fs.writeFileSync(path.join(baseRepo, "req", "docs", "REQUIREMENTS.md"), "# Base SRS\n", "utf8");
+    fs.writeFileSync(
+      path.join(wtRepo, "req", "docs", "REQUIREMENTS.md"),
+      "# Worktree SRS\n```md\nexample fence\n```\n",
+      "utf8",
+    );
+    const config = getDefaultConfig(baseRepo);
+    config["docs-dir"] = "req/docs";
+    config["context-files-requirements"] = true;
+    config["context-files-references"] = false;
+    config["context-files-workflow"] = false;
+
+    const userArgsWithPlaceholder = "Explain %%COMMIT%% and %%DOC_PATH%% literally";
+    const rendered = renderPrompt(
+      "analyze",
+      userArgsWithPlaceholder,
+      baseRepo,
+      config,
+      { contextPath: wtRepo } as never,
+      "new",
+    );
+
+    assert.ok(rendered.includes("Explain %%COMMIT%% and %%DOC_PATH%% literally"), "user %%ARGS%% must not be re-expanded");
+    assert.ok(rendered.includes("# Worktree SRS"), "context files must be read from executionPlan.contextPath");
+    assert.ok(!rendered.includes("# Base SRS"), "stale basePath docs must not be read when contextPath differs");
+    assert.ok(rendered.includes("````markdown\n# Worktree SRS"), "outer fence must expand past inner triple backticks");
+    assert.ok(rendered.includes("</file>"), "context file block must include closing </file> tag");
+  } finally {
+    fs.rmSync(baseRepo, { recursive: true, force: true });
+    fs.rmSync(wtRepo, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @satisfies TST-321, REQ-293, REQ-964, REQ-965, REQ-966
+ */
+test("compact REFERENCES.md, TypeScript methods/constants/visibility, Doxygen parsing, and extended extensions work", () => {
+  // Extended SUPPORTED_EXTENSIONS check
+  for (const ext of [".h", ".hpp", ".tsx", ".jsx", ".cjs", ".mts", ".cts", ".cc", ".cxx", ".exs", ".bash", ".zsh"]) {
+    assert.ok(SUPPORTED_EXTENSIONS.has(ext), `expected ${ext} in SUPPORTED_EXTENSIONS`);
+  }
+
+  // Doxygen backtick safety, nested brace @param, custom prefixes in @satisfies
+  const dox = parseDoxygenComment([
+    "/**",
+    " * @brief Handles `@param` and `@return` literals safely.",
+    " * @param[in] opts {Record<string, { nested: number }>} Options map.",
+    " * @satisfies REQ-001, SEC-042, ARCH-007",
+    " */",
+  ].join("\n"));
+  assert.equal(dox.brief?.[0], "Handles `@param` and `@return` literals safely.");
+  assert.equal(dox.return, undefined, "backtick-quoted @return must not create a tag");
+  const structured = structureDoxygenFields(dox);
+  assert.equal(structured.params?.[0]?.parameter_name, "opts");
+  assert.equal(structured.params?.[0]?.value_type, "Record<string, { nested: number }>");
+  assert.deepEqual(structured.satisfies_requirement_ids, ["REQ-001", "SEC-042", "ARCH-007"]);
+  assert.deepEqual(extractSatisfiedRequirementIds(["REQ-001, PERF-12"]), ["REQ-001", "PERF-12"]);
+
+  // SourceAnalyzer TS METHOD + CONSTANT + visibility + compact REFERENCES.md + Traceability Index
+  const repo = createTempGitRepo("pi-usereq-compact-ref-");
+  try {
+    fs.mkdirSync(path.join(repo, "src"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "req", "docs"), { recursive: true });
+    const sampleTs = [
+      "/**",
+      " * @brief Public constant.",
+      " * @details Long internal detail that compact REFERENCES omits.",
+      " * @satisfies REQ-001, SEC-002",
+      " */",
+      "export const PUBLIC_LIMIT = 10;",
+      "",
+      "export class Service {",
+      "  /**",
+      "   * @brief Compute result.",
+      "   * @satisfies REQ-001",
+      "   */",
+      "  public compute(",
+      "    a: number,",
+      "    b: number,",
+      "  ): number {",
+      "    return a + b;",
+      "  }",
+      "}",
+    ].join("\n");
+    const tsPath = path.join(repo, "src", "service.ts");
+    fs.writeFileSync(tsPath, sampleTs, "utf8");
+
+    const analyzer = new SourceAnalyzer();
+    const elements = analyzer.analyze(tsPath, "typescript");
+    analyzer.enrich(elements, "typescript", tsPath);
+    const constEl = elements.find((e) => e.name === "PUBLIC_LIMIT");
+    const methodEl = elements.find((e) => e.name === "compute");
+    assert.ok(constEl, "expected PUBLIC_LIMIT constant");
+    assert.equal(constEl.visibility, "pub");
+    assert.ok(methodEl, "expected compute method");
+    assert.equal(methodEl.elementType, "METHOD");
+    assert.equal(methodEl.visibility, "pub");
+
+    const config = getDefaultConfig(repo);
+    config["docs-dir"] = "req/docs";
+    config["src-dir"] = ["src"];
+    const refRes = runReferences(repo, config);
+    assert.equal(refRes.code, 0);
+    const refMd = fs.readFileSync(path.join(repo, "req", "docs", "REFERENCES.md"), "utf8");
+    assert.ok(refMd.includes("## `src/service.ts`"), "compact file section heading missing");
+    assert.ok(refMd.includes("| Symbol | Kind | Vis | Lines | Brief | Satisfies |"), "compact table missing");
+    assert.ok(!refMd.includes("Long internal detail that compact REFERENCES omits."), "@details must be omitted from compact REFERENCES.md");
+    assert.ok(!refMd.includes("## Symbol Index"), "duplicate Symbol Index table must be omitted");
+    assert.ok(refMd.includes("## Requirement Traceability Index"), "Requirement Traceability Index missing");
+    assert.ok(refMd.includes("`REQ-001`"), "REQ-001 missing from traceability index");
+    assert.ok(refMd.includes("`SEC-002`"), "SEC-002 missing from traceability index");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @satisfies TST-322, DES-051, REQ-736, REQ-968, REQ-969, REQ-970, REQ-971
+ */
+test("SRS-native tools (req-srs-lookup, req-trace, req-srs-lint, req-test) operate deterministically", () => {
+  for (const name of ["req-srs-lookup", "req-trace", "req-srs-lint", "req-test"] as const) {
+    assert.ok(PI_USEREQ_CUSTOM_TOOL_NAMES.includes(name), `missing ${name} in PI_USEREQ_CUSTOM_TOOL_NAMES`);
+  }
+
+  const repo = createTempGitRepo("pi-usereq-srs-tools-");
+  try {
+    fs.mkdirSync(path.join(repo, "req", "docs"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "src"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "tests"), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(repo, "req", "docs", "REQUIREMENTS.md"),
+      [
+        "# SRS",
+        "## Core",
+        "- **REQ-001**: System MUST validate input.",
+        "- **REQ-002**: System MUST handle errors per REQ-001.",
+        "- **SEC-001**: System MUST reject unauthorized tokens.",
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(repo, "src", "app.ts"),
+      [
+        "/**",
+        " * @brief Validates input.",
+        " * @satisfies REQ-001, REQ-999",
+        " */",
+        "export function validate(): boolean { return true; }",
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(repo, "tests", "app.test.ts"),
+      "// covers REQ-001 and SEC-001\n",
+      "utf8",
+    );
+
+    const config = getDefaultConfig(repo);
+    config["docs-dir"] = "req/docs";
+    config["src-dir"] = ["src"];
+    config["tests-dir"] = "tests";
+
+    // req-srs-lookup
+    const lookup = runSrsLookup(repo, { ids: ["REQ-001..REQ-002"] }, config);
+    assert.equal(lookup.code, 0);
+    assert.match(lookup.stdout, /REQ-001/);
+    assert.match(lookup.stdout, /REQ-002/);
+    assert.doesNotMatch(lookup.stdout, /SEC-001\*\*/);
+    assert.match(lookup.stdout, /REQ: `REQ-003`/);
+
+    // req-trace
+    const trace = runSrsTrace(repo, { mode: "summary" }, config);
+    assert.equal(trace.code, 0);
+    assert.match(trace.stdout, /Total SRS requirements: 3/);
+    assert.match(trace.stdout, /Orphan `@satisfies` IDs in `src\/`: 1/);
+    assert.match(trace.stdout, /`REQ-999`/);
+    assert.match(trace.stdout, /`REQ-002`/);
+
+    // req-srs-lint (clean)
+    const lintClean = runSrsLint(repo, config);
+    assert.equal(lintClean.code, 0);
+    assert.match(lintClean.stdout, /# SRS Lint Verdict: OK/);
+
+    // req-srs-lint (dirty: duplicate, shall, broken ref)
+    fs.writeFileSync(
+      path.join(repo, "req", "docs", "REQUIREMENTS.md"),
+      [
+        "# SRS",
+        "- **REQ-001**: System shall validate input.",
+        "- **REQ-001**: Duplicate bullet referencing REQ-404.",
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    const lintDirty = runSrsLint(repo, config);
+    assert.match(lintDirty.stdout, /# SRS Lint Verdict: FAIL/);
+    assert.match(lintDirty.stdout, /Duplicate requirement ID `REQ-001`/);
+    assert.match(lintDirty.stdout, /forbidden RFC 2119 term "shall"/);
+    assert.match(lintDirty.stdout, /Broken internal cross-reference to `REQ-404`/);
+
+    // req-test (explicit command)
+    const testPass = runProjectTests(repo, { command: "node -e console.log('ok')" });
+    assert.equal(testPass.code, 0);
+    assert.match(testPass.stdout, /# Test Execution: PASS/);
+    const testFail = runProjectTests(repo, { command: "node -e process.exit(1)" });
+    assert.equal(testFail.code, 1);
+    assert.match(testFail.stdout, /# Test Execution: FAIL/);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @satisfies TST-323, DES-052, REQ-002, REQ-972, REQ-973
+ */
+test("dedicated non-agentic /req-renumber renumbers prefixes, syncs @satisfies, commits cleanly, and is eligible in Next-Workflow", () => {
+  assert.equal((PROMPT_COMMAND_NAMES as readonly string[]).includes("renumber"), false);
+  assert.equal(NEXT_WORKFLOW_COMMAND_NAMES.includes("req-renumber"), true);
+
+  // Pure single-pass collision-free swap test (REQ-010 -> REQ-001, REQ-005 -> REQ-002)
+  const pure = renumberSrsContent([
+    "# SRS",
+    "- **REQ-010**: First requirement referencing REQ-005.",
+    "- **REQ-005**: Second requirement referencing REQ-010.",
+    "- **DES-009**: Design decision for REQ-010.",
+  ].join("\n"));
+  assert.equal(pure.changedCount, 3);
+  assert.match(pure.updatedContent, /\*\*REQ-001\*\*: First requirement referencing REQ-002\./);
+  assert.match(pure.updatedContent, /\*\*REQ-002\*\*: Second requirement referencing REQ-001\./);
+  assert.match(pure.updatedContent, /\*\*DES-001\*\*: Design decision for REQ-001\./);
+
+  // End-to-end repo test with @satisfies sync + REFERENCES.md refresh + guarded commit
+  const repo = createTempGitRepo("pi-usereq-renumber-");
+  try {
+    fs.mkdirSync(path.join(repo, "req", "docs"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "src"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "tests"), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(repo, "req", "docs", "REQUIREMENTS.md"),
+      [
+        "# SRS",
+        "- **REQ-010**: System MUST start cleanly.",
+        "- **REQ-020**: System MUST log per REQ-010.",
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(repo, "src", "main.ts"),
+      "/**\n * @brief Main entry.\n * @satisfies REQ-010, REQ-020\n */\nexport function main(): void {}\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(repo, "tests", "main.test.ts"),
+      "/**\n * @satisfies REQ-020\n */\n// test\n",
+      "utf8",
+    );
+    commitAll(repo, "initial");
+
+    const config = getDefaultConfig(repo);
+    config["docs-dir"] = "req/docs";
+    config["src-dir"] = ["src"];
+    config["tests-dir"] = "tests";
+    config.AUTO_GIT_COMMIT = "enable";
+
+    const plan = prepareReqRenumberCommandExecution(repo, config);
+    const result = executeReqRenumberCommandExecution(plan, config);
+    assert.equal(result.changedRequirementsCount, 2);
+    assert.equal(result.commitCreated, true);
+    assert.equal(result.updatedTraceabilityFiles.length, 2);
+
+    const updatedSrc = fs.readFileSync(path.join(repo, "src", "main.ts"), "utf8");
+    const updatedTest = fs.readFileSync(path.join(repo, "tests", "main.test.ts"), "utf8");
+    assert.match(updatedSrc, /@satisfies REQ-001, REQ-002/);
+    assert.match(updatedTest, /@satisfies REQ-002/);
+    assert.equal(spawnSync("git", ["status", "--porcelain"], { cwd: repo, encoding: "utf8" }).stdout.trim(), "");
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @satisfies TST-324, REQ-408, REQ-409
+ */
+test("context-occupancy check accounts for extraTokens on new flows and skips check on continue flows", () => {
+  const config = {
+    "context-files-requirements": true,
+    "context-files-references": false,
+    "context-files-workflow": false,
+  };
+  const sizes = {
+    "REQUIREMENTS.md": { exists: true, chars: 2000, tokens: 500 },
+    "REFERENCES.md": { exists: false, chars: 0, tokens: 0 },
+    "WORKFLOW.md": { exists: false, chars: 0, tokens: 0 },
+  };
+  // 500 <= 1000 passes without extraTokens, but 500 + 600 = 1100 > 1000 throws
+  assert.doesNotThrow(() => enforceContextOccupancyLimit(config, sizes, 1000, 0));
+  assert.throws(() => enforceContextOccupancyLimit(config, sizes, 1000, 600), /prompt\/args\/headroom 600t/);
+
+  // Continue flow skips occupancy check even if docs exceed tiny context window
+  const repo = createTempGitRepo("pi-usereq-continue-occupancy-");
+  try {
+    fs.mkdirSync(path.join(repo, "req", "docs"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "req", "docs", "REQUIREMENTS.md"), "word ".repeat(500), "utf8");
+    fs.writeFileSync(path.join(repo, "req", "docs", "WORKFLOW.md"), "# Workflow\n", "utf8");
+    fs.writeFileSync(path.join(repo, "req", "docs", "REFERENCES.md"), "# References\n", "utf8");
+    commitAll(repo, "init");
+    const fullConfig = getDefaultConfig(repo);
+    fullConfig["docs-dir"] = "req/docs";
+    fullConfig.AUTO_GIT_COMMIT = "disable";
+    fullConfig.GIT_WORKTREE_ENABLED = "disable";
+
+    assert.throws(
+      () => preparePromptCommandExecution("analyze", "test", repo, fullConfig, undefined, undefined, undefined, undefined, undefined, undefined, 100, "new", 50),
+      /Context occupancy early check failed/,
+    );
+    assert.doesNotThrow(
+      () => preparePromptCommandExecution("analyze", "test", repo, fullConfig, undefined, undefined, undefined, undefined, undefined, undefined, 100, "continue", 50),
+    );
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @satisfies TST-325, REQ-967
+ */
+test("buildPromptReplacementPaths injects only active-language guidelines and falls back on empty src-dir", () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-guideline-filter-"));
+  try {
+    fs.mkdirSync(path.join(repo, "src"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "src", "main.py"), "print('hi')\n", "utf8");
+    const config = getDefaultConfig(repo);
+    const replacements = buildPromptReplacementPaths(repo, repo, config);
+    const guidelines = replacements["%%GUIDELINES_FILES%%"] ?? "";
+    assert.match(guidelines, /RFC2119\.md/);
+    assert.match(guidelines, /Google_Python_Style_Guide\.md/);
+    assert.doesNotMatch(guidelines, /Google_Rust_Style_Guide\.md/);
+    assert.doesNotMatch(guidelines, /Google_TypeScript_Style_Guide\.md/);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @satisfies TST-326, REQ-710, REQ-711, REQ-726
+ */
+test("extractFinalOutputJsonObject handles prose quotes/snippets and req-result-json-validator enforces summary length and next_commands schema", () => {
+  const payload = JSON.stringify({
+    result: "ok",
+    summary: "Implemented fixes.",
+    next_commands: [{ command: "req-check", text: "Run full audit" }],
+  });
+  const proseWithQuotesAndSnippet = `He said "check {\\"a\\": 1}" before emitting:\n\`\`\`json\n{"debug": true}\n\`\`\`\n${payload}`;
+  const parsedProse = parseAgentFinalOutput(proseWithQuotesAndSnippet);
+  assert.equal(parsedProse.ok, true);
+  if (parsedProse.ok) {
+    assert.equal(parsedProse.report.summary, "Implemented fixes.");
+    assert.deepEqual(parsedProse.report.next_commands, [{ command: "req-check", text: "Run full audit" }]);
+  }
+
+  // Validator rejects >1010 Unicode code points in summary
+  const overSummary = JSON.stringify({
+    result: "ok",
+    summary: "a".repeat(1011),
+    next_commands: [],
+  });
+  const overRes = runResultJsonValidator({ content: overSummary });
+  assert.match(overRes.stdout, /> Final-output contract: invalid/);
+  assert.match(overRes.stdout, /maximum 1010 Unicode/);
+
+  // Validator rejects disallowed next_commands command
+  const badCommand = JSON.stringify({
+    result: "ok",
+    summary: "Short.",
+    next_commands: [{ command: "req-unknown", text: "nope" }],
+  });
+  const badCmdRes = runResultJsonValidator({ content: badCommand });
+  assert.match(badCmdRes.stdout, /> Final-output contract: invalid/);
+  assert.match(badCmdRes.stdout, /unsupported command "req-unknown"/);
+
+  // Validator accepts valid req-renumber in next_commands
+  const validRenumber = JSON.stringify({
+    result: "ok",
+    summary: "Short.",
+    next_commands: [{ command: "req-renumber", text: "" }],
+  });
+  const validRes = runResultJsonValidator({ content: validRenumber });
+  assert.match(validRes.stdout, /> Result: valid/);
+  assert.match(validRes.stdout, /> Final-output contract: valid/);
+});
+
+/**
+ * @satisfies TST-327, REQ-974
+ */
+test("extension dispatches at most one bounded JSON-repair followUp turn before parking invalid output in error", async () => {
+  const repo = createTempGitRepo("pi-usereq-json-repair-");
+  const previousCwd = process.cwd();
+  try {
+    fs.mkdirSync(path.join(repo, "req", "docs"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "req", "docs", "REQUIREMENTS.md"), "# SRS\n- **REQ-001**: System MUST work.\n", "utf8");
+    fs.writeFileSync(path.join(repo, "req", "docs", "WORKFLOW.md"), "# Workflow\n", "utf8");
+    fs.writeFileSync(path.join(repo, "req", "docs", "REFERENCES.md"), "# References\n", "utf8");
+    fs.writeFileSync(
+      path.join(repo, ".usereq.conf"),
+      JSON.stringify({ "docs-dir": "req/docs", AUTO_GIT_COMMIT: "disable", GIT_WORKTREE_ENABLED: "disable" }),
+      "utf8",
+    );
+    commitAll(repo, "init");
+
+    const commands = new Map<string, { handler: (args: string, ctx: unknown) => Promise<void> }>();
+    const hooks = new Map<string, Array<(event: unknown, ctx: unknown) => Promise<void> | void>>();
+    const sentMessages: Array<{ content: unknown; options: unknown }> = [];
+    const fakePi = {
+      registerCommand: (name: string, def: { handler: (args: string, ctx: unknown) => Promise<void> }) => commands.set(name, def),
+      registerTool: () => {},
+      registerShortcut: () => {},
+      registerMessageRenderer: () => {},
+      registerEntryRenderer: () => {},
+      appendEntry: () => {},
+      getAllTools: () => [],
+      getActiveTools: () => [],
+      setActiveTools: () => {},
+      getThinkingLevel: () => undefined,
+      setThinkingLevel: () => {},
+      setModel: async () => true,
+      sendUserMessage: (content: unknown, options?: unknown) => {
+        sentMessages.push({ content, options });
+      },
+      sendMessage: () => {},
+      on: (name: string, fn: (event: unknown, ctx: unknown) => Promise<void> | void) => {
+        const list = hooks.get(name) ?? [];
+        list.push(fn);
+        hooks.set(name, list);
+      },
+      events: { emit: () => {}, on: () => {} },
+    };
+    piUsereqExtension(fakePi as never);
+
+    const sessionDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-json-repair-sess-"));
+    const sessionFile = path.join(sessionDir, ".fake-session.jsonl");
+    fs.writeFileSync(sessionFile, JSON.stringify({ type: "session", version: 3, id: "s1", timestamp: "2026-01-01T00:00:00Z", cwd: repo }) + "\n", "utf8");
+    const notifications: Array<{ msg: string; level: string }> = [];
+    const ctx = {
+      cwd: repo,
+      hasUI: true,
+      ui: {
+        notify: (msg: string, level: string) => notifications.push({ msg, level }),
+        setStatus: () => {},
+        theme: { fg: (_t: string, s: string) => s, bold: (s: string) => s },
+      },
+      switchSession: async () => ({ cancelled: false }),
+      sessionManager: {
+        getSessionFile: () => sessionFile,
+        getSessionDir: () => sessionDir,
+        getBranch: () => [],
+        getCwd: () => repo,
+      },
+      getContextUsage: () => undefined,
+    };
+
+    const emit = async (name: string, event: unknown) => {
+      for (const fn of hooks.get(name) ?? []) {
+        await fn(event, ctx);
+      }
+    };
+
+    await emit("session_start", { reason: "startup" });
+    await commands.get("req-analyze")!.handler("Inspect repo", ctx);
+    assert.equal(sentMessages.length, 0);
+
+    await emit("agent_start", {});
+    // First agent_end with invalid prose -> triggers exactly 1 followUp repair turn
+    await emit("agent_end", {
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Forgot JSON!" }] }],
+    });
+    assert.equal(sentMessages.length, 1, "expected 1 automatic JSON-repair followUp message");
+    assert.deepEqual(sentMessages[0]?.options, { deliverAs: "followUp" });
+
+    // Second agent_end also invalid -> MUST NOT dispatch a second repair turn
+    await emit("agent_end", {
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: "Still no JSON!" }] }],
+    });
+    assert.equal(sentMessages.length, 1, "repair follow-up must be bounded to 1 attempt");
+    await emit("agent_settled", {});
+    assert.ok(notifications.some((n) => n.msg.includes("not exactly one valid JSON object")));
+  } finally {
+    process.chdir(previousCwd);
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @satisfies TST-328, REQ-733, REQ-781, REQ-975, REQ-976, REQ-977
+ */
+test("contract fixes cover implement file-request, Continue command header, %%PROMPT%% alias, and NO_SOURCE_STATIC_CHECK_RESULT", () => {
+  assert.ok(PROMPT_COMMAND_FILE_REQUEST_NAMES.includes("implement"));
+
+  const table = formatNextWorkflowContinueCommandTable([{ command: "req-check", inputText: "" }]);
+  assert.match(table, /Continue command/);
+  assert.doesNotMatch(table, /Continue comand/);
+
+  const capturedNotifyCommands: string[] = [];
+  setPiNotifySpawnForTests(((_bin: string, args: string[]) => {
+    capturedNotifyCommands.push(args[args.length - 1] ?? "");
+    return { once() {}, unref() {} } as never;
+  }) as never);
+  try {
+    const notifyConfig = {
+      ...getDefaultConfig("/tmp/repo"),
+      "notify-enabled": true,
+      "notify-on-completed": true,
+      "notify-sound": "none" as const,
+      PI_NOTIFY_CMD: "echo %%PROMPT%%|%%PROMT%%",
+    };
+    runPiNotifyEffectsForOutcome(notifyConfig, "completed", {
+      promptName: "change",
+      promptArgs: "",
+      basePath: "/tmp/repo",
+      completionTimeMs: 1000,
+      agentOutput: "ok",
+    });
+    assert.equal(capturedNotifyCommands[0], "echo change|change");
+  } finally {
+    setPiNotifySpawnForTests(undefined);
+  }
+
+  assert.match(NO_SOURCE_STATIC_CHECK_RESULT, /returns SUCCESS/);
+  assert.doesNotMatch(NO_SOURCE_STATIC_CHECK_RESULT, /returns `SUCCESS`/);
+  assert.match(NO_SOURCE_STATIC_CHECK_RESULT, /static analysis on source code/i);
+});
