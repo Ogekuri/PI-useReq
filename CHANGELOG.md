@@ -1,13 +1,20 @@
 # Changelog
 
-## [0.111.2](https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.111.2) - 2026-12-13
+## [0.112.0](https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.112.0) - 2026-12-14
 ### ⛰️  Features
 - Add .usereq.config file.
 
 ### 🐛  Bug Fixes
+- Restore PI-Prompts v0.16.0 compatibility across renderer, SRS tools, and placeholders [useReq] *(prompts)*
+  Prevent renderPrompt from expanding inline backticked %%COMMIT%% prose references and unwrapping double-backticked path-list placeholders.; Align NO_SOURCE_WORKFLOW_PLACEHOLDER with PI-Prompts v0.16.0 plain-Markdown empty-workflow fallback (WP-14).; Support compound multi-segment uppercase requirement IDs across srs-tools, req-renumber, doxygen-parser, and source-analyzer.; Avoid injecting --import tsx in req-test pattern runs for plain node --test projects and isolate parallel worktree assertions in extension-registration tests.
+- Isolate HOME and notification hooks in srs-tools-and-renumber tests [useReq] *(tests)*
 - Fix .usereq.conf file.
 
 ### 🚜  Changes
+- Update bundled prompts from v0.16.0 to v0.16.1 [useReq] *(prompts)*
+- Update bundled prompts from v0.14.0 to v0.16.0 [useReq] *(prompts)*
+- Update bundled prompts from v0.13.2 to v0.14.0 [useReq] *(prompts)*
+- Implement P0/P1 SRS workflow, parser, traceability, and safety improvements [useReq] *(core)*
 - BREAKING CHANGE: rename project-local config file to .usereq.conf [useReq] *(config)*
   Rename PROJECT_CONFIG_FILENAME and every persisted reference to .usereq.conf.
   Update SRS 0.0.215 (CTN-001, REQ-030, REQ-104, REQ-249, REQ-035, REQ-844,
@@ -2262,7 +2269,7 @@
 - \[0.109.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.109.0
 - \[0.110.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.110.0
 - \[0.111.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.111.0
-- \[0.111.2\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.111.2
+- \[0.112.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.112.0
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2373,4 +2380,4 @@
 [0.109.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.108.0..v0.109.0
 [0.110.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.110.0
 [0.111.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.110.0..v0.111.0
-[0.111.2]: https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.111.2
+[0.112.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.112.0
