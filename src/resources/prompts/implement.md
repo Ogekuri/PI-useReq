@@ -1,7 +1,7 @@
 ---
 description: "Implement and verify functionality specified by the existing SRS, including from scratch."
 argument-hint: "Optionally provide implementation context within the existing requirements."
-version: "0.16.0"
+version: "0.16.1"
 compatibility:
   pi-usereq: "%%PIUSEREQVERSION%%"
 usage: >
@@ -81,7 +81,7 @@ In scope: read `%%DOC_PATH%%/REQUIREMENTS.md`, implement source under %%SRC_PATH
 
 ## Steps
 1. Read requirements, generate **Design Delta** and **Implementation Delta**, and implement
-   - Query `%%DOC_PATH%%/REQUIREMENTS.md` (`req-srs-lookup`) and `req-trace` to identify all requirements to implement; produce a **Design Delta** (impacted modules, interfaces, contracts, data flows traced to `DES-*`/`REQ-*`, or `"N/A — no architectural or interface change"`) and implementation-only **Implementation Delta** (files, created/updated symbols mapped to Requirement IDs; list any unimplementable IDs with blockers; Tiered Doxygen enforced; consult targeted sections of matching language guides in `%%GUIDELINES_FILES%%`).
+   - Query `%%DOC_PATH%%/REQUIREMENTS.md` (`req-srs-lookup`) and `req-trace` to identify all requirements to implement; produce a **Design Delta** (impacted modules, interfaces, contracts, data flows traced to `DES-*`/`REQ-*`, or `"N/A — no architectural or interface change"`) and implementation-only **Implementation Delta** (files, created/updated symbols mapped to Requirement IDs; list any unimplementable IDs with blockers; Tiered Doxygen enforced; consult targeted sections of matching language guides in %%GUIDELINES_FILES%%).
    - If [User's Request](#users-request) conflicts with `%%DOC_PATH%%/REQUIREMENTS.md` or requires changing SRS behavior, do NOT implement conflicting code: construct a 3-column Markdown table (`Requirement ID`, `Conflicting Excerpt`, `Conflict Reason + Interrupted Implementation Intent`), place it in `requirement_delta`, set `next_commands` to one `/req-change` object with self-contained `text`, align `next_workflow`, include `"ERROR: Implement request failed due to incompatible requirements!"` in `outcome`, emit the complete JSON with `result` set to `"error"`, and terminate without committing.
    - Locate existing unit tests in %%TEST_PATH%% and author unit tests for newly implemented requirements following `%%TEMPLATE_PATH%%/HDT_Test_Authoring_Guide.md` (Generator & Refactorer modes).
    - Implement the Implementation Delta in source and tests (creating files/directories as needed).
@@ -95,7 +95,7 @@ In scope: read `%%DOC_PATH%%/REQUIREMENTS.md`, implement source under %%SRC_PATH
      - Persistent static-check issues after pass 2: include `"ERROR: Implement request failed due to inability to complete static analysis!"` in `outcome`, emit JSON with `result: "error"`, terminate without committing.
      - Persistent unit-test failures after pass 2: report failing tests/evidence, include `"ERROR: Implement request failed due to persistent unit-test failures!"` in `outcome`, emit JSON with `result: "error"`, terminate without committing.
      - Fix requires substantial refactoring or SRS changes: include `"ERROR: Implement request failed due to requirements incompatible with static-analysis constraints!"` in `outcome`, emit JSON with `result: "error"`, terminate without committing.
-   - **Pre-commit requirement gate (CRITICAL):** If any audited requirement remains `FAIL` after the fix loop, do NOT proceed to `WORKFLOW.md`, `REFERENCES.md`, or `%%COMMIT%%`; report remaining `FAIL` IDs/evidence in `verification_delta`, populate `next_commands` with a self-contained `/req-cover` (or `/req-fix`) handoff, align `next_workflow`, emit JSON with `result: "error"`, and terminate.
+   - **Pre-commit requirement gate (CRITICAL):** If any audited requirement remains `FAIL` after the fix loop, do NOT proceed to `WORKFLOW.md`, `REFERENCES.md`, or the commit step; report remaining `FAIL` IDs/evidence in `verification_delta`, populate `next_commands` with a self-contained `/req-cover` (or `/req-fix`) handoff, align `next_workflow`, emit JSON with `result: "error"`, and terminate.
 3. Static analysis: build the runtime model from %%SRC_PATHS%%
    - Analyze ONLY files under %%SRC_PATHS%% to identify ALL runtime execution units: OS processes (`PROC:main`, `PROC:<name>`) and OS threads (`THR:<proc_id>#<name>`, or `"no explicit threads detected"`).
    - Build per-unit internal call-trace DAGs (symbols under %%SRC_PATHS%% only; annotate external boundaries without adding them as nodes; define-once / reference-on-reuse with unbounded depth on unexpanded branches) and ALL inter-unit Communication Edges (direction, mechanism, endpoint/channel, payload shape).

@@ -1,7 +1,7 @@
 ---
 description: "Generate and validate an SRS from existing repository implementation evidence."
 argument-hint: "No input required; uses the existing project source."
-version: "0.16.0"
+version: "0.16.1"
 compatibility:
   pi-usereq: "%%PIUSEREQVERSION%%"
 usage: >
@@ -70,10 +70,10 @@ In scope: static analysis of source under %%SRC_PATHS%% (and targeted tests as e
    - Read `%%TEMPLATE_PATH%%/Requirements_Template.md` (and query existing `%%DOC_PATH%%/REQUIREMENTS.md` via `req-srs-lookup` if present) and analyze primary source under %%SRC_PATHS%% (excluding tests, doc automation, and helper scripts) to infer implemented UI/CLI/GUI, features, configurability, component architecture, manifest/import-evidenced libraries, and explicit performance optimizations (or state `'No explicit performance optimizations identified'`). Summarize relevant test coverage concisely.
    - Write `%%DOC_PATH%%/REQUIREMENTS.md` in English following `%%TEMPLATE_PATH%%/Requirements_Template.md` (max depth 3; headings encode grouping—no per-section Scope/Grouping requirements; authoring rules only in Section 1.1; ASCII folder tree max depth 3, or 4 for %%SRC_PATHS%%, excluding generated/cache directories).
    - Format every requirement strictly as `- **<ID>**: <RFC2119 keyword> <single-sentence requirement>.` using ONLY `MUST`, `MUST NOT`, `SHOULD`, `SHOULD NOT`, `MAY` (never `"shall"`), targeting `<= 35` words and splitting compound behaviors into separate IDs (express acceptance procedures as `TST-*` IDs). Document actual True State (including partial states/bugs); exclude weak/speculative inferences; require code evidence (`file + symbol + excerpt/test`) for every added requirement.
-   - **Deterministic SRS Lint Gate (CRITICAL):** Immediately after saving `%%DOC_PATH%%/REQUIREMENTS.md`, execute `req-srs-lint({})`. If `# SRS Lint Verdict: FAIL`, fix all reported errors (duplicates, `shall`, missing RFC 2119 keyword, malformed IDs, broken internal cross-references) and re-run `req-srs-lint({})` (max 2 corrective passes). If `FAIL` persists after pass 2, do NOT proceed to `%%COMMIT%%`; report errors in `outcome`/`evidence` and emit JSON with `result: "error"`.
+   - **Deterministic SRS Lint Gate (CRITICAL):** Immediately after saving `%%DOC_PATH%%/REQUIREMENTS.md`, execute `req-srs-lint({})`. If `# SRS Lint Verdict: FAIL`, fix all reported errors (duplicates, `shall`, missing RFC 2119 keyword, malformed IDs, broken internal cross-references) and re-run `req-srs-lint({})` (max 2 corrective passes). If `FAIL` persists after pass 2, do NOT proceed to the commit step; report errors in `outcome`/`evidence` and emit JSON with `result: "error"`.
 2. Validate the **Software Requirements Specification**
    - Review `%%DOC_PATH%%/REQUIREMENTS.md` against actual code behavior (True State): mark `OK` if accurately reflecting code (including noted bugs/limitations), `FAIL` if assertions contradict or are absent from source.
-   - **Pre-commit fail gate (CRITICAL):** If any `FAIL` exists, perform at most 1 corrective pass on `%%DOC_PATH%%/REQUIREMENTS.md`, re-run `req-srs-lint({})`, and re-validate. If any `FAIL` or lint error persists, do NOT execute `%%COMMIT%%`; report mismatches in `outcome`/`evidence` and emit JSON with `result: "error"`.
+   - **Pre-commit fail gate (CRITICAL):** If any `FAIL` exists, perform at most 1 corrective pass on `%%DOC_PATH%%/REQUIREMENTS.md`, re-run `req-srs-lint({})`, and re-validate. If any `FAIL` or lint error persists, do NOT execute the commit step; report mismatches in `outcome`/`evidence` and emit JSON with `result: "error"`.
 3. %%COMMIT%%
 4. Present results
    - Emit one valid JSON object conforming to `## Absolute Rules, Non-Negotiable`, validated via `req-result-json-validator` (max 3 attempts).

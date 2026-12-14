@@ -1,7 +1,7 @@
 ---
 description: "Reorganize the SRS from repository evidence while preserving existing requirement IDs."
 argument-hint: "No input required; uses the existing SRS and source."
-version: "0.16.0"
+version: "0.16.1"
 compatibility:
   pi-usereq: "%%PIUSEREQVERSION%%"
 usage: >
@@ -98,10 +98,10 @@ Use `grep` for unresolved body text or cross-references, `read` for the exact li
    - Enforce 1-to-1 ID coverage: every input ID MUST appear once (never merge IDs); deduplicate pre-existing collisions by assigning NEW non-colliding IDs to subsequent duplicates and updating internal cross-references; when splitting a compound requirement (`> 35` words), keep the original ID on one split and assign NEW non-colliding IDs to extra splits.
    - Analyze primary source under %%SRC_PATHS%% (excluding tests, doc automation, helper scripts) to add undocumented critical behaviors/UI/configurability/architecture with NEW non-colliding IDs backed by code evidence (`file + symbol + excerpt/test`); exclude weak inferences; include ASCII tree (max depth 3, or 4 for %%SRC_PATHS%%, excluding generated dirs) and explicit performance optimizations (or `'No explicit performance optimizations identified'`).
    - Rewrite language constraints to English ONLY for requirements governing `%%DOC_PATH%%/REQUIREMENTS.md` itself (never alter product-output language requirements). Format every requirement strictly as `- **<ID>**: <RFC2119 keyword> <single-sentence requirement>.` (`MUST`, `MUST NOT`, `SHOULD`, `SHOULD NOT`, `MAY`; never `"shall"`; target `<= 35` words; `TST-*` for test procedures) and save `%%DOC_PATH%%/REQUIREMENTS.md` in English.
-   - **Deterministic SRS Lint Gate (CRITICAL):** Immediately after saving `%%DOC_PATH%%/REQUIREMENTS.md`, execute `req-srs-lint({})`. If `# SRS Lint Verdict: FAIL`, fix all reported errors (duplicates, `shall`, missing RFC 2119 keyword, malformed IDs, broken internal cross-references) and re-run `req-srs-lint({})` (max 2 corrective passes). If `FAIL` persists after pass 2, do NOT execute `%%COMMIT%%`; report errors in `outcome`/`evidence` and emit JSON with `result: "error"`.
+   - **Deterministic SRS Lint Gate (CRITICAL):** Immediately after saving `%%DOC_PATH%%/REQUIREMENTS.md`, execute `req-srs-lint({})`. If `# SRS Lint Verdict: FAIL`, fix all reported errors (duplicates, `shall`, missing RFC 2119 keyword, malformed IDs, broken internal cross-references) and re-run `req-srs-lint({})` (max 2 corrective passes). If `FAIL` persists after pass 2, do NOT execute the commit step; report errors in `outcome`/`evidence` and emit JSON with `result: "error"`.
 2. Validate the **Software Requirements Specification**
    - Review `%%DOC_PATH%%/REQUIREMENTS.md` against actual code behavior (True State): mark `OK` if accurately reflecting code (including noted bugs/limitations), `FAIL` if assertions contradict or are absent from source.
-   - **Pre-commit fail gate (CRITICAL):** If any `FAIL` exists, perform at most 1 corrective pass on `%%DOC_PATH%%/REQUIREMENTS.md`, re-run `req-srs-lint({})`, and re-validate. If any `FAIL` or lint error persists, do NOT execute `%%COMMIT%%`; report mismatches in `outcome`/`evidence` and emit JSON with `result: "error"`.
+   - **Pre-commit fail gate (CRITICAL):** If any `FAIL` exists, perform at most 1 corrective pass on `%%DOC_PATH%%/REQUIREMENTS.md`, re-run `req-srs-lint({})`, and re-validate. If any `FAIL` or lint error persists, do NOT execute the commit step; report mismatches in `outcome`/`evidence` and emit JSON with `result: "error"`.
 3. %%COMMIT%%
 4. Present results
    - Emit one valid JSON object conforming to `## Absolute Rules, Non-Negotiable`, validated via `req-result-json-validator` (max 3 attempts).

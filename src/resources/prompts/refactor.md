@@ -1,7 +1,7 @@
 ---
 description: "Refactor implementation internals while preserving requirements and observable behavior."
 argument-hint: "Describe the desired internal improvement."
-version: "0.16.0"
+version: "0.16.1"
 compatibility:
   pi-usereq: "%%PIUSEREQVERSION%%"
 usage: >
@@ -105,7 +105,7 @@ Use `grep` for unresolved body text or cross-references, `read` for the exact li
 
 ## Steps
 1. Generate **Design Delta** and implement **Implementation Delta** for the refactor
-   - Query `%%DOC_PATH%%/REQUIREMENTS.md` (`req-srs-lookup`), `req-trace`, `WORKFLOW.md`, `REFERENCES.md`, and %%SRC_PATHS%% to produce a **Design Delta** (or `"N/A — no architectural or interface change"`) and patch-oriented **Implementation Delta** (exact files, symbols, changed snippets mapped to Requirement IDs; Tiered Doxygen enforced; consult targeted sections of matching language guides in `%%GUIDELINES_FILES%%`).
+   - Query `%%DOC_PATH%%/REQUIREMENTS.md` (`req-srs-lookup`), `req-trace`, `WORKFLOW.md`, `REFERENCES.md`, and %%SRC_PATHS%% to produce a **Design Delta** (or `"N/A — no architectural or interface change"`) and patch-oriented **Implementation Delta** (exact files, symbols, changed snippets mapped to Requirement IDs; Tiered Doxygen enforced; consult targeted sections of matching language guides in %%GUIDELINES_FILES%%).
    - A refactor is allowed ONLY if it preserves SRS-observable behavior AND yields measurable or invariant-based structural/performance improvement (never claim performance wins without evidence); if [User's Request](#users-request) requires new features, new config options, or behavior changes, do NOT implement it: construct a 3-column Markdown table (`Requirement ID`, `Conflicting Excerpt`, `Conflict Reason + Interrupted Implementation Intent`), place it in `requirement_delta`, set `next_commands` to one `/req-change` object with self-contained `text`, align `next_workflow`, include `"ERROR: Refactor failed due to incompatible requirements!"` in `outcome`, emit the complete JSON with `result` set to `"error"`, and terminate without committing.
    - Locate mapped tests in %%TEST_PATH%%; keep behavioral unit tests as an immutable oracle, modifying an existing test EXCLUSIVELY if coupled to refactored private internals or objectively defective (following `%%TEMPLATE_PATH%%/HDT_Test_Authoring_Guide.md` Generator & Refactorer modes and documenting rationale in `verification_delta`).
    - Implement ONLY the Implementation Delta in source (and justified private-internal test adjustments).
@@ -120,7 +120,7 @@ Use `grep` for unresolved body text or cross-references, `read` for the exact li
      - Persistent static-check issues after pass 2: include `"ERROR: Refactor failed due to inability to complete static analysis!"` in `outcome`, emit JSON with `result: "error"`, terminate without committing.
      - Persistent unit-test failures after pass 2: report failing tests/evidence, include `"ERROR: Refactor failed due to persistent unit-test failures!"` in `outcome`, emit JSON with `result: "error"`, terminate without committing.
      - Fix requires substantial refactoring or SRS changes: include `"ERROR: Refactor failed due to requirements incompatible with static-analysis constraints!"` in `outcome`, emit JSON with `result: "error"`, terminate without committing.
-   - **Pre-commit requirement gate (CRITICAL):** If any audited requirement remains `FAIL` after the fix loop, do NOT proceed to `WORKFLOW.md`, `REFERENCES.md`, or `%%COMMIT%%`; report remaining `FAIL` IDs/evidence in `verification_delta`, populate `next_commands` with a self-contained `/req-fix` (or `/req-cover`) handoff, align `next_workflow`, emit JSON with `result: "error"`, and terminate.
+   - **Pre-commit requirement gate (CRITICAL):** If any audited requirement remains `FAIL` after the fix loop, do NOT proceed to `WORKFLOW.md`, `REFERENCES.md`, or the commit step; report remaining `FAIL` IDs/evidence in `verification_delta`, populate `next_commands` with a self-contained `/req-fix` (or `/req-cover`) handoff, align `next_workflow`, emit JSON with `result: "error"`, and terminate.
 3. Update `%%DOC_PATH%%/WORKFLOW.md` via targeted edits (declaration file paths only; no line numbers, ranges, or file-reference pointers)
    - Run `git diff --name-only` and `git diff` to determine modified files/symbols under %%SRC_PATHS%%; edit ONLY impacted sections in English while preserving stable IDs (`PROC:main`, `PROC:<name>`, `THR:<proc_id>#<name>`) and canonical schema (`## Execution Units Index`, `## Execution Units`, `## Communication Edges`).
    - Cover all OS processes (including `PROC:main`) and threads (or `"no explicit threads detected"`), internal call-trace DAGs (symbols under %%SRC_PATHS%% only; annotate external boundaries without adding them as nodes), and inter-unit Communication Edges (direction, mechanism, endpoint/channel, payload shape, declaration file paths only).

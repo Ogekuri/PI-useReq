@@ -1,7 +1,7 @@
 ---
 description: "Analyze a request against project requirements and source evidence; select applicable follow-up workflows."
 argument-hint: "Describe the question or investigation."
-version: "0.16.0"
+version: "0.16.1"
 compatibility:
   pi-usereq: "%%PIUSEREQVERSION%%"
 usage: >
@@ -98,7 +98,7 @@ Use `grep` for unresolved body text or cross-references, `read` for the exact li
 1. Analyze the [User's Request](#users-request)
    - Run read-only `req-srs-lint({})` and `req-trace` (`mode: "summary"`, plus `"uncovered"` / `"orphans"` or `ids`/`file` as relevant) before reading source files to surface SRS lint issues, uncovered requirements, and orphan `@satisfies` tags immediately.
    - Using [User's Request](#users-request) as a unified semantic framework, query `%%DOC_PATH%%/REQUIREMENTS.md` via `req-srs-lookup` and inspect `%%DOC_PATH%%/WORKFLOW.md` and `%%DOC_PATH%%/REFERENCES.md` with high recall, mark uncertain links as candidates, then analyze involved source under %%SRC_PATHS%% (and tests strictly read-only if needed).
-   - From `%%GUIDELINES_FILES%%`, consult only the targeted sections of the style guide(s) matching analyzed languages (plus `RFC2119.md` when evaluating requirements).
+   - From %%GUIDELINES_FILES%%, consult only the targeted sections of the style guide(s) matching analyzed languages (plus `RFC2119.md` when evaluating requirements).
 2. Generate the follow-up prompt text from the analysis outcome
    - Decision gate: when Step 1 identifies ANY needed follow-up modification (implementation defect, new additive capability, requirement change, uncovered requirement, end-to-end SRS implementation, internal improvement, or documentation update), exactly one branch below MUST be classified as triggered, mapped by the primary intent of the needed change; a boundary case such as an obsolete test or verification artifact contradicting the implemented behavior maps to `/req-fix`; the ELSE branch applies ONLY when Step 1 identifies no needed follow-up modification at all.
    - Classify the Step 1 outcome against `%%DOC_PATH%%/REQUIREMENTS.md` into exactly one priority-ordered branch:

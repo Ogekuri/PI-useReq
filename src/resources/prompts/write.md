@@ -1,7 +1,7 @@
 ---
 description: "Draft an SRS from a user request without relying on repository source evidence."
 argument-hint: "Describe the system and its desired requirements."
-version: "0.16.0"
+version: "0.16.1"
 compatibility:
   pi-usereq: "%%PIUSEREQVERSION%%"
 usage: >
@@ -70,7 +70,7 @@ In scope: author/update only `%%DOC_PATH%%/REQUIREMENTS.md` from [User Request](
    - Read `%%TEMPLATE_PATH%%/Requirements_Template.md` (and query existing `%%DOC_PATH%%/REQUIREMENTS.md` via `req-srs-lookup` if updating) and extract all goals, UI/CLI/GUI behaviors, configurability, component relationships, requested libraries, unit-test requirements, and explicit performance constraints from [User Request](#users-request).
    - Write `%%DOC_PATH%%/REQUIREMENTS.md` in English following `%%TEMPLATE_PATH%%/Requirements_Template.md` (max depth 3; headings encode grouping—no per-section Scope/Grouping meta-requirements; keep authoring rules only in Section 1.1; include an ASCII folder tree with max depth 3, or 4 for %%SRC_PATHS%%, excluding generated/cache directories).
    - Format every requirement strictly as `- **<ID>**: <RFC2119 keyword> <single-sentence requirement>.` using ONLY `MUST`, `MUST NOT`, `SHOULD`, `SHOULD NOT`, `MAY` (never `"shall"`), targeting `<= 35` words and splitting compound behaviors into separate IDs (no wrappers or generic placeholders). Record missing details in explicit Assumptions.
-   - **Deterministic SRS Lint Gate (CRITICAL):** Immediately after saving `%%DOC_PATH%%/REQUIREMENTS.md`, execute `req-srs-lint({})`. If output reports `# SRS Lint Verdict: FAIL`, fix all reported errors (duplicates, `shall`, missing RFC 2119 keyword, malformed IDs, broken internal cross-references) and re-run `req-srs-lint({})` (max 2 corrective passes). If `FAIL` persists after pass 2, do NOT execute `%%COMMIT%%`; report the errors in `outcome`/`evidence` and emit JSON with `result: "error"`.
+   - **Deterministic SRS Lint Gate (CRITICAL):** Immediately after saving `%%DOC_PATH%%/REQUIREMENTS.md`, execute `req-srs-lint({})`. If output reports `# SRS Lint Verdict: FAIL`, fix all reported errors (duplicates, `shall`, missing RFC 2119 keyword, malformed IDs, broken internal cross-references) and re-run `req-srs-lint({})` (max 2 corrective passes). If `FAIL` persists after pass 2, do NOT execute the commit step; report the errors in `outcome`/`evidence` and emit JSON with `result: "error"`.
 2. %%COMMIT%%
 3. Present results
    - Include a structured outline, key requirements, and assumptions (do not claim code-level evidence unless user-supplied).

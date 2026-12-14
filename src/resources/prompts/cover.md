@@ -1,7 +1,7 @@
 ---
 description: "Implement and verify missing coverage for existing requirements without changing the SRS."
 argument-hint: "Identify uncovered requirements and relevant evidence."
-version: "0.16.0"
+version: "0.16.1"
 compatibility:
   pi-usereq: "%%PIUSEREQVERSION%%"
 usage: >
@@ -107,7 +107,7 @@ Use `grep` for unresolved body text or cross-references, `read` for the exact li
 1. Audit coverage, generate **Design Delta** and **Implementation Delta**, and cover gaps
    - Run `req-trace({ mode: "uncovered" })` (or `req-trace({ ids: [...] })` for an explicit subset in [User's Request](#users-request)) and perform a **Full-SRS Exhaustive Audit** (or explicit subset audit) over `%%DOC_PATH%%/REQUIREMENTS.md` with progressive disclosure (compact pointer for `OK`; explanation + path/lines + excerpt for `FAIL` and architectural/negative requirements; exact line ranges from tools). Never mark `OK` without evidence.
    - **CRITICAL**: If all audited requirements are `OK`, put `"All requirements are already covered. No changes needed."` in `outcome`, emit JSON with `result: "error"`, and terminate.
-   - For uncovered `FAIL` IDs, produce a **Design Delta** (or `"N/A — no architectural or interface change"`) and patch-oriented **Implementation Delta** (exact files, symbols, changed snippets mapped to IDs; Tiered Doxygen enforced; consult targeted sections of matching language guides in `%%GUIDELINES_FILES%%`).
+   - For uncovered `FAIL` IDs, produce a **Design Delta** (or `"N/A — no architectural or interface change"`) and patch-oriented **Implementation Delta** (exact files, symbols, changed snippets mapped to IDs; Tiered Doxygen enforced; consult targeted sections of matching language guides in %%GUIDELINES_FILES%%).
    - If covering an uncovered requirement conflicts with another requirement or requires changing `%%DOC_PATH%%/REQUIREMENTS.md`, do NOT implement conflicting code: construct a 3-column Markdown table (`Requirement ID`, `Conflicting Excerpt`, `Conflict Reason + Interrupted Implementation Intent`), place it in `requirement_delta`, set `next_commands` to one `/req-change` object with self-contained `text`, align `next_workflow`, include `"ERROR: Requirements coverage failed due to incompatible requirements!"` in `outcome`, emit the complete JSON with `result` set to `"error"`, and terminate without committing.
    - Locate mapped tests in %%TEST_PATH%% and author new unit tests for newly covered requirements following `%%TEMPLATE_PATH%%/HDT_Test_Authoring_Guide.md` (Generator & Refactorer modes).
    - Implement ONLY the Implementation Delta in source and tests (minor mechanical adjustments allowed; no scope expansion).
@@ -121,7 +121,7 @@ Use `grep` for unresolved body text or cross-references, `read` for the exact li
      - Persistent static-check issues after pass 2: include `"ERROR: Requirements coverage failed due to inability to complete static analysis!"` in `outcome`, emit JSON with `result: "error"`, terminate without committing.
      - Persistent unit-test failures after pass 2: report failing tests/evidence, include `"ERROR: Requirements coverage failed due to persistent unit-test failures!"` in `outcome`, emit JSON with `result: "error"`, terminate without committing.
      - Fix requires substantial refactoring or SRS changes: include `"ERROR: Requirements coverage failed due to requirements incompatible with static-analysis constraints!"` in `outcome`, emit JSON with `result: "error"`, terminate without committing.
-   - **Pre-commit requirement gate (CRITICAL):** If any audited requirement remains `FAIL` after the fix loop, do NOT proceed to `WORKFLOW.md`, `REFERENCES.md`, or `%%COMMIT%%`; report remaining `FAIL` IDs/evidence in `verification_delta`, populate `next_commands` with a self-contained `/req-cover` (or `/req-fix`) handoff, align `next_workflow`, emit JSON with `result: "error"`, and terminate.
+   - **Pre-commit requirement gate (CRITICAL):** If any audited requirement remains `FAIL` after the fix loop, do NOT proceed to `WORKFLOW.md`, `REFERENCES.md`, or the commit step; report remaining `FAIL` IDs/evidence in `verification_delta`, populate `next_commands` with a self-contained `/req-cover` (or `/req-fix`) handoff, align `next_workflow`, emit JSON with `result: "error"`, and terminate.
 3. Update `%%DOC_PATH%%/WORKFLOW.md` via targeted edits (declaration file paths only; no line numbers, ranges, or file-reference pointers)
    - Run `git diff --name-only` and `git diff` to determine modified files/symbols under %%SRC_PATHS%%; edit ONLY impacted sections in English while preserving stable IDs (`PROC:main`, `PROC:<name>`, `THR:<proc_id>#<name>`) and canonical schema (`## Execution Units Index`, `## Execution Units`, `## Communication Edges`).
    - Cover all OS processes (including `PROC:main`) and threads (or `"no explicit threads detected"`), internal call-trace DAGs (symbols under %%SRC_PATHS%% only; annotate external boundaries without adding them as nodes), and inter-unit Communication Edges (direction, mechanism, endpoint/channel, payload shape, declaration file paths only).

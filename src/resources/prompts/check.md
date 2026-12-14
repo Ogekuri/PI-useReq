@@ -1,7 +1,7 @@
 ---
 description: "Audit every requirement against implementation evidence and report compliance gaps."
 argument-hint: "Optionally identify the requirements or context to check."
-version: "0.16.0"
+version: "0.16.1"
 compatibility:
   pi-usereq: "%%PIUSEREQVERSION%%"
 usage: >
@@ -101,7 +101,7 @@ Use `grep` for unresolved body text or cross-references, `read` for the exact li
    - Run `req-static-check` without modifying tracked files; record its output in `evidence`. Treat `NO_SOURCE_CODE_DETECTED` or `Error: no source files found in configured directories.` as successful no-source completion. Ignore external package/dependency warnings/failures outside the project codebase; treat static-check as OK when all project-codebase issues are resolved.
    - Perform a **Full-SRS Exhaustive Audit** over EVERY requirement in `%%DOC_PATH%%/REQUIREMENTS.md` using `req-trace`, `req-srs-lookup`, and source-search priority (progressive disclosure: compact pointer `file#symbol (Lstart-Lend)` for `OK`; explanation + file/lines + short excerpt for `FAIL` and architectural/negative requirements). Obtain exact line ranges directly from tool output without estimating or running redundant `nl`/`sed` line-numbering commands. Never mark `OK` without code evidence.
    - **CRITICAL**: If all requirements are `OK` and `req-static-check` has no project-codebase issues (and `req-srs-lint` passes), put `"All requirements are already covered. No changes needed."` in `outcome`, set `next_commands` to `[]`, state no next action in `next_workflow`, and emit JSON with `result: "ok"`.
-   - If any requirement is `FAIL` or project-codebase static-check issues exist: generate a patch-oriented **Implementation Delta** (exact files, symbols, changed snippets mapped to IDs; conforming to Tiered Doxygen Policy in `%%TEMPLATE_PATH%%/Document_Source_Code_in_Doxygen_Style.md` and targeted sections of `%%GUIDELINES_FILES%%`), and populate `next_commands` with a self-contained `/req-cover` handoff (or `/req-fix` when every `FAIL` is a defect contradicting implemented requirements), aligning `next_workflow`.
+   - If any requirement is `FAIL` or project-codebase static-check issues exist: generate a patch-oriented **Implementation Delta** (exact files, symbols, changed snippets mapped to IDs; conforming to Tiered Doxygen Policy in `%%TEMPLATE_PATH%%/Document_Source_Code_in_Doxygen_Style.md` and targeted sections of %%GUIDELINES_FILES%%), and populate `next_commands` with a self-contained `/req-cover` handoff (or `/req-fix` when every `FAIL` is a defect contradicting implemented requirements), aligning `next_workflow`.
    - Strictly read-only: do NOT run, create, or modify tests; skip %%TEST_PATH%% analysis unless explicitly requested in [User's Request](#users-request). Align any described test recommendations with `%%TEMPLATE_PATH%%/HDT_Test_Authoring_Guide.md` (Generator/Refactorer modes).
 2. Present results and **Implementation Delta**
    - Emit one valid JSON object conforming to `## Absolute Rules, Non-Negotiable`, validated via `req-result-json-validator` (max 3 attempts).
