@@ -72,7 +72,7 @@ export interface ReqRenumberCommandExecutionResult {
   commitCreated: boolean;
 }
 
-const REQ_ID_TOKEN_PATTERN = /\b([A-Z]{2,6})-(\d+)\b/g;
+const REQ_ID_TOKEN_PATTERN = /\b([A-Z]{2,6}(?:-[A-Z]{2,6})*)-(\d+)\b/g;
 
 function runCapture(command: string[], cwd: string): SpawnSyncReturns<string> {
   return spawnSync(command[0]!, command.slice(1), {

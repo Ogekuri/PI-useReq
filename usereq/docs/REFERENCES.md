@@ -552,7 +552,7 @@
 |`writeFlushedPromptProviderErrorResponse`|fn|pub|1426-1447|Appends the provider error response text beside one already flushed error payload file.|REQ-429|
 |`discardCapturedPromptErrorPayload`|fn|pub|1455-1459|Discards any captured provider request payload and flushed error record for the ended prompt run.|REQ-421, REQ-425, REQ-429|
 
-## `src/core/doxygen-parser.ts` (TypeScript, 387L, 19 symbols)
+## `src/core/doxygen-parser.ts` (TypeScript, 381L, 19 symbols)
 > Parses repository-approved Doxygen tags and renders them as markdown bullets.
 
 | Symbol | Kind | Vis | Lines | Brief | Satisfies |
@@ -574,8 +574,8 @@
 |`structureDoxygenParameterValue`|fn|priv|253-318|Parses one raw Doxygen parameter value into structured fields.||
 |`extractBalancedBraceType`|fn|priv|255-272|||
 |`splitCommaSeparatedDoxygenValues`|fn|priv|326-331|Splits comma-delimited Doxygen value strings into normalized items.||
-|`extractSatisfiedRequirementIds`|fn|pub|346-349|Extracts normalized requirement IDs from raw `@satisfies` values.|REQ-964|
-|`structureDoxygenFields`|fn|pub|358-387|Converts raw parsed Doxygen fields into the structured JSON contract.|REQ-078|
+|`extractSatisfiedRequirementIds`|fn|pub|340-343|Extracts normalized requirement IDs from raw `@satisfies` values.|REQ-964|
+|`structureDoxygenFields`|fn|pub|352-381|Converts raw parsed Doxygen fields into the structured JSON contract.|REQ-078|
 
 ## `src/core/errors.ts` (TypeScript, 31L, 2 symbols)
 > Defines the repository-specific error class used by CLI and extension workflows.
@@ -1186,7 +1186,7 @@
 |`readPromptBodyHeading`|fn|pub|144-147|Extracts the first Markdown level-one heading payload from the prompt body.||
 |`resolvePromptDescription`|fn|pub|157-161|Resolves the slash-command description for one bundled prompt text.|REQ-004, REQ-944|
 
-## `src/core/prompts.ts` (TypeScript, 535L, 25 symbols)
+## `src/core/prompts.ts` (TypeScript, 558L, 26 symbols)
 > Renders bundled pi-usereq prompts for the current project context.
 > Imports: `node:fs`, `node:path`, `./config.js`, `./pi-usereq-tools.js`, `./context-file-size.js`, `./path-context.js`, `./prompt-command-runtime.js`, `./resources.js`, `./extension-status.js`
 
@@ -1214,9 +1214,10 @@
 |`injectPromptExecutionBlock`|fn|priv|343-354|Injects the prompt-command execution block near the start of the rendered prompt.||
 |`buildPromptReplacements`|fn|priv|367-380|Builds prompt-specific runtime placeholder replacements.|REQ-002, REQ-211, REQ-945, REQ-946|
 |`renderBundledCommitInstruction`|fn|priv|392-406|Renders the bundled git instruction injected through `%%COMMIT%%`.|REQ-211, REQ-213, REQ-214, REQ-945|
-|`renderPrompt`|fn|pub|420-459|Renders a bundled prompt for the current project context.|REQ-002, REQ-003, REQ-032, REQ-033, REQ-034, REQ-108, REQ-200, REQ-201, REQ-202, REQ-206, REQ-207, REQ-208, REQ-209, REQ-211, REQ-213, REQ-214, REQ-273, REQ-274, REQ-275, REQ-378, REQ-329, REQ-330, REQ-331, REQ-332, REQ-649, REQ-652, REQ-945, REQ-947|
-|`PROMPT_COMMAND_SUMMARY_CUSTOM_TYPE`|const|pub|466|Defines the custom-message type used for pi-usereq prompt-command screen summaries and hidden LLM prompt delivery.|DES-016, REQ-334|
-|`renderPromptCommandSummary`|fn|pub|480-535|Builds the on-screen command invocation summary for one bundled prompt-backed `req-<prompt>` command.|REQ-335, REQ-336, REQ-337, REQ-338, REQ-353, REQ-377, REQ-402, REQ-403, REQ-404, REQ-407, REQ-650, REQ-651, REQ-795|
+|`normalizeInlinePromptPlaceholders`|fn|priv|416-428|Normalizes inline backticked placeholder references in bundled prompt templates.|REQ-002, REQ-213, REQ-214|
+|`renderPrompt`|fn|pub|442-482|Renders a bundled prompt for the current project context.|REQ-002, REQ-003, REQ-032, REQ-033, REQ-034, REQ-108, REQ-200, REQ-201, REQ-202, REQ-206, REQ-207, REQ-208, REQ-209, REQ-211, REQ-213, REQ-214, REQ-273, REQ-274, REQ-275, REQ-378, REQ-329, REQ-330, REQ-331, REQ-332, REQ-649, REQ-652, REQ-945, REQ-947|
+|`PROMPT_COMMAND_SUMMARY_CUSTOM_TYPE`|const|pub|489|Defines the custom-message type used for pi-usereq prompt-command screen summaries and hidden LLM prompt delivery.|DES-016, REQ-334|
+|`renderPromptCommandSummary`|fn|pub|503-558|Builds the on-screen command invocation summary for one bundled prompt-backed `req-<prompt>` command.|REQ-335, REQ-336, REQ-337, REQ-338, REQ-353, REQ-377, REQ-402, REQ-403, REQ-404, REQ-407, REQ-650, REQ-651, REQ-795|
 
 ## `src/core/req-audit-command.ts` (TypeScript, 304L, 17 symbols)
 > Implements the specialized non-agentic `req-audit` slash-command workflow.
@@ -1483,7 +1484,7 @@
 |`buildRequirementTraceabilityIndex`|fn|pub|2082-2144|Renders the `## Requirement Traceability Index` section for compact `REFERENCES.md`.|REQ-966|
 |`renderBodyAnnotations`|fn|priv|2155-2181|Renders body comments and exit-point annotations for one element.||
 
-## `src/core/source-presence.ts` (TypeScript, 120L, 7 symbols)
+## `src/core/source-presence.ts` (TypeScript, 114L, 7 symbols)
 > Detects analyzable source presence and writes no-source placeholder documents.
 > Imports: `node:fs`, `node:path`, `./config.js`, `./tool-runner.js`
 
@@ -1492,12 +1493,12 @@
 |`NoSourcePlaceholderFileName`|type|pub|16|Enumerates the document filenames receiving no-source placeholder payloads.||
 |`NO_SOURCE_REFERENCES_PLACEHOLDER`|const|pub|23|Declares the exact `REFERENCES.md` payload written when no analyzable source exists.|REQ-620, REQ-622|
 |`NO_SOURCE_WORKFLOW_PLACEHOLDER`|const|pub|42|Declares the exact `WORKFLOW.md` payload written when no analyzable source exists.|REQ-621, REQ-622|
-|`NO_SOURCE_STATIC_CHECK_RESULT`|const|pub|61|Declares the exact `req-static-check` result payload emitted when no analyzable source exists.|REQ-813, REQ-814|
-|`resolveNoSourcePlaceholderContent`|fn|pub|82-86|Resolves the placeholder payload for one targeted document.|REQ-622|
-|`hasAnalyzableSourceFiles`|fn|pub|97-99|Tests whether the configured source directories hold at least one supported source file.|REQ-620, REQ-621|
-|`writeNoSourcePlaceholderDocument`|fn|pub|111-120|Writes one no-source placeholder document under the configured docs directory.|REQ-620, REQ-621, REQ-622|
+|`NO_SOURCE_STATIC_CHECK_RESULT`|const|pub|55|Declares the exact `req-static-check` result payload emitted when no analyzable source exists.|REQ-813, REQ-814|
+|`resolveNoSourcePlaceholderContent`|fn|pub|76-80|Resolves the placeholder payload for one targeted document.|REQ-622|
+|`hasAnalyzableSourceFiles`|fn|pub|91-93|Tests whether the configured source directories hold at least one supported source file.|REQ-620, REQ-621|
+|`writeNoSourcePlaceholderDocument`|fn|pub|105-114|Writes one no-source placeholder document under the configured docs directory.|REQ-620, REQ-621, REQ-622|
 
-## `src/core/srs-tools.ts` (TypeScript, 740L, 22 symbols)
+## `src/core/srs-tools.ts` (TypeScript, 742L, 22 symbols)
 > Implements SRS-native agent tools: `req-srs-lookup`, `req-trace`, `req-srs-lint`, and `req-test`.
 > Satisfies: DES-051, REQ-968, REQ-969, REQ-970, REQ-971
 > Imports: `node:fs`, `node:path`, `node:child_process`, `./config.js`, `./errors.js`, `./generate-markdown.js`, `./tool-runner.js`
@@ -1524,8 +1525,8 @@
 |`runSrsTrace`|fn|pub|335-337|Executes `req-trace` producing live bidirectional SRS ↔ source ↔ test traceability.|REQ-969|
 |`runSrsLint`|fn|pub|499-596|Executes deterministic `req-srs-lint` validation on `<docs-dir>/REQUIREMENTS.md`.|REQ-970|
 |`RunProjectTestsParams`|iface|pub|602-607|Parameters accepted by `req-test`.|REQ-971|
-|`detectDefaultTestCommand`|fn|priv|616-655|Auto-detects the default unit-test command vector for a project root.|REQ-971|
-|`runProjectTests`|fn|pub|665-667|Executes `req-test` with finite timeout and bounded output truncation.|REQ-971|
+|`detectDefaultTestCommand`|fn|priv|616-657|Auto-detects the default unit-test command vector for a project root.|REQ-971|
+|`runProjectTests`|fn|pub|667-669|Executes `req-test` with finite timeout and bounded output truncation.|REQ-971|
 
 ## `src/core/static-check-default-config.ts` (TypeScript, 188L, 9 symbols)
 > Loads and validates the bundled external static-check default configuration resource.
@@ -1900,7 +1901,7 @@
 | `DES-003` | `src/core/source-analyzer.ts#normalizeSourceLines (L127-132)`, `src/core/source-analyzer.ts#SourceAnalyzer.scanBraceBlockEnd (L1392-1469)` |
 | `DES-010` | `src/core/extension-status.ts#createPiUsereqStatusController (L1076-1103)` |
 | `DES-015` | `src/index.ts#registerDebugToolCommands (L517-556)`, `src/index.ts#activatePiUsereqExtension (L6597-6626)` |
-| `DES-016` | `src/core/prompts.ts#PROMPT_COMMAND_SUMMARY_CUSTOM_TYPE (L466)`, `src/index.ts#deliverPromptCommand (L1080-1152)` |
+| `DES-016` | `src/core/prompts.ts#PROMPT_COMMAND_SUMMARY_CUSTOM_TYPE (L489)`, `src/index.ts#deliverPromptCommand (L1080-1152)` |
 | `DES-018` | `src/core/static-check.ts#resolveCheckerExecutable (L1010-1017)` |
 | `DES-019` | `src/core/static-check.ts#resolveCheckerExecutable (L1010-1017)` |
 | `DES-021` | `src/core/prompt-command-runtime.ts#reapplyPromptCommandSessionSelection (L127-190)` |
@@ -1925,8 +1926,8 @@
 | `PRJ-002` | `src/core/package-manager.ts#PackageManagerHelpSection (L1393-1398)`, `src/core/package-manager.ts#PACKAGE_MANAGER_HELP_SECTIONS (L1536)` |
 | `PRJ-009` | `src/cli.ts#main (L260-329)` |
 | `PRJ-010` | `src/core/config-cli.ts#<file> (1)`, `src/core/package-manager.ts#PackageManagerHelpSection (L1393-1398)`, `src/core/package-manager.ts#PACKAGE_MANAGER_HELP_SECTIONS (L1536)` |
-| `REQ-002` | `src/core/config.ts#GUIDELINE_FILE_LANGUAGES (L846)`, `src/core/prompts.ts#applyReplacements (L286-299)`, `src/core/prompts.ts#buildPromptReplacements (L367-380)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
-| `REQ-003` | `src/core/prompts.ts#adaptPromptForInternalTools (L270-276)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
+| `REQ-002` | `src/core/config.ts#GUIDELINE_FILE_LANGUAGES (L846)`, `src/core/prompts.ts#applyReplacements (L286-299)`, `src/core/prompts.ts#buildPromptReplacements (L367-380)`, `src/core/prompts.ts#normalizeInlinePromptPlaceholders (L416-428)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
+| `REQ-003` | `src/core/prompts.ts#adaptPromptForInternalTools (L270-276)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
 | `REQ-004` | `src/core/extension-instance-guard.ts#claimPiUsereqExtensionActivation (L69-82)`, `src/core/prompt-front-matter.ts#resolvePromptDescription (L157-161)`, `src/index.ts#deliverPromptCommand (L1080-1152)`, `src/index.ts#resolvePromptCommandDescription (L1282-1286)`, `src/index.ts#registerPromptCommands (L4593-4802)`, `src/index.ts#activatePiUsereqExtension (L6597-6626)`, `src/index.ts#piUsereqExtension (L6635-6645)` |
 | `REQ-005` | `src/index.ts#registerAgentTools (L4812-5292)`, `src/index.ts#activatePiUsereqExtension (L6597-6626)`, `src/index.ts#piUsereqExtension (L6635-6645)` |
 | `REQ-006` | `src/index.ts#buildPiUsereqMenuChoices (L6140-6246)`, `src/index.ts#buildSrcDirMenuChoices (L6255-6273)`, `src/index.ts#buildSrcDirRemovalChoices (L6282-6294)`, `src/index.ts#configurePiUsereq (L6305-6568)`, `src/index.ts#registerConfigCommands (L6578-6588)` |
@@ -1945,9 +1946,9 @@
 | `REQ-023` | `src/core/static-check.ts#resolveCheckerExecutable (L1010-1017)`, `src/core/static-check.ts#isStaticCheckEntryExecutableAvailable (L1055-1064)` |
 | `REQ-030` | `src/core/config.ts#getProjectConfigPath (L380-382)`, `src/core/path-context.ts#PROJECT_CONFIG_FILENAME (L18)`, `src/core/path-context.ts#getProjectConfigPath (L249-251)`, `src/core/path-context.ts#buildRuntimePathContext (L473-482)`, `src/index.ts#loadProjectConfig (L438-441)` |
 | `REQ-031` | `src/index.ts#registerConfigCommands (L6578-6588)` |
-| `REQ-032` | `src/core/prompts.ts#buildPiDevConformanceBlock (L156-165)`, `src/core/prompts.ts#injectPiDevConformanceBlock (L176-183)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
-| `REQ-033` | `src/core/prompts.ts#formatPiDevConformanceBlock (L116-146)`, `src/core/prompts.ts#buildPiDevConformanceBlock (L156-165)`, `src/core/prompts.ts#injectPiDevConformanceBlock (L176-183)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
-| `REQ-034` | `src/core/prompts.ts#formatPiDevConformanceBlock (L116-146)`, `src/core/prompts.ts#buildPiDevConformanceBlock (L156-165)`, `src/core/prompts.ts#injectPiDevConformanceBlock (L176-183)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
+| `REQ-032` | `src/core/prompts.ts#buildPiDevConformanceBlock (L156-165)`, `src/core/prompts.ts#injectPiDevConformanceBlock (L176-183)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
+| `REQ-033` | `src/core/prompts.ts#formatPiDevConformanceBlock (L116-146)`, `src/core/prompts.ts#buildPiDevConformanceBlock (L156-165)`, `src/core/prompts.ts#injectPiDevConformanceBlock (L176-183)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
+| `REQ-034` | `src/core/prompts.ts#formatPiDevConformanceBlock (L116-146)`, `src/core/prompts.ts#buildPiDevConformanceBlock (L156-165)`, `src/core/prompts.ts#injectPiDevConformanceBlock (L176-183)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
 | `REQ-035` | `src/cli.ts#loadMutableProjectConfig (L212-216)`, `src/cli.ts#applyEnableStaticCheckSpecs (L227-250)` |
 | `REQ-036` | `src/cli.ts#applyEnableStaticCheckSpecs (L227-250)`, `src/core/static-check.ts#buildStaticCheckEntryIdentity (L231-236)` |
 | `REQ-037` | `src/cli.ts#applyEnableStaticCheckSpecs (L227-250)`, `src/core/static-check.ts#validateStaticCheckEntry (L246-257)`, `src/core/static-check.ts#resolveCheckerExecutable (L1010-1017)` |
@@ -1966,7 +1967,7 @@
 | `REQ-075` | `src/core/token-counter.ts#buildTokenToolPayload (L597-670)`, `src/index.ts#registerAgentTools (L4812-5292)` |
 | `REQ-076` | `src/core/tool-runner.ts#runFilesSummarize (L280-286)`, `src/core/tool-runner.ts#runSummarize (L328-339)`, `src/index.ts#registerAgentTools (L4812-5292)` |
 | `REQ-077` | `src/core/tool-runner.ts#runFilesSummarize (L280-286)`, `src/core/tool-runner.ts#runSummarize (L328-339)`, `src/index.ts#registerAgentTools (L4812-5292)` |
-| `REQ-078` | `src/core/doxygen-parser.ts#structureDoxygenFields (L358-387)`, `src/core/tool-runner.ts#runFilesSummarize (L280-286)`, `src/core/tool-runner.ts#runSummarize (L328-339)`, `src/index.ts#registerAgentTools (L4812-5292)` |
+| `REQ-078` | `src/core/doxygen-parser.ts#structureDoxygenFields (L352-381)`, `src/core/tool-runner.ts#runFilesSummarize (L280-286)`, `src/core/tool-runner.ts#runSummarize (L328-339)`, `src/index.ts#registerAgentTools (L4812-5292)` |
 | `REQ-079` | `src/core/tool-runner.ts#runFilesSummarize (L280-286)`, `src/core/tool-runner.ts#runSummarize (L328-339)`, `src/index.ts#registerAgentTools (L4812-5292)` |
 | `REQ-080` | `src/index.ts#registerAgentTools (L4812-5292)` |
 | `REQ-083` | `src/core/compress-files.ts#compressFiles (L33-71)`, `src/core/tool-runner.ts#runFilesCompress (L297-299)`, `src/core/tool-runner.ts#runCompress (L387-392)` |
@@ -1989,7 +1990,7 @@
 | `REQ-105` | `src/core/runtime-project-paths.ts#resolveRuntimeGitPath (L61-68)` |
 | `REQ-106` | `src/core/config.ts#GUIDELINE_FILE_LANGUAGES (L846)` |
 | `REQ-107` | `src/core/config.ts#GUIDELINE_FILE_LANGUAGES (L846)` |
-| `REQ-108` | `src/core/prompts.ts#formatPiDevConformanceBlock (L116-146)`, `src/core/prompts.ts#buildPiDevConformanceBlock (L156-165)`, `src/core/prompts.ts#injectPiDevConformanceBlock (L176-183)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
+| `REQ-108` | `src/core/prompts.ts#formatPiDevConformanceBlock (L116-146)`, `src/core/prompts.ts#buildPiDevConformanceBlock (L156-165)`, `src/core/prompts.ts#injectPiDevConformanceBlock (L176-183)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
 | `REQ-109` | `src/core/extension-status.ts#buildPiUsereqStatusText (L975-1002)`, `src/index.ts#activatePiUsereqExtension (L6597-6626)` |
 | `REQ-111` | `src/index.ts#activatePiUsereqExtension (L6597-6626)` |
 | `REQ-112` | `src/core/extension-status.ts#formatWorkflowStateValue (L921-933)`, `src/core/extension-status.ts#formatExtensionIdentityStatusField (L957-962)`, `src/core/extension-status.ts#buildPiUsereqStatusText (L975-1002)`, `src/index.ts#activatePiUsereqExtension (L6597-6626)` |
@@ -2056,21 +2057,21 @@
 | `REQ-197` | `src/index.ts#buildPiUsereqMenuChoices (L6140-6246)`, `src/index.ts#activatePiUsereqExtension (L6597-6626)` |
 | `REQ-198` | `src/index.ts#PI_NOTIFY_EVENT_ROW_DEFINITIONS (L3232)`, `src/index.ts#formatPiNotifyEventMenuSummary (L3309-3317)`, `src/index.ts#buildPiNotifyEventLauncherChoice (L3327-3337)`, `src/index.ts#buildPiNotifyEventMenuChoices (L3347-3363)`, `src/index.ts#resolvePiNotifyEventLabel (L3391-3398)`, `src/index.ts#configurePiNotifyEventMenu (L3409-3485)`, `src/index.ts#buildPiNotifyPushoverRows (L3494-3544)`, `src/index.ts#buildPiNotifyMenuChoices (L3591-3649)`, `src/index.ts#configurePiNotifyMenu (L3709-3995)` |
 | `REQ-199` | `src/core/pi-notify.ts#formatPiNotifyResult (L504-513)`, `src/core/pi-notify.ts#substitutePiNotifyShellTemplate (L613-625)`, `src/core/pi-notify.ts#substitutePiNotifyTextTemplate (L636-647)`, `src/core/pi-notify.ts#runPiNotifyCommand (L701-714)`, `src/core/pi-notify.ts#buildPiNotifyPushoverTitle (L809-822)`, `src/core/pi-notify.ts#buildPiNotifyPushoverBody (L849-863)`, `src/core/pi-notify.ts#buildPiNotifyPushoverPayload (L874-886)`, `src/core/pi-notify.ts#runPiNotifyPushoverRequest (L897-916)`, `src/core/pi-notify.ts#runPiNotifyEffects (L947-953)`, `src/core/pi-notify.ts#runPiNotifyEffectsForOutcome (L964-982)`, `src/index.ts#dispatchPromptEndEffectsForCandidate (L1688-1712)` |
-| `REQ-200` | `src/core/prompt-command-runtime.ts#validatePromptGitState (L1407-1453)`, `src/core/prompt-command-runtime.ts#preparePromptCommandExecution (L2088-2239)`, `src/core/prompts.ts#buildPromptExecutionBlock (L309-333)`, `src/core/prompts.ts#renderPrompt (L420-459)`, `src/core/req-references-command.ts#prepareReqReferencesCommandExecution (L190-203)`, `src/index.ts#registerReqReferencesCommand (L4299-4366)`, `src/index.ts#registerReqRenumberCommand (L4376-4429)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
-| `REQ-201` | `src/core/prompt-command-runtime.ts#PROMPT_REQUIRED_DOCS (L955)`, `src/core/prompt-command-runtime.ts#getPromptRequiredDocs (L2002-2004)`, `src/core/prompt-command-runtime.ts#validatePromptRequiredDocs (L2017-2068)`, `src/core/prompts.ts#buildPromptExecutionBlock (L309-333)`, `src/core/prompts.ts#renderPrompt (L420-459)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
-| `REQ-202` | `src/core/prompt-command-runtime.ts#PROMPT_REQUIRED_DOCS (L955)`, `src/core/prompt-command-runtime.ts#getPromptRequiredDocs (L2002-2004)`, `src/core/prompt-command-runtime.ts#validatePromptRequiredDocs (L2017-2068)`, `src/core/prompts.ts#buildPromptExecutionBlock (L309-333)`, `src/core/prompts.ts#renderPrompt (L420-459)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
+| `REQ-200` | `src/core/prompt-command-runtime.ts#validatePromptGitState (L1407-1453)`, `src/core/prompt-command-runtime.ts#preparePromptCommandExecution (L2088-2239)`, `src/core/prompts.ts#buildPromptExecutionBlock (L309-333)`, `src/core/prompts.ts#renderPrompt (L442-482)`, `src/core/req-references-command.ts#prepareReqReferencesCommandExecution (L190-203)`, `src/index.ts#registerReqReferencesCommand (L4299-4366)`, `src/index.ts#registerReqRenumberCommand (L4376-4429)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
+| `REQ-201` | `src/core/prompt-command-runtime.ts#PROMPT_REQUIRED_DOCS (L955)`, `src/core/prompt-command-runtime.ts#getPromptRequiredDocs (L2002-2004)`, `src/core/prompt-command-runtime.ts#validatePromptRequiredDocs (L2017-2068)`, `src/core/prompts.ts#buildPromptExecutionBlock (L309-333)`, `src/core/prompts.ts#renderPrompt (L442-482)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
+| `REQ-202` | `src/core/prompt-command-runtime.ts#PROMPT_REQUIRED_DOCS (L955)`, `src/core/prompt-command-runtime.ts#getPromptRequiredDocs (L2002-2004)`, `src/core/prompt-command-runtime.ts#validatePromptRequiredDocs (L2017-2068)`, `src/core/prompts.ts#buildPromptExecutionBlock (L309-333)`, `src/core/prompts.ts#renderPrompt (L442-482)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
 | `REQ-203` | `src/core/prompt-command-runtime.ts#validatePromptRequiredDocs (L2017-2068)`, `src/core/prompt-command-runtime.ts#preparePromptCommandExecution (L2088-2239)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
 | `REQ-204` | `src/core/config.ts#DEFAULT_GIT_WORKTREE_ENABLED (L328)`, `src/core/config.ts#normalizeGitWorktreeEnabled (L336-338)`, `src/core/config.ts#resolveEffectiveGitWorktreeEnabled (L347-352)`, `src/core/config.ts#normalizeGlobalConfigPayload (L446-504)`, `src/core/config.ts#getDefaultConfig (L513-518)`, `src/core/config.ts#buildPersistedGlobalConfig (L694-739)`, `src/index.ts#buildPiUsereqMenuChoices (L6140-6246)`, `src/index.ts#configurePiUsereq (L6305-6568)` |
 | `REQ-205` | `src/core/config.ts#DEFAULT_GIT_WORKTREE_PREFIX (L358)`, `src/core/config.ts#normalizeGitWorktreePrefix (L366-372)`, `src/core/config.ts#normalizeGlobalConfigPayload (L446-504)`, `src/core/config.ts#getDefaultConfig (L513-518)`, `src/core/config.ts#buildPersistedGlobalConfig (L694-739)`, `src/index.ts#buildPiUsereqMenuChoices (L6140-6246)`, `src/index.ts#configurePiUsereq (L6305-6568)` |
-| `REQ-206` | `src/core/prompt-command-runtime.ts#PromptRunIdentity (L1509-1515)`, `src/core/prompt-command-runtime.ts#buildPromptRunIdentity (L1526-1538)`, `src/core/prompt-command-runtime.ts#buildPromptWorktreeName (L1678-1688)`, `src/core/prompt-command-runtime.ts#createPromptWorktree (L1799-1920)`, `src/core/prompt-command-runtime.ts#preparePromptCommandExecution (L2088-2239)`, `src/core/prompt-command-runtime.ts#activatePromptCommandExecution (L2250-2306)`, `src/core/prompts.ts#buildPromptExecutionBlock (L309-333)`, `src/core/prompts.ts#renderPrompt (L420-459)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
-| `REQ-207` | `src/core/prompt-command-runtime.ts#preparePromptCommandExecution (L2088-2239)`, `src/core/prompt-command-runtime.ts#activatePromptCommandExecution (L2250-2306)`, `src/core/prompts.ts#buildPromptExecutionBlock (L309-333)`, `src/core/prompts.ts#renderPrompt (L420-459)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
-| `REQ-208` | `src/core/prompt-command-runtime.ts#preservePromptCommandExecutionTranscript (L632-729)`, `src/core/prompt-command-runtime.ts#verifyPromptCommandClosureArtifacts (L796-865)`, `src/core/prompt-command-runtime.ts#finalizePromptCommandMerge (L1072-1199)`, `src/core/prompt-command-runtime.ts#deletePromptWorktree (L1933-1993)`, `src/core/prompt-command-runtime.ts#restorePromptCommandExecution (L2318-2382)`, `src/core/prompt-command-runtime.ts#finalizePromptCommandExecution (L2515-2613)`, `src/core/prompts.ts#buildPromptExecutionBlock (L309-333)`, `src/core/prompts.ts#renderPrompt (L420-459)`, `src/index.ts#shouldIgnoreLatePromptDeliveryFailure (L1163-1179)`, `src/index.ts#finalizePromptOrchestration (L1755-1875)`, `src/index.ts#finalizeMatchedPromptSuccess (L1887-2007)`, `src/index.ts#handleExtensionStatusEvent (L2176-2533)` |
-| `REQ-209` | `src/core/prompt-command-runtime.ts#restorePromptCommandExecution (L2318-2382)`, `src/core/prompt-command-runtime.ts#redirectPromptCommandExecutionToRetainedWorktree (L2393-2435)`, `src/core/prompt-command-runtime.ts#finalizePromptCommandExecution (L2515-2613)`, `src/core/prompts.ts#buildPromptExecutionBlock (L309-333)`, `src/core/prompts.ts#renderPrompt (L420-459)`, `src/index.ts#parkPromptOrchestrationError (L1723-1741)`, `src/index.ts#finalizePromptOrchestration (L1755-1875)`, `src/index.ts#handleExtensionStatusEvent (L2176-2533)` |
+| `REQ-206` | `src/core/prompt-command-runtime.ts#PromptRunIdentity (L1509-1515)`, `src/core/prompt-command-runtime.ts#buildPromptRunIdentity (L1526-1538)`, `src/core/prompt-command-runtime.ts#buildPromptWorktreeName (L1678-1688)`, `src/core/prompt-command-runtime.ts#createPromptWorktree (L1799-1920)`, `src/core/prompt-command-runtime.ts#preparePromptCommandExecution (L2088-2239)`, `src/core/prompt-command-runtime.ts#activatePromptCommandExecution (L2250-2306)`, `src/core/prompts.ts#buildPromptExecutionBlock (L309-333)`, `src/core/prompts.ts#renderPrompt (L442-482)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
+| `REQ-207` | `src/core/prompt-command-runtime.ts#preparePromptCommandExecution (L2088-2239)`, `src/core/prompt-command-runtime.ts#activatePromptCommandExecution (L2250-2306)`, `src/core/prompts.ts#buildPromptExecutionBlock (L309-333)`, `src/core/prompts.ts#renderPrompt (L442-482)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
+| `REQ-208` | `src/core/prompt-command-runtime.ts#preservePromptCommandExecutionTranscript (L632-729)`, `src/core/prompt-command-runtime.ts#verifyPromptCommandClosureArtifacts (L796-865)`, `src/core/prompt-command-runtime.ts#finalizePromptCommandMerge (L1072-1199)`, `src/core/prompt-command-runtime.ts#deletePromptWorktree (L1933-1993)`, `src/core/prompt-command-runtime.ts#restorePromptCommandExecution (L2318-2382)`, `src/core/prompt-command-runtime.ts#finalizePromptCommandExecution (L2515-2613)`, `src/core/prompts.ts#buildPromptExecutionBlock (L309-333)`, `src/core/prompts.ts#renderPrompt (L442-482)`, `src/index.ts#shouldIgnoreLatePromptDeliveryFailure (L1163-1179)`, `src/index.ts#finalizePromptOrchestration (L1755-1875)`, `src/index.ts#finalizeMatchedPromptSuccess (L1887-2007)`, `src/index.ts#handleExtensionStatusEvent (L2176-2533)` |
+| `REQ-209` | `src/core/prompt-command-runtime.ts#restorePromptCommandExecution (L2318-2382)`, `src/core/prompt-command-runtime.ts#redirectPromptCommandExecutionToRetainedWorktree (L2393-2435)`, `src/core/prompt-command-runtime.ts#finalizePromptCommandExecution (L2515-2613)`, `src/core/prompts.ts#buildPromptExecutionBlock (L309-333)`, `src/core/prompts.ts#renderPrompt (L442-482)`, `src/index.ts#parkPromptOrchestrationError (L1723-1741)`, `src/index.ts#finalizePromptOrchestration (L1755-1875)`, `src/index.ts#handleExtensionStatusEvent (L2176-2533)` |
 | `REQ-210` | `src/index.ts#buildStructuredToolRenderResult (L993-1016)` |
-| `REQ-211` | `src/core/prompts.ts#buildPromptReplacements (L367-380)`, `src/core/prompts.ts#renderBundledCommitInstruction (L392-406)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
+| `REQ-211` | `src/core/prompts.ts#buildPromptReplacements (L367-380)`, `src/core/prompts.ts#renderBundledCommitInstruction (L392-406)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
 | `REQ-212` | `src/core/config.ts#DEFAULT_AUTO_GIT_COMMIT (L312)`, `src/core/config.ts#normalizeAutoGitCommit (L320-322)`, `src/core/config.ts#normalizeGlobalConfigPayload (L446-504)`, `src/core/config.ts#getDefaultConfig (L513-518)`, `src/core/config.ts#buildPersistedGlobalConfig (L694-739)`, `src/index.ts#buildPiUsereqMenuChoices (L6140-6246)`, `src/index.ts#configurePiUsereq (L6305-6568)` |
-| `REQ-213` | `src/core/prompts.ts#renderBundledCommitInstruction (L392-406)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
-| `REQ-214` | `src/core/prompts.ts#renderBundledCommitInstruction (L392-406)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
+| `REQ-213` | `src/core/prompts.ts#renderBundledCommitInstruction (L392-406)`, `src/core/prompts.ts#normalizeInlinePromptPlaceholders (L416-428)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
+| `REQ-214` | `src/core/prompts.ts#renderBundledCommitInstruction (L392-406)`, `src/core/prompts.ts#normalizeInlinePromptPlaceholders (L416-428)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
 | `REQ-215` | `src/core/config.ts#resolveEffectiveGitWorktreeEnabled (L347-352)`, `src/core/config.ts#normalizeGlobalConfigPayload (L446-504)`, `src/core/prompt-command-runtime.ts#preparePromptCommandExecution (L2088-2239)`, `src/index.ts#buildPiUsereqMenuChoices (L6140-6246)`, `src/index.ts#configurePiUsereq (L6305-6568)` |
 | `REQ-216` | `src/index.ts#buildPiUsereqMenuChoices (L6140-6246)`, `src/index.ts#configurePiUsereq (L6305-6568)` |
 | `REQ-217` | `src/core/extension-status.ts#shouldCloseInFlightOrchestrationOnSessionStart (L419-422)`, `src/core/extension-status.ts#updateExtensionStatus (L1295-1464)` |
@@ -2115,9 +2116,9 @@
 | `REQ-258` | `src/core/prompt-command-runtime.ts#verifyPromptCommandClosureArtifacts (L796-865)` |
 | `REQ-271` | `src/core/prompt-command-runtime.ts#writePromptExecutionSessionSnapshot (L348-374)`, `src/core/prompt-command-runtime.ts#createPromptExecutionSessionFile (L387-410)`, `src/core/prompt-command-runtime.ts#switchPromptCommandSession (L876-905)`, `src/core/prompt-command-runtime.ts#preparePromptCommandExecution (L2088-2239)` |
 | `REQ-272` | `src/core/prompt-command-runtime.ts#resolvePromptCommandSwitchContext (L466-481)`, `src/core/prompt-command-runtime.ts#syncPromptCommandProcessCwd (L492-512)`, `src/core/prompt-command-runtime.ts#verifyPromptCommandSessionTarget (L742-786)`, `src/core/prompt-command-runtime.ts#switchPromptCommandSession (L876-905)`, `src/core/prompt-command-runtime.ts#activatePromptCommandExecution (L2250-2306)`, `src/core/prompt-command-runtime.ts#restorePromptCommandExecution (L2318-2382)` |
-| `REQ-273` | `src/core/prompts.ts#formatPiDevConformanceBlock (L116-146)`, `src/core/prompts.ts#buildPiDevConformanceBlock (L156-165)`, `src/core/prompts.ts#injectPiDevConformanceBlock (L176-183)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
-| `REQ-274` | `src/core/prompts.ts#formatPiDevConformanceBlock (L116-146)`, `src/core/prompts.ts#buildPiDevConformanceBlock (L156-165)`, `src/core/prompts.ts#injectPiDevConformanceBlock (L176-183)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
-| `REQ-275` | `src/core/prompts.ts#formatPiDevConformanceBlock (L116-146)`, `src/core/prompts.ts#buildPiDevConformanceBlock (L156-165)`, `src/core/prompts.ts#injectPiDevConformanceBlock (L176-183)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
+| `REQ-273` | `src/core/prompts.ts#formatPiDevConformanceBlock (L116-146)`, `src/core/prompts.ts#buildPiDevConformanceBlock (L156-165)`, `src/core/prompts.ts#injectPiDevConformanceBlock (L176-183)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
+| `REQ-274` | `src/core/prompts.ts#formatPiDevConformanceBlock (L116-146)`, `src/core/prompts.ts#buildPiDevConformanceBlock (L156-165)`, `src/core/prompts.ts#injectPiDevConformanceBlock (L176-183)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
+| `REQ-275` | `src/core/prompts.ts#formatPiDevConformanceBlock (L116-146)`, `src/core/prompts.ts#buildPiDevConformanceBlock (L156-165)`, `src/core/prompts.ts#injectPiDevConformanceBlock (L176-183)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
 | `REQ-276` | `src/core/prompt-command-runtime.ts#resolvePromptCommandSwitchContext (L466-481)`, `src/core/prompt-command-runtime.ts#activatePromptCommandExecution (L2250-2306)`, `src/core/prompt-command-runtime.ts#restorePromptCommandExecution (L2318-2382)`, `src/index.ts#handleExtensionStatusEvent (L2176-2533)` |
 | `REQ-277` | `src/core/config.ts#normalizeGlobalConfigPayload (L446-504)`, `src/core/config.ts#getDefaultConfig (L513-518)`, `src/core/config.ts#loadGlobalConfig (L638-640)`, `src/core/config.ts#buildPersistedGlobalConfig (L694-739)`, `src/core/debug-runtime.ts#DEFAULT_DEBUG_WORKFLOW_EVENTS (L148)`, `src/core/debug-runtime.ts#normalizeDebugWorkflowEvents (L318-320)`, `src/core/debug-runtime.ts#shouldLogDebugPromptWorkflowEvent (L607-614)`, `src/core/debug-runtime.ts#logDebugPromptWorkflowEvent (L796-819)`, `src/index.ts#logPromptWorkflowEvent (L1227-1247)`, `src/index.ts#handleExtensionStatusEvent (L2176-2533)`, `src/index.ts#resetDebugConfigToDefaults (L2600-2610)`, `src/index.ts#buildDebugMenuChoices (L2790-2904)`, `src/index.ts#configureDebugMenu (L2915-3115)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
 | `REQ-278` | `src/core/extension-status.ts#shouldPreservePromptCommandStateOnShutdown (L325-328)`, `src/core/extension-status.ts#updateExtensionStatus (L1295-1464)`, `src/index.ts#handleExtensionStatusEvent (L2176-2533)` |
@@ -2165,16 +2166,16 @@
 | `REQ-326` | `src/index.ts#buildPiUsereqMenuChoices (L6140-6246)`, `src/index.ts#configurePiUsereq (L6305-6568)`, `src/index.ts#activatePiUsereqExtension (L6597-6626)` |
 | `REQ-327` | `src/index.ts#formatContextFilesSummary (L5988-6003)`, `src/index.ts#buildContextFilesMenuChoices (L6014-6057)`, `src/index.ts#configureContextFilesMenu (L6069-6129)`, `src/index.ts#configurePiUsereq (L6305-6568)`, `src/index.ts#activatePiUsereqExtension (L6597-6626)` |
 | `REQ-328` | `src/core/config.ts#DEFAULT_CONTEXT_FILES_FLAG (L180)`, `src/core/config.ts#normalizeContextFilesFlag (L189-191)`, `src/core/config.ts#normalizeGlobalConfigPayload (L446-504)`, `src/core/config.ts#getDefaultConfig (L513-518)`, `src/core/config.ts#loadGlobalConfig (L638-640)`, `src/core/config.ts#buildPersistedGlobalConfig (L694-739)`, `src/index.ts#buildContextFilesMenuChoices (L6014-6057)`, `src/index.ts#configureContextFilesMenu (L6069-6129)`, `src/index.ts#configurePiUsereq (L6305-6568)` |
-| `REQ-329` | `src/core/prompts.ts#CONTEXT_FILE_DESCRIPTORS (L190)`, `src/core/prompts.ts#buildContextFilesBlock (L240-261)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
-| `REQ-330` | `src/core/prompts.ts#computeSafeBacktickFence (L221-229)`, `src/core/prompts.ts#buildContextFilesBlock (L240-261)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
-| `REQ-331` | `src/core/prompts.ts#buildContextFilesBlock (L240-261)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
-| `REQ-332` | `src/core/prompts.ts#buildContextFilesBlock (L240-261)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
+| `REQ-329` | `src/core/prompts.ts#CONTEXT_FILE_DESCRIPTORS (L190)`, `src/core/prompts.ts#buildContextFilesBlock (L240-261)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
+| `REQ-330` | `src/core/prompts.ts#computeSafeBacktickFence (L221-229)`, `src/core/prompts.ts#buildContextFilesBlock (L240-261)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
+| `REQ-331` | `src/core/prompts.ts#buildContextFilesBlock (L240-261)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
+| `REQ-332` | `src/core/prompts.ts#buildContextFilesBlock (L240-261)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
 | `REQ-333` | `src/index.ts#buildContextFilesMenuChoices (L6014-6057)`, `src/index.ts#configureContextFilesMenu (L6069-6129)`, `src/index.ts#configurePiUsereq (L6305-6568)` |
-| `REQ-334` | `src/core/prompts.ts#PROMPT_COMMAND_SUMMARY_CUSTOM_TYPE (L466)`, `src/index.ts#deliverPromptCommand (L1080-1152)` |
-| `REQ-335` | `src/core/prompts.ts#renderPromptCommandSummary (L480-535)`, `src/index.ts#deliverPromptCommand (L1080-1152)` |
-| `REQ-336` | `src/core/prompts.ts#renderPromptCommandSummary (L480-535)` |
-| `REQ-337` | `src/core/prompts.ts#renderPromptCommandSummary (L480-535)` |
-| `REQ-338` | `src/core/prompts.ts#renderPromptCommandSummary (L480-535)` |
+| `REQ-334` | `src/core/prompts.ts#PROMPT_COMMAND_SUMMARY_CUSTOM_TYPE (L489)`, `src/index.ts#deliverPromptCommand (L1080-1152)` |
+| `REQ-335` | `src/core/prompts.ts#renderPromptCommandSummary (L503-558)`, `src/index.ts#deliverPromptCommand (L1080-1152)` |
+| `REQ-336` | `src/core/prompts.ts#renderPromptCommandSummary (L503-558)` |
+| `REQ-337` | `src/core/prompts.ts#renderPromptCommandSummary (L503-558)` |
+| `REQ-338` | `src/core/prompts.ts#renderPromptCommandSummary (L503-558)` |
 | `REQ-340` | `src/core/config.ts#DEFAULT_STATIC_CHECK_CHECKERS (L211)` |
 | `REQ-341` | `src/core/static-check.ts#checkDefaultCheckersAvailability (L1026-1046)` |
 | `REQ-343` | `src/core/static-check.ts#checkDefaultCheckersAvailability (L1026-1046)` |
@@ -2186,7 +2187,7 @@
 | `REQ-349` | `src/index.ts#buildStaticCheckRemovalConfirmationChoices (L5728-5766)`, `src/index.ts#confirmStaticCheckRemoval (L5777-5788)`, `src/index.ts#configureStaticCheckMenu (L5798-5977)` |
 | `REQ-350` | `src/core/static-check.ts#resolveCheckerExecutable (L1010-1017)` |
 | `REQ-351` | `src/core/static-check.ts#resolveCheckerExecutable (L1010-1017)` |
-| `REQ-353` | `src/core/prompts.ts#renderPromptCommandSummary (L480-535)` |
+| `REQ-353` | `src/core/prompts.ts#renderPromptCommandSummary (L503-558)` |
 | `REQ-354` | `src/index.ts#isPiAgentSettledEventSupported (L1553-1570)`, `src/index.ts#finalizePromptOrchestration (L1755-1875)`, `src/index.ts#finalizeMatchedPromptSuccess (L1887-2007)` |
 | `REQ-355` | `src/index.ts#isPiAgentSettledEventSupported (L1553-1570)`, `src/index.ts#finalizeMatchedPromptSuccess (L1887-2007)` |
 | `REQ-357` | `src/core/req-references-command.ts#hasStagedChangesForPaths (L148-154)`, `src/core/req-references-command.ts#runGuardedGitCommit (L166-179)`, `src/core/req-references-command.ts#executeReqReferencesCommandExecution (L214-256)` |
@@ -2208,16 +2209,16 @@
 | `REQ-374` | `src/core/context-file-size.ts#ContextFileSizeFacts (L33-37)`, `src/core/context-file-size.ts#MISSING_CONTEXT_FILE_SIZE (L44)`, `src/core/context-file-size.ts#measureContextFileSize (L111-138)`, `src/core/context-file-size.ts#measureContextFileSizes (L148-157)`, `src/core/context-file-size.ts#measureContextFileSizeAsync (L175-203)`, `src/core/context-file-size.ts#measureContextFileSizesAsync (L213-222)` |
 | `REQ-375` | `src/core/context-file-size.ts#formatContextFileSize (L267-269)`, `src/index.ts#buildContextFilesMenuChoices (L6014-6057)` |
 | `REQ-376` | `src/core/context-file-size.ts#formatContextFileSize (L267-269)`, `src/index.ts#formatContextFilesSummary (L5988-6003)`, `src/index.ts#buildPiUsereqMenuChoices (L6140-6246)` |
-| `REQ-377` | `src/core/context-file-size.ts#formatContextFileSize (L267-269)`, `src/core/prompts.ts#renderPromptCommandSummary (L480-535)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
-| `REQ-378` | `src/core/prompts.ts#formatPiDevConformanceBlock (L116-146)`, `src/core/prompts.ts#buildPiDevConformanceBlock (L156-165)`, `src/core/prompts.ts#injectPiDevConformanceBlock (L176-183)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
+| `REQ-377` | `src/core/context-file-size.ts#formatContextFileSize (L267-269)`, `src/core/prompts.ts#renderPromptCommandSummary (L503-558)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
+| `REQ-378` | `src/core/prompts.ts#formatPiDevConformanceBlock (L116-146)`, `src/core/prompts.ts#buildPiDevConformanceBlock (L156-165)`, `src/core/prompts.ts#injectPiDevConformanceBlock (L176-183)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
 | `REQ-400` | `src/core/context-file-size.ts#ContextOccupancyFacts (L293-301)`, `src/core/context-file-size.ts#sumEnabledContextFileTokens (L318-331)`, `src/core/context-file-size.ts#computeContextOccupancyFacts (L370-387)` |
 | `REQ-401` | `src/core/extension-status.ts#resolveModelContextWindowTokens (L699-706)` |
-| `REQ-402` | `src/core/context-file-size.ts#formatContextOccupancyPercentLabel (L357-360)`, `src/core/context-file-size.ts#computeContextOccupancyFacts (L370-387)`, `src/core/prompts.ts#renderPromptCommandSummary (L480-535)`, `src/index.ts#formatContextFilesSummary (L5988-6003)` |
-| `REQ-403` | `src/core/context-file-size.ts#CONTEXT_OCCUPANCY_FALLBACK_CONTEXT_WINDOW_TOKENS (L276)`, `src/core/context-file-size.ts#formatContextWindowTokensLabel (L340-348)`, `src/core/context-file-size.ts#computeContextOccupancyFacts (L370-387)`, `src/core/prompts.ts#renderPromptCommandSummary (L480-535)`, `src/index.ts#formatContextFilesSummary (L5988-6003)`, `src/index.ts#buildContextFilesMenuChoices (L6014-6057)` |
-| `REQ-404` | `src/core/prompts.ts#renderPromptCommandSummary (L480-535)`, `src/index.ts#formatContextFilesSummary (L5988-6003)`, `src/index.ts#buildContextFilesMenuChoices (L6014-6057)` |
+| `REQ-402` | `src/core/context-file-size.ts#formatContextOccupancyPercentLabel (L357-360)`, `src/core/context-file-size.ts#computeContextOccupancyFacts (L370-387)`, `src/core/prompts.ts#renderPromptCommandSummary (L503-558)`, `src/index.ts#formatContextFilesSummary (L5988-6003)` |
+| `REQ-403` | `src/core/context-file-size.ts#CONTEXT_OCCUPANCY_FALLBACK_CONTEXT_WINDOW_TOKENS (L276)`, `src/core/context-file-size.ts#formatContextWindowTokensLabel (L340-348)`, `src/core/context-file-size.ts#computeContextOccupancyFacts (L370-387)`, `src/core/prompts.ts#renderPromptCommandSummary (L503-558)`, `src/index.ts#formatContextFilesSummary (L5988-6003)`, `src/index.ts#buildContextFilesMenuChoices (L6014-6057)` |
+| `REQ-404` | `src/core/prompts.ts#renderPromptCommandSummary (L503-558)`, `src/index.ts#formatContextFilesSummary (L5988-6003)`, `src/index.ts#buildContextFilesMenuChoices (L6014-6057)` |
 | `REQ-405` | `src/index.ts#formatContextFilesSummary (L5988-6003)`, `src/index.ts#buildPiUsereqMenuChoices (L6140-6246)` |
 | `REQ-406` | `src/index.ts#buildContextFilesMenuChoices (L6014-6057)`, `src/index.ts#configureContextFilesMenu (L6069-6129)` |
-| `REQ-407` | `src/core/prompts.ts#renderPromptCommandSummary (L480-535)` |
+| `REQ-407` | `src/core/prompts.ts#renderPromptCommandSummary (L503-558)` |
 | `REQ-408` | `src/core/context-file-size.ts#enforceContextOccupancyLimit (L435-455)`, `src/core/prompt-command-runtime.ts#preparePromptCommandExecution (L2088-2239)` |
 | `REQ-409` | `src/core/context-file-size.ts#enforceContextOccupancyLimit (L435-455)`, `src/core/prompt-command-runtime.ts#preparePromptCommandExecution (L2088-2239)` |
 | `REQ-410` | `src/core/context-file-size.ts#formatEnabledContextFileSegments (L410-423)`, `src/core/context-file-size.ts#enforceContextOccupancyLimit (L435-455)`, `src/core/prompt-command-runtime.ts#preparePromptCommandExecution (L2088-2239)` |
@@ -2366,9 +2367,9 @@
 | `REQ-617` | `src/core/package-manager.ts#buildPackageManagerInstallCommand (L860-862)`, `src/core/package-manager.ts#switchPackageManagerSource (L912-928)`, `src/core/package-manager.ts#runPackageManagerUpgradeCommand (L1280-1282)` |
 | `REQ-618` | `src/core/package-manager.ts#runPackageManagerUpgradeCommand (L1280-1282)` |
 | `REQ-619` | `src/core/bin-deploy.ts#isProjectPiPackageInstallationPath (L117-132)`, `src/core/bin-deploy.ts#isPiPackageInstallation (L143-158)` |
-| `REQ-620` | `src/core/req-references-command.ts#executeReqReferencesCommandExecution (L214-256)`, `src/core/source-presence.ts#NO_SOURCE_REFERENCES_PLACEHOLDER (L23)`, `src/core/source-presence.ts#hasAnalyzableSourceFiles (L97-99)`, `src/core/source-presence.ts#writeNoSourcePlaceholderDocument (L111-120)`, `src/core/tool-runner.ts#runReferences (L351-375)` |
-| `REQ-621` | `src/core/source-presence.ts#NO_SOURCE_WORKFLOW_PLACEHOLDER (L42)`, `src/core/source-presence.ts#hasAnalyzableSourceFiles (L97-99)`, `src/core/source-presence.ts#writeNoSourcePlaceholderDocument (L111-120)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
-| `REQ-622` | `src/core/source-presence.ts#NO_SOURCE_REFERENCES_PLACEHOLDER (L23)`, `src/core/source-presence.ts#NO_SOURCE_WORKFLOW_PLACEHOLDER (L42)`, `src/core/source-presence.ts#resolveNoSourcePlaceholderContent (L82-86)`, `src/core/source-presence.ts#writeNoSourcePlaceholderDocument (L111-120)`, `src/core/tool-runner.ts#runReferences (L351-375)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
+| `REQ-620` | `src/core/req-references-command.ts#executeReqReferencesCommandExecution (L214-256)`, `src/core/source-presence.ts#NO_SOURCE_REFERENCES_PLACEHOLDER (L23)`, `src/core/source-presence.ts#hasAnalyzableSourceFiles (L91-93)`, `src/core/source-presence.ts#writeNoSourcePlaceholderDocument (L105-114)`, `src/core/tool-runner.ts#runReferences (L351-375)` |
+| `REQ-621` | `src/core/source-presence.ts#NO_SOURCE_WORKFLOW_PLACEHOLDER (L42)`, `src/core/source-presence.ts#hasAnalyzableSourceFiles (L91-93)`, `src/core/source-presence.ts#writeNoSourcePlaceholderDocument (L105-114)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
+| `REQ-622` | `src/core/source-presence.ts#NO_SOURCE_REFERENCES_PLACEHOLDER (L23)`, `src/core/source-presence.ts#NO_SOURCE_WORKFLOW_PLACEHOLDER (L42)`, `src/core/source-presence.ts#resolveNoSourcePlaceholderContent (L76-80)`, `src/core/source-presence.ts#writeNoSourcePlaceholderDocument (L105-114)`, `src/core/tool-runner.ts#runReferences (L351-375)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
 | `REQ-623` | `src/index.ts#registerPromptCommands (L4593-4802)` |
 | `REQ-629` | `src/core/extension-status.ts#resynchronizePersistedTerminalWorkflowState (L1264-1283)`, `src/core/prompt-command-state.ts#readPersistedPromptCommandTerminalState (L229-230)` |
 | `REQ-630` | `src/core/extension-status.ts#setPiUsereqWorkflowRequest (L1242-1253)` |
@@ -2387,10 +2388,10 @@
 | `REQ-646` | `src/core/package-manager.ts#runPackageManagerUpgradeCommand (L1280-1282)` |
 | `REQ-647` | `src/core/package-manager.ts#normalizePackageManagerVersionText (L667-670)`, `src/core/package-manager.ts#resolvePiManagedPackageManagerVersion (L680-694)`, `src/core/package-manager.ts#resolveReportedPackageManagerVersion (L704-712)`, `src/core/package-manager.ts#resolvePackageManagerInstalledVersion (L720-722)`, `src/core/package-manager.ts#defaultResolveUpgradedPackageManagerVersion (L1202-1206)` |
 | `REQ-648` | `src/core/package-manager.ts#resolveReportedPackageManagerVersion (L704-712)`, `src/core/package-manager.ts#resolvePackageManagerInstalledVersion (L720-722)` |
-| `REQ-649` | `src/core/prompts.ts#PromptCommandFlowKind (L201)`, `src/core/prompts.ts#resolvePromptCommandFlowKind (L210-212)`, `src/core/prompts.ts#renderPrompt (L420-459)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
-| `REQ-650` | `src/core/prompts.ts#renderPromptCommandSummary (L480-535)` |
-| `REQ-651` | `src/core/prompts.ts#renderPromptCommandSummary (L480-535)` |
-| `REQ-652` | `src/core/prompts.ts#renderPrompt (L420-459)` |
+| `REQ-649` | `src/core/prompts.ts#PromptCommandFlowKind (L201)`, `src/core/prompts.ts#resolvePromptCommandFlowKind (L210-212)`, `src/core/prompts.ts#renderPrompt (L442-482)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
+| `REQ-650` | `src/core/prompts.ts#renderPromptCommandSummary (L503-558)` |
+| `REQ-651` | `src/core/prompts.ts#renderPromptCommandSummary (L503-558)` |
+| `REQ-652` | `src/core/prompts.ts#renderPrompt (L442-482)` |
 | `REQ-653` | `src/core/next-workflow.ts#<file> (1)`, `src/core/next-workflow.ts#parseNextWorkflowCommandEntries (L126-137)`, `src/core/next-workflow.ts#captureNextWorkflowCommands (L147-151)`, `src/index.ts#finalizePromptOrchestration (L1755-1875)`, `src/index.ts#buildAgentFinalOutputInspectionText (L2071-2091)`, `src/index.ts#handleExtensionStatusEvent (L2176-2533)`, `src/index.ts#activatePiUsereqExtension (L6597-6626)` |
 | `REQ-654` | `src/core/next-workflow.ts#<file> (1)`, `src/core/next-workflow.ts#NextWorkflowCommandEntry (L53-58)`, `src/core/next-workflow.ts#appendNextWorkflowEntry (L106-116)`, `src/core/next-workflow.ts#parseNextWorkflowCommandEntries (L126-137)`, `src/core/next-workflow.ts#captureNextWorkflowCommands (L147-151)`, `src/index.ts#finalizePromptOrchestration (L1755-1875)`, `src/index.ts#buildAgentFinalOutputInspectionText (L2071-2091)`, `src/index.ts#handleExtensionStatusEvent (L2176-2533)` |
 | `REQ-655` | `src/core/next-workflow.ts#<file> (1)`, `src/core/next-workflow.ts#NEXT_WORKFLOW_SPECIALIZED_COMMAND_NAMES (L19)`, `src/core/next-workflow.ts#NEXT_WORKFLOW_COMMAND_NAMES (L33)`, `src/core/next-workflow.ts#appendNextWorkflowEntry (L106-116)`, `src/core/next-workflow.ts#parseNextWorkflowCommandEntries (L126-137)`, `src/core/next-workflow.ts#captureNextWorkflowCommands (L147-151)`, `src/index.ts#handleExtensionStatusEvent (L2176-2533)`, `src/index.ts#registerReqPrintResultCommand (L4562-4583)` |
@@ -2505,7 +2506,7 @@
 | `REQ-792` | `src/core/prompt-command-args.ts#PromptCommandUserRequest (L59-77)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
 | `REQ-793` | `src/core/prompt-command-args.ts#<file> (1)`, `src/core/prompt-command-args.ts#PROMPT_COMMAND_FILE_REQUEST_NAMES (L19)`, `src/core/prompt-command-args.ts#PromptCommandUserRequestSource (L52)`, `src/core/prompt-command-args.ts#isPromptCommandFileRequestName (L86-88)`, `src/core/prompt-command-args.ts#resolvePromptCommandUserRequest (L222-241)` |
 | `REQ-794` | `src/index.ts#registerPromptCommands (L4593-4802)` |
-| `REQ-795` | `src/core/prompts.ts#renderPromptCommandSummary (L480-535)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
+| `REQ-795` | `src/core/prompts.ts#renderPromptCommandSummary (L503-558)`, `src/index.ts#registerPromptCommands (L4593-4802)` |
 | `REQ-796` | `src/core/retention-notification.ts#<file> (1)`, `src/core/retention-notification.ts#buildAgentFinalOutputBlockedGateMessage (L113-120)`, `src/index.ts#notifyAgentFinalOutputBlockedGate (L1353-1370)`, `src/index.ts#finalizePromptOrchestration (L1755-1875)` |
 | `REQ-797` | `src/index.ts#hasLeadingSeverityMarker (L1308-1310)`, `src/index.ts#notifyContextSafely (L1321-1341)` |
 | `REQ-798` | `src/core/debug-runtime.ts#PromptDebugRunIdentity (L32-35)`, `src/core/debug-runtime.ts#ProcessScopedPromptDebugRunIdentityStore (L42-44)`, `src/core/debug-runtime.ts#setActivePromptDebugRunIdentity (L67-72)`, `src/core/debug-runtime.ts#getActivePromptDebugRunIdentity (L80-82)`, `src/core/debug-runtime.ts#resolveActivePromptDebugRunPrefix (L132-134)`, `src/core/debug-runtime.ts#formatDebugJsonLogFileName (L515-517)`, `src/core/debug-runtime.ts#resolveDebugJsonLogFilePath (L528-540)`, `src/core/debug-runtime.ts#appendDebugLogEntry (L679-704)`, `src/core/debug-runtime.ts#formatPromptDebugFileName (L829-834)`, `src/core/debug-runtime.ts#formatPromptDebugRequestFileName (L844-849)`, `src/core/debug-runtime.ts#formatPromptDebugPromptFileName (L859-864)`, `src/core/debug-runtime.ts#logDebugPromptRequest (L910-928)`, `src/core/debug-runtime.ts#logDebugPromptContent (L941-964)`, `src/core/debug-runtime.ts#CapturedPromptErrorPayload (L987-995)`, `src/core/debug-runtime.ts#formatPromptDebugErrorFileName (L1045-1051)`, `src/core/debug-runtime.ts#formatPromptDebugErrorPayloadFileName (L1062-1068)`, `src/core/debug-runtime.ts#formatPromptDebugErrorResponseFileName (L1079-1085)`, `src/core/debug-runtime.ts#formatPromptDebugErrorReplayFileName (L1096-1102)`, `src/core/debug-runtime.ts#formatPromptDebugErrorSessionFileName (L1113-1119)`, `src/core/debug-runtime.ts#flushCapturedPromptErrorPayload (L1324-1373)`, `src/core/prompt-command-runtime.ts#PromptRunIdentity (L1509-1515)`, `src/core/prompt-command-runtime.ts#buildPromptRunIdentity (L1526-1538)`, `src/core/prompt-command-runtime.ts#buildReusedPromptRunIdentity (L1549-1580)`, `src/core/prompt-command-runtime.ts#PI_USEREQ_PENDING_PROMPT_RUN_IDENTITY_KEY (L1587)`, `src/core/prompt-command-runtime.ts#establishPromptRunIdentity (L1598-1617)`, `src/core/prompt-command-runtime.ts#consumePromptRunIdentity (L1628-1642)`, `src/core/prompt-command-runtime.ts#consumeReusedPromptRunIdentity (L1653-1667)`, `src/core/prompt-command-runtime.ts#preparePromptCommandExecution (L2088-2239)` |
@@ -2523,8 +2524,8 @@
 | `REQ-810` | `src/core/extension-status.ts#resolveElapsedTimerSnapshot (L805-823)`, `src/core/extension-status.ts#formatElapsedStatusValue (L837-843)` |
 | `REQ-811` | `src/core/agent-final-output.ts#<file> (1)`, `src/core/agent-final-output.ts#AGENT_FINAL_OUTPUT_SUMMARY_SECTION_LABEL (L121)`, `src/core/agent-final-output.ts#colorizeAgentFinalOutputSummaryQuotedSpan (L398-407)`, `src/core/agent-final-output.ts#colorizeAgentFinalOutputSummaryProtectedSpan (L416-421)`, `src/core/agent-final-output.ts#colorizeAgentFinalOutputSummaryPlainSegment (L430-444)`, `src/core/agent-final-output.ts#colorizeAgentFinalOutputSummaryBodyLine (L453-462)`, `src/core/agent-final-output.ts#colorizeAgentFinalOutputMarkdownText (L502-531)` |
 | `REQ-812` | `src/core/agent-final-output.ts#<file> (1)`, `src/core/agent-final-output.ts#AGENT_FINAL_OUTPUT_SUMMARY_SECTION_LABEL (L121)`, `src/core/agent-final-output.ts#colorizeAgentFinalOutputSummaryProtectedSpan (L416-421)`, `src/core/agent-final-output.ts#colorizeAgentFinalOutputSummaryPlainSegment (L430-444)`, `src/core/agent-final-output.ts#colorizeAgentFinalOutputSummaryBodyLine (L453-462)`, `src/core/agent-final-output.ts#colorizeAgentFinalOutputMarkdownText (L502-531)` |
-| `REQ-813` | `src/core/source-presence.ts#NO_SOURCE_STATIC_CHECK_RESULT (L61)`, `src/core/tool-runner.ts#runProjectStaticCheck (L572-709)` |
-| `REQ-814` | `src/core/source-presence.ts#NO_SOURCE_STATIC_CHECK_RESULT (L61)`, `src/core/tool-runner.ts#runProjectStaticCheck (L572-709)` |
+| `REQ-813` | `src/core/source-presence.ts#NO_SOURCE_STATIC_CHECK_RESULT (L55)`, `src/core/tool-runner.ts#runProjectStaticCheck (L572-709)` |
+| `REQ-814` | `src/core/source-presence.ts#NO_SOURCE_STATIC_CHECK_RESULT (L55)`, `src/core/tool-runner.ts#runProjectStaticCheck (L572-709)` |
 | `REQ-815` | `src/core/req-wtd-command.ts#<file> (1)`, `src/core/req-wtd-command.ts#REQ_WTD_COMMAND_DESCRIPTION (L37)`, `src/index.ts#registerReqWtdCommand (L4212-4289)`, `src/index.ts#activatePiUsereqExtension (L6597-6626)` |
 | `REQ-816` | `src/core/req-wtd-command.ts#<file> (1)`, `src/core/req-wtd-command.ts#executeReqWtdCommandExecution (L749-878)`, `src/index.ts#registerReqWtdCommand (L4212-4289)`, `src/index.ts#activatePiUsereqExtension (L6597-6626)` |
 | `REQ-817` | `src/core/req-wtd-command.ts#<file> (1)`, `src/core/req-wtd-command.ts#prepareReqWtdCommandExecution (L714-739)`, `src/index.ts#registerReqWtdCommand (L4212-4289)`, `src/index.ts#activatePiUsereqExtension (L6597-6626)` |
@@ -2645,9 +2646,9 @@
 | `REQ-941` | `src/core/req-wtd-command.ts#ensureReqWtdBaseSessionFile (L410-431)`, `src/core/req-wtd-command.ts#allocateReqWtdBaseSessionFile (L468-482)` |
 | `REQ-943` | `src/core/prompt-front-matter.ts#parsePromptFrontMatter (L101-115)` |
 | `REQ-944` | `src/core/prompt-front-matter.ts#resolvePromptDescription (L157-161)`, `src/index.ts#resolvePromptCommandDescription (L1282-1286)` |
-| `REQ-945` | `src/core/prompts.ts#buildPromptReplacements (L367-380)`, `src/core/prompts.ts#renderBundledCommitInstruction (L392-406)`, `src/core/prompts.ts#renderPrompt (L420-459)` |
+| `REQ-945` | `src/core/prompts.ts#buildPromptReplacements (L367-380)`, `src/core/prompts.ts#renderBundledCommitInstruction (L392-406)`, `src/core/prompts.ts#renderPrompt (L442-482)` |
 | `REQ-946` | `src/core/prompts.ts#buildPromptReplacements (L367-380)` |
-| `REQ-947` | `src/core/prompts.ts#renderPrompt (L420-459)` |
+| `REQ-947` | `src/core/prompts.ts#renderPrompt (L442-482)` |
 | `REQ-948` | `src/index.ts#handleExtensionStatusEvent (L2176-2533)` |
 | `REQ-949` | `src/index.ts#handleExtensionStatusEvent (L2176-2533)` |
 | `REQ-950` | `src/index.ts#handleExtensionStatusEvent (L2176-2533)` |
@@ -2660,14 +2661,14 @@
 | `REQ-961` | `src/core/runtime-project-paths.ts#GIT_BRANCH_CACHE_TTL_MS (L75)`, `src/core/runtime-project-paths.ts#invalidateRuntimeGitBranchCache (L91-97)`, `src/core/runtime-project-paths.ts#resolveRuntimeGitBranchName (L106-127)` |
 | `REQ-962` | `src/core/prompts.ts#resolvePiDevSourcePromptPath (L101-107)`, `src/core/prompts.ts#formatPiDevConformanceBlock (L116-146)`, `src/core/prompts.ts#buildPiDevConformanceBlock (L156-165)` |
 | `REQ-963` | `src/core/source-analyzer.ts#formatCompactMarkdown (L2019-2070)` |
-| `REQ-964` | `src/core/doxygen-parser.ts#extractSatisfiedRequirementIds (L346-349)` |
+| `REQ-964` | `src/core/doxygen-parser.ts#extractSatisfiedRequirementIds (L340-343)` |
 | `REQ-965` | `src/core/doxygen-parser.ts#findInlineBacktickRanges (L65-79)` |
 | `REQ-966` | `src/core/generate-markdown.ts#collectSourceSymbolTraceability (L147-171)`, `src/core/generate-markdown.ts#generateCompactReferencesMarkdown (L184-225)`, `src/core/source-analyzer.ts#SourceSymbolTraceEntry (L1929-1936)`, `src/core/source-analyzer.ts#extractFileTraceEntries (L1973-2007)`, `src/core/source-analyzer.ts#buildRequirementTraceabilityIndex (L2082-2144)` |
 | `REQ-967` | `src/core/config.ts#detectSourceGuidelineLanguages (L882-912)` |
 | `REQ-968` | `src/core/srs-tools.ts#<file> (1)`, `src/core/srs-tools.ts#ParsedSrsRequirement (L20-29)`, `src/core/srs-tools.ts#ParsedSrsDocument (L35-40)`, `src/core/srs-tools.ts#parseSrsDocument (L67-153)`, `src/core/srs-tools.ts#SrsLookupParams (L189-196)`, `src/core/srs-tools.ts#runSrsLookup (L208-210)` |
 | `REQ-969` | `src/core/generate-markdown.ts#collectSourceSymbolTraceability (L147-171)`, `src/core/source-analyzer.ts#extractFileTraceEntries (L1973-2007)`, `src/core/srs-tools.ts#<file> (1)`, `src/core/srs-tools.ts#SrsTraceParams (L319-323)`, `src/core/srs-tools.ts#runSrsTrace (L335-337)` |
 | `REQ-970` | `src/core/srs-tools.ts#<file> (1)`, `src/core/srs-tools.ts#ParsedSrsRequirement (L20-29)`, `src/core/srs-tools.ts#ParsedSrsDocument (L35-40)`, `src/core/srs-tools.ts#parseSrsDocument (L67-153)`, `src/core/srs-tools.ts#runSrsLint (L499-596)` |
-| `REQ-971` | `src/core/srs-tools.ts#<file> (1)`, `src/core/srs-tools.ts#RunProjectTestsParams (L602-607)`, `src/core/srs-tools.ts#detectDefaultTestCommand (L616-655)`, `src/core/srs-tools.ts#runProjectTests (L665-667)` |
+| `REQ-971` | `src/core/srs-tools.ts#<file> (1)`, `src/core/srs-tools.ts#RunProjectTestsParams (L602-607)`, `src/core/srs-tools.ts#detectDefaultTestCommand (L616-657)`, `src/core/srs-tools.ts#runProjectTests (L667-669)` |
 | `REQ-972` | `src/core/command-report-entry.ts#buildReqRenumberCommandReportEntryData (L118-137)`, `src/core/req-renumber-command.ts#<file> (1)`, `src/core/req-renumber-command.ts#REQ_RENUMBER_COMMAND_DESCRIPTION (L21)`, `src/core/req-renumber-command.ts#REQ_RENUMBER_COMMIT_MESSAGE (L28)`, `src/core/req-renumber-command.ts#ReqRenumberCommandPlan (L35-41)`, `src/core/req-renumber-command.ts#ReqRenumberMappingEntry (L47-50)`, `src/core/req-renumber-command.ts#SrsRenumberResult (L56-60)`, `src/core/req-renumber-command.ts#ReqRenumberCommandExecutionResult (L66-73)`, `src/core/req-renumber-command.ts#applySinglePassIdMap (L91-96)`, `src/core/req-renumber-command.ts#renumberSrsContent (L106-159)`, `src/core/req-renumber-command.ts#updateSatisfiesTagsInFile (L168-193)`, `src/core/req-renumber-command.ts#prepareReqRenumberCommandExecution (L229-247)`, `src/core/req-renumber-command.ts#executeReqRenumberCommandExecution (L257-339)`, `src/index.ts#registerReqRenumberCommand (L4376-4429)` |
 | `REQ-973` | `src/core/req-renumber-command.ts#<file> (1)`, `src/index.ts#registerReqRenumberCommand (L4376-4429)` |
 | `REQ-974` | `src/index.ts#buildPromptJsonRepairKey (L2102-2104)`, `src/index.ts#clearPromptJsonRepairAttempt (L2112-2118)`, `src/index.ts#buildJsonRepairFollowUpMessage (L2126-2132)`, `src/index.ts#maybeDispatchJsonRepairFollowUp (L2142-2162)` |

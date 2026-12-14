@@ -915,6 +915,7 @@
                 - `getInstallationPath(...)`: resolve the installed extension root from the executing module [`src/core/path-context.ts`]
           - `buildPromptReplacements(...)`: merge shared path substitutions with `%%ARGS%%`, `%%PROMPT%%`, and `%%PIUSEREQVERSION%%` [`src/core/prompts.ts`]
             - `getInstallationPackageMetadata(...)`: resolve the cached running-installation `package.json` version used for `%%PIUSEREQVERSION%%` [`src/core/path-context.ts`]
+        - `normalizeInlinePromptPlaceholders(...)`: rewrite inline backticked commit-placeholder prose references and unwrap redundant enclosing backticks around pre-backticked path-list placeholders [`src/core/prompts.ts`]
         - `applyReplacements(...)`: substitute token values including `%%COMMIT%%` and `%%PIUSEREQVERSION%%` across the complete payload including the preserved YAML front-matter block [`src/core/prompts.ts`]
         - `injectPromptExecutionBlock(...)`: prepend extension-owned runtime instructions for prompt commands [`src/core/prompts.ts`]
           - `buildPromptExecutionBlock(...)`: serialize git/doc/worktree preflight facts for the prompt [`src/core/prompts.ts`]

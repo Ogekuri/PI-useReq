@@ -36,21 +36,15 @@ This repository is structured exclusively for documentation or otherwise lacks a
 
 /**
  * @brief Declares the exact `WORKFLOW.md` payload written when no analyzable source exists.
- * @details Carries the documented `NO_SOURCE_CODE_DETECTED` system directive with `[FILE_CONTENT]: EMPTY_WORKFLOW` so downstream LLM Agents stop attempting workflow extraction and treat `/req-workflow` as deprecated for the repository. Access complexity is O(1).
+ * @details Carries the plain structured Markdown `NO_SOURCE_CODE_DETECTED (EMPTY_WORKFLOW)` placeholder aligned with the bundled `workflow.md` no-source contract without `<system_directive>` tags. Access complexity is O(1).
  * @satisfies REQ-621, REQ-622
  */
-export const NO_SOURCE_WORKFLOW_PLACEHOLDER = `<system_directive>
-[STATUS]: NO_SOURCE_CODE_DETECTED
-[FILE_CONTENT]: EMPTY_WORKFLOW
+export const NO_SOURCE_WORKFLOW_PLACEHOLDER = `# WORKFLOW.md
 
-[CONTEXT_UPDATE]
-This repository is structured exclusively for documentation or otherwise lacks analyzable source code. Consequently, this \`WORKFLOW.md\` file contains no execution flows, logic mapping, or source code workflows.
+> Status: NO_SOURCE_CODE_DETECTED (EMPTY_WORKFLOW)
 
-[AGENT_INSTRUCTIONS]
-1. Do not attempt to trace, analyze, or map source code execution workflows within this project.
-2. Update the current context to reflect that the \`req-workflow\` skill and the \`/req-workflow\` command are **UNNECESSARY** and **DEPRECATED** for this specific repository.
-3. Do not invoke or prompt the user to execute the \`/req-workflow\` command during any future interactions within this workspace.
-</system_directive>
+This repository currently contains no analyzable source files under the configured source directories.
+Regenerate \`WORKFLOW.md\` after source code is added.
 `;
 
 /**

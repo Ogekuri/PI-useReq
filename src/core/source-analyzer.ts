@@ -2098,7 +2098,7 @@ export function buildRequirementTraceabilityIndex(
   const srsIds = new Set<string>();
   if (requirementsPath && fs.existsSync(requirementsPath) && fs.statSync(requirementsPath).isFile()) {
     const srsContent = fs.readFileSync(requirementsPath, "utf8");
-    for (const match of srsContent.matchAll(/^[ \t]*-[ \t]+\*\*([A-Z]{2,6}-\d+)\*\*:/gm)) {
+    for (const match of srsContent.matchAll(/^[ \t]*-[ \t]+\*\*([A-Z]{2,6}(?:-[A-Z]{2,6})*-\d+)\*\*:/gm)) {
       if (match[1]) {
         srsIds.add(match[1]);
       }

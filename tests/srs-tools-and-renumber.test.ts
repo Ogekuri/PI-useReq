@@ -35,7 +35,7 @@ import {
 import { runResultJsonValidator } from "../src/core/result-json-validator.js";
 import { invalidateRuntimeGitBranchCache, resolveRuntimeGitBranchName } from "../src/core/runtime-project-paths.js";
 import { SourceAnalyzer } from "../src/core/source-analyzer.js";
-import { NO_SOURCE_STATIC_CHECK_RESULT } from "../src/core/source-presence.js";
+import { NO_SOURCE_STATIC_CHECK_RESULT, NO_SOURCE_WORKFLOW_PLACEHOLDER } from "../src/core/source-presence.js";
 import { runProjectTests, runSrsLint, runSrsLookup, runSrsTrace } from "../src/core/srs-tools.js";
 import { runReferences, SUPPORTED_EXTENSIONS } from "../src/core/tool-runner.js";
 import piUsereqExtension from "../src/index.js";
@@ -698,4 +698,128 @@ test("contract fixes cover implement file-request, Continue command header, %%PR
   assert.match(NO_SOURCE_STATIC_CHECK_RESULT, /returns SUCCESS/);
   assert.doesNotMatch(NO_SOURCE_STATIC_CHECK_RESULT, /returns `SUCCESS`/);
   assert.match(NO_SOURCE_STATIC_CHECK_RESULT, /static analysis on source code/i);
+});
+
+/**
+ * @satisfies REQ-002, REQ-213, REQ-214, REQ-622, REQ-964, REQ-966, REQ-968, REQ-969, REQ-970, REQ-971, REQ-972
+ */
+test("PI-Prompts v0.16.0 compatibility: single %%COMMIT%% expansion, no double-backticks, plain-markdown workflow placeholder, compound SRS IDs, and plain node --test pattern", () => {
+  const projectBase = process.cwd();
+  const cfgEnable = getDefaultConfig(projectBase);
+  cfgEnable["context-files-requirements"] = false;
+  cfgEnable["context-files-references"] = false;
+  cfgEnable["context-files-workflow"] = false;
+  cfgEnable.AUTO_GIT_COMMIT = "enable";
+  const cfgDisable = { ...cfgEnable, AUTO_GIT_COMMIT: "disable" as const };
+
+  for (const promptName of ["change", "cover", "create", "fix", "implement", "new", "recreate", "refactor", "write"] as const) {
+    const renderedEnable = renderPrompt(promptName, "Check `%%COMMIT%%` verbatim", projectBase, cfgEnable);
+    const renderedDisable = renderPrompt(promptName, "Check `%%COMMIT%%` verbatim", projectBase, cfgDisable);
+    assert.equal(
+      (renderedEnable.match(/\*\*CRITICAL\*\*: Stage & commit/g) ?? []).length,
+      1,
+      `${promptName} must expand git_commit instruction exactly once`,
+    );
+    assert.equal(
+      (renderedDisable.match(/\*\*CRITICAL\*\*: Git Read-Only Restriction/g) ?? []).length,
+      1,
+      `${promptName} must expand git_read-only instruction exactly once`,
+    );
+    assert.ok(!renderedEnable.includes("``/"), `${promptName} must not double-backtick rendered paths`);
+    if (["change", "cover", "fix", "implement", "new", "refactor", "write"].includes(promptName)) {
+      assert.ok(renderedEnable.includes("Check `%%COMMIT%%` verbatim"), `${promptName} must preserve literal %%COMMIT%% in user args`);
+    }
+  }
+  const analyzeRendered = renderPrompt("analyze", "Inspect", projectBase, cfgEnable);
+  assert.ok(!analyzeRendered.includes("``/"), "analyze must not double-backtick %%GUIDELINES_FILES%%");
+
+  // Workflow no-source placeholder must match bundled workflow.md plain Markdown (WP-14)
+  assert.doesNotMatch(NO_SOURCE_WORKFLOW_PLACEHOLDER, /<system_directive>/);
+  assert.match(NO_SOURCE_WORKFLOW_PLACEHOLDER, /^# WORKFLOW\.md\n\n> Status: NO_SOURCE_CODE_DETECTED \(EMPTY_WORKFLOW\)/);
+  assert.match(NO_SOURCE_WORKFLOW_PLACEHOLDER, /Regenerate `WORKFLOW\.md` after source code is added\./);
+
+  // Compound multi-segment requirement IDs (e.g., ANZ-CTX-001, WFL-STP-010)
+  assert.deepEqual(
+    extractSatisfiedRequirementIds(["RNB-CTX-001, WFL-STP-010, REQ-001"]),
+    ["RNB-CTX-001", "WFL-STP-010", "REQ-001"],
+  );
+  const compoundRepo = createTempGitRepo("pi-usereq-compound-ids-");
+  try {
+    fs.mkdirSync(path.join(compoundRepo, "req", "docs"), { recursive: true });
+    fs.mkdirSync(path.join(compoundRepo, "src"), { recursive: true });
+    fs.mkdirSync(path.join(compoundRepo, "tests"), { recursive: true });
+    fs.writeFileSync(
+      path.join(compoundRepo, "req", "docs", "REQUIREMENTS.md"),
+      [
+        "# Compound SRS",
+        "## Analyze",
+        "- **ANZ-CTX-005**: System MUST load context before ANZ-STP-002.",
+        "- **ANZ-STP-002**: System MUST verify inputs.",
+        "- **REQ-001**: System MUST emit JSON.",
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(compoundRepo, "src", "mod.ts"),
+      [
+        "/**",
+        " * @brief Runs context analysis.",
+        " * @satisfies ANZ-CTX-005, REQ-001",
+        " */",
+        "export function runAnalysis(): boolean { return true; }",
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(compoundRepo, "tests", "mod.test.mjs"),
+      [
+        "// covers ANZ-CTX-005 and ANZ-STP-002",
+        "import test from 'node:test';",
+        "import assert from 'node:assert/strict';",
+        "test('plain node test passes', () => { assert.equal(1 + 1, 2); });",
+      ].join("\n") + "\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(compoundRepo, "package.json"),
+      JSON.stringify({ name: "plain-node-test", scripts: { test: "node --test" } }),
+      "utf8",
+    );
+    commitAll(compoundRepo, "init compound repo");
+
+    const compoundConfig = getDefaultConfig(compoundRepo);
+    compoundConfig["docs-dir"] = "req/docs";
+    compoundConfig["src-dir"] = ["src"];
+    compoundConfig["tests-dir"] = "tests";
+
+    const lintRes = runSrsLint(compoundRepo, compoundConfig);
+    assert.match(lintRes.stdout, /# SRS Lint Verdict: OK/);
+    assert.match(lintRes.stdout, /Requirements parsed: 3/);
+
+    const lookupRes = runSrsLookup(compoundRepo, { ids: ["ANZ-CTX-005"] }, compoundConfig);
+    assert.match(lookupRes.stdout, /ANZ-CTX-005/);
+    assert.match(lookupRes.stdout, /ANZ-CTX: `ANZ-CTX-006`/);
+
+    const traceRes = runSrsTrace(compoundRepo, { mode: "summary" }, compoundConfig);
+    assert.match(traceRes.stdout, /Total SRS requirements: 3/);
+    assert.match(traceRes.stdout, /Orphan `@satisfies` IDs in `src\/`: 0/);
+
+    const refRes = runReferences(compoundRepo, compoundConfig);
+    assert.equal(refRes.code, 0);
+    const refMd = fs.readFileSync(path.join(compoundRepo, "req", "docs", "REFERENCES.md"), "utf8");
+    assert.ok(refMd.includes("`ANZ-CTX-005`"), "REFERENCES.md traceability must preserve compound IDs");
+
+    const renumbered = renumberSrsContent(fs.readFileSync(path.join(compoundRepo, "req", "docs", "REQUIREMENTS.md"), "utf8"));
+    assert.equal(renumbered.changedCount, 2);
+    assert.match(renumbered.updatedContent, /\*\*ANZ-CTX-001\*\*: System MUST load context before ANZ-STP-001\./);
+    assert.match(renumbered.updatedContent, /\*\*ANZ-STP-001\*\*/);
+
+    // Plain Node --test project without tsx must not inject --import tsx when pattern is provided
+    const plainNodeTestRes = runProjectTests(compoundRepo, { pattern: "tests/mod.test.mjs" });
+    assert.equal(plainNodeTestRes.code, 0, plainNodeTestRes.stdout);
+    assert.match(plainNodeTestRes.stdout, /# Test Execution: PASS/);
+    assert.doesNotMatch(plainNodeTestRes.stdout, /--import tsx/);
+  } finally {
+    fs.rmSync(compoundRepo, { recursive: true, force: true });
+  }
 });

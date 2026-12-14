@@ -332,19 +332,13 @@ function splitCommaSeparatedDoxygenValues(values: string[] | undefined): string[
 
 /**
  * @brief Extracts normalized requirement IDs from raw `@satisfies` values.
- * @details Matches repository requirement ID prefixes directly from the raw value text so agents receive requirement links as a dedicated string array. Runtime is O(n) in aggregate text length. No side effects occur.
- * @param[in] values {string[] | undefined} Raw `@satisfies` values.
- * @return {string[]} Normalized requirement IDs in declaration order.
- */
-/**
- * @brief Extracts normalized requirement IDs from raw `@satisfies` values.
- * @details Matches standard (`PRJ`, `CTN`, `DES`, `REQ`, `TST`) and custom uppercase `<PREFIX>-<DIGITS>` requirement IDs in declaration order. Runtime is O(n) in aggregate text length.
+ * @details Matches standard (`PRJ`, `CTN`, `DES`, `REQ`, `TST`), custom single-segment, and compound multi-segment uppercase `<PREFIX>-<DIGITS>` requirement IDs in declaration order. Runtime is O(n) in aggregate text length.
  * @param[in] values {string[] | undefined} Raw `@satisfies` values.
  * @return {string[]} Normalized requirement IDs in declaration order.
  * @satisfies REQ-964
  */
 export function extractSatisfiedRequirementIds(values: string[] | undefined): string[] {
-  const matches = (values ?? []).flatMap((value) => value.match(/\b[A-Z]{2,6}-\d+\b/g) ?? []);
+  const matches = (values ?? []).flatMap((value) => value.match(/\b[A-Z]{2,6}(?:-[A-Z]{2,6})*-\d+\b/g) ?? []);
   return [...new Set(matches)];
 }
 

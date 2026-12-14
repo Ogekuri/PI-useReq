@@ -39,11 +39,11 @@ export interface ParsedSrsDocument {
   nextIdsByPrefix: Record<string, string>;
 }
 
-const REQUIREMENT_BULLET_PATTERN = /^[ \t]*-[ \t]+\*\*([A-Z]{2,6})-(\d+)\*\*:[ \t]*(.*)$/;
+const REQUIREMENT_BULLET_PATTERN = /^[ \t]*-[ \t]+\*\*([A-Z]{2,6}(?:-[A-Z]{2,6})*)-(\d+)\*\*:[ \t]*(.*)$/;
 const MALFORMED_BULLET_ID_PATTERN = /^[ \t]*-[ \t]+\*\*([A-Za-z0-9_-]+)\*\*:/;
 const RFC2119_KEYWORD_PATTERN = /\b(?:MUST NOT|SHOULD NOT|MUST|SHOULD|MAY)\b/;
 const FORBIDDEN_SHALL_PATTERN = /\bshall\b/i;
-const REQ_ID_TOKEN_PATTERN = /\b([A-Z]{2,6})-(\d+)\b/g;
+const REQ_ID_TOKEN_PATTERN = /\b([A-Z]{2,6}(?:-[A-Z]{2,6})*)-(\d+)\b/g;
 const DEFAULT_TEST_TIMEOUT_MS = 120_000;
 const DEFAULT_MAX_TEST_OUTPUT_CHARS = 16_000;
 
@@ -163,7 +163,7 @@ function buildIdFilter(rawIds: readonly string[]): (req: ParsedSrsRequirement) =
   for (const token of rawIds) {
     const trimmed = token.trim().toUpperCase();
     if (!trimmed) continue;
-    const rangeMatch = trimmed.match(/^([A-Z]{2,6})-(\d+)\.\.(?:([A-Z]{2,6})-)?(\d+)$/);
+    const rangeMatch = trimmed.match(/^([A-Z]{2,6}(?:-[A-Z]{2,6})*)-(\d+)\.\.(?:([A-Z]{2,6}(?:-[A-Z]{2,6})*)-)?(\d+)$/);
     if (rangeMatch) {
       const prefix = rangeMatch[1]!;
       const endPrefix = rangeMatch[3] ?? prefix;
@@ -434,7 +434,7 @@ export function runSrsTrace(
     const selectedIds = parsed.requirements.filter(idFilter).map((req) => req.id);
     for (const rawId of params.ids) {
       const normalized = rawId.trim().toUpperCase();
-      if (/^[A-Z]{2,6}-\d+$/.test(normalized) && !selectedIds.includes(normalized)) {
+      if (/^[A-Z]{2,6}(?:-[A-Z]{2,6})*-\d+$/.test(normalized) && !selectedIds.includes(normalized)) {
         selectedIds.push(normalized);
       }
     }
@@ -536,7 +536,7 @@ export function runSrsLint(projectBase: string, config?: UseReqConfig): ToolResu
     if (malformed?.[1] && !REQUIREMENT_BULLET_PATTERN.test(line)) {
       const candidate = malformed[1];
       if (/[0-9]/.test(candidate) && candidate.includes("-")) {
-        errors.push(`L${index + 1}: Malformed requirement ID \`${candidate}\` (expected \`<2-6 UPPERCASE>-<DIGITS>\`).`);
+        errors.push(`L${index + 1}: Malformed requirement ID \`${candidate}\` (expected \`<UPPERCASE-PREFIX>-<DIGITS>\`).`);
       }
     }
   }
@@ -624,7 +624,9 @@ function detectDefaultTestCommand(
       const testScript = pkg.scripts?.test;
       if (typeof testScript === "string" && testScript.trim() !== "") {
         if (pattern && testScript.includes("node") && testScript.includes("--test")) {
-          const args = ["--import", "tsx", "--test", pattern];
+          const args = testScript.includes("tsx")
+            ? ["--import", "tsx", "--test", pattern]
+            : ["--test", pattern];
           return { cmd: "node", args, display: `node ${args.join(" ")}` };
         }
         const args = pattern ? ["test", "--", pattern] : ["test"];

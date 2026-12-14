@@ -4031,7 +4031,7 @@ test("req-references updates REFERENCES.md with a direct commit workflow and no 
     }).stdout.trim().split(/\r?\n/).filter((line) => line !== "");
     const createdWorktreeEntries = fs.readdirSync(worktreeParentPath)
       .filter((entry) => !initialEntries.has(entry))
-      .filter((entry) => /^PI-useReq-/.test(entry));
+      .filter((entry) => entry.startsWith(`PI-useReq-${path.basename(projectBase)}-`));
     const finalStatus = ctx.__state.statuses.get("pi-usereq") ?? "";
 
     assert.equal(pi.sentUserMessages.length, 0);
@@ -4273,7 +4273,7 @@ test("req-references surfaces git-validation and reference-generation failures w
 
     const createdWorktreeEntries = fs.readdirSync(worktreeParentPath)
       .filter((entry) => !initialEntries.has(entry))
-      .filter((entry) => /^PI-useReq-/.test(entry));
+      .filter((entry) => entry.startsWith(`PI-useReq-${path.basename(gitFailure.projectBase)}-`));
     assert.equal(pi.sentUserMessages.length, 0);
     assert.deepEqual(createdWorktreeEntries, []);
     assert.ok(ctx.__state.notifications.some((entry: { message: string; level: string }) => /ERROR: Git status unclear!/.test(entry.message)));
@@ -4336,7 +4336,7 @@ test("req-references surfaces git-validation and reference-generation failures w
 
     const createdWorktreeEntries = fs.readdirSync(worktreeParentPath)
       .filter((entry) => !initialEntries.has(entry))
-      .filter((entry) => /^PI-useReq-/.test(entry));
+      .filter((entry) => entry.startsWith(`PI-useReq-${path.basename(sourceFailure.projectBase)}-`));
     assert.equal(pi.sentUserMessages.length, 0);
     assert.deepEqual(createdWorktreeEntries, []);
     assert.ok(ctx.__state.notifications.some((entry: { message: string; level: string }) => /EISDIR|illegal operation on a directory/i.test(entry.message)));
@@ -4393,7 +4393,7 @@ test("req-references writes the no-source REFERENCES.md placeholder without sour
     assert.deepEqual(
       fs.readdirSync(worktreeParentPath)
         .filter((entry) => !initialEntries.has(entry))
-        .filter((entry) => /^PI-useReq-/.test(entry)),
+        .filter((entry) => entry.startsWith(`PI-useReq-${path.basename(projectBase)}-`)),
       [],
     );
     assert.equal(
@@ -4448,7 +4448,7 @@ test("req-workflow writes the no-source WORKFLOW.md placeholder without dispatch
     assert.deepEqual(
       fs.readdirSync(worktreeParentPath)
         .filter((entry) => !initialEntries.has(entry))
-        .filter((entry) => /^PI-useReq-/.test(entry)),
+        .filter((entry) => entry.startsWith(`PI-useReq-${path.basename(projectBase)}-`)),
       [],
     );
     assert.match(ctx.__state.statuses.get("pi-usereq") ?? "", /<warning>workflow ➔ done<\/warning>/);
@@ -5958,7 +5958,7 @@ test("prompt commands enforce the documented required-doc matrix", async () => {
     );
     const createdWorktreeEntries = fs.readdirSync(worktreeParentPath)
       .filter((entry) => !initialEntries.has(entry))
-      .filter((entry) => /^PI-useReq-/.test(entry));
+      .filter((entry) => entry.startsWith(`PI-useReq-${path.basename(projectBase)}-`));
     assert.equal(pi.sentUserMessages.length, 0);
     assert.deepEqual(createdWorktreeEntries, []);
     assert.ok(ctx.__state.notifications.some((entry: { message: string; level: string }) => /WORKFLOW\.md/.test(entry.message)));
