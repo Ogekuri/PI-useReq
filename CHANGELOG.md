@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.112.1](https://github.com/Ogekuri/PI-useReq/compare/v0.112.0..v0.112.1) - 2026-12-15
+### 🚜  Changes
+- Adopt legacy default enabled-tools selections after upgrades [useReq] *(tools)*
+  All req-* configurable tools now stay enabled by default after an upgrade.
+  REQ-978/REQ-979 + TST-329 (SRS 0.0.217): a persisted enabled-tools array
+  exactly equal to a recognized legacy shipped default-enabled selection
+  resolves to the current default-enabled selection; every other persisted
+  selection stays verbatim, preserving explicit customizations and Disable-all.
+  PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES derives its custom entries from
+  PI_USEREQ_CUSTOM_TOOL_NAMES so future tools cannot drift out of defaults.
+  New PI_USEREQ_LEGACY_DEFAULT_ENABLED_TOOL_SELECTIONS catalogs the nine
+  historical shipped default selections resolved from release history.
+  Fixed the flaky scan-by-config FALSE test assertion to token level so the
+  random mkdtemp suffix can no longer false-positive the '-p' flag check.
+
 ## [0.112.0](https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.112.0) - 2026-12-14
 ### ⛰️  Features
 - Add .usereq.config file.
@@ -2270,6 +2285,7 @@
 - \[0.110.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.110.0
 - \[0.111.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.111.0
 - \[0.112.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.112.0
+- \[0.112.1\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.112.1
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2381,3 +2397,4 @@
 [0.110.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.110.0
 [0.111.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.110.0..v0.111.0
 [0.112.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.112.0
+[0.112.1]: https://github.com/Ogekuri/PI-useReq/compare/v0.112.0..v0.112.1
