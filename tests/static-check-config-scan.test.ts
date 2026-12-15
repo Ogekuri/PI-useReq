@@ -232,8 +232,9 @@ test("a persisted scan-by-config FALSE override keeps per-file dispatch without 
         .map((filePath) => `# Static-Check(Command[${cmd}]): ${cmd} --noEmit ${filePath}\nResult: OK\n\n`)
         .join(""),
     );
-    assert.ok(!logContent.includes("-p"));
-    assert.ok(!logContent.includes("--skipLibCheck"));
+    const loggedTokens = logContent.trim().split(/\r?\n/).flatMap((line) => line.split(" "));
+    assert.ok(!loggedTokens.includes("-p"));
+    assert.ok(!loggedTokens.includes("--skipLibCheck"));
   } finally {
     fs.rmSync(path.dirname(logPath), { recursive: true, force: true });
   }

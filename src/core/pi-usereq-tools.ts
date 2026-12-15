@@ -73,26 +73,11 @@ export const PI_USEREQ_STARTUP_TOOL_NAMES = [
 
 /**
  * @brief Enumerates the default enabled-tool configuration.
- * @details Enables every configurable custom tool plus every configurable embedded tool so the absent-configuration fallback and the derived schema defaults activate the full configurable inventory. Access complexity is O(1).
+ * @details Derives the custom-tool entries from `PI_USEREQ_CUSTOM_TOOL_NAMES` so every newly introduced configurable custom tool stays default-enabled by construction, and appends every default-enabled embedded tool so the absent-configuration fallback and the derived schema defaults activate the full configurable inventory. Access complexity is O(1).
  * @satisfies REQ-064, REQ-742
  */
 export const PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES = [
-  "req-files-tokens",
-  "req-files-summarize",
-  "req-files-compress",
-  "req-files-search",
-  "req-summarize",
-  "req-references",
-  "req-compress",
-  "req-result-json-validator",
-  "req-search",
-  "req-tokens",
-  "req-files-static-check",
-  "req-static-check",
-  "req-srs-lookup",
-  "req-trace",
-  "req-srs-lint",
-  "req-test",
+  ...PI_USEREQ_CUSTOM_TOOL_NAMES,
   ...PI_USEREQ_DEFAULT_EMBEDDED_TOOL_NAMES,
 ] as const;
 
@@ -103,6 +88,93 @@ export const PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES = [
  */
 export const PI_USEREQ_DEFAULT_ENABLED_TOOL_SET = new Set<string>(
   PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES,
+);
+
+/**
+ * @brief Enumerates the legacy shipped default-enabled tool selections recognized by upgrade adoption.
+ * @details Each entry is one complete default-enabled selection resolved from a previously released pi-usereq tool inventory, listed in historical release order. A persisted `enabled-tools` array exactly equal to one entry as a name set was written by a release that predated later tool introductions, so it resolves to the current default-enabled selection instead of keeping the newly introduced configurable custom tools disabled. Deliberate customizations never equal a shipped default and stay preserved verbatim.
+ * @satisfies REQ-978
+ */
+export const PI_USEREQ_LEGACY_DEFAULT_ENABLED_TOOL_SELECTIONS: readonly (readonly string[])[] = [
+  [
+    // Worktree-command era shipped defaults.
+    "git-path", "get-base-path", "files-tokens", "files-references", "files-compress", "files-find",
+    "references", "compress", "find", "tokens", "files-static-check", "static-check",
+    "git-check", "docs-check", "git-wt-name", "git-wt-create", "git-wt-delete",
+    "read", "bash", "edit", "write",
+  ],
+  [
+    // Pre-rename analysis-tool era shipped defaults.
+    "files-tokens", "files-references", "files-compress", "files-search",
+    "references", "compress", "search", "tokens", "files-static-check", "static-check",
+    "read", "bash", "edit", "write",
+  ],
+  [
+    // Pre-rename summarize era shipped defaults.
+    "files-tokens", "files-summarize", "files-compress", "files-search",
+    "summarize", "compress", "search", "tokens", "files-static-check", "static-check",
+    "read", "bash", "edit", "write",
+  ],
+  [
+    // Pre-rename dedicated-references era shipped defaults.
+    "files-tokens", "files-summarize", "files-compress", "files-search",
+    "summarize", "references", "compress", "search", "tokens", "files-static-check", "static-check",
+    "read", "bash", "edit", "write",
+  ],
+  [
+    // Pre-rename json-validator era shipped defaults.
+    "files-tokens", "files-summarize", "files-compress", "files-search",
+    "summarize", "references", "compress", "json-validator", "search", "tokens",
+    "files-static-check", "static-check",
+    "read", "bash", "edit", "write",
+  ],
+  [
+    // Pre-rename result-json-validator era shipped defaults.
+    "files-tokens", "files-summarize", "files-compress", "files-search",
+    "summarize", "references", "compress", "result-json-validator", "search", "tokens",
+    "files-static-check", "static-check",
+    "read", "bash", "edit", "write",
+  ],
+  [
+    // req- rename era shipped defaults before embedded grep, find, and ls enablement.
+    "req-files-tokens", "req-files-summarize", "req-files-compress", "req-files-search",
+    "req-summarize", "req-references", "req-compress", "req-result-json-validator",
+    "req-search", "req-tokens", "req-files-static-check", "req-static-check",
+    "read", "bash", "edit", "write",
+  ],
+  [
+    // req- rename era shipped defaults with the extended embedded inventory.
+    "req-files-tokens", "req-files-summarize", "req-files-compress", "req-files-search",
+    "req-summarize", "req-references", "req-compress", "req-result-json-validator",
+    "req-search", "req-tokens", "req-files-static-check", "req-static-check",
+    "read", "bash", "edit", "write", "find", "grep", "ls",
+  ],
+  [
+    // req- rename era shipped defaults immediately preceding the SRS tool introductions.
+    "req-files-tokens", "req-files-summarize", "req-files-compress", "req-files-search",
+    "req-summarize", "req-references", "req-compress", "req-result-json-validator",
+    "req-search", "req-tokens", "req-files-static-check", "req-static-check",
+    "read", "bash", "powershell", "edit", "write", "grep", "find", "ls", "codemode",
+  ],
+] as const;
+
+/**
+ * @brief Builds the order-insensitive recognition key of one raw `enabled-tools` array.
+ * @details Deduplicates the string entries and joins the sorted names with newlines so set equality ignores historical persistence order and duplicate rows. Runtime is O(n log n) in name count. No external state is mutated.
+ * @param[in] names {readonly string[]} Raw string entries of one persisted `enabled-tools` array.
+ * @return {string} Deterministic recognition key.
+ */
+function buildLegacyToolSelectionKey(names: readonly string[]): string {
+  return [...new Set(names)].sort().join("\n");
+}
+
+/**
+ * @brief Provides O(1) membership checks for recognized legacy shipped default-enabled selections.
+ * @details Projects `PI_USEREQ_LEGACY_DEFAULT_ENABLED_TOOL_SELECTIONS` through `buildLegacyToolSelectionKey(...)` once at module load so `normalizeEnabledPiUsereqTools(...)` can recognize stale shipped defaults without repeated sorting. Construction occurs once at module load.
+ * @satisfies REQ-978
+ */
+const PI_USEREQ_LEGACY_DEFAULT_ENABLED_TOOL_SELECTION_KEYS = new Set<string>(
+  PI_USEREQ_LEGACY_DEFAULT_ENABLED_TOOL_SELECTIONS.map((selection) => buildLegacyToolSelectionKey(selection)),
 );
 
 /**
@@ -153,18 +225,21 @@ export function isPiUsereqEmbeddedToolName(name: string): name is PiUsereqEmbedd
 
 /**
  * @brief Normalizes a user-configured active-tool list.
- * @details Returns the default enabled-tool tuple when the input is not an array. Otherwise filters to string entries, removes names outside the configurable tool set, and deduplicates while preserving first-seen order. Time complexity is O(n). No external state is mutated.
+ * @details Returns the default enabled-tool tuple when the input is not an array, and resolves a persisted array exactly equal to one recognized legacy shipped default-enabled selection to the current default-enabled selection so newly introduced tools activate after upgrades. Otherwise filters to string entries, removes names outside the configurable tool set, and deduplicates while preserving first-seen order. Time complexity is O(n log n). No external state is mutated.
  * @param[in] value {unknown} Raw configuration payload for `enabled-tools`.
  * @return {PiUsereqStartupToolName[]} Deduplicated canonical tool names.
  * @post Returned values are members of `PI_USEREQ_STARTUP_TOOL_NAMES` only.
- * @satisfies REQ-064, REQ-742
+ * @satisfies REQ-064, REQ-742, REQ-978, REQ-979
  */
 export function normalizeEnabledPiUsereqTools(value: unknown): PiUsereqStartupToolName[] {
   if (!Array.isArray(value)) {
     return [...PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES];
   }
-  const configured = value.filter((item): item is string => typeof item === "string");
-  const enabled = configured.filter((name): name is PiUsereqStartupToolName => PI_USEREQ_STARTUP_TOOL_SET.has(name));
+  const rawNames = value.filter((item): item is string => typeof item === "string");
+  if (PI_USEREQ_LEGACY_DEFAULT_ENABLED_TOOL_SELECTION_KEYS.has(buildLegacyToolSelectionKey(rawNames))) {
+    return [...PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES];
+  }
+  const enabled = rawNames.filter((name): name is PiUsereqStartupToolName => PI_USEREQ_STARTUP_TOOL_SET.has(name));
   return [...new Set(enabled)];
 }
 

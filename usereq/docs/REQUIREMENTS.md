@@ -1,8 +1,8 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.216"
-date: "2026-12-13"
+version: "0.0.217"
+date: "2026-12-15"
 author: "OpenAI Codex"
 scope:
   paths:
@@ -1041,6 +1041,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-975**: MUST substitute `%%PROMPT%%` identically to `%%PROMT%%` in `pi-notify` command and Pushover templates.
 - **REQ-976**: MUST forward `resolvedLevel` rather than raw `level` when `notifyContextSafely` enqueues a deferred notification after a stale-context error.
 - **REQ-977**: MUST emit grammatically valid static-check-specific wording in `NO_SOURCE_STATIC_CHECK_RESULT` (`returns SUCCESS` without reference-extraction copy-paste).
+- **REQ-978**: MUST resolve a persisted `enabled-tools` array exactly equal to one recognized legacy shipped default-enabled selection to the current default-enabled selection.
+- **REQ-979**: MUST preserve every persisted `enabled-tools` array matching no recognized legacy shipped default-enabled selection as the verbatim explicit selection.
 
 ## 4. Test Requirements
 - **TST-172**: MUST execute automated tests using repository-owned fixtures and test doubles without requiring an installed Python interpreter, external req application, or upstream source checkout.
@@ -1353,6 +1355,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-326**: MUST verify `extractFinalOutputJsonObject` ignores stray prose quotes and auxiliary JSON snippets while rejecting multi-final-output texts, and `req-result-json-validator` checks `summary` length, `next_commands` element schema, and optional string fields.
 - **TST-327**: MUST verify `handleExtensionStatusEvent` dispatches at most one bounded JSON-repair follow-up turn for `invalid` completed outputs before parking the worktree in `error`.
 - **TST-328**: MUST verify `implement` resolves `@file`/empty user requests, `/req-continue` renders `Continue command`, `pi-notify` expands `%%PROMPT%%`, and `NO_SOURCE_STATIC_CHECK_RESULT` uses clean static-check wording.
+- **TST-329**: MUST verify persisted legacy shipped default `enabled-tools` selections resolve to the current default-enabled selection and customized selections stay verbatim.
 
 ## 5. Observed Component Model
 

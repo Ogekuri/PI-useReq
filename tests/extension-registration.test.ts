@@ -112,6 +112,7 @@ import {
   PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES,
   PI_USEREQ_DEFAULT_EMBEDDED_TOOL_NAMES,
   PI_USEREQ_EMBEDDED_TOOL_NAMES,
+  PI_USEREQ_LEGACY_DEFAULT_ENABLED_TOOL_SELECTIONS,
   PI_USEREQ_STARTUP_TOOL_NAMES,
   normalizeEnabledPiUsereqTools,
 } from "../src/core/pi-usereq-tools.js";
@@ -8642,6 +8643,36 @@ test("embedded pi CLI tool inventory covers powershell, codemode, and tool_searc
   assert.ok(comparePiUsereqStartupToolNames("codemode", "tool_search") < 0);
   for (const defaultEmbeddedToolName of PI_USEREQ_DEFAULT_EMBEDDED_TOOL_NAMES) {
     assert.ok(comparePiUsereqStartupToolNames(defaultEmbeddedToolName, "tool_search") < 0);
+  }
+});
+
+test("legacy shipped default enabled-tools selections resolve to the current default-enabled selection while customized selections stay verbatim", () => {
+  for (const legacySelection of PI_USEREQ_LEGACY_DEFAULT_ENABLED_TOOL_SELECTIONS) {
+    assert.deepEqual(normalizeEnabledPiUsereqTools([...legacySelection]), [...PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES]);
+    assert.deepEqual(
+      normalizeEnabledPiUsereqTools([...legacySelection].sort().reverse()),
+      [...PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES],
+    );
+  }
+  assert.deepEqual(
+    normalizeEnabledPiUsereqTools([...PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES]),
+    [...PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES],
+  );
+  assert.deepEqual(normalizeEnabledPiUsereqTools([]), []);
+  assert.deepEqual(normalizeEnabledPiUsereqTools(["tool_search"]), ["tool_search"]);
+  assert.deepEqual(normalizeEnabledPiUsereqTools(["req-files-tokens", "req-static-check"]), [
+    "req-files-tokens",
+    "req-static-check",
+  ]);
+
+  const legacyCwd = createTempDir("pi-usereq-legacy-tools-");
+  try {
+    const legacyConfig = getDefaultConfig(legacyCwd);
+    legacyConfig["enabled-tools"] = [...PI_USEREQ_LEGACY_DEFAULT_ENABLED_TOOL_SELECTIONS.at(-1)!];
+    saveFixtureConfigs(legacyCwd, legacyConfig);
+    assert.deepEqual(loadConfig(legacyCwd)["enabled-tools"], [...PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES]);
+  } finally {
+    fs.rmSync(legacyCwd, { recursive: true, force: true });
   }
 });
 
