@@ -12454,6 +12454,95 @@ test("completed prompt run captures next-workflow commands and renders the repor
 });
 
 /**
+ * @brief Verifies worktree-backed closure binds Next-Workflow actions to the original base session so `/req-continue` succeeds after restoring back from the execution session.
+ * @details Starts a worktree-backed `req-change` run from base session `S_orig`, switches execution to a distinct worktree session `S_exec`, settles with `result: "ok"` and one `/req-check` Next-Workflow entry while `eventCtx` reports `S_exec`, then invokes `/req-continue 1` from a context reporting `S_orig` and asserts delegation succeeds with the captured input text instead of rejecting with a cross-session mismatch.
+ * @return {Promise<void>} Promise resolved after worktree closure and `/req-continue` delegation assertions complete.
+ * @throws {AssertionError} Throws when closure binds `S_exec` instead of `S_orig` or `/req-continue` fails with a session mismatch error.
+ * @satisfies REQ-654, REQ-656, REQ-663, TST-217
+ */
+test("req-continue succeeds on base session after worktree closure settled in execution session", async () => {
+  resetNextWorkflowStateForTests();
+  const { projectBase } = initFixtureRepo({ fixtures: [] });
+  const previousCwd = process.cwd();
+  let executionBasePath = "";
+  try {
+    const pi = createFakePi();
+    piUsereqExtension(pi);
+    const baseCtx = createFakeCtx(projectBase);
+    const originalSessionFile = baseCtx.sessionManager.getSessionFile() ?? "";
+    assert.notEqual(originalSessionFile, "");
+
+    await pi.emit("session_start", { reason: "startup" }, baseCtx);
+    await pi.commands.get("req-change")!.handler("Adjust docs", baseCtx);
+
+    const promptText = String(pi.sentUserMessages[0]?.content ?? "");
+    const worktreeMatch = promptText.match(/created worktree-dir `([^`]+)` and prepared context-path `([^`]+)`\./);
+    assert.ok(worktreeMatch, promptText);
+    executionBasePath = worktreeMatch?.[2] ?? "";
+    const executionSessionFile = baseCtx.sessionManager.getSessionFile() ?? "";
+    assert.notEqual(executionSessionFile, "");
+    assert.notEqual(
+      path.resolve(executionSessionFile),
+      path.resolve(originalSessionFile),
+      "execution session must differ from base session to reproduce worktree closure",
+    );
+
+    const eventCtx = createFakeCtx(executionBasePath);
+    eventCtx.sessionManager.getSessionFile = () => executionSessionFile;
+    eventCtx.sessionManager.getSessionDir = () => path.dirname(executionSessionFile);
+    eventCtx.sessionManager.getCwd = () => executionBasePath;
+    eventCtx.cwd = executionBasePath;
+    delete eventCtx.switchSession;
+
+    await pi.emit("before_agent_start", {}, eventCtx);
+    await pi.emit("agent_start", {}, eventCtx);
+    fs.mkdirSync(path.join(executionBasePath, "src"), { recursive: true });
+    fs.writeFileSync(path.join(executionBasePath, "src", "wt-continue-check.ts"), "export const OK = true;\n", "utf8");
+    assert.equal(spawnSync("git", ["add", "src/wt-continue-check.ts"], { cwd: executionBasePath, encoding: "utf8" }).status, 0);
+    assert.equal(spawnSync("git", ["commit", "-m", "wt continue check"], { cwd: executionBasePath, encoding: "utf8" }).status, 0);
+
+    await pi.emit("agent_end", {
+      messages: [
+        {
+          role: "assistant",
+          stopReason: "stop",
+          content: [{
+            type: "text",
+            text: buildFinalOutputText("Merged worktree.", [
+              { command: "/req-check", text: "Verify after merge." },
+            ]),
+          }],
+        },
+      ],
+    }, eventCtx);
+    await pi.emit("agent_settled", {}, eventCtx);
+
+    const checkSpyArgs: string[] = [];
+    registerNextWorkflowCommandHandler("req-check", async (args) => {
+      checkSpyArgs.push(args);
+    });
+
+    const restoredBaseCtx = createFakeCtx(projectBase);
+    restoredBaseCtx.sessionManager.getSessionFile = () => originalSessionFile;
+    restoredBaseCtx.sessionManager.getSessionDir = () => path.dirname(originalSessionFile);
+    restoredBaseCtx.sessionManager.getCwd = () => projectBase;
+    restoredBaseCtx.cwd = projectBase;
+
+    await pi.commands.get("req-continue")!.handler("1", restoredBaseCtx);
+    assert.deepEqual(checkSpyArgs, ["Verify after merge."]);
+  } finally {
+    resetNextWorkflowStateForTests();
+    process.chdir(previousCwd);
+    clearPersistedPromptCommandRuntimeState();
+    clearPersistedPromptCommandFinalizationSnapshot();
+    fs.rmSync(projectBase, { recursive: true, force: true });
+    if (executionBasePath !== "") {
+      fs.rmSync(executionBasePath, { recursive: true, force: true });
+    }
+  }
+});
+
+/**
  * @brief Verifies `req-continue` recovers the persisted terminal workflow state on a replacement runtime bound before the terminal transition persisted.
  * @details Reproduces the production pi `switchSession` rebind ordering that left a replacement extension runtime parked on the bootstrap `idle` state: one orchestrating runtime persists the in-flight `merging` prompt-command state whose execution session targets a different session file, a replacement runtime binds and receives `session_start` with reason `resume` while the persisted state is still non-terminal so both restore branches skip it, the orchestrating runtime then persists the terminal `done` transition plus the captured Next-Workflow array exactly like the initiating instance does after the base-session restoration, and the `/req-continue` dispatch on the replacement runtime must resynchronize the persisted terminal state, delegate the first captured entry through the registered handler with the captured input text, render the recovered `change ➔ done` status value, and keep the workflow state untouched by `req-continue` itself. Runtime is dominated by temporary project setup plus handler dispatch. Side effects are limited to temporary filesystem mutation and in-memory spy records.
  * @return {Promise<void>} Promise resolved after recovery and delegation assertions complete.

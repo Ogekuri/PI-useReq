@@ -1751,6 +1751,13 @@ function resolveCanonicalSessionId(ctx: unknown, fallbackFile?: string): string 
   return "";
 }
 
+function resolveAuthorizedBaseSessionId(ctx: unknown, originalSessionFile?: string): string {
+  if (typeof originalSessionFile === "string" && originalSessionFile.trim().length > 0) {
+    return path.resolve(originalSessionFile);
+  }
+  return resolveCanonicalSessionId(ctx);
+}
+
 function countSessionBranchCompactions(ctx: unknown): number {
   const branch = (ctx as { sessionManager?: { getBranch?: () => unknown[] } } | undefined)?.sessionManager?.getBranch?.();
   if (!Array.isArray(branch)) {
@@ -1790,7 +1797,7 @@ async function finalizePromptOrchestration(
     captureNextWorkflowCommands(reportParse, {
       binding: {
         projectPath: promptRequest.basePath,
-        sessionId: resolveCanonicalSessionId(ctx, promptRequest.originalSessionFile),
+        sessionId: resolveAuthorizedBaseSessionId(ctx, promptRequest.originalSessionFile),
         runId: promptRequest.runId || promptRequest.branchName || promptRequest.executionSessionFile,
         revision: resolveGitHeadRevisionForBinding(promptRequest.basePath),
       },
