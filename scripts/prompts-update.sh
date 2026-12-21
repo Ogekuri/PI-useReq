@@ -242,8 +242,12 @@ warn_if_local_drift() {
       break
     fi
   done
-  if [ "${diff_detected}" -eq 0 ] && [ -f "${repository}/pi-prompts-contract.json" ]; then
-    if [ ! -f "${REPO_ROOT}/${PROMPTS_CONTRACT_REL}" ] || ! cmp -s "${repository}/pi-prompts-contract.json" "${REPO_ROOT}/${PROMPTS_CONTRACT_REL}"; then
+  if [ "${diff_detected}" -eq 0 ]; then
+    if [ -f "${repository}/pi-prompts-contract.json" ]; then
+      if [ ! -f "${REPO_ROOT}/${PROMPTS_CONTRACT_REL}" ] || ! cmp -s "${repository}/pi-prompts-contract.json" "${REPO_ROOT}/${PROMPTS_CONTRACT_REL}"; then
+        diff_detected=1
+      fi
+    elif [ -f "${REPO_ROOT}/${PROMPTS_CONTRACT_REL}" ]; then
       diff_detected=1
     fi
   fi
@@ -468,8 +472,6 @@ main() {
   git -C "${repository}" checkout --quiet --detach "${release_ref}" \
     || fail "Unable to check out ${release_ref}."
 
-  verify_manifest_matches_tag "${repository}" "${release_tag}"
-
   log "Latest PI-Prompts release : ${release_version}"
   log "Stored version (${PROMPTS_VERSION_REL}): ${prompts_version}"
 
@@ -482,6 +484,8 @@ main() {
     log "Resolved version ${release_version} is not newer than the stored version ${prompts_version}; no synchronization performed."
     return 0
   fi
+
+  verify_manifest_matches_tag "${repository}" "${release_tag}"
 
   [ -f "${VERIFY_CONTRACT_SCRIPT}" ] \
     || fail "Contract verification script not found: ${VERIFY_CONTRACT_SCRIPT}"

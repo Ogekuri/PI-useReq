@@ -2,7 +2,7 @@
  * @file
  * @brief Verifies `scripts/prompts-update.sh` in isolated offline temporary git fixtures.
  * @details Tests strict stable `releases/latest` JSON parsing (rejecting drafts, prereleases, non-canonical tags, off-branch tags, and manifest `promptVersion` mismatches without master fallback), strict 3-component numeric semver comparison with local-drift warnings on no-op, offline contract verification gating before swapping `src/resources/`, atomic lock and leftover transaction-marker fail-closed handling, scoped commit including `src/resources/pi-prompts-contract.json`, empty staged diff skip, and full rollback of targets and index on commit failure.
- * @satisfies DES-022, REQ-379, REQ-380, REQ-396, REQ-398, REQ-399, REQ-751, REQ-753, REQ-754, REQ-755, REQ-756, CTN-031, CTN-033, TST-313
+ * @satisfies DES-022, REQ-379, REQ-380, REQ-396, REQ-397, REQ-398, REQ-399, REQ-751, REQ-753, REQ-754, REQ-755, REQ-756, CTN-031, CTN-033, TST-313
  */
 
 import assert from "node:assert/strict";
@@ -397,5 +397,147 @@ test("prompts-update.sh rolls back swapped targets and index cleanly on commit f
     fs.rmSync(fakeCurlBin, { recursive: true, force: true });
     fs.rmSync(upstreamRepo, { recursive: true, force: true });
     fs.rmSync(targetRepo, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @satisfies REQ-380, REQ-396, REQ-397, REQ-398, REQ-751
+ */
+test("prompts-update.sh handles equal and downgrade no-op against pre-contract releases without manifest while failing closed on upgrades", () => {
+  const preContractContent = "pre-contract v0.16.1 content\n";
+  const upstreamRepo = createUpstreamRepoFixture({
+    masterContent: preContractContent,
+    masterTag: "v0.16.1",
+    omitManifest: true,
+  });
+  const fakeCurlBin = createFakeCurlBin(stableReleaseJson("v0.16.1"));
+  try {
+    // 1. Equal version on pre-contract release with matching local files -> exit 0, versions printed, no drift warning
+    const equalCleanRepo = createTargetRepoFixture("v0.16.1");
+    try {
+      fs.writeFileSync(path.join(equalCleanRepo, "src", "resources", "instructions", "inst.md"), preContractContent, "utf8");
+      fs.writeFileSync(path.join(equalCleanRepo, "src", "resources", "prompts", "prompt.md"), preContractContent, "utf8");
+      fs.writeFileSync(path.join(equalCleanRepo, "src", "resources", "templates", "tmpl.md"), preContractContent, "utf8");
+      runGit(["add", "-A"], equalCleanRepo);
+      runGit(["commit", "-q", "-m", "align local resources with v0.16.1"], equalCleanRepo);
+      const headBefore = runGit(["rev-parse", "HEAD"], equalCleanRepo).stdout.trim();
+
+      const res = runUpdater(
+        equalCleanRepo,
+        { PROMPTS_REPO_URL_PRIMARY: upstreamRepo, PROMPTS_REPO_URL_FALLBACK: upstreamRepo },
+        fakeCurlBin,
+      );
+      assert.equal(res.status, 0, res.stderr);
+      assert.match(res.stdout, /Latest PI-Prompts release : v0\.16\.1/);
+      assert.match(res.stdout, /Stored version \(src\/resources\/pi-prompts-version\.txt\): v0\.16\.1/);
+      assert.doesNotMatch(res.stderr, /WARNING: Local bundled-resource drift detected/);
+      assert.equal(runGit(["rev-parse", "HEAD"], equalCleanRepo).stdout.trim(), headBefore);
+      assert.equal(runGit(["status", "--porcelain"], equalCleanRepo).stdout.trim(), "");
+    } finally {
+      fs.rmSync(equalCleanRepo, { recursive: true, force: true });
+    }
+
+    // 2. Equal version on pre-contract release with drifted local files -> exit 0, versions printed, drift warning emitted
+    const equalDriftRepo = createTargetRepoFixture("v0.16.1");
+    try {
+      const headBefore = runGit(["rev-parse", "HEAD"], equalDriftRepo).stdout.trim();
+
+      const res = runUpdater(
+        equalDriftRepo,
+        { PROMPTS_REPO_URL_PRIMARY: upstreamRepo, PROMPTS_REPO_URL_FALLBACK: upstreamRepo },
+        fakeCurlBin,
+      );
+      assert.equal(res.status, 0, res.stderr);
+      assert.match(res.stdout, /Latest PI-Prompts release : v0\.16\.1/);
+      assert.match(res.stdout, /Stored version \(src\/resources\/pi-prompts-version\.txt\): v0\.16\.1/);
+      assert.match(res.stderr, /WARNING: Local bundled-resource drift detected/);
+      assert.equal(runGit(["rev-parse", "HEAD"], equalDriftRepo).stdout.trim(), headBefore);
+      assert.equal(runGit(["status", "--porcelain"], equalDriftRepo).stdout.trim(), "");
+      assert.equal(fs.readFileSync(path.join(equalDriftRepo, "src", "resources", "prompts", "prompt.md"), "utf8"), "old prompt\n");
+    } finally {
+      fs.rmSync(equalDriftRepo, { recursive: true, force: true });
+    }
+
+    // 3. Downgrade onto pre-contract release with local-only pi-prompts-contract.json -> exit 0, versions printed, drift warning emitted
+    const downgradeRepo = createTargetRepoFixture("v0.17.0");
+    try {
+      fs.writeFileSync(path.join(downgradeRepo, "src", "resources", "instructions", "inst.md"), preContractContent, "utf8");
+      fs.writeFileSync(path.join(downgradeRepo, "src", "resources", "prompts", "prompt.md"), preContractContent, "utf8");
+      fs.writeFileSync(path.join(downgradeRepo, "src", "resources", "templates", "tmpl.md"), preContractContent, "utf8");
+      fs.writeFileSync(
+        path.join(downgradeRepo, "src", "resources", "pi-prompts-contract.json"),
+        JSON.stringify({ schemaVersion: 1, promptVersion: "0.17.0" }) + "\n",
+        "utf8",
+      );
+      runGit(["add", "-A"], downgradeRepo);
+      runGit(["commit", "-q", "-m", "match dirs with local contract manifest only"], downgradeRepo);
+      const headBefore = runGit(["rev-parse", "HEAD"], downgradeRepo).stdout.trim();
+
+      const res = runUpdater(
+        downgradeRepo,
+        { PROMPTS_REPO_URL_PRIMARY: upstreamRepo, PROMPTS_REPO_URL_FALLBACK: upstreamRepo },
+        fakeCurlBin,
+      );
+      assert.equal(res.status, 0, res.stderr);
+      assert.match(res.stdout, /Latest PI-Prompts release : v0\.16\.1/);
+      assert.match(res.stdout, /Stored version \(src\/resources\/pi-prompts-version\.txt\): v0\.17\.0/);
+      assert.match(res.stderr, /WARNING: Local bundled-resource drift detected/);
+      assert.equal(runGit(["rev-parse", "HEAD"], downgradeRepo).stdout.trim(), headBefore);
+      assert.equal(runGit(["status", "--porcelain"], downgradeRepo).stdout.trim(), "");
+      assert.equal(fs.readFileSync(path.join(downgradeRepo, "src", "resources", "pi-prompts-version.txt"), "utf8").trim(), "v0.17.0");
+      assert.equal(fs.existsSync(path.join(downgradeRepo, "src", "resources", "pi-prompts-contract.json")), true);
+    } finally {
+      fs.rmSync(downgradeRepo, { recursive: true, force: true });
+    }
+
+    // 4a. Upgrade from stored=v0.15.0 onto pre-contract release -> prints versions, fails closed on missing manifest
+    const upgradeOlderRepo = createTargetRepoFixture("v0.15.0");
+    try {
+      const headBefore = runGit(["rev-parse", "HEAD"], upgradeOlderRepo).stdout.trim();
+
+      const res = runUpdater(
+        upgradeOlderRepo,
+        { PROMPTS_REPO_URL_PRIMARY: upstreamRepo, PROMPTS_REPO_URL_FALLBACK: upstreamRepo },
+        fakeCurlBin,
+      );
+      assert.notEqual(res.status, 0);
+      assert.match(res.stdout, /Latest PI-Prompts release : v0\.16\.1/);
+      assert.match(res.stdout, /Stored version \(src\/resources\/pi-prompts-version\.txt\): v0\.15\.0/);
+      assert.match(res.stderr, /missing pi-prompts-contract\.json/);
+      assert.equal(runGit(["rev-parse", "HEAD"], upgradeOlderRepo).stdout.trim(), headBefore);
+      assert.equal(runGit(["status", "--porcelain"], upgradeOlderRepo).stdout.trim(), "");
+      assert.equal(fs.readFileSync(path.join(upgradeOlderRepo, "src", "resources", "prompts", "prompt.md"), "utf8"), "old prompt\n");
+      assert.equal(fs.readFileSync(path.join(upgradeOlderRepo, "src", "resources", "pi-prompts-version.txt"), "utf8").trim(), "v0.15.0");
+    } finally {
+      fs.rmSync(upgradeOlderRepo, { recursive: true, force: true });
+    }
+
+    // 4b. Upgrade from stored=unknown onto pre-contract release -> prints versions, fails closed on missing manifest
+    const upgradeUnknownRepo = createTargetRepoFixture("v0.15.0");
+    try {
+      fs.rmSync(path.join(upgradeUnknownRepo, "src", "resources", "pi-prompts-version.txt"));
+      runGit(["add", "-A"], upgradeUnknownRepo);
+      runGit(["commit", "-q", "-m", "remove version marker to simulate unknown"], upgradeUnknownRepo);
+      const headBefore = runGit(["rev-parse", "HEAD"], upgradeUnknownRepo).stdout.trim();
+
+      const res = runUpdater(
+        upgradeUnknownRepo,
+        { PROMPTS_REPO_URL_PRIMARY: upstreamRepo, PROMPTS_REPO_URL_FALLBACK: upstreamRepo },
+        fakeCurlBin,
+      );
+      assert.notEqual(res.status, 0);
+      assert.match(res.stdout, /Latest PI-Prompts release : v0\.16\.1/);
+      assert.match(res.stdout, /Stored version \(src\/resources\/pi-prompts-version\.txt\): unknown/);
+      assert.match(res.stderr, /missing pi-prompts-contract\.json/);
+      assert.equal(runGit(["rev-parse", "HEAD"], upgradeUnknownRepo).stdout.trim(), headBefore);
+      assert.equal(runGit(["status", "--porcelain"], upgradeUnknownRepo).stdout.trim(), "");
+      assert.equal(fs.readFileSync(path.join(upgradeUnknownRepo, "src", "resources", "prompts", "prompt.md"), "utf8"), "old prompt\n");
+      assert.equal(fs.existsSync(path.join(upgradeUnknownRepo, "src", "resources", "pi-prompts-version.txt")), false);
+    } finally {
+      fs.rmSync(upgradeUnknownRepo, { recursive: true, force: true });
+    }
+  } finally {
+    fs.rmSync(fakeCurlBin, { recursive: true, force: true });
+    fs.rmSync(upstreamRepo, { recursive: true, force: true });
   }
 });
