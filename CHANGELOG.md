@@ -2297,6 +2297,7 @@
 - \[0.111.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.111.0
 - \[0.112.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.112.0
 - \[0.113.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.113.0
+- \[0.113.1\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.113.1
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2409,3 +2410,4 @@
 [0.111.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.110.0..v0.111.0
 [0.112.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.112.0
 [0.113.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.112.0..v0.113.0
+[0.113.1]: https://github.com/Ogekuri/PI-useReq/compare/v0.113.0..v0.113.1
