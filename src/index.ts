@@ -127,7 +127,6 @@ import {
   getPromptCommandErrorContext,
   establishPromptRunIdentity,
   preparePromptCommandExecution,
-  PROMPT_COMMAND_MERGE_FAILURE_ERROR_MESSAGE,
   reapplyPromptCommandSessionSelection,
   resolvePromptCommandMergeGate,
   restorePromptCommandExecution,
@@ -137,6 +136,18 @@ import {
   type PromptCommandModelSelectionSurface,
   type PromptCommandStatusMarker,
 } from "./core/prompt-command-runtime.js";
+import {
+  MAX_JSON_REPAIR_FOLLOW_UP_ATTEMPTS,
+  buildJsonRepairFollowUpMessage,
+  buildPromptTerminalCandidate,
+  isPromptJsonRepairEligible,
+  planAgentEndRouting,
+  planAgentSettledRouting,
+  planMatchedSuccessFinalization,
+  planNonWorktreePostRestore,
+  planPromptOrchestrationFinalization,
+  resolveAgentEndClosureAction,
+} from "./core/prompt-closure-decisions.js";
 import {
   REQ_REFERENCES_COMMAND_DESCRIPTION,
   executeReqReferencesCommandExecution,
@@ -1622,60 +1633,6 @@ function recordPromptTerminalCandidate(
 }
 
 /**
- * @brief Builds the terminal candidate of one ended prompt run from its classified outcome and inspected final output.
- * @details Keeps the `ok` merge gate for `result` `ok` parses, maps `result` `error` parses and invalid parses to blocked gates carrying the worktree-retaining or plain diagnostic, and stores the strict last-assistant-message output text for `%%OUTPUT%%` substitution at the terminal agent event. The blocked message is defined only for completed runs whose gate is not `ok`. Runtime is O(n) in diagnostic length. No external state is mutated.
- * @param[in] promptRequest {PiUsereqPromptRequest} Active prompt execution plan supplying the retained worktree name.
- * @param[in] outcome {PiNotifyOutcome} Classified outcome of the ended run.
- * @param[in] finalOutputParse {AgentFinalOutputParse} Parsed final-output inspection text of the ended run.
- * @param[in] statusMarker {PromptCommandStatusMarker} Inspected merge gate of the ended run.
- * @param[in] outputText {string} Strict last-assistant-message text of the ended run.
- * @return {PromptTerminalCandidate} Terminal candidate record of the ended run.
- * @satisfies REQ-584, REQ-586, REQ-587, REQ-588, REQ-882
- */
-function buildPromptTerminalCandidate(
-  promptRequest: PiUsereqPromptRequest,
-  outcome: PiNotifyOutcome,
-  finalOutputParse: AgentFinalOutputParse,
-  statusMarker: PromptCommandStatusMarker,
-  outputText: string,
-): PromptTerminalCandidate {
-  const invalidOutputReason = !finalOutputParse.ok ? finalOutputParse.errorMessage : undefined;
-  const blockedMessage = outcome === "completed" && statusMarker !== "ok"
-    ? (invalidOutputReason !== undefined
-        ? (promptRequest.worktreeDir !== undefined
-            ? `ERROR: Prompt closure retained worktree ${promptRequest.worktreeDir}; ${invalidOutputReason}`
-            : `ERROR: ${invalidOutputReason}`)
-        : (promptRequest.worktreeDir !== undefined
-            ? `ERROR: Prompt closure retained worktree ${promptRequest.worktreeDir} after JSON result "error".`
-            : `ERROR: Prompt orchestration terminated with JSON result "error".`))
-    : undefined;
-  return {
-    outcome,
-    statusMarker,
-    blockedMessage,
-    report: finalOutputParse.ok ? finalOutputParse.report : undefined,
-    outputText,
-  };
-}
-
-/**
- * @brief Resolves the terminal outcome of a settled orchestration from the recorded candidate and the `agent_settled` payload.
- * @details Applies the pi CLI state communication first: `agent_settled` with `aborted` `true` classifies the orchestration as `interrupted` even when the recorded run ended with another stop reason, because an abort during retry backoff emits no further assistant message. Every other settlement keeps the recorded `stopReason`-derived outcome. Runtime is O(1). No external state is mutated.
- * @param[in] recordedOutcome {PiNotifyOutcome} Outcome recorded at the latest `agent_end`.
- * @param[in] settledEvent {unknown} Raw `agent_settled` lifecycle event payload.
- * @return {PiNotifyOutcome} Terminal outcome of the settled orchestration.
- * @satisfies REQ-884
- */
-function resolveSettledPromptOutcome(
-  recordedOutcome: PiNotifyOutcome,
-  settledEvent: unknown,
-): PiNotifyOutcome {
-  return (settledEvent as { aborted?: unknown }).aborted === true
-    ? "interrupted"
-    : recordedOutcome;
-}
-
-/**
  * @brief Dispatches the command-notify, sound, and Pushover prompt-end effects for one terminal candidate.
  * @details Runs exactly once per orchestration at the terminal agent event (REQ-883). Command-notify and Pushover substitution consume the live post-update orchestration elapsed captured by `updateExtensionStatus(...)` and the recorded output text, whose completed-outcome `summary` extraction stays identical to the previous `agent_end` dispatch; an unknown elapsed disables the request-gated channels while the outcome-gated sound still runs, matching the former unassociated-run gate. Runtime is O(c + b) in command length plus Pushover payload size. Side effects include child-process spawning and outbound HTTPS requests.
  * @param[in] statusController {PiUsereqStatusController} Status controller supplying configuration, runtime sound level, and orchestration elapsed.
@@ -1760,127 +1717,146 @@ async function finalizePromptOrchestration(
   candidate: PromptTerminalCandidate,
   transitionThroughMerging: boolean,
 ): Promise<void> {
-  const worktreeBacked = promptRequest.worktreeDir !== undefined;
-  if (candidate.outcome === "completed" && candidate.report !== undefined) {
+  const finalizationPlan = planPromptOrchestrationFinalization({
+    candidate,
+    worktreeDir: promptRequest.worktreeDir,
+    transitionThroughMerging,
+  });
+  if (finalizationPlan.publishReportAndNextWorkflow && candidate.report !== undefined) {
     // REQ-653/REQ-654/REQ-655/REQ-656/REQ-681: publish the parsed report plus Next-Workflow
     // commands of the terminal completed run before the terminal notifications render them.
     const reportParse = { ok: true as const, report: candidate.report };
     captureAgentFinalOutputReport(reportParse);
     captureNextWorkflowCommands(reportParse);
   }
-  clearPendingPromptFinalization(statusController.state);
-  clearPersistedPromptCommandFinalizationSnapshot();
-  clearPromptJsonRepairAttempt(promptRequest);
-  if (candidate.outcome === "completed" && worktreeBacked && candidate.statusMarker === "ok") {
-    if (transitionThroughMerging) {
-      const debugConfig = statusController.config;
-      if (debugConfig) {
-        transitionPromptWorkflowState(
-          statusController,
-          ctx,
-          promptRequest.basePath,
-          debugConfig,
-          promptRequest.promptName,
-          "merging",
-        );
-      } else {
-        setPiUsereqWorkflowState(statusController, "merging", ctx);
+  if (finalizationPlan.clearPendingFinalizationState) {
+    clearPendingPromptFinalization(statusController.state);
+  }
+  if (finalizationPlan.clearPersistedFinalizationSnapshot) {
+    clearPersistedPromptCommandFinalizationSnapshot();
+  }
+  if (finalizationPlan.clearJsonRepairAttempts) {
+    clearPromptJsonRepairAttempt(promptRequest);
+  }
+  switch (finalizationPlan.branch.kind) {
+    case "worktree_matched_success": {
+      if (finalizationPlan.branch.transitionToMergingFirst) {
+        const debugConfig = statusController.config;
+        if (debugConfig) {
+          transitionPromptWorkflowState(
+            statusController,
+            ctx,
+            promptRequest.basePath,
+            debugConfig,
+            promptRequest.promptName,
+            "merging",
+          );
+        } else {
+          setPiUsereqWorkflowState(statusController, "merging", ctx);
+        }
       }
+      await finalizeMatchedPromptSuccess(pi, statusController, promptRequest, ctx);
+      return;
     }
-    await finalizeMatchedPromptSuccess(pi, statusController, promptRequest, ctx);
-    return;
-  }
-  if (candidate.outcome === "completed" && candidate.statusMarker !== "ok") {
-    // Final-output JSON gate (REQ-585/REQ-586/REQ-587/REQ-588/REQ-680): the completed run did
-    // not parse to `result` `ok`, so no merge and no worktree deletion may run. Park the workflow
-    // in `error` FIRST so a throwing or stale UI notification surface can never abort the terminal
-    // park, keep the worktree execution session visible for worktree-backed runs, clear
-    // prompt-run ownership, and retain the active request so `req-wtd` can restore `base-path`.
-    parkPromptOrchestrationError(statusController, promptRequest, ctx);
-    statusController.state.activeRunBelongsToPrompt = false;
-    try {
-      notifyAgentFinalOutputBlockedGate(
-        ctx,
-        candidate.report,
-        statusController.state.contextUsage?.percent,
-        candidate.blockedMessage
-          ?? `ERROR: Prompt orchestration terminated with JSON result "error".`,
-      );
-    } catch {
-      // Delivery was attempted; a broken or stale UI surface must never abort the terminal park.
+    case "blocked_gate": {
+      // Final-output JSON gate (REQ-585/REQ-586/REQ-587/REQ-588/REQ-680): the completed run did
+      // not parse to `result` `ok`, so no merge and no worktree deletion may run. Park the workflow
+      // in `error` FIRST so a throwing or stale UI notification surface can never abort the terminal
+      // park, keep the worktree execution session visible for worktree-backed runs, clear
+      // prompt-run ownership, and retain the active request so `req-wtd` can restore `base-path`.
+      parkPromptOrchestrationError(statusController, promptRequest, ctx);
+      statusController.state.activeRunBelongsToPrompt = false;
+      try {
+        notifyAgentFinalOutputBlockedGate(
+          ctx,
+          candidate.report,
+          statusController.state.contextUsage?.percent,
+          finalizationPlan.branch.diagnosticMessage,
+        );
+      } catch {
+        // Delivery was attempted; a broken or stale UI surface must never abort the terminal park.
+      }
+      return;
     }
-    return;
-  }
-  if (worktreeBacked) {
-    // Terminal interrupted or failed outcome (REQ-209): park the workflow in `error` FIRST, keep
-    // the worktree execution session visible, surface the closure-failure error, and retain the
-    // active request so `req-wtd` can restore `base-path`. The original base-path session MUST NOT
-    // be resumed here so the failure stays visible.
-    parkPromptOrchestrationError(statusController, promptRequest, ctx);
-    // The retained request closed with this run: later unrelated agent runs must not claim its
-    // prompt-end notification effects.
-    statusController.state.activeRunBelongsToPrompt = false;
-    try {
-      notifyTerminalOrchestrationDiagnostic(
-        ctx,
-        `ERROR: Prompt closure retained worktree ${promptRequest.worktreeDir} after ${candidate.outcome} outcome.`,
-        "error",
-      );
-    } catch {
-      // Delivery was attempted; a broken or stale UI surface must never abort the terminal park.
+    case "worktree_non_completed": {
+      // Terminal interrupted or failed outcome (REQ-209): park the workflow in `error` FIRST, keep
+      // the worktree execution session visible, surface the closure-failure error, and retain the
+      // active request so `req-wtd` can restore `base-path`. The original base-path session MUST NOT
+      // be resumed here so the failure stays visible.
+      parkPromptOrchestrationError(statusController, promptRequest, ctx);
+      // The retained request closed with this run: later unrelated agent runs must not claim its
+      // prompt-end notification effects.
+      statusController.state.activeRunBelongsToPrompt = false;
+      try {
+        notifyTerminalOrchestrationDiagnostic(
+          ctx,
+          finalizationPlan.branch.diagnosticMessage,
+          "error",
+        );
+      } catch {
+        // Delivery was attempted; a broken or stale UI surface must never abort the terminal park.
+      }
+      return;
     }
-    return;
-  }
-  let promptContext = ctx;
-  let deferredRestoreFailureDiagnostic: string | undefined;
-  try {
-    promptContext = (await restorePromptCommandExecution(
-      promptRequest,
-      promptContext,
-      statusController.config
-        ? { config: statusController.config, workflowState: statusController.state.workflowState }
-        : undefined,
-    ) ?? promptContext) as typeof ctx;
-  } catch (error) {
-    promptContext = (getPromptCommandErrorContext(error) ?? promptContext) as typeof ctx;
-    // REQ-719: the diagnostic is deferred until after the completed-run retention notification
-    // so the report printout, the Next-Workflow command table, the `/req-continue` command
-    // table, and the context-usage percentage line print before the intense-red terminal error.
-    deferredRestoreFailureDiagnostic = error instanceof Error ? error.message : String(error);
-    parkPromptOrchestrationError(statusController, promptRequest, promptContext);
-  }
-  if (deferredRestoreFailureDiagnostic !== undefined) {
-    // REQ-229/REQ-719: preserve `error` workflow state and recoverable `activePromptRequest`
-    // identity on restore failure; never overwrite the restore error with `done`.
-    statusController.state.pendingPromptRequest = undefined;
-    statusController.state.activePromptRequest = promptRequest;
-    statusController.state.activeRunBelongsToPrompt = false;
-    parkPromptOrchestrationError(statusController, promptRequest, promptContext);
-    if (candidate.outcome === "completed") {
-      notifyContextRetentionReminder(statusController, promptContext);
+    case "non_worktree_restore": {
+      let promptContext = ctx;
+      let deferredRestoreFailureDiagnostic: string | undefined;
+      try {
+        promptContext = (await restorePromptCommandExecution(
+          promptRequest,
+          promptContext,
+          statusController.config
+            ? { config: statusController.config, workflowState: statusController.state.workflowState }
+            : undefined,
+        ) ?? promptContext) as typeof ctx;
+      } catch (error) {
+        promptContext = (getPromptCommandErrorContext(error) ?? promptContext) as typeof ctx;
+        // REQ-719: the diagnostic is deferred until after the completed-run retention notification
+        // so the report printout, the Next-Workflow command table, the `/req-continue` command
+        // table, and the context-usage percentage line print before the intense-red terminal error.
+        deferredRestoreFailureDiagnostic = error instanceof Error ? error.message : String(error);
+        parkPromptOrchestrationError(statusController, promptRequest, promptContext);
+      }
+      const postRestorePlan = planNonWorktreePostRestore({
+        outcome: candidate.outcome,
+        restoreFailureDiagnostic: deferredRestoreFailureDiagnostic,
+      });
+      statusController.state.pendingPromptRequest = undefined;
+      statusController.state.activePromptRequest = postRestorePlan.retainActivePromptRequest
+        ? promptRequest
+        : undefined;
+      statusController.state.activeRunBelongsToPrompt = false;
+      if (postRestorePlan.terminalWorkflowState === "error" && postRestorePlan.terminalErrorDiagnostic !== undefined) {
+        // REQ-229/REQ-719: preserve `error` workflow state and recoverable `activePromptRequest`
+        // identity on restore failure; never overwrite the restore error with `done`.
+        parkPromptOrchestrationError(statusController, promptRequest, promptContext);
+      } else {
+        const debugConfig = statusController.config;
+        if (debugConfig) {
+          transitionPromptWorkflowState(
+            statusController,
+            promptContext,
+            promptRequest.basePath,
+            debugConfig,
+            promptRequest.promptName,
+            postRestorePlan.terminalWorkflowState,
+          );
+        } else {
+          setPiUsereqWorkflowState(statusController, postRestorePlan.terminalWorkflowState, promptContext);
+        }
+      }
+      if (postRestorePlan.notifyRetentionReminder) {
+        notifyContextRetentionReminder(statusController, promptContext);
+      }
+      if (postRestorePlan.terminalErrorDiagnostic !== undefined) {
+        notifyTerminalOrchestrationDiagnostic(
+          promptContext,
+          postRestorePlan.terminalErrorDiagnostic,
+          "error",
+        );
+      }
+      return;
     }
-    notifyTerminalOrchestrationDiagnostic(promptContext, deferredRestoreFailureDiagnostic, "error");
-    return;
-  }
-  statusController.state.pendingPromptRequest = undefined;
-  statusController.state.activePromptRequest = undefined;
-  statusController.state.activeRunBelongsToPrompt = false;
-  const terminalWorkflowState = candidate.outcome === "completed" ? "done" as const : "error" as const;
-  const debugConfig = statusController.config;
-  if (debugConfig) {
-    transitionPromptWorkflowState(
-      statusController,
-      promptContext,
-      promptRequest.basePath,
-      debugConfig,
-      promptRequest.promptName,
-      terminalWorkflowState,
-    );
-  } else {
-    setPiUsereqWorkflowState(statusController, terminalWorkflowState, promptContext);
-  }
-  if (terminalWorkflowState === "done") {
-    notifyContextRetentionReminder(statusController, promptContext);
   }
 }
 
@@ -1922,7 +1898,7 @@ async function finalizeMatchedPromptSuccess(
     );
     invalidateRuntimeGitBranchCache();
     promptContext = (finalization.activeContext ?? promptContext) as typeof ctx;
-    if (finalization.cleanupSucceeded && !finalization.errorMessage) {
+    if (planMatchedSuccessFinalization(finalization).reapplyCapturedModelSelection) {
       await reapplyCapturedPromptModelSelection(
         promptRequest.originalModel,
         promptRequest.originalThinkingLevel,
@@ -1960,35 +1936,40 @@ async function finalizeMatchedPromptSuccess(
       errorMessage,
     };
   }
-  const closureFailed = Boolean(finalization.errorMessage)
-    && (!finalization.cleanupSucceeded || !finalization.mergeSucceeded);
-  if (closureFailed) {
-    const mergeFailed = finalization.mergeAttempted && !finalization.mergeSucceeded;
-    // REQ-712/REQ-719: every terminal error termination carrying a parsed final-output
-    // report prints the context-retention notification (report sections, Next-Workflow
-    // command table, `/req-continue` command table, context percentage) before the
-    // intense-red diagnostic, so a closure failure never drops the report printout.
-    notifyContextRetentionReminder(statusController, promptContext);
-    notifyTerminalOrchestrationDiagnostic(
-      promptContext,
-      mergeFailed
-        ? `${finalization.errorMessage}\n${PROMPT_COMMAND_MERGE_FAILURE_ERROR_MESSAGE}`
-        : finalization.errorMessage!,
-      "error",
-    );
+  const finalizationPlan = planMatchedSuccessFinalization(finalization);
+  for (const notification of finalizationPlan.preTransitionNotifications) {
+    if (notification.kind === "retention_reminder") {
+      // REQ-712/REQ-719: every terminal error termination carrying a parsed final-output
+      // report prints the context-retention notification (report sections, Next-Workflow
+      // command table, `/req-continue` command table, context percentage) before the
+      // intense-red diagnostic, so a closure failure never drops the report printout.
+      notifyContextRetentionReminder(
+        statusController,
+        promptContext,
+        notification.captureMessage,
+        notification.terminalDiagnostic,
+      );
+    } else {
+      notifyTerminalOrchestrationDiagnostic(
+        promptContext,
+        notification.message,
+        notification.level,
+      );
+    }
   }
   clearPendingPromptFinalization(statusController.state);
   statusController.state.pendingPromptRequest = undefined;
   statusController.state.activeRunBelongsToPrompt = false;
   clearPersistedPromptCommandFinalizationSnapshot();
-  if (closureFailed) {
+  statusController.state.activePromptRequest = finalizationPlan.retainActivePromptRequest
+    ? promptRequest
+    : undefined;
+  if (finalizationPlan.terminalWorkflowState === "error") {
     // REQ-209/REQ-229: retain recoverable activePromptRequest identity and park in `error`
     // so subsequent `/req-wtd` recovery keeps the exact original/execution session and worktree facts.
-    statusController.state.activePromptRequest = promptRequest;
     parkPromptOrchestrationError(statusController, promptRequest, promptContext);
     return;
   }
-  statusController.state.activePromptRequest = undefined;
   if (debugConfig) {
     transitionPromptWorkflowState(
       statusController,
@@ -1996,25 +1977,21 @@ async function finalizeMatchedPromptSuccess(
       promptRequest.basePath,
       debugConfig,
       promptRequest.promptName,
-      "done",
+      finalizationPlan.terminalWorkflowState,
     );
   } else {
-    setPiUsereqWorkflowState(statusController, "done", promptContext);
+    setPiUsereqWorkflowState(statusController, finalizationPlan.terminalWorkflowState, promptContext);
   }
   // REQ-292/REQ-712/REQ-719: the stash-restoration warning rides inside the retention
   // notification as its last intense-red line; emitting it as a second back-to-back info
   // notification would collapse (replace) the report printout in the pi CLI status line
   // and hide the agent final-output report from the user.
-  if (!finalization.errorMessage) {
+  for (const notification of finalizationPlan.postTransitionNotifications) {
     notifyContextRetentionReminder(
       statusController,
       promptContext,
-      true,
-      finalization.warningMessage
-        && finalization.cleanupSucceeded
-        && finalization.mergeSucceeded
-        ? finalization.warningMessage
-        : undefined,
+      notification.captureMessage,
+      notification.terminalDiagnostic,
     );
   }
 }
@@ -2103,7 +2080,6 @@ function buildAgentFinalOutputInspectionText(event: unknown): string {
   return "";
 }
 
-const MAX_JSON_REPAIR_FOLLOW_UP_ATTEMPTS = 1;
 const promptJsonRepairAttempts = new Map<string, number>();
 
 /**
@@ -2131,23 +2107,11 @@ function clearPromptJsonRepairAttempt(request?: PiUsereqPromptRequest): void {
 }
 
 /**
- * @brief Builds the single-turn follow-up prompt instructing the model to re-emit a valid final-output JSON object.
- * @param[in] parseResult {AgentFinalOutputParse} Failed final-output parse result.
- * @return {string} Concise repair instruction message.
- * @satisfies REQ-974
- */
-function buildJsonRepairFollowUpMessage(parseResult: AgentFinalOutputParse): string {
-  const diagnostic = parseResult.ok ? "invalid final-output JSON" : parseResult.errorMessage;
-  return [
-    `Your previous final response failed final-output JSON validation: ${diagnostic}`,
-    "Do NOT re-run work that is already committed. Call `req-result-json-validator` on your corrected payload, then emit ONLY one valid JSON object with mandatory fields `result` (\"ok\" or \"error\"), `summary` (string, <= 1010 chars), and `next_commands` (array of `{command, text}` objects).",
-  ].join("\n");
-}
-
-/**
  * @brief Attempts to queue at most one bounded JSON-repair follow-up turn for an invalid completed run.
  * @param[in] pi {ExtensionAPI} Active extension API instance.
  * @param[in] request {PiUsereqPromptRequest} Active prompt request.
+ * @param[in] outcome {PiNotifyOutcome} Classified outcome of the ended run.
+ * @param[in] statusMarker {PromptCommandStatusMarker} Inspected merge gate of the ended run.
  * @param[in] parseResult {AgentFinalOutputParse} Failed final-output parse result.
  * @return {boolean} `true` when one follow-up repair message was dispatched; `false` otherwise.
  * @satisfies REQ-974
@@ -2155,14 +2119,21 @@ function buildJsonRepairFollowUpMessage(parseResult: AgentFinalOutputParse): str
 function maybeDispatchJsonRepairFollowUp(
   pi: ExtensionAPI,
   request: PiUsereqPromptRequest,
+  outcome: PiNotifyOutcome,
+  statusMarker: PromptCommandStatusMarker,
   parseResult: AgentFinalOutputParse,
 ): boolean {
   const key = buildPromptJsonRepairKey(request);
   const attempts = promptJsonRepairAttempts.get(key) ?? 0;
-  if (attempts >= MAX_JSON_REPAIR_FOLLOW_UP_ATTEMPTS) {
-    return false;
-  }
-  if (typeof pi.sendUserMessage !== "function") {
+  if (
+    !isPromptJsonRepairEligible({
+      outcome,
+      statusMarker,
+      priorAttempts: attempts,
+      maxAttempts: MAX_JSON_REPAIR_FOLLOW_UP_ATTEMPTS,
+      hasSendUserMessage: typeof pi.sendUserMessage === "function",
+    })
+  ) {
     return false;
   }
   promptJsonRepairAttempts.set(key, attempts + 1);
@@ -2361,12 +2332,17 @@ async function handleExtensionStatusEvent(
     const completionRunBelongsToPrompt = statusController.state.activeRunBelongsToPrompt;
     // REQ-881: the terminal agent event is `agent_settled` on hosts emitting it, so every
     // `agent_end` of an active prompt orchestration, worktree-backed or not, is a non-terminal
-    // candidate. In-flight pi CLI errors the host retries or recovers (provider connection
-    // failures, agent-recovered errors) therefore keep the workflow `running` without
-    // prompt-end effects, error parks, or ownership resets (REQ-461/REQ-462/REQ-464/REQ-883).
-    const deferTerminalOutcomeToSettle = completionPromptRequest !== undefined
+    // candidate. Probe host support lazily only when an active prompt request exists.
+    const agentSettledEventSupported = completionPromptRequest !== undefined
       && isPiAgentSettledEventSupported(statusController, pi);
-    if (statusController.config && !deferTerminalOutcomeToSettle) {
+    const agentEndRouting = planAgentEndRouting({
+      hasConfig: statusController.config !== undefined,
+      hasActivePromptRequest: completionPromptRequest !== undefined,
+      activeRunBelongsToPrompt: completionRunBelongsToPrompt,
+      agentSettledEventSupported,
+      hasEndedOrchestrationElapsedMs: statusController.state.endedOrchestrationElapsedMs !== undefined,
+    });
+    if (agentEndRouting.dispatchImmediateNotifyEffects && statusController.config) {
       // Terminal `agent_end` on legacy hosts, or an unassociated run: prompt-end effects are
       // gated on post-update run association, not on UI-timer presence: `updateExtensionStatus(...)`
       // resolves the ended run's own duration (recovering the process-scoped run record when the
@@ -2376,14 +2352,13 @@ async function handleExtensionStatusEvent(
       // events (never-started pending requests, duplicate deliveries, error-retained worktree
       // requests) stay silent for command-notify and Pushover while their outcome-gated sound
       // effects still run.
-      const livePromptEndRequest = statusController.state.activePromptRequest;
-      const liveNotifyRequest = livePromptEndRequest !== undefined
-        && statusController.state.activeRunBelongsToPrompt
+      const liveNotifyRequest = agentEndRouting.includePromptRequestInImmediateNotify
+        && completionPromptRequest !== undefined
         && statusController.state.endedOrchestrationElapsedMs !== undefined
         ? {
-            promptName: livePromptEndRequest.promptName,
-            promptArgs: livePromptEndRequest.promptArgs,
-            basePath: livePromptEndRequest.basePath,
+            promptName: completionPromptRequest.promptName,
+            promptArgs: completionPromptRequest.promptArgs,
+            basePath: completionPromptRequest.basePath,
             completionTimeMs: statusController.state.endedOrchestrationElapsedMs,
             agentOutput: agentEndOutputText,
           }
@@ -2397,7 +2372,7 @@ async function handleExtensionStatusEvent(
         liveNotifyRequest,
       );
     }
-    if (completionPromptRequest !== undefined && completionRunBelongsToPrompt) {
+    if (agentEndRouting.processPromptClosure && completionPromptRequest !== undefined) {
       const debugConfig = statusController.config;
       const outcome = classifyPromptCommandOutcome(
         event as { messages: AgentEndEvent["messages"] },
@@ -2411,12 +2386,20 @@ async function handleExtensionStatusEvent(
         statusMarker,
         agentEndOutputText,
       );
-      const dispatchedJsonRepair = outcome === "completed"
-        && statusMarker === "invalid"
-        && maybeDispatchJsonRepairFollowUp(pi, completionPromptRequest, finalOutputParse);
-      const shouldFinalizeMatchedSuccess = outcome === "completed"
-        && completionPromptRequest.worktreeDir !== undefined
-        && statusMarker === "ok";
+      const dispatchedJsonRepair = maybeDispatchJsonRepairFollowUp(
+        pi,
+        completionPromptRequest,
+        outcome,
+        statusMarker,
+        finalOutputParse,
+      );
+      const closureDecision = resolveAgentEndClosureAction({
+        outcome,
+        statusMarker,
+        worktreeBacked: completionPromptRequest.worktreeDir !== undefined,
+        deferTerminalOutcomeToSettle: agentEndRouting.deferTerminalOutcomeToSettle,
+        dispatchedJsonRepair,
+      });
       if (debugConfig) {
         logPromptWorkflowEvent(
           completionPromptRequest.basePath,
@@ -2430,21 +2413,21 @@ async function handleExtensionStatusEvent(
             status_marker: statusMarker,
           },
           {
-            should_finalize_matched_success: shouldFinalizeMatchedSuccess,
+            should_finalize_matched_success: closureDecision.shouldFinalizeMatchedSuccess,
             dispatched_json_repair: dispatchedJsonRepair,
             worktree_dir: completionPromptRequest.worktreeDir,
             event_context_has_switch_session: typeof (ctx as ExtensionCommandContext).switchSession === "function",
           },
         );
       }
-      if (deferTerminalOutcomeToSettle) {
+      if (closureDecision.action.kind === "record_candidate") {
         // `agent_end` is not a final-idle signal on `agent_settled` hosts: retries, overflow
         // compaction recovery, and queued work (including the bounded JSON-repair follow-up)
         // start another agent run after it while the same prompt orchestration stays in flight.
         // Always record the latest candidate so settlement still finalizes safely if no follow-up
         // run executes.
         recordPromptTerminalCandidate(statusController, completionPromptRequest, terminalCandidate);
-      } else if (!dispatchedJsonRepair) {
+      } else if (closureDecision.action.kind === "finalize_immediately") {
         // Legacy hosts never emit `agent_settled`, so no idle-waiting `switchSession` deadlock
         // exists; this `agent_end` is the terminal agent event (REQ-465) and finalizes directly
         // unless one bounded JSON-repair follow-up turn was just queued (REQ-974).
@@ -2454,7 +2437,7 @@ async function handleExtensionStatusEvent(
           completionPromptRequest,
           ctx,
           terminalCandidate,
-          false,
+          closureDecision.action.transitionThroughMerging,
         );
       }
     }
@@ -2466,40 +2449,50 @@ async function handleExtensionStatusEvent(
     // never adopts unassociated plain-session runs; the in-memory ownership flag is therefore
     // intentionally not consulted here, so the `agent_settled` rebind recovery (fresh runtime,
     // flag consumed at the originating `agent_end`) still restores the persisted candidate.
-    if (settledPromptRequest !== undefined) {
+    const inMemoryCandidate = settledPromptRequest !== undefined
+      ? readPendingPromptTerminalCandidate(statusController.state)
+      : undefined;
+    const persistedCandidate = settledPromptRequest !== undefined && inMemoryCandidate === undefined
+      ? readPersistedPromptCommandFinalizationSnapshot(settledPromptRequest.executionSessionFile)
+      : undefined;
+    const settledDecision = planAgentSettledRouting({
+      hasActivePromptRequest: settledPromptRequest !== undefined,
+      inMemoryCandidate,
+      persistedCandidate,
+      settledEvent: event,
+    });
+    if (settledPromptRequest !== undefined && settledDecision.kind === "finalize") {
       // Rebind recovery: `agent_settled` carries no messages payload, so one extension rebind
       // between the latest `agent_end` and settlement leaves the restored controller without the
       // in-memory `pendingFinalization*` facts. Adopt the process-scoped candidate recorded at
       // that `agent_end` when its execution-session identity matches the restored active prompt
       // request, so settlement still determines the terminal outcome instead of leaving the
       // orchestration `running` forever.
-      adoptPersistedPromptFinalizationSnapshot(statusController, settledPromptRequest);
-      const settledCandidate = readPendingPromptTerminalCandidate(statusController.state);
-      if (settledCandidate !== undefined) {
-        // `agent_settled` is the terminal agent event (REQ-881): the pi host emits it only after
-        // retries, overflow compaction recovery, and queued work stopped starting new agent runs,
-        // so the recorded final-run candidate is now terminal for the whole prompt orchestration.
-        // pi's `aborted` flag reclassifies the run first (REQ-884), the prompt-end effects
-        // dispatch exactly once from the candidate (REQ-883), and the closure consumes the
-        // candidate exactly once through `finalizePromptOrchestration(...)`.
-        const settledOutcome = resolveSettledPromptOutcome(settledCandidate.outcome, event);
+      if (settledDecision.adoptedPersistedCandidate) {
+        adoptPersistedPromptFinalizationSnapshot(statusController, settledPromptRequest);
+      }
+      // `agent_settled` is the terminal agent event (REQ-881): the pi host emits it only after
+      // retries, overflow compaction recovery, and queued work stopped starting new agent runs,
+      // so the recorded final-run candidate is now terminal for the whole prompt orchestration.
+      // pi's `aborted` flag reclassifies the run first (REQ-884), the prompt-end effects
+      // dispatch exactly once from the candidate (REQ-883), and the closure consumes the
+      // candidate exactly once through `finalizePromptOrchestration(...)`.
+      if (settledDecision.dispatchPromptEndEffects) {
         dispatchPromptEndEffectsForCandidate(
           statusController,
           settledPromptRequest,
-          settledOutcome,
-          settledCandidate.outputText,
-        );
-        await finalizePromptOrchestration(
-          pi,
-          statusController,
-          settledPromptRequest,
-          ctx,
-          settledOutcome === settledCandidate.outcome
-            ? settledCandidate
-            : { ...settledCandidate, outcome: settledOutcome },
-          true,
+          settledDecision.settledOutcome,
+          settledDecision.candidate.outputText,
         );
       }
+      await finalizePromptOrchestration(
+        pi,
+        statusController,
+        settledPromptRequest,
+        ctx,
+        settledDecision.candidate,
+        settledDecision.transitionThroughMerging,
+      );
     }
   }
   if (hookName === "session_shutdown") {
