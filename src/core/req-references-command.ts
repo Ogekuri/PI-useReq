@@ -236,6 +236,14 @@ export function executeReqReferencesCommandExecution(
     throw new ReqError(`ERROR: Unable to read the regenerated REFERENCES.md document at ${plan.referencesPath}.`, 1);
   }
   const referencesChanged = regeneratedReferencesContent !== previousReferencesContent;
+  if (config.AUTO_GIT_COMMIT === "disable") {
+    return {
+      referencesPath: plan.referencesPath,
+      referencesChanged,
+      commitMessage: plan.commitMessage,
+      commitCreated: false,
+    };
+  }
   const addTargetPath = getGitAddTargetPath(plan.gitPath, plan.referencesPath);
   const addResult = runCapture(["git", "add", "--", addTargetPath], plan.gitPath);
   if (addResult.error || addResult.status !== 0) {

@@ -269,6 +269,8 @@ export interface PromptTerminalCandidate {
 export interface PersistedPromptCommandFinalizationSnapshot extends PromptTerminalCandidate {
   /** Execution-session file whose active prompt run owns the recorded terminal facts. */
   executionSessionFile: string;
+  /** Unique run identifier binding the terminal snapshot to one specific prompt execution. */
+  runId?: string;
 }
 
 /**
@@ -385,4 +387,173 @@ export function readPersistedPromptCommandRuntimeApi(): PersistedPromptCommandRu
     __piUsereqPromptCommandRuntimeApi?: PersistedPromptCommandRuntimeApi | undefined;
   };
   return globalState[PI_USEREQ_PROMPT_COMMAND_RUNTIME_API_KEY];
+}
+
+const PI_USEREQ_JSON_REPAIR_ATTEMPTS_KEY = "__piUsereqPromptJsonRepairAttempts";
+
+function getPromptJsonRepairAttemptsStore(): Map<string, number> {
+  const globalState = globalThis as typeof globalThis & {
+    __piUsereqPromptJsonRepairAttempts?: Map<string, number>;
+  };
+  globalState[PI_USEREQ_JSON_REPAIR_ATTEMPTS_KEY] ??= new Map<string, number>();
+  return globalState[PI_USEREQ_JSON_REPAIR_ATTEMPTS_KEY]!;
+}
+
+/**
+ * @brief Reads the process-scoped automatic JSON-repair attempt count for one prompt run key.
+ * @details Persists on `globalThis` so bounded repair limits survive extension rebinds. Runtime is O(1).
+ * @param[in] key {string} Stable execution-run key.
+ * @return {number} Recorded repair attempts (`0` when absent).
+ * @satisfies REQ-974
+ */
+export function readPromptJsonRepairAttempts(key: string): number {
+  return getPromptJsonRepairAttemptsStore().get(key) ?? 0;
+}
+
+/**
+ * @brief Increments and returns the process-scoped JSON-repair attempt count for one prompt run key.
+ * @details Persists on `globalThis` so bounded repair limits survive extension rebinds. Runtime is O(1).
+ * @param[in] key {string} Stable execution-run key.
+ * @return {number} Updated repair attempt count.
+ * @satisfies REQ-974
+ */
+export function incrementPromptJsonRepairAttempts(key: string): number {
+  const store = getPromptJsonRepairAttemptsStore();
+  const next = (store.get(key) ?? 0) + 1;
+  store.set(key, next);
+  return next;
+}
+
+/**
+ * @brief Clears process-scoped automatic JSON-repair attempt tracking for one key or all keys.
+ * @param[in] key {string | undefined} Specific run key to clear, or undefined to clear all entries.
+ * @return {void} No return value.
+ * @satisfies REQ-974
+ */
+export function clearPromptJsonRepairAttempts(key?: string): void {
+  const store = getPromptJsonRepairAttemptsStore();
+  if (key === undefined) {
+    store.clear();
+    return;
+  }
+  store.delete(key);
+}
+
+/**
+ * @brief Tracks reusable LLM prompt-context provenance decoupled from native-command `done` workflow state.
+ * @details Records the canonical project path, session identity, prompt profile, docs configuration key, SHA-256 docs content fingerprint, and session compaction count so `continue` flows re-inject changed docs or fall back to `new` after native commands, renumbering, external same-length edits, session switches, or compaction.
+ * @satisfies REQ-329, REQ-649, REQ-652
+ */
+export interface ReusablePromptContextState {
+  hasReusablePromptContext: boolean;
+  projectPath: string;
+  sessionId: string;
+  profile: string;
+  docsConfigKey: string;
+  docsFingerprint: Record<string, string>;
+  compactionCount: number;
+}
+
+const PI_USEREQ_REUSABLE_PROMPT_CONTEXT_KEY = "__piUsereqReusablePromptContextState";
+
+/**
+ * @brief Reads the process-scoped reusable LLM prompt context state.
+ * @return {ReusablePromptContextState | undefined} Detached snapshot or `undefined` when no reusable prompt context exists.
+ * @satisfies REQ-649, REQ-652
+ */
+export function readReusablePromptContextState(): ReusablePromptContextState | undefined {
+  const globalState = globalThis as typeof globalThis & {
+    __piUsereqReusablePromptContextState?: ReusablePromptContextState | undefined;
+  };
+  const current = globalState[PI_USEREQ_REUSABLE_PROMPT_CONTEXT_KEY];
+  if (current === undefined) {
+    return undefined;
+  }
+  return {
+    ...current,
+    docsFingerprint: { ...current.docsFingerprint },
+  };
+}
+
+/**
+ * @brief Persists the reusable LLM prompt context state after an actual LLM prompt execution.
+ * @param[in] state {ReusablePromptContextState} Bound prompt context metadata and doc content hashes.
+ * @return {void} No return value.
+ * @satisfies REQ-649, REQ-652
+ */
+export function writeReusablePromptContextState(state: ReusablePromptContextState): void {
+  const globalState = globalThis as typeof globalThis & {
+    __piUsereqReusablePromptContextState?: ReusablePromptContextState | undefined;
+  };
+  globalState[PI_USEREQ_REUSABLE_PROMPT_CONTEXT_KEY] = {
+    ...state,
+    projectPath: path.resolve(state.projectPath),
+    docsFingerprint: { ...state.docsFingerprint },
+  };
+}
+
+/**
+ * @brief Clears the process-scoped reusable LLM prompt context state.
+ * @details Called on `startup|reload|new` boundaries, `/req-wtd`, compaction, or recovery so the next prompt command starts cleanly as `new`.
+ * @return {void} No return value.
+ * @satisfies REQ-649, REQ-652
+ */
+export function clearReusablePromptContextState(): void {
+  const globalState = globalThis as typeof globalThis & {
+    __piUsereqReusablePromptContextState?: ReusablePromptContextState | undefined;
+  };
+  globalState[PI_USEREQ_REUSABLE_PROMPT_CONTEXT_KEY] = undefined;
+}
+
+const PI_USEREQ_CONSUMED_TERMINAL_RUNS_KEY = "__piUsereqConsumedTerminalRunIds";
+const MAX_CONSUMED_TERMINAL_RUN_IDS = 128;
+
+function getConsumedTerminalRunIdsStore(): Set<string> {
+  const globalState = globalThis as typeof globalThis & {
+    __piUsereqConsumedTerminalRunIds?: Set<string>;
+  };
+  globalState[PI_USEREQ_CONSUMED_TERMINAL_RUNS_KEY] ??= new Set<string>();
+  return globalState[PI_USEREQ_CONSUMED_TERMINAL_RUNS_KEY]!;
+}
+
+/**
+ * @brief Checks whether a prompt execution runId has already consumed its terminal lifecycle event.
+ * @param[in] runId {string | undefined} Unique prompt run identifier.
+ * @return {boolean} `true` when already finalized/consumed; `false` otherwise.
+ * @satisfies REQ-948
+ */
+export function hasConsumedTerminalRun(runId: string | undefined): boolean {
+  if (typeof runId !== "string" || runId.length === 0) {
+    return false;
+  }
+  return getConsumedTerminalRunIdsStore().has(runId);
+}
+
+/**
+ * @brief Marks a prompt execution runId as terminally consumed across extension rebinds.
+ * @param[in] runId {string | undefined} Unique prompt run identifier.
+ * @return {void} No return value.
+ * @satisfies REQ-948
+ */
+export function markTerminalRunConsumed(runId: string | undefined): void {
+  if (typeof runId !== "string" || runId.length === 0) {
+    return;
+  }
+  const store = getConsumedTerminalRunIdsStore();
+  if (store.size >= MAX_CONSUMED_TERMINAL_RUN_IDS) {
+    const oldest = store.values().next().value;
+    if (oldest !== undefined) {
+      store.delete(oldest);
+    }
+  }
+  store.add(runId);
+}
+
+/**
+ * @brief Clears consumed terminal run tracking (used at startup/reload reset and tests).
+ * @return {void} No return value.
+ * @satisfies REQ-948
+ */
+export function clearConsumedTerminalRuns(): void {
+  getConsumedTerminalRunIdsStore().clear();
 }

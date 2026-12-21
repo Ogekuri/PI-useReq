@@ -26,6 +26,7 @@ export interface ParsedSrsRequirement {
   section: string;
   line: number;
   rawLine: string;
+  tombstoned?: boolean;
 }
 
 /**
@@ -34,12 +35,14 @@ export interface ParsedSrsRequirement {
  */
 export interface ParsedSrsDocument {
   requirements: ParsedSrsRequirement[];
+  activeRequirements: ParsedSrsRequirement[];
   byId: Map<string, ParsedSrsRequirement>;
   duplicateIds: Array<{ id: string; lines: number[] }>;
   nextIdsByPrefix: Record<string, string>;
 }
 
 const REQUIREMENT_BULLET_PATTERN = /^[ \t]*-[ \t]+\*\*([A-Z]{2,6}(?:-[A-Z]{2,6})*)-(\d+)\*\*:[ \t]*(.*)$/;
+const TOMBSTONED_BULLET_PATTERN = /^[ \t]*-[ \t]+\*\*([A-Z]{2,6}(?:-[A-Z]{2,6})*)-(\d+)\*\*[ \t]+\[(?:REMOVED|DEPRECATED)\]:[ \t]*(.*)$/i;
 const MALFORMED_BULLET_ID_PATTERN = /^[ \t]*-[ \t]+\*\*([A-Za-z0-9_-]+)\*\*:/;
 const RFC2119_KEYWORD_PATTERN = /\b(?:MUST NOT|SHOULD NOT|MUST|SHOULD|MAY)\b/;
 const FORBIDDEN_SHALL_PATTERN = /\bshall\b/i;
@@ -115,7 +118,8 @@ export function parseSrsDocument(content: string): ParsedSrsDocument {
       continue;
     }
 
-    const reqMatch = rawLine.match(REQUIREMENT_BULLET_PATTERN);
+    const tombMatch = rawLine.match(TOMBSTONED_BULLET_PATTERN);
+    const reqMatch = tombMatch ?? rawLine.match(REQUIREMENT_BULLET_PATTERN);
     if (!reqMatch) {
       continue;
     }
@@ -124,15 +128,18 @@ export function parseSrsDocument(content: string): ParsedSrsDocument {
     const id = `${prefix}-${numStr}`;
     const num = Number.parseInt(numStr, 10);
     const width = Math.max(3, numStr.length);
+    const rawText = (reqMatch[3] ?? "").trim();
+    const tombstoned = tombMatch !== null || /^\[(?:REMOVED|DEPRECATED)\]/i.test(rawText);
     const entry: ParsedSrsRequirement = {
       id,
       prefix,
       number: num,
       width,
-      text: (reqMatch[3] ?? "").trim(),
+      text: rawText,
       section: currentSection,
       line: lineNum,
       rawLine,
+      tombstoned,
     };
     requirements.push(entry);
     if (!byId.has(id)) {
@@ -161,7 +168,8 @@ export function parseSrsDocument(content: string): ParsedSrsDocument {
     nextIdsByPrefix[prefix] = `${prefix}-${String(info.maxNum + 1).padStart(info.width, "0")}`;
   }
 
-  return { requirements, byId, duplicateIds, nextIdsByPrefix };
+  const activeRequirements = requirements.filter((req) => !req.tombstoned);
+  return { requirements, activeRequirements, byId, duplicateIds, nextIdsByPrefix };
 }
 
 /**
@@ -375,7 +383,10 @@ export function runSrsTrace(
     throw new ReqError(`Error: REQUIREMENTS.md not found at ${srsPath}.`, 1);
   }
   const parsed = parseSrsDocument(fs.readFileSync(srsPath, "utf8"));
-  const srsIdSet = new Set(parsed.byId.keys());
+  if (parsed.activeRequirements.length === 0) {
+    throw new ReqError(`Error: REQUIREMENTS.md at ${srsPath} contains 0 active requirements.`, 1);
+  }
+  const srsIdSet = new Set(parsed.activeRequirements.map((req) => req.id));
 
   const srcFiles = collectSourceFiles(effectiveConfig["src-dir"], base);
   const srcEntries = collectSourceSymbolTraceability(srcFiles, base, { failOnReadError: true });
@@ -498,7 +509,7 @@ export function runSrsTrace(
   } else if (mode === "full") {
     out.push("| Requirement | Source Symbols | Test Files |");
     out.push("|---|---|---|");
-    for (const req of parsed.requirements) {
+    for (const req of parsed.activeRequirements) {
       out.push(`| \`${req.id}\` | ${(reqToSrc.get(req.id) ?? []).join(", ") || "—"} | ${(reqToTests.get(req.id) ?? []).join(", ") || "—"} |`);
     }
   } else {
@@ -539,6 +550,9 @@ export function runSrsLint(projectBase: string, config?: UseReqConfig): ToolResu
 
   for (const dup of parsed.duplicateIds) {
     errors.push(`Duplicate requirement ID \`${dup.id}\` at lines ${dup.lines.join(", ")}.`);
+  }
+  if (parsed.activeRequirements.length === 0) {
+    errors.push("Empty SRS: 0 active requirements parsed from REQUIREMENTS.md.");
   }
 
   const lines = content.split(/\r?\n/);
@@ -585,7 +599,7 @@ export function runSrsLint(projectBase: string, config?: UseReqConfig): ToolResu
   }
 
   const definedPrefixes = new Set(parsed.requirements.map((req) => req.prefix));
-  for (const req of parsed.requirements) {
+  for (const req of parsed.activeRequirements) {
     const proseWithoutInlineCode = req.text.replace(/`[^`]*`/g, " ");
     if (FORBIDDEN_SHALL_PATTERN.test(proseWithoutInlineCode)) {
       errors.push(`L${req.line} (${req.id}): Contains forbidden RFC 2119 term "shall".`);
@@ -610,7 +624,7 @@ export function runSrsLint(projectBase: string, config?: UseReqConfig): ToolResu
   const out: string[] = [
     `# SRS Lint Verdict: ${verdict}`,
     `- File: \`${path.relative(base, srsPath).split(path.sep).join("/")}\``,
-    `- Requirements parsed: ${parsed.requirements.length}`,
+    `- Requirements parsed: ${parsed.activeRequirements.length}`,
     `- Errors: ${errors.length}`,
     `- Warnings (>35 words): ${warnings.length}`,
     "",
@@ -656,9 +670,131 @@ export interface RunProjectTestsParams {
  * @return {{ cmd: string; args: string[]; display: string } | undefined} Resolved command vector or `undefined` when undetected.
  * @satisfies REQ-971
  */
+/**
+ * @brief Tokenizes a command string into an argument vector supporting single quotes, double quotes, and backslash escapes.
+ * @details Parses shell-style quoted strings without invoking a shell, rejecting empty commands or unterminated quotes deterministically. Runtime is O(n) in command length.
+ * @param[in] command {string} Raw command string.
+ * @return {string[]} Tokenized argument vector `[cmd, ...args]`.
+ * @throws {ReqError} Throws when the command is empty or contains an unterminated quote.
+ * @satisfies REQ-971
+ */
+export function tokenizeCommandArgs(command: string): string[] {
+  const tokens: string[] = [];
+  let current = "";
+  let inToken = false;
+  let quote: "'" | '"' | undefined;
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]!;
+    if (quote === "'") {
+      if (ch === "'") {
+        quote = undefined;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === "\\") {
+        const next = command[i + 1];
+        if (next === '"' || next === "\\" || next === "$" || next === "`") {
+          current += next;
+          i += 1;
+        } else {
+          current += ch;
+        }
+      } else if (ch === '"') {
+        quote = undefined;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      if (inToken) {
+        tokens.push(current);
+        current = "";
+        inToken = false;
+      }
+      continue;
+    }
+    if (!inToken && (ch === "'" || ch === '"')) {
+      inToken = true;
+      quote = ch;
+      continue;
+    }
+    if (inToken && (ch === "'" || ch === '"') && current.endsWith("=")) {
+      quote = ch;
+      continue;
+    }
+    inToken = true;
+    if (ch === "\\") {
+      const next = command[i + 1];
+      if (next !== undefined) {
+        current += next;
+        i += 1;
+      } else {
+        current += ch;
+      }
+    } else {
+      current += ch;
+    }
+  }
+  if (quote !== undefined) {
+    throw new ReqError(`Error: unterminated ${quote === "'" ? "single" : "double"} quote in test command.`, 1);
+  }
+  if (inToken) {
+    tokens.push(current);
+  }
+  if (tokens.length === 0) {
+    throw new ReqError("Error: test command must not be empty.", 1);
+  }
+  return tokens;
+}
+
+/**
+ * @brief Detects Python `unittest` test files under the configured tests directory when present.
+ * @param[in] projectBase {string} Absolute project base path.
+ * @param[in] testsDirRel {string} Relative tests directory path.
+ * @return {{ hasTestPrefix: boolean; hasTestSuffix: boolean }} Presence flags for `test_*.py` and `*_test.py`.
+ */
+function detectPythonUnittestFiles(
+  projectBase: string,
+  testsDirRel: string,
+): { hasTestPrefix: boolean; hasTestSuffix: boolean } {
+  const testsRoot = path.join(projectBase, testsDirRel);
+  if (!fs.existsSync(testsRoot) || !fs.statSync(testsRoot).isDirectory()) {
+    return { hasTestPrefix: false, hasTestSuffix: false };
+  }
+  let hasTestPrefix = false;
+  let hasTestSuffix = false;
+  const testFiles = collectTestFiles(testsRoot);
+  for (const filePath of testFiles) {
+    const baseName = path.basename(filePath);
+    if (!baseName.endsWith(".py")) {
+      continue;
+    }
+    if (baseName.startsWith("test_")) {
+      hasTestPrefix = true;
+    }
+    if (baseName.endsWith("_test.py")) {
+      hasTestSuffix = true;
+    }
+  }
+  return { hasTestPrefix, hasTestSuffix };
+}
+
+/**
+ * @brief Auto-detects the default unit-test command vector for a project root.
+ * @param[in] projectBase {string} Absolute project base path.
+ * @param[in] pattern {string | undefined} Optional test file or pattern filter.
+ * @param[in] config {UseReqConfig | undefined} Optional project config supplying `tests-dir`.
+ * @return {{ cmd: string; args: string[]; display: string } | undefined} Resolved command vector or `undefined` when undetected.
+ * @satisfies REQ-971
+ */
 function detectDefaultTestCommand(
   projectBase: string,
   pattern?: string,
+  config?: UseReqConfig,
 ): { cmd: string; args: string[]; display: string } | undefined {
   const pkgPath = path.join(projectBase, "package.json");
   if (fs.existsSync(pkgPath) && fs.statSync(pkgPath).isFile()) {
@@ -696,6 +832,19 @@ function detectDefaultTestCommand(
     const args = pattern ? ["-k", pattern] : [];
     return { cmd, args, display: [cmd, ...args].join(" ") };
   }
+  const configuredTestsDir = (config?.["tests-dir"] ?? "tests").replace(/[/\\]+$/, "") || "tests";
+  const unittestFiles = detectPythonUnittestFiles(projectBase, configuredTestsDir);
+  if (unittestFiles.hasTestPrefix || unittestFiles.hasTestSuffix) {
+    const venvPython = path.join(projectBase, ".venv", "bin", "python");
+    const cmd = fs.existsSync(venvPython) ? venvPython : "python3";
+    const defaultGlob = unittestFiles.hasTestPrefix ? "test_*.py" : "*_test.py";
+    const args = pattern
+      ? (pattern.includes("*")
+        ? ["-m", "unittest", "discover", "-s", configuredTestsDir, "-p", pattern]
+        : ["-m", "unittest", pattern])
+      : ["-m", "unittest", "discover", "-s", configuredTestsDir, "-p", defaultGlob];
+    return { cmd, args, display: [cmd, ...args].join(" ") };
+  }
   return undefined;
 }
 
@@ -703,13 +852,15 @@ function detectDefaultTestCommand(
  * @brief Executes `req-test` with finite timeout and bounded output truncation.
  * @param[in] projectBase {string} Absolute project base path.
  * @param[in] params {RunProjectTestsParams} Optional command override, pattern, timeout, and output cap.
+ * @param[in] config {UseReqConfig | undefined} Optional preloaded configuration.
  * @return {ToolResult} Structured markdown test execution report.
- * @throws {ReqError} Throws when no test command can be detected.
+ * @throws {ReqError} Throws when no test command can be detected or command quoting is invalid.
  * @satisfies REQ-971
  */
 export function runProjectTests(
   projectBase: string,
   params: RunProjectTestsParams = {},
+  config?: UseReqConfig,
 ): ToolResult {
   const base = path.resolve(projectBase);
   const timeoutMs = typeof params.timeout_ms === "number" && Number.isFinite(params.timeout_ms) && params.timeout_ms > 0
@@ -723,7 +874,7 @@ export function runProjectTests(
   let spawnResult: ReturnType<typeof spawnSync>;
 
   if (typeof params.command === "string" && params.command.trim() !== "") {
-    const tokens = params.command.trim().split(/\s+/);
+    const tokens = tokenizeCommandArgs(params.command);
     const cmd = tokens[0]!;
     const args = tokens.slice(1);
     if (params.pattern && params.pattern.trim() !== "") {
@@ -737,7 +888,15 @@ export function runProjectTests(
       maxBuffer: 10 * 1024 * 1024,
     });
   } else {
-    const detected = detectDefaultTestCommand(base, params.pattern?.trim() || undefined);
+    let effectiveConfig = config;
+    if (effectiveConfig === undefined) {
+      try {
+        effectiveConfig = loadConfig(base);
+      } catch {
+        effectiveConfig = undefined;
+      }
+    }
+    const detected = detectDefaultTestCommand(base, params.pattern?.trim() || undefined, effectiveConfig);
     if (!detected) {
       throw new ReqError(
         "Error: unable to auto-detect a project test command; supply an explicit `command` parameter.",

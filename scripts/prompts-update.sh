@@ -1,36 +1,22 @@
 #!/usr/bin/env bash
 # @file scripts/prompts-update.sh
-# @brief Updates bundled PI-useReq prompt resources from the latest PI-Prompts release.
-# @details Clones the PI-Prompts repository (master branch), resolves the newest
-#     release ref, and performs a full one-way synchronization of the upstream
-#     `src/instructions`, `src/prompts`, and `src/templates` directories into the
-#     local `src/resources/instructions`, `src/resources/prompts`, and
-#     `src/resources/templates` targets. Full synchronization overwrites every
-#     present file and removes every file that no longer exists upstream by
-#     replacing each target directory with a freshly staged copy. Upstream file
-#     access and modification timestamps are preserved through `cp -p`. Before
-#     any modification, the updater verifies that the repository root is inside
-#     a git work tree, prints the resolved latest PI-Prompts release version
-#     and the stored version read from `src/resources/pi-prompts-version.txt`
-#     (missing or empty files report `unknown`), and applies a deterministic
-#     version gate without user confirmation: synchronization proceeds only
-#     when the stored version is `unknown` or the resolved version is greater
-#     than the stored version under version-sorted comparison, while a
-#     resolved version equal to or older than the stored version terminates
-#     with exit code 0 and no repository modification. After successful
-#     synchronization the resolved version is written into
-#     `src/resources/pi-prompts-version.txt`,
-#     only the synchronized target directories plus the version marker are
-#     staged, and exactly one commit with subject `change(prompts): Update
-#     bundled prompts from <stored> to <resolved> [useReq]` is created on the
-#     current branch; an empty staged diff skips commit creation, and commit
-#     failure aborts with a diagnostic.
-#     Runtime is dominated by one git clone plus one ref checkout and per-file
-#     copies. Side effects include temporary-directory creation, git
-#     subprocesses, one optional GitHub Releases API request, replacement of
-#     the three target resource directories, overwrite of the one version
-#     marker file, and one git staging plus commit operation on the current
-#     branch. No other repository content is modified.
+# @brief Updates bundled PI-useReq prompt resources from the latest published stable PI-Prompts GitHub release.
+# @details Operator-only synchronization tool that acquires an atomic lock,
+#     fails closed on any leftover incomplete transaction marker, clones the
+#     PI-Prompts repository (`master` branch), resolves strictly the latest
+#     published stable GitHub release (`draft === false`, `prerelease === false`,
+#     canonical `vX.Y.Z` tag whose commit is an ancestor of `origin/master` and
+#     matches manifest `promptVersion`), performs strict 3-component numeric
+#     semver comparison (`unknown` only when the version marker is missing or
+#     empty; equal or downgrade exits 0 with a local-drift warning if drift is
+#     detected), runs offline contract verification via
+#     `node scripts/verify-prompts-contract.mjs --source <cloned_dir> --json`
+#     before mutating `src/resources/`, stages `instructions`, `prompts`,
+#     `templates`, `src/resources/pi-prompts-contract.json`, and
+#     `src/resources/pi-prompts-version.txt` outside the target directories,
+#     retains backups until the single verified commit completes, restores
+#     targets and index cleanly on any failure, and commits strictly the
+#     authorized synchronization paths on the current branch.
 # @satisfies DES-022, REQ-379, REQ-380, REQ-381, REQ-382, REQ-383, REQ-384, REQ-396, REQ-397, REQ-398, REQ-399, REQ-751, REQ-752, REQ-753, REQ-754, REQ-755, REQ-756
 
 set -euo pipefail
@@ -43,17 +29,18 @@ PROMPTS_BRANCH="master"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 TARGET_ROOT="${REPO_ROOT}/src/resources"
+VERIFY_CONTRACT_SCRIPT="${PROMPTS_VERIFY_CONTRACT_SCRIPT:-${REPO_ROOT}/scripts/verify-prompts-contract.mjs}"
 
 ## @brief Stores the PI-Prompts version marker path relative to the repository root.
-## @details Read before the update and overwritten with the resolved version after
-##     successful synchronization. The constant is immutable at runtime.
 ## @satisfies REQ-396, REQ-399
 PROMPTS_VERSION_REL="src/resources/pi-prompts-version.txt"
 
+## @brief Stores the synchronized PI-Prompts contract manifest path relative to the repository root.
+## @satisfies REQ-399, REQ-753
+PROMPTS_CONTRACT_REL="src/resources/pi-prompts-contract.json"
+
 ## @brief Stores the ordered `upstream-relative:target-relative` synchronization pairs.
-## @details Each entry maps one upstream repository directory to one bundled
-##     `src/resources` target directory synchronized in declaration order. The
-##     constant is immutable at runtime and costs O(1) per element access.
+## @satisfies REQ-381, REQ-382, REQ-383
 SYNC_SPECS=(
   "src/instructions:src/resources/instructions"
   "src/prompts:src/resources/prompts"
@@ -61,63 +48,103 @@ SYNC_SPECS=(
 )
 
 WORK_DIR=""
-STAGING_DIR=""
+LOCK_DIR=""
+LOCK_ACQUIRED=0
+TX_MARKER=""
+TX_ACTIVE=0
+BACKUP_ROOT=""
+STAGING_ROOT=""
+TARGET_REL_PATHS=(
+  "src/resources/instructions"
+  "src/resources/prompts"
+  "src/resources/templates"
+  "${PROMPTS_CONTRACT_REL}"
+  "${PROMPTS_VERSION_REL}"
+)
 
 ## @brief Writes one progress message to stdout.
-## @details Emits the supplied message fragments joined by single spaces followed
-##     by one newline. Runtime is O(n) in message length. Side effect: writes to
-##     `stdout`.
-## @param[in] ... {string} Progress message fragments.
-## @return {void} No return value.
 log() {
   printf '%s\n' "$*"
 }
 
+## @brief Writes one warning message to stderr without aborting.
+warn() {
+  printf 'WARNING: %s\n' "$*" >&2
+}
+
 ## @brief Aborts the updater with one deterministic diagnostic.
-## @details Writes the supplied diagnostic prefixed with `ERROR: ` to `stderr`
-##     and terminates the process with exit code `1`. Runtime is O(n) in message
-##     length. Side effects include `stderr` output and process exit; the `EXIT`
-##     trap still removes updater temporary directories.
-## @param[in] message {string} Failure diagnostic.
-## @return {never} Never returns.
 fail() {
   printf 'ERROR: %s\n' "$*" >&2
   exit 1
 }
 
-## @brief Removes updater temporary directories.
-## @details Deletes the cloned upstream working tree and any pending staging
-##     directory registered in `WORK_DIR` plus `STAGING_DIR`. Invoked through the
-##     `EXIT` trap on every exit path. Runtime is O(1) plus filesystem removal
-##     cost. Side effects include directory removal.
-## @return {void} No return value.
-cleanup() {
-  if [ -n "${STAGING_DIR}" ]; then
-    rm -rf "${STAGING_DIR}"
+## @brief Restores backed-up transaction targets and git index on mid-transaction failure.
+## @satisfies REQ-399
+rollback_transaction() {
+  local rollback_failed=0
+  local spec target_rel target_abs backup_dir
+  for spec in "${SYNC_SPECS[@]}"; do
+    target_rel="${spec#*:}"
+    target_abs="${REPO_ROOT}/${target_rel}"
+    backup_dir="${BACKUP_ROOT}/${target_rel}"
+    if [ -d "${backup_dir}" ]; then
+      rm -rf "${target_abs}" || rollback_failed=1
+      mkdir -p "$(dirname "${target_abs}")" || rollback_failed=1
+      mv "${backup_dir}" "${target_abs}" || rollback_failed=1
+    elif [ -e "${BACKUP_ROOT}/${target_rel}.absent" ]; then
+      rm -rf "${target_abs}" || rollback_failed=1
+    fi
+  done
+
+  local file_rel file_abs backup_file
+  for file_rel in "${PROMPTS_CONTRACT_REL}" "${PROMPTS_VERSION_REL}"; do
+    file_abs="${REPO_ROOT}/${file_rel}"
+    backup_file="${BACKUP_ROOT}/${file_rel}"
+    if [ -f "${backup_file}" ]; then
+      mkdir -p "$(dirname "${file_abs}")" || rollback_failed=1
+      mv "${backup_file}" "${file_abs}" || rollback_failed=1
+    elif [ -e "${BACKUP_ROOT}/${file_rel}.absent" ]; then
+      rm -f "${file_abs}" || rollback_failed=1
+    fi
+  done
+
+  if ! git -C "${REPO_ROOT}" reset --quiet -- "${TARGET_REL_PATHS[@]}" >/dev/null 2>&1; then
+    rollback_failed=1
   fi
-  if [ -n "${WORK_DIR}" ]; then
-    rm -rf "${WORK_DIR}"
+
+  if [ "${rollback_failed}" -eq 0 ] && [ -n "${TX_MARKER}" ] && [ -f "${TX_MARKER}" ]; then
+    rm -f "${TX_MARKER}" || rollback_failed=1
+  fi
+
+  if [ "${rollback_failed}" -ne 0 ]; then
+    printf 'ERROR: Rollback encountered an error; inspect %s and repository status manually.\n' "${TX_MARKER}" >&2
   fi
 }
 
+## @brief Cleans up temporary directories, rolls back active transactions on error, and releases the lock.
+## @satisfies REQ-399
+cleanup() {
+  local exit_code=$?
+  if [ "${TX_ACTIVE}" -eq 1 ]; then
+    rollback_transaction
+    TX_ACTIVE=0
+  fi
+  if [ -n "${WORK_DIR}" ] && [ -d "${WORK_DIR}" ]; then
+    rm -rf "${WORK_DIR}"
+  fi
+  if [ "${LOCK_ACQUIRED}" -eq 1 ] && [ -n "${LOCK_DIR}" ] && [ -d "${LOCK_DIR}" ]; then
+    rmdir "${LOCK_DIR}" 2>/dev/null || rm -rf "${LOCK_DIR}"
+    LOCK_ACQUIRED=0
+  fi
+  exit "${exit_code}"
+}
+
 ## @brief Verifies that one required external tool is available.
-## @details Probes the executable search path for the requested tool name and
-##     aborts through `fail(...)` when the probe fails. Runtime is O(1) plus one
-##     `PATH` lookup. No external state is mutated.
-## @param[in] tool {string} Executable name to probe.
-## @return {void} No return value.
 require_tool() {
   command -v "$1" >/dev/null 2>&1 || fail "Required tool not found: $1"
 }
 
 ## @brief Reads one stored PI-Prompts version marker file.
-## @details Returns the first line of the marker file with all surrounding
-##     whitespace removed when the file exists and is non-empty; otherwise
-##     returns the literal `unknown` so missing or empty version markers are
-##     handled deterministically. Runtime is O(n) in file size. Side effects are
-##     limited to filesystem reads.
-## @param[in] marker_path {string} Absolute version marker file path.
-## @return {string} Trimmed stored version or `unknown` on `stdout`.
 ## @satisfies REQ-396
 read_version_file() {
   local marker_path="$1"
@@ -131,148 +158,111 @@ read_version_file() {
   printf '%s\n' "${version}"
 }
 
-## @brief Derives the release version from one resolved upstream synchronization ref.
-## @details Strips the `refs/tags/` prefix from a release-tag ref and the
-##     `refs/heads/` prefix from a branch-head ref so the printed version and
-##     the stored version marker share one deterministic release identity.
-##     Runtime is O(n) in ref length. No external state is mutated.
-## @param[in] release_ref {string} Resolved `refs/tags/<tag>` or `refs/heads/<branch>` ref.
-## @return {string} Release version on `stdout`.
-resolve_release_version() {
-  local release_ref="$1"
-  case "${release_ref}" in
-    refs/tags/*)
-      printf '%s\n' "${release_ref#refs/tags/}"
-      ;;
-    refs/heads/*)
-      printf '%s\n' "${release_ref#refs/heads/}"
-      ;;
-    *)
-      printf '%s\n' "${release_ref}"
-      ;;
-  esac
-}
-
-## @brief Decides update eligibility by comparing the stored and resolved versions.
-## @details Returns success when the stored version is `unknown` or the resolved
-##     latest version is strictly greater than the stored version under GNU
-##     `sort -V` ordering, implemented as a strict string-inequality guard
-##     followed by a sortedness check of the two-line `stored` then `latest`
-##     sequence. Performs no I/O mutation. Runtime is O(1) plus one `sort`
-##     subprocess. Invoked only inside `if` conditions, so a failure exit
-##     status never terminates the caller under `set -e`.
-## @pre Both versions are single-line strings without surrounding whitespace.
-## @param[in] stored_version {string} Stored version or `unknown`.
-## @param[in] latest_version {string} Resolved upstream release version.
-## @return {integer} `0` when synchronization is eligible; `1` when the resolved
-##     version is equal to or older than the stored version.
+## @brief Compares stored and resolved 3-component numeric semver versions via Node.
+## @details Emits `upgrade`, `equal`, or `downgrade` on stdout, or exits non-zero
+##     when either version violates canonical 3-component semver (except `unknown`
+##     for `stored_version`).
 ## @satisfies REQ-398, REQ-751
-is_update_eligible() {
+compare_semver_versions() {
   local stored_version="$1"
   local latest_version="$2"
-  if [ "${stored_version}" = "unknown" ]; then
-    return 0
-  fi
-  if [ "${stored_version}" = "${latest_version}" ]; then
-    return 1
-  fi
-  printf '%s\n' "${stored_version}" "${latest_version}" | sort -Vc 2>/dev/null
+  node -e '
+    const [storedRaw, latestRaw] = process.argv.slice(1);
+    const semverRe = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+    const latestMatch = semverRe.exec(latestRaw);
+    if (!latestMatch) {
+      console.error(`Invalid resolved release version (expected vX.Y.Z): ${latestRaw}`);
+      process.exit(2);
+    }
+    if (storedRaw === "unknown") {
+      console.log("upgrade");
+      process.exit(0);
+    }
+    const storedMatch = semverRe.exec(storedRaw);
+    if (!storedMatch) {
+      console.error(`Invalid stored version in marker (expected unknown or vX.Y.Z): ${storedRaw}`);
+      process.exit(2);
+    }
+    const a = storedMatch.slice(1, 4).map(Number);
+    const b = latestMatch.slice(1, 4).map(Number);
+    for (let i = 0; i < 3; i += 1) {
+      if (b[i] > a[i]) {
+        console.log("upgrade");
+        process.exit(0);
+      }
+      if (b[i] < a[i]) {
+        console.log("downgrade");
+        process.exit(0);
+      }
+    }
+    console.log("equal");
+  ' "${stored_version}" "${latest_version}"
 }
 
 ## @brief Verifies that no unrelated pre-existing staged changes exist in the git index.
-## @details Inspects `git diff --cached --name-only -z` and aborts before any
-##     repository mutation or commit whenever any staged path lies outside the
-##     authorized synchronization directories (`SYNC_SPECS`) and version marker
-##     (`PROMPTS_VERSION_REL`), preventing the synchronization commit from
-##     absorbing unrelated index changes. Runtime is dominated by one git
-##     subprocess plus O(n) path checks. No external state is mutated.
-## @return {void} No return value.
-## @throws Exits through `fail(...)` when git index inspection fails or any
-##     unrelated staged path exists.
 ## @satisfies REQ-753
 ensure_no_unrelated_staged_changes() {
   git -C "${REPO_ROOT}" diff --cached --name-only >/dev/null 2>&1 \
     || fail "Unable to inspect pre-existing staged changes in the git index."
 
-  local staged_path spec target_rel allowed
+  local staged_path target_rel allowed
   while IFS= read -r -d '' staged_path; do
     [ -n "${staged_path}" ] || continue
     allowed=0
-    if [ "${staged_path}" = "${PROMPTS_VERSION_REL}" ]; then
-      allowed=1
-    else
-      for spec in "${SYNC_SPECS[@]}"; do
-        target_rel="${spec#*:}"
-        if [ "${staged_path}" = "${target_rel}" ] || [[ "${staged_path}" == "${target_rel}/"* ]]; then
-          allowed=1
-          break
-        fi
-      done
-    fi
+    for target_rel in "${TARGET_REL_PATHS[@]}"; do
+      if [ "${staged_path}" = "${target_rel}" ] || [[ "${staged_path}" == "${target_rel}/"* ]]; then
+        allowed=1
+        break
+      fi
+    done
     if [ "${allowed}" -eq 0 ]; then
       fail "Refusing to update bundled prompts while unrelated staged changes exist in the git index: ${staged_path}"
     fi
   done < <(git -C "${REPO_ROOT}" diff --cached --name-only -z)
 }
 
-## @brief Commits the synchronized bundled prompt resources on the current branch.
-## @details Verifies no unrelated staged changes exist, stages only the
-##     synchronized target directories declared in `SYNC_SPECS` plus the
-##     version marker file, distinguishes empty staged diff from git errors,
-##     skips commit creation with a progress line when the scoped staged diff
-##     is empty, and otherwise creates exactly one scoped commit (`--only`)
-##     with subject `change(prompts): Update bundled prompts from <stored> to
-##     <resolved> [useReq]` on the current branch. Runtime is dominated by git
-##     subprocess execution. Side effects include git index mutation, one git
-##     commit object, and one current-branch head advance; paths outside the
-##     synchronization scope are never staged or committed by this function.
-## @pre `${REPO_ROOT}` is inside a git work tree with a resolvable `HEAD`.
-## @param[in] stored_version {string} Stored version before synchronization.
-## @param[in] latest_version {string} Resolved upstream release version.
-## @return {void} No return value.
-## @throws Exits through `fail(...)` when staging, diff inspection, or commit creation fails.
-## @satisfies REQ-753, REQ-754, REQ-755, REQ-756
-commit_update() {
-  local stored_version="$1"
-  local latest_version="$2"
-
-  ensure_no_unrelated_staged_changes
-
-  local spec target_rel_paths=()
-  for spec in "${SYNC_SPECS[@]}"; do
-    target_rel_paths+=("${spec#*:}")
-  done
-  target_rel_paths+=("${PROMPTS_VERSION_REL}")
-
-  git -C "${REPO_ROOT}" add -A -- "${target_rel_paths[@]}" \
-    || fail "Unable to stage the synchronized prompt resources."
-
-  local diff_rc=0
-  git -C "${REPO_ROOT}" diff --cached --quiet -- "${target_rel_paths[@]}" || diff_rc=$?
-  if [ "${diff_rc}" -eq 0 ]; then
-    log "No synchronized content changed; skipping the prompt-resource commit."
-    return 0
-  elif [ "${diff_rc}" -ne 1 ]; then
-    fail "Unable to inspect staged diff for the synchronized prompt resources (exit ${diff_rc})."
+## @brief Checks for local bundled-resource drift when skipping an equal/downgrade update.
+## @satisfies REQ-751
+warn_if_local_drift() {
+  local repository="$1"
+  local drift_reasons=""
+  local git_status_out=""
+  git_status_out="$(git -C "${REPO_ROOT}" status --porcelain -- "${TARGET_REL_PATHS[@]}" 2>/dev/null || true)"
+  if [ -n "${git_status_out}" ]; then
+    drift_reasons="uncommitted local modifications in src/resources"
   fi
 
-  local commit_subject="change(prompts): Update bundled prompts from ${stored_version} to ${latest_version} [useReq]"
-  git -C "${REPO_ROOT}" commit --quiet --only \
-    -m "${commit_subject}" -- "${target_rel_paths[@]}" \
-    || fail "Unable to commit the synchronized prompt resources."
-  log "Committed: ${commit_subject}"
+  local diff_detected=0
+  local spec source_rel target_rel
+  for spec in "${SYNC_SPECS[@]}"; do
+    source_rel="${spec%%:*}"
+    target_rel="${spec#*:}"
+    if [ ! -d "${REPO_ROOT}/${target_rel}" ] || ! diff -qr "${repository}/${source_rel}" "${REPO_ROOT}/${target_rel}" >/dev/null 2>&1; then
+      diff_detected=1
+      break
+    fi
+  done
+  if [ "${diff_detected}" -eq 0 ] && [ -f "${repository}/pi-prompts-contract.json" ]; then
+    if [ ! -f "${REPO_ROOT}/${PROMPTS_CONTRACT_REL}" ] || ! cmp -s "${repository}/pi-prompts-contract.json" "${REPO_ROOT}/${PROMPTS_CONTRACT_REL}"; then
+      diff_detected=1
+    fi
+  fi
+
+  if [ "${diff_detected}" -eq 1 ]; then
+    if [ -n "${drift_reasons}" ]; then
+      drift_reasons="${drift_reasons}; local bundled resources differ from resolved release"
+    else
+      drift_reasons="local bundled resources differ from resolved release"
+    fi
+  fi
+
+  if [ -n "${drift_reasons}" ]; then
+    warn "Local bundled-resource drift detected (${drift_reasons})."
+  fi
 }
 
 ## @brief Clones the upstream PI-Prompts master branch into one target directory.
-## @details Attempts a quiet, no-checkout clone of `${PROMPTS_BRANCH}` from
-##     `${PROMPTS_REPO_URL_PRIMARY}`, removes the partial destination on failure,
-##     and retries once with `${PROMPTS_REPO_URL_FALLBACK}`. Emits retry
-##     diagnostics to `stderr` so `stdout` returns only the clean resolved
-##     upstream URL. Runtime is dominated by git subprocess execution. Side
-##     effects include destination-directory creation and removal.
-## @param[in] destination {string} Target directory path for the clone.
-## @return {string} Resolved upstream repository URL on stdout.
-## @throws Exits through `fail(...)` when both upstream URLs are unreachable.
+## @satisfies REQ-379
 clone_upstream() {
   local destination="$1"
   rm -rf "${destination}"
@@ -289,125 +279,168 @@ clone_upstream() {
   fail "Unable to clone PI-Prompts from ${PROMPTS_REPO_URL_PRIMARY} or ${PROMPTS_REPO_URL_FALLBACK}."
 }
 
-## @brief Resolves the upstream synchronization ref for the cloned repository.
-## @details Prefers the newest tag reported by the GitHub Releases API when
-##     `curl` is available and that tag exists in the local clone AND is
-##     reachable from `origin/${PROMPTS_BRANCH}`; otherwise selects the newest
-##     version-sorted tag reachable from `origin/${PROMPTS_BRANCH}`; otherwise
-##     falls back to the `${PROMPTS_BRANCH}` head. Emits fallback/ignore
-##     diagnostics to `stderr` so `stdout` returns only the clean resolved ref.
-##     Runtime is dominated by one optional HTTPS request plus git ref
-##     enumeration. No external state is mutated.
-## @param[in] repository {string} Cloned upstream repository path.
-## @return {string} Resolved `refs/tags/<tag>` or `refs/heads/master` ref on stdout.
+## @brief Resolves strictly the published stable GitHub `releases/latest` tag reachable from `origin/master`.
+## @details Parses the GitHub Releases JSON payload with `node` (never regex/sed),
+##     rejects drafts, prereleases, non-canonical tags, missing tags, and any
+##     tag whose commit is not an ancestor of `origin/master`. Never falls back
+##     to loose tags or branch heads.
 ## @satisfies REQ-380
-resolve_release_ref() {
+resolve_stable_release_tag() {
   local repository="$1"
-  local release_tag=""
   local upstream_branch_ref="refs/remotes/origin/${PROMPTS_BRANCH}"
   if ! git -C "${repository}" rev-parse --verify --quiet "${upstream_branch_ref}^{commit}" >/dev/null 2>&1; then
     upstream_branch_ref="refs/heads/${PROMPTS_BRANCH}"
   fi
 
-  if command -v curl >/dev/null 2>&1; then
-    release_tag="$(curl -fsSL --max-time 20 "${PROMPTS_RELEASE_API_URL}" 2>/dev/null \
-      | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
-      | head -n 1 || true)"
-  fi
+  local api_payload=""
+  api_payload="$(curl -fsSL --max-time 20 "${PROMPTS_RELEASE_API_URL}" 2>/dev/null)" \
+    || fail "Unable to fetch latest published GitHub release from ${PROMPTS_RELEASE_API_URL}."
 
-  if [ -n "${release_tag}" ]; then
-    if git -C "${repository}" rev-parse --verify --quiet "refs/tags/${release_tag}^{commit}" >/dev/null 2>&1 \
-      && git -C "${repository}" merge-base --is-ancestor "refs/tags/${release_tag}^{commit}" "${upstream_branch_ref}" 2>/dev/null; then
-      printf 'refs/tags/%s\n' "${release_tag}"
-      return 0
-    fi
-    log "Ignoring GitHub release tag ${release_tag} not reachable from origin/${PROMPTS_BRANCH}." >&2
-  fi
+  local release_tag=""
+  release_tag="$(node -e '
+    const fs = require("node:fs");
+    const raw = fs.readFileSync(0, "utf8");
+    let data;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      console.error("GitHub releases/latest response is not valid JSON.");
+      process.exit(1);
+    }
+    if (!data || typeof data !== "object" || Array.isArray(data)) {
+      console.error("GitHub releases/latest response is not a JSON object.");
+      process.exit(1);
+    }
+    if (data.draft !== false) {
+      console.error("Refusing draft GitHub release (draft must be false).");
+      process.exit(1);
+    }
+    if (data.prerelease !== false) {
+      console.error("Refusing prerelease GitHub release (prerelease must be false).");
+      process.exit(1);
+    }
+    if (typeof data.tag_name !== "string" || !/^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(data.tag_name)) {
+      console.error(`Refusing non-canonical GitHub release tag_name: ${String(data.tag_name)}`);
+      process.exit(1);
+    }
+    console.log(data.tag_name);
+  ' <<< "${api_payload}")" || fail "Failed to validate published stable GitHub release metadata."
 
-  release_tag="$(git -C "${repository}" tag --sort=-v:refname --merged "${upstream_branch_ref}" 2>/dev/null | head -n 1 || true)"
-  if [ -n "${release_tag}" ]; then
-    printf 'refs/tags/%s\n' "${release_tag}"
-    return 0
-  fi
+  git -C "${repository}" rev-parse --verify --quiet "refs/tags/${release_tag}^{commit}" >/dev/null 2>&1 \
+    || fail "Published release tag ${release_tag} does not exist in cloned PI-Prompts repository."
 
-  log "No PI-Prompts release resolvable, falling back to the ${PROMPTS_BRANCH} head." >&2
-  printf 'refs/heads/%s\n' "${PROMPTS_BRANCH}"
+  git -C "${repository}" merge-base --is-ancestor "refs/tags/${release_tag}^{commit}" "${upstream_branch_ref}" 2>/dev/null \
+    || fail "Published release tag ${release_tag} is not an ancestor of origin/${PROMPTS_BRANCH}."
+
+  printf '%s\n' "${release_tag}"
 }
 
-## @brief Fully synchronizes one upstream directory into one target directory.
-## @details Stages every upstream file below `source_dir` into a fresh sibling
-##     staging directory using timestamp-preserving copies, then replaces
-##     `target_dir` with the staged tree through a backup-and-swap sequence so
-##     files removed upstream disappear and existing files are overwritten.
-##     Runtime is dominated by per-file copy cost. Side effects include staging
-##     plus backup directory creation and removal, target-directory replacement,
-##     and one progress line on `stdout`.
-## @param[in] source_dir {string} Absolute upstream source directory path.
-## @param[in] target_dir {string} Absolute bundled target directory path.
-## @return {void} No return value.
-## @throws Exits through `fail(...)` when `source_dir` is not a directory.
-sync_directory() {
+## @brief Verifies manifest `promptVersion` matches the resolved release tag.
+## @satisfies REQ-380
+verify_manifest_matches_tag() {
+  local repository="$1"
+  local release_tag="$2"
+  local manifest_path="${repository}/pi-prompts-contract.json"
+  [ -f "${manifest_path}" ] || fail "Upstream release ${release_tag} is missing pi-prompts-contract.json."
+  [ ! -L "${manifest_path}" ] || fail "Upstream pi-prompts-contract.json must not be a symbolic link."
+
+  node -e '
+    const fs = require("node:fs");
+    const [manifestPath, tagName] = process.argv.slice(1);
+    const parsed = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    if (!parsed || typeof parsed.promptVersion !== "string") {
+      console.error("Manifest pi-prompts-contract.json is missing string promptVersion.");
+      process.exit(1);
+    }
+    const expectedTag = `v${parsed.promptVersion}`;
+    if (expectedTag !== tagName) {
+      console.error(`Manifest promptVersion (${parsed.promptVersion}) does not match release tag (${tagName}).`);
+      process.exit(1);
+    }
+  ' "${manifest_path}" "${release_tag}" || fail "Upstream manifest promptVersion mismatch for tag ${release_tag}."
+}
+
+## @brief Copies one upstream directory into the external staging area preserving timestamps.
+## @satisfies REQ-381, REQ-382, REQ-383, REQ-384
+stage_directory() {
   local source_dir="$1"
-  local target_dir="$2"
+  local staged_dir="$2"
 
   [ -d "${source_dir}" ] || fail "Upstream directory not found: ${source_dir}"
-
-  STAGING_DIR="${target_dir}.staging.$$"
-  rm -rf "${STAGING_DIR}"
-  mkdir -p "${STAGING_DIR}"
+  rm -rf "${staged_dir}"
+  mkdir -p "${staged_dir}"
 
   local relative_path destination parent_dir copied=0
   while IFS= read -r -d '' relative_path; do
     relative_path="${relative_path#./}"
     [ -n "${relative_path}" ] || continue
-    destination="${STAGING_DIR}/${relative_path}"
+    destination="${staged_dir}/${relative_path}"
     parent_dir="$(dirname "${destination}")"
     mkdir -p "${parent_dir}"
     cp -p "${source_dir}/${relative_path}" "${destination}"
     copied=$((copied + 1))
   done < <(cd "${source_dir}" && find . -type f -print0)
 
-  local backup_dir="${target_dir}.backup.$$"
-  rm -rf "${backup_dir}"
-  if [ -d "${target_dir}" ]; then
-    mv "${target_dir}" "${backup_dir}"
-  fi
-  mv "${STAGING_DIR}" "${target_dir}"
-  STAGING_DIR=""
-  rm -rf "${backup_dir}"
-
-  log "Synchronized ${copied} file(s) into ${target_dir#"${REPO_ROOT}"/}"
+  printf '%s\n' "${copied}"
 }
 
-## @brief Executes one full bundled-resource update run.
-## @details Validates required tools, verifies that the repository root is
-##     inside a git work tree, reads the stored PI-Prompts version marker,
-##     allocates the temporary upstream working tree, clones the PI-Prompts
-##     master branch, resolves the newest release ref plus its release version,
-##     prints the resolved plus stored versions, applies the deterministic
-##     version gate without user confirmation and returns unchanged when the
-##     resolved version is not newer than the stored version, checks out the
-##     resolved release ref, synchronizes every ordered pair declared in
-##     `SYNC_SPECS`, writes the resolved version into the version marker file,
-##     and commits the synchronized content on the current branch. Runtime is
-##     dominated by the upstream clone plus the three directory
-##     synchronizations. Side effects include temporary-directory creation and
-##     removal, git subprocesses, one optional GitHub Releases API request,
-##     replacement of the three bundled target directories, overwrite of the
-##     version marker file, and one git staging plus commit operation.
-## @return {void} No return value.
-## @throws Exits through `fail(...)` when any required tool, work-tree probe,
-##     clone, checkout, synchronization, staging, or commit step fails.
-## @satisfies REQ-396, REQ-397, REQ-398, REQ-399, REQ-751, REQ-752, REQ-753, REQ-756
+## @brief Commits the synchronized bundled prompt resources on the current branch.
+## @satisfies REQ-753, REQ-754, REQ-755, REQ-756
+commit_update() {
+  local stored_version="$1"
+  local latest_version="$2"
+
+  ensure_no_unrelated_staged_changes
+
+  git -C "${REPO_ROOT}" add -A -- "${TARGET_REL_PATHS[@]}" \
+    || fail "Unable to stage the synchronized prompt resources."
+
+  local diff_rc=0
+  git -C "${REPO_ROOT}" diff --cached --quiet -- "${TARGET_REL_PATHS[@]}" || diff_rc=$?
+  if [ "${diff_rc}" -eq 0 ]; then
+    log "No synchronized content changed; skipping the prompt-resource commit."
+    return 0
+  elif [ "${diff_rc}" -ne 1 ]; then
+    fail "Unable to inspect staged diff for the synchronized prompt resources (exit ${diff_rc})."
+  fi
+
+  local commit_subject="change(prompts): Update bundled prompts from ${stored_version} to ${latest_version} [useReq]"
+  git -C "${REPO_ROOT}" commit --quiet --only \
+    -m "${commit_subject}" -- "${TARGET_REL_PATHS[@]}" \
+    || fail "Unable to commit the synchronized prompt resources."
+  log "Committed: ${commit_subject}"
+}
+
+## @brief Executes one full operator-only bundled-resource update run.
+## @satisfies DES-022, REQ-379, REQ-380, REQ-381, REQ-382, REQ-383, REQ-384, REQ-396, REQ-397, REQ-398, REQ-399, REQ-751, REQ-752, REQ-753, REQ-754, REQ-755, REQ-756
 main() {
   require_tool git
-  require_tool sort
+  require_tool node
+  require_tool curl
   require_tool find
   require_tool mkdir
   require_tool cp
+  require_tool diff
+  require_tool cmp
 
   [ "$(git -C "${REPO_ROOT}" rev-parse --is-inside-work-tree 2>/dev/null)" = "true" ] \
     || fail "Repository root is not inside a git work tree: ${REPO_ROOT}"
+
+  local git_dir
+  git_dir="$(git -C "${REPO_ROOT}" rev-parse --absolute-git-dir 2>/dev/null)" \
+    || fail "Unable to resolve git directory for ${REPO_ROOT}"
+
+  LOCK_DIR="${git_dir}/prompts-update.lock"
+  TX_MARKER="${git_dir}/prompts-update.tx-in-progress"
+
+  if ! mkdir "${LOCK_DIR}" 2>/dev/null; then
+    fail "Another prompts-update run holds the lock (${LOCK_DIR}). If no update is running, inspect repository status and remove the stale lock directory manually."
+  fi
+  LOCK_ACQUIRED=1
+
+  if [ -e "${TX_MARKER}" ]; then
+    fail "Incomplete previous prompts-update transaction detected (${TX_MARKER}). Inspect git status, reconcile src/resources manually, and remove ${TX_MARKER} before retrying."
+  fi
 
   ensure_no_unrelated_staged_changes
 
@@ -419,39 +452,104 @@ main() {
   WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/prompts-update.XXXXXX")" \
     || fail "Unable to create the temporary working directory."
   local repository="${WORK_DIR}/PI-Prompts"
+  STAGING_ROOT="${WORK_DIR}/staging"
+  BACKUP_ROOT="${WORK_DIR}/backup"
+  mkdir -p "${STAGING_ROOT}" "${BACKUP_ROOT}"
 
   local upstream_url
   upstream_url="$(clone_upstream "${repository}")"
   log "Upstream repository: ${upstream_url}"
 
-  local release_ref
-  release_ref="$(resolve_release_ref "${repository}")"
+  local release_tag
+  release_tag="$(resolve_stable_release_tag "${repository}")"
+  local release_ref="refs/tags/${release_tag}"
+  local release_version="${release_tag}"
 
-  local release_version
-  release_version="$(resolve_release_version "${release_ref}")"
+  git -C "${repository}" checkout --quiet --detach "${release_ref}" \
+    || fail "Unable to check out ${release_ref}."
+
+  verify_manifest_matches_tag "${repository}" "${release_tag}"
 
   log "Latest PI-Prompts release : ${release_version}"
   log "Stored version (${PROMPTS_VERSION_REL}): ${prompts_version}"
 
-  if ! is_update_eligible "${prompts_version}" "${release_version}"; then
+  local cmp_result=""
+  cmp_result="$(compare_semver_versions "${prompts_version}" "${release_version}")" \
+    || fail "Unable to compare stored version (${prompts_version}) with resolved release (${release_version})."
+
+  if [ "${cmp_result}" != "upgrade" ]; then
+    warn_if_local_drift "${repository}"
     log "Resolved version ${release_version} is not newer than the stored version ${prompts_version}; no synchronization performed."
     return 0
   fi
 
-  git -C "${repository}" checkout --quiet --detach "${release_ref}" \
-    || fail "Unable to check out ${release_ref}."
+  [ -f "${VERIFY_CONTRACT_SCRIPT}" ] \
+    || fail "Contract verification script not found: ${VERIFY_CONTRACT_SCRIPT}"
+
+  local verify_output=""
+  if ! verify_output="$(node "${VERIFY_CONTRACT_SCRIPT}" --source "${repository}" --json 2>&1)"; then
+    fail "Offline contract verification failed for ${release_tag}: ${verify_output}"
+  fi
+  log "Verified upstream contract manifest for ${release_tag}."
+
   log "Synchronizing from ref: ${release_ref}"
 
-  local spec source_rel target_rel
+  # Stage all 3 directories + contract manifest + version marker OUTSIDE src/resources/
+  local spec source_rel target_rel copied_counts=()
   for spec in "${SYNC_SPECS[@]}"; do
     source_rel="${spec%%:*}"
     target_rel="${spec#*:}"
-    sync_directory "${repository}/${source_rel}" "${REPO_ROOT}/${target_rel}"
+    local count
+    count="$(stage_directory "${repository}/${source_rel}" "${STAGING_ROOT}/${target_rel}")"
+    copied_counts+=("${target_rel}:${count}")
+  done
+  mkdir -p "$(dirname "${STAGING_ROOT}/${PROMPTS_CONTRACT_REL}")"
+  cp -p "${repository}/pi-prompts-contract.json" "${STAGING_ROOT}/${PROMPTS_CONTRACT_REL}"
+  printf '%s\n' "${release_version}" > "${STAGING_ROOT}/${PROMPTS_VERSION_REL}"
+
+  # Begin atomic transaction: record marker, move current targets to backup, install staged copies
+  printf 'started=%s\nfrom=%s\nto=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${prompts_version}" "${release_version}" > "${TX_MARKER}"
+  TX_ACTIVE=1
+
+  local target_abs backup_dir
+  for spec in "${SYNC_SPECS[@]}"; do
+    target_rel="${spec#*:}"
+    target_abs="${REPO_ROOT}/${target_rel}"
+    backup_dir="${BACKUP_ROOT}/${target_rel}"
+    mkdir -p "$(dirname "${backup_dir}")"
+    if [ -d "${target_abs}" ]; then
+      mv "${target_abs}" "${backup_dir}"
+    else
+      : > "${BACKUP_ROOT}/${target_rel}.absent"
+    fi
+    mkdir -p "$(dirname "${target_abs}")"
+    mv "${STAGING_ROOT}/${target_rel}" "${target_abs}"
   done
 
-  printf '%s\n' "${release_version}" > "${REPO_ROOT}/${PROMPTS_VERSION_REL}"
+  local file_rel file_abs backup_file
+  for file_rel in "${PROMPTS_CONTRACT_REL}" "${PROMPTS_VERSION_REL}"; do
+    file_abs="${REPO_ROOT}/${file_rel}"
+    backup_file="${BACKUP_ROOT}/${file_rel}"
+    mkdir -p "$(dirname "${backup_file}")"
+    if [ -f "${file_abs}" ]; then
+      mv "${file_abs}" "${backup_file}"
+    else
+      : > "${BACKUP_ROOT}/${file_rel}.absent"
+    fi
+    mkdir -p "$(dirname "${file_abs}")"
+    mv "${STAGING_ROOT}/${file_rel}" "${file_abs}"
+  done
+
+  local item
+  for item in "${copied_counts[@]}"; do
+    log "Synchronized ${item#*:} file(s) into ${item%%:*}"
+  done
 
   commit_update "${prompts_version}" "${release_version}"
+
+  # Single verified commit succeeded: disarm rollback and clear transaction marker before cleanup deletes backups
+  TX_ACTIVE=0
+  rm -f "${TX_MARKER}"
 
   log "Bundled prompt resources updated to ${release_version}."
 }

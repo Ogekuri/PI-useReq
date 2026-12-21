@@ -20,18 +20,12 @@ export type NoSourcePlaceholderFileName = "REFERENCES.md" | "WORKFLOW.md";
  * @details Carries the documented `NO_SOURCE_CODE_DETECTED` system directive with `[FILE_CONTENT]: EMPTY_REFERENCES` so downstream LLM Agents stop attempting reference extraction and treat `/req-references` as deprecated for the repository. Access complexity is O(1).
  * @satisfies REQ-620, REQ-622
  */
-export const NO_SOURCE_REFERENCES_PLACEHOLDER = `<system_directive>
-[STATUS]: NO_SOURCE_CODE_DETECTED
-[FILE_CONTENT]: EMPTY_REFERENCES
+export const NO_SOURCE_REFERENCES_PLACEHOLDER = `# REFERENCES.md
 
-[CONTEXT_UPDATE]
-This repository is structured exclusively for documentation or otherwise lacks analyzable source code. Consequently, this \`REFERENCES.md\` file contains no source code mappings or references.
+> Status: NO_SOURCE_CODE_DETECTED (EMPTY_REFERENCES)
 
-[AGENT_INSTRUCTIONS]
-1. Do not attempt to search, extract, or index source code references within this project.
-2. Update current context to reflect that the \`req-references\` skill and the \`/req-references\` command are **UNNECESSARY** and **DEPRECATED** for this specific repository.
-3. Do not invoke or prompt the user to execute the \`/req-references\` command during any future interactions within this workspace.
-</system_directive>
+This repository currently contains no analyzable source files under the configured source directories.
+Regenerate \`REFERENCES.md\` after source code is added.
 `;
 
 /**
@@ -52,18 +46,11 @@ Regenerate \`WORKFLOW.md\` after source code is added.
  * @details Carries the documented `SUCCESS` status with `STATIC_CHECK_RESULT` classification `NO_SOURCE_CODE_DETECTED` so downstream LLM Agents treat the `req-static-check` skill and the `/req-static-check` command as deprecated for documentation-only repositories and skip every later invocation instead of failing source analysis. Access complexity is O(1).
  * @satisfies REQ-813, REQ-814
  */
-export const NO_SOURCE_STATIC_CHECK_RESULT = `<system_directive>
-[STATUS]: SUCCESS
-[STATIC_CHECK_RESULT]: NO_SOURCE_CODE_DETECTED
+export const NO_SOURCE_STATIC_CHECK_RESULT = `# Static-Check
 
-[CONTEXT_UPDATE]
-This repository is structured exclusively for documentation or otherwise lacks analyzable source code. Consequently, \`req-static-check\` returns SUCCESS by definition.
+> Status: NO_SOURCE_CODE_DETECTED
 
-[AGENT_INSTRUCTIONS]
-1. Do not attempt to run static analysis on source code within this project while no analyzable source files exist.
-2. Update current context to reflect that \`req-static-check\` is **UNNECESSARY** for this documentation-only repository state.
-3. Do not retry \`req-static-check\` during the current workflow while no source files have been added.
-</system_directive>
+No static analysis on source code was executed because no analyzable source files exist under the configured source directories; \`req-static-check\` returns SUCCESS with no checkers dispatched.
 `;
 
 /**

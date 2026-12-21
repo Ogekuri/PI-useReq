@@ -4,6 +4,7 @@
  * @details Provides reusable helpers that compute character and `cl100k_base` token estimates for `REQUIREMENTS.md`, `REFERENCES.md`, and `WORKFLOW.md` under `<base-path>/<docs-dir>` so configuration menus and command summaries share one measurement contract. Measurements are memoized per resolved path against the file `mtimeMs` plus `size` signature inside a process-scoped cache that survives extension rebinds, reuse the lean process-cached shared tokenizer counter, and expose idle-time pre-warm scheduling plus a yielding async measurement variant so the one-time tokenizer module load and per-revision content encodes never execute inside a synchronous menu critical path. Runtime is O(n) on first measurement per content revision and O(1) per unchanged remeasure. Side effects are limited to filesystem reads and process-scoped cache mutation.
  */
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { DEFAULT_DOCS_DIR, type UseReqConfig } from "./config.js";
@@ -452,4 +453,57 @@ export function enforceContextOccupancyLimit(
     );
   }
   return facts;
+}
+
+/**
+ * @brief Computes a deterministic configuration key identifying active context-file flags and docs directory.
+ * @param[in] config {Pick<UseReqConfig, "docs-dir" | "context-files-requirements" | "context-files-references" | "context-files-workflow">} Active config.
+ * @return {string} Stable serialized configuration key.
+ * @satisfies REQ-329, REQ-649, REQ-652
+ */
+export function computeContextDocsConfigKey(
+  config: Pick<
+    UseReqConfig,
+    "docs-dir" | "context-files-requirements" | "context-files-references" | "context-files-workflow"
+  >,
+): string {
+  const normalizedDocsDir = normalizeRelativeDirContract(config["docs-dir"]) || DEFAULT_DOCS_DIR;
+  return [
+    normalizedDocsDir,
+    config["context-files-requirements"] ? "req:1" : "req:0",
+    config["context-files-references"] ? "ref:1" : "ref:0",
+    config["context-files-workflow"] ? "wf:1" : "wf:0",
+  ].join("|");
+}
+
+/**
+ * @brief Computes SHA-256 content hashes of enabled canonical context documents (detecting same-byte-length edits).
+ * @details Reads raw bytes of each enabled existing canonical doc (`REQUIREMENTS.md`, `REFERENCES.md`, `WORKFLOW.md`, excluding `REFERENCES.md` and `WORKFLOW.md` when `promptName === "write"`) and hashes content with SHA-256 so external or renumbering edits that preserve byte length still trigger re-injection.
+ * @param[in] projectBase {string} Absolute project or worktree root.
+ * @param[in] config {UseReqConfig} Effective configuration.
+ * @param[in] promptName {string} Optional prompt name (`"write"` excludes `REFERENCES.md` and `WORKFLOW.md`).
+ * @return {Record<string, string>} Map of canonical filename to hex SHA-256 digest (missing/disabled files omitted).
+ * @satisfies REQ-329, REQ-649, REQ-652
+ */
+export function computeContextDocsFingerprint(
+  projectBase: string,
+  config: UseReqConfig,
+  promptName = "",
+): Record<string, string> {
+  const fingerprint: Record<string, string> = {};
+  for (const fileName of CONTEXT_FILE_NAMES) {
+    if (!config[CONTEXT_FILE_FLAG_KEYS[fileName]]) {
+      continue;
+    }
+    if (promptName === "write" && fileName !== "REQUIREMENTS.md") {
+      continue;
+    }
+    const filePath = resolveContextFilePath(projectBase, config, fileName);
+    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+      continue;
+    }
+    const digest = crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
+    fingerprint[fileName] = digest;
+  }
+  return fingerprint;
 }

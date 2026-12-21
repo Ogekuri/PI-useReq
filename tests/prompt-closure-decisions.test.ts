@@ -855,4 +855,27 @@ test("planMatchedSuccessFinalization characterizes merge success, stash warning,
     preTransitionNotifications: [],
     postTransitionNotifications: [],
   });
+
+  // 7. REQ-960: Merge SUCCEEDED + stash-restore FAILED -> closureFailed: true, mergeFailed: FALSE (do NOT claim merge failed!)
+  const stashRestoreFailedPlan = planMatchedSuccessFinalization({
+    mergeAttempted: true,
+    mergeSucceeded: true,
+    cleanupSucceeded: true,
+    stashRestoreFailed: true,
+    preservedStashOid: "deadbeef1234",
+    errorMessage: "ERROR: Fast-forward merge succeeded, but restoring stash OID deadbeef1234 failed.",
+  });
+  assert.equal(stashRestoreFailedPlan.closureFailed, true);
+  assert.equal(stashRestoreFailedPlan.mergeFailed, false);
+  assert.equal(stashRestoreFailedPlan.terminalWorkflowState, "error");
+  assert.equal(
+    stashRestoreFailedPlan.preTransitionNotifications[1]?.kind === "terminal_diagnostic"
+      && stashRestoreFailedPlan.preTransitionNotifications[1].message.includes("deadbeef1234"),
+    true,
+  );
+  assert.equal(
+    stashRestoreFailedPlan.preTransitionNotifications[1]?.kind === "terminal_diagnostic"
+      && stashRestoreFailedPlan.preTransitionNotifications[1].message.includes("Fast-forward merge failed"),
+    false,
+  );
 });

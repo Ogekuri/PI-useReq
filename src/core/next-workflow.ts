@@ -5,37 +5,65 @@
  * @satisfies DES-040, REQ-653, REQ-654, REQ-655, REQ-656, REQ-657, REQ-658, REQ-659, REQ-662, REQ-663, REQ-722, REQ-723, REQ-724, REQ-725, REQ-729, REQ-730, REQ-731, REQ-733, REQ-734, REQ-749, REQ-750
  */
 
+import path from "node:path";
 import process from "node:process";
 import { type AgentFinalOutputCommandEntry, type AgentFinalOutputParse, resetAgentFinalOutputStateForTests } from "./agent-final-output.js";
 import { measureDisplayWidth } from "./config-cli-render.js";
 import { ReqError } from "./errors.js";
-import { PROMPT_COMMAND_NAMES } from "./prompt-command-catalog.js";
+import {
+  FORBIDDEN_MODEL_NEXT_WORKFLOW_COMMAND_NAMES,
+  MODEL_ALLOWED_NEXT_WORKFLOW_COMMAND_NAMES,
+  MODEL_ALLOWED_NEXT_WORKFLOW_SPECIALIZED_COMMAND_NAMES,
+} from "./prompt-command-catalog.js";
 
 /**
- * @brief Lists the specialized non-prompt pi-usereq commands eligible for Next-Workflow capture.
- * @details Extends the bundled prompt-command inventory with `req-references`, `req-audit`, `req-wtd`, `req-print-result`, and the `/req-continue` exception so chained continuations stay capturable while every non-pi-usereq orchestration command is purged from the array. Access complexity is O(1).
- * @satisfies REQ-655, REQ-659, REQ-780
+ * @brief Lists the specialized non-prompt pi-usereq commands permitted in model-suggested Next-Workflow entries.
+ * @details Strictly excludes control-plane/UI commands (`req-continue`, `req-wtd`, `req-print-result`, `req-audit`). Access complexity is O(1).
+ * @satisfies REQ-655, REQ-780, REQ-973
  */
-export const NEXT_WORKFLOW_SPECIALIZED_COMMAND_NAMES = [
-  "req-references",
-  "req-renumber",
-  "req-audit",
-  "req-wtd",
-  "req-print-result",
-  "req-continue",
-] as const;
+export const NEXT_WORKFLOW_SPECIALIZED_COMMAND_NAMES = MODEL_ALLOWED_NEXT_WORKFLOW_SPECIALIZED_COMMAND_NAMES;
 
 /**
- * @brief Lists every pi-usereq slash command accepted inside the Next-Workflow array.
- * @details Combines the bundled prompt-backed commands with the specialized commands in canonical order; this inventory implements the Next-Workflow purge rule that drops every non-pi-usereq orchestration command while keeping the `/req-continue` exception. Access complexity is O(1) per exported constant access.
- * @satisfies REQ-655
+ * @brief Lists every pi-usereq slash command permitted in model-suggested Next-Workflow entries.
+ * @details Combines the bundled prompt-backed commands with `req-references` and `req-renumber`, strictly excluding `req-continue`, `req-wtd`, `req-print-result`, and `req-audit`. Access complexity is O(1).
+ * @satisfies REQ-655, REQ-780
  */
-export const NEXT_WORKFLOW_COMMAND_NAMES: readonly string[] = [
-  ...PROMPT_COMMAND_NAMES.map((promptName) => `req-${promptName}`),
-  ...NEXT_WORKFLOW_SPECIALIZED_COMMAND_NAMES,
-];
+export const NEXT_WORKFLOW_COMMAND_NAMES: readonly string[] = MODEL_ALLOWED_NEXT_WORKFLOW_COMMAND_NAMES;
 
 const NEXT_WORKFLOW_COMMAND_SET: ReadonlySet<string> = new Set(NEXT_WORKFLOW_COMMAND_NAMES);
+const FORBIDDEN_NEXT_WORKFLOW_COMMAND_SET: ReadonlySet<string> = new Set(FORBIDDEN_MODEL_NEXT_WORKFLOW_COMMAND_NAMES);
+
+/**
+ * @brief Tests whether one command name is strictly forbidden as a model-delegable Next-Workflow target.
+ * @param[in] command {string} Command name with or without leading `/`.
+ * @return {boolean} `true` when the command is forbidden (`req-continue`, `req-wtd`, `req-print-result`, `req-audit`) or not in the model allowlist.
+ * @satisfies REQ-655, REQ-780
+ */
+export function isForbiddenNextWorkflowCommand(command: string): boolean {
+  const normalized = command.trim().replace(/^\//, "");
+  return FORBIDDEN_NEXT_WORKFLOW_COMMAND_SET.has(normalized) || !NEXT_WORKFLOW_COMMAND_SET.has(normalized);
+}
+
+/**
+ * @brief Stores execution-context provenance bound to retained Next-Workflow entries.
+ * @satisfies REQ-654, REQ-656
+ */
+export interface NextWorkflowBinding {
+  /** Canonical resolved project root path. */
+  projectPath?: string;
+  /** Authorized base session identity (e.g. session file path or session ID). */
+  sessionId?: string;
+  /** Originating run/chain identity. */
+  runId?: string;
+  /** Workspace revision (e.g. git HEAD OID) at capture time. */
+  revision?: string;
+}
+
+/**
+ * @brief Tracks per-entry execution lifecycle status inside the Next-Workflow queue.
+ * @satisfies REQ-654, REQ-656, REQ-663
+ */
+export type NextWorkflowEntryStatus = "pending" | "consumed";
 
 /**
  * @brief Stores the dedicated `/req-continue` slash-command description.
@@ -47,31 +75,47 @@ export const REQ_CONTINUE_COMMAND_DESCRIPTION =
 
 /**
  * @brief Describes one captured Next-Workflow command entry.
- * @details Pairs the invokable pi-usereq command name without the leading slash with the captured `next_commands` input text, preserving the entry order of the final-output JSON. The interface is compile-time only and introduces no runtime cost.
- * @satisfies REQ-654
+ * @details Pairs the invokable pi-usereq command name without the leading slash with the captured `next_commands` input text and optional per-entry consumption status, preserving the entry order of the final-output JSON. The interface is compile-time only and introduces no runtime cost.
+ * @satisfies REQ-654, REQ-656
  */
 export interface NextWorkflowCommandEntry {
   /** Invokable pi-usereq command name without the leading slash, such as `req-change`. */
   command: string;
   /** Remaining entry lines joined with newlines; empty for commands without input text. */
   inputText: string;
+  /** Per-entry lifecycle status; defaults to `pending` when omitted. */
+  status?: NextWorkflowEntryStatus;
+}
+
+/**
+ * @brief Options forwarded when `/req-continue` delegates a captured command handler.
+ * @satisfies REQ-663, REQ-783
+ */
+export interface NextWorkflowDelegationOptions {
+  /** Always `true` when invoked via `/req-continue` so `@file` references in model output are never expanded. */
+  literalArgs?: boolean;
 }
 
 /**
  * @brief Describes the loosely-typed command handler dispatched by `/req-continue`.
- * @details Mirrors the pi `registerCommand(...)` handler contract `(args, ctx) => Promise<void>` through deliberately loose structural typing: the `any` context parameter keeps every concrete registered handler assignable despite `strictFunctionTypes` contravariance while delegation forwards the live command context unchanged, so this module never imports concrete pi extension types. The alias is compile-time only and introduces no runtime cost.
+ * @details Mirrors the pi `registerCommand(...)` handler contract `(args, ctx, options?) => Promise<void>` through deliberately loose structural typing.
  * @satisfies REQ-663
  */
-export type NextWorkflowCommandHandler = (args: string, ctx: any) => unknown;
+export type NextWorkflowCommandHandler = (
+  args: string,
+  ctx: any,
+  options?: NextWorkflowDelegationOptions,
+) => unknown;
 
 /**
  * @brief Stores the process-scoped Next-Workflow state persisted across extension rebinds.
- * @details Holds the captured command entries and the latest command-handler registry on `globalThis` because pi rebinds extension modules for `/new`, `/resume`, `/fork`, and `/reload` while the hosting process persists, so the array captured by one completed agentic flow stays consumable by `/req-continue` in the successor session. The interface is compile-time only and introduces no runtime cost.
- * @satisfies REQ-656
+ * @satisfies REQ-654, REQ-656
  */
 interface ProcessScopedNextWorkflowStore {
   /** Captured command entries of the last completed agentic flow in entry order. */
   entries: NextWorkflowCommandEntry[];
+  /** Provenance binding for the captured entries. */
+  binding: NextWorkflowBinding | undefined;
   /** Latest command handlers registered by the most recent extension bind, keyed by invokable command name. */
   handlers: Map<string, NextWorkflowCommandHandler>;
 }
@@ -80,16 +124,10 @@ type GlobalNextWorkflowStore = typeof globalThis & {
   __piUsereqNextWorkflowStore?: ProcessScopedNextWorkflowStore;
 };
 
-/**
- * @brief Returns the process-scoped Next-Workflow store.
- * @details Lazily initializes one `globalThis` record so session rebinds reuse the captured array and the latest handler registry instead of resetting them. Runtime is O(1). Side effect: initializes process-scoped state on first access.
- * @return {ProcessScopedNextWorkflowStore} Mutable process-scoped Next-Workflow store.
- * @note Complexity: O(1). Side effect limited to first-access initialization.
- */
 function getNextWorkflowStore(): ProcessScopedNextWorkflowStore {
   const store = globalThis as GlobalNextWorkflowStore;
   if (store.__piUsereqNextWorkflowStore === undefined) {
-    store.__piUsereqNextWorkflowStore = { entries: [], handlers: new Map() };
+    store.__piUsereqNextWorkflowStore = { entries: [], binding: undefined, handlers: new Map() };
   }
   return store.__piUsereqNextWorkflowStore;
 }
@@ -144,32 +182,167 @@ export function parseNextWorkflowCommandEntries(
  * @satisfies REQ-653, REQ-654, REQ-655, REQ-656
  * @note Complexity: O(n) in entry count.
  */
-export function captureNextWorkflowCommands(finalOutput: AgentFinalOutputParse): NextWorkflowCommandEntry[] {
-  const entries = parseNextWorkflowCommandEntries(finalOutput);
-  getNextWorkflowStore().entries = entries;
-  return entries;
+function normalizeNextWorkflowBinding(binding: NextWorkflowBinding | undefined): NextWorkflowBinding | undefined {
+  if (binding === undefined) {
+    return undefined;
+  }
+  return {
+    projectPath: binding.projectPath !== undefined ? path.resolve(binding.projectPath) : undefined,
+    sessionId: binding.sessionId,
+    runId: binding.runId,
+    revision: binding.revision,
+  };
+}
+
+/**
+ * @brief Options controlling Next-Workflow capture persistence semantics.
+ * @satisfies REQ-654, REQ-656
+ */
+export interface CaptureNextWorkflowOptions {
+  /** Binding metadata tying captured entries to project, session, run, and revision. */
+  binding?: NextWorkflowBinding;
+  /** When true and the new valid payload emits zero `next_commands`, retain any remaining unconsumed pending sibling entries while refreshing the chain revision. */
+  preserveUnconsumedSiblings?: boolean;
+}
+
+/**
+ * @brief Captures the Next-Workflow commands of one parsed final agent output into the process-scoped store.
+ * @details Invalid parses NEVER replace prior valid retained actions. When a valid parse emits commands, stores them as `pending` bound to the supplied `binding`. When a valid parse emits an empty array and `preserveUnconsumedSiblings` is enabled with pending siblings still queued, retains the existing queue and refreshes `binding.revision` so sibling continuations stay runnable.
+ * @param[in] finalOutput {AgentFinalOutputParse} Parse result of the terminal agent output.
+ * @param[in] options {CaptureNextWorkflowOptions | undefined} Optional binding and sibling-retention options.
+ * @return {NextWorkflowCommandEntry[]} Captured or retained command entries in payload order.
+ * @satisfies REQ-653, REQ-654, REQ-655, REQ-656, REQ-677
+ */
+export function captureNextWorkflowCommands(
+  finalOutput: AgentFinalOutputParse,
+  options?: CaptureNextWorkflowOptions,
+): NextWorkflowCommandEntry[] {
+  if (!finalOutput.ok) {
+    return [];
+  }
+  const store = getNextWorkflowStore();
+  const entries = parseNextWorkflowCommandEntries(finalOutput).map((entry) => ({
+    ...entry,
+    status: "pending" as NextWorkflowEntryStatus,
+  }));
+  if (
+    entries.length === 0
+    && options?.preserveUnconsumedSiblings === true
+    && store.entries.some((existing) => existing.status !== "consumed")
+  ) {
+    if (store.binding !== undefined && options.binding?.revision !== undefined) {
+      store.binding = {
+        ...store.binding,
+        revision: options.binding.revision,
+      };
+    }
+    return store.entries.map((entry) => ({ ...entry }));
+  }
+  store.entries = entries;
+  store.binding = normalizeNextWorkflowBinding(options?.binding);
+  return entries.map((entry) => ({ ...entry }));
 }
 
 /**
  * @brief Returns a detached snapshot of the captured Next-Workflow commands.
- * @details Copies the process-scoped entries so callers can inspect or iterate the array without mutating the stored state. Runtime is O(n) in entry count. No external state is mutated.
  * @return {NextWorkflowCommandEntry[]} Detached entry snapshot in capture order.
  * @satisfies REQ-656
- * @note Complexity: O(n) in entry count.
  */
 export function getNextWorkflowCommands(): NextWorkflowCommandEntry[] {
-  return [...getNextWorkflowStore().entries];
+  return getNextWorkflowStore().entries.map((entry) => ({ ...entry }));
 }
 
 /**
- * @brief Clears the captured Next-Workflow commands.
- * @details Resets the process-scoped array to empty. The wipe runs only at the idle-reset bootstrap boundaries (`startup|reload` `session_start`) and immediately before prompt dispatch of a `new` agentic flow after every slash-command pre-check has succeeded, so failed pre-checks preserve queued commands and REQ-224 auto-recovery never clears the array. Runtime is O(1). Side effect: mutates process-scoped state.
+ * @brief Returns a detached snapshot of the active Next-Workflow provenance binding.
+ * @return {NextWorkflowBinding | undefined} Detached binding or `undefined`.
+ * @satisfies REQ-654, REQ-656
+ */
+export function getNextWorkflowBinding(): NextWorkflowBinding | undefined {
+  const binding = getNextWorkflowStore().binding;
+  return binding === undefined ? undefined : { ...binding };
+}
+
+/**
+ * @brief Updates the stored workspace revision on the active Next-Workflow binding (e.g. after a successful worktree merge).
+ * @param[in] revision {string | undefined} New workspace HEAD revision.
+ * @return {void} No return value.
+ * @satisfies REQ-654, REQ-656
+ */
+export function updateNextWorkflowBindingRevision(revision: string | undefined): void {
+  const store = getNextWorkflowStore();
+  if (store.binding !== undefined && revision !== undefined) {
+    store.binding = { ...store.binding, revision };
+  }
+}
+
+/**
+ * @brief Marks exactly one Next-Workflow entry as `consumed` while keeping all unconsumed sibling entries intact.
+ * @param[in] index {number} Zero-based entry index.
+ * @return {void} No return value.
+ * @satisfies REQ-654, REQ-656, REQ-663
+ */
+export function markNextWorkflowEntryConsumed(index: number): void {
+  const store = getNextWorkflowStore();
+  const target = store.entries[index];
+  if (target !== undefined) {
+    store.entries[index] = { ...target, status: "consumed" };
+  }
+}
+
+/**
+ * @brief Validates the retained Next-Workflow provenance binding against the live execution context.
+ * @details Rejects cross-project, cross-session (e.g. `/new` switch), or workspace-revision mismatches deterministically before delegating `/req-continue <ordinal>`.
+ * @param[in] current {NextWorkflowBinding} Live project, session, and workspace revision facts.
+ * @return {void} No return value when valid.
+ * @throws {ReqError} Throws when any bound field diverges from the live context.
+ * @satisfies REQ-654, REQ-656
+ */
+export function validateNextWorkflowBinding(current: NextWorkflowBinding): void {
+  const binding = getNextWorkflowStore().binding;
+  if (binding === undefined) {
+    return;
+  }
+  if (
+    binding.projectPath !== undefined
+    && current.projectPath !== undefined
+    && path.resolve(binding.projectPath) !== path.resolve(current.projectPath)
+  ) {
+    throw new ReqError(
+      `ERROR: /req-continue refused because retained actions belong to project ${binding.projectPath}, not ${path.resolve(current.projectPath)}.`,
+      1,
+    );
+  }
+  if (
+    binding.sessionId !== undefined
+    && current.sessionId !== undefined
+    && binding.sessionId !== current.sessionId
+  ) {
+    throw new ReqError(
+      `ERROR: /req-continue refused because retained actions belong to a different session (${binding.sessionId}).`,
+      1,
+    );
+  }
+  if (
+    binding.revision !== undefined
+    && current.revision !== undefined
+    && binding.revision !== current.revision
+  ) {
+    throw new ReqError(
+      `ERROR: /req-continue refused because the workspace revision changed since capture (${binding.revision} -> ${current.revision}).`,
+      1,
+    );
+  }
+}
+
+/**
+ * @brief Clears the captured Next-Workflow commands and provenance binding.
  * @return {void} No return value.
  * @satisfies REQ-656, REQ-669, REQ-670
- * @note Complexity: O(1).
  */
 export function clearNextWorkflowCommands(): void {
-  getNextWorkflowStore().entries = [];
+  const store = getNextWorkflowStore();
+  store.entries = [];
+  store.binding = undefined;
 }
 
 /**
@@ -495,6 +668,7 @@ export function resolveNextWorkflowEntryIndex(rawArgs: string, entryCount: numbe
 export function resetNextWorkflowStateForTests(): void {
   const store = getNextWorkflowStore();
   store.entries = [];
+  store.binding = undefined;
   store.handlers.clear();
   resetAgentFinalOutputStateForTests();
 }

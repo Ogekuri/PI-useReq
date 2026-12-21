@@ -14,14 +14,14 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { AGENT_FINAL_OUTPUT_REPORT_FIELDS, isAgentFinalOutputResult } from "./agent-final-output.js";
+import {
+  type FinalOutputValidationOptions,
+  validateFinalOutputJsonObject,
+} from "./agent-final-output.js";
 import { ReqError } from "./errors.js";
-import { NEXT_WORKFLOW_COMMAND_NAMES } from "./next-workflow.js";
+import { hasInstalledPromptCapability } from "./resources.js";
 import { countTextTokensAndChars } from "./token-counter.js";
 import type { ToolResult } from "./tool-runner.js";
-
-const MAX_FINAL_OUTPUT_SUMMARY_CODE_POINTS = 1010;
-const ALLOWED_NEXT_WORKFLOW_COMMAND_SET = new Set<string>(NEXT_WORKFLOW_COMMAND_NAMES);
 
 /**
  * @brief Represents one deterministic JSON parse-position diagnostic.
@@ -279,59 +279,16 @@ function isJsonObjectValue(value: unknown): value is Record<string, unknown> {
  * @return {string[]} Ordered contract issue diagnostics; empty when the value is contract-compliant.
  * @satisfies REQ-726, REQ-727, REQ-728
  */
-export function evaluateFinalOutputContractIssues(parsed: unknown): string[] {
-  const issues: string[] = [];
-  if (!isJsonObjectValue(parsed)) {
-    issues.push(`final output root must be a JSON object; found ${summarizeJsonRoot(parsed).rootType}`);
-    return issues;
-  }
-  if (!("result" in parsed)) {
-    issues.push('result: missing mandatory field "result"');
-  } else if (!isAgentFinalOutputResult(parsed.result)) {
-    issues.push(`result: expected exactly "ok" or "error"; found ${JSON.stringify(parsed.result)}`);
-  }
-  if (!("summary" in parsed)) {
-    issues.push('summary: missing mandatory field "summary"');
-  } else if (typeof parsed.summary !== "string") {
-    issues.push(`summary: expected string; found ${summarizeJsonRoot(parsed.summary).rootType}`);
-  } else {
-    const summaryLength = Array.from(parsed.summary).length;
-    if (summaryLength > MAX_FINAL_OUTPUT_SUMMARY_CODE_POINTS) {
-      issues.push(`summary: length ${summaryLength} exceeds maximum ${MAX_FINAL_OUTPUT_SUMMARY_CODE_POINTS} Unicode characters`);
-    }
-  }
-  if (!("next_commands" in parsed)) {
-    issues.push('next_commands: missing mandatory field "next_commands"');
-  } else if (!Array.isArray(parsed.next_commands)) {
-    issues.push(`next_commands: expected array; found ${summarizeJsonRoot(parsed.next_commands).rootType}`);
-  } else {
-    parsed.next_commands.forEach((item, index) => {
-      if (!isJsonObjectValue(item)) {
-        issues.push(`next_commands[${index}]: expected object with string "command" and "text"; found ${summarizeJsonRoot(item).rootType}`);
-        return;
-      }
-      if (typeof item.command !== "string" || item.command.trim() === "") {
-        issues.push(`next_commands[${index}].command: expected non-empty string`);
-      } else {
-        const normalizedCommand = item.command.trim().replace(/^\//, "");
-        if (!ALLOWED_NEXT_WORKFLOW_COMMAND_SET.has(normalizedCommand)) {
-          issues.push(`next_commands[${index}].command: unsupported command ${JSON.stringify(item.command)}`);
-        }
-      }
-      if (!("text" in item) || typeof item.text !== "string") {
-        issues.push(`next_commands[${index}].text: expected string`);
-      }
-    });
-  }
-  for (const { field } of AGENT_FINAL_OUTPUT_REPORT_FIELDS) {
-    if (field === "summary" || !(field in parsed) || parsed[field] === undefined) {
-      continue;
-    }
-    if (typeof parsed[field] !== "string") {
-      issues.push(`${field}: expected string when present; found ${summarizeJsonRoot(parsed[field]).rootType}`);
-    }
-  }
-  return issues;
+export function evaluateFinalOutputContractIssues(
+  parsed: unknown,
+  options?: FinalOutputValidationOptions,
+): string[] {
+  const effectiveOptions: FinalOutputValidationOptions = {
+    strictExtraFields: options?.strictExtraFields ?? hasInstalledPromptCapability("result@1"),
+    allowedFields: options?.allowedFields,
+    allowedNextCommands: options?.allowedNextCommands,
+  };
+  return validateFinalOutputJsonObject(parsed, effectiveOptions);
 }
 
 /**

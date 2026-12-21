@@ -219,10 +219,20 @@ function loadTextualUserRequestFile(promptName: string, filePath: string): strin
  * @throws {ReqError} When the input starts with `@` and the referenced path has invalid syntax, does not exist, is not a regular file, carries binary or executable content, or loads no usable textual content.
  * @satisfies REQ-781, REQ-782, REQ-783, REQ-784, REQ-785, REQ-786, REQ-787, REQ-788, REQ-789, REQ-790, REQ-791, REQ-793
  */
+/**
+ * @brief Controls user-request resolution behavior for direct vs model-delegated invocations.
+ * @satisfies REQ-663, REQ-783
+ */
+export interface ResolvePromptCommandUserRequestOptions {
+  /** When true (model-delegated `/req-continue` execution), treat `args` as literal text without `@file` expansion. */
+  literalArgs?: boolean;
+}
+
 export function resolvePromptCommandUserRequest(
   promptName: PromptCommandName,
   args: string,
   homeDir: string = os.homedir(),
+  options?: ResolvePromptCommandUserRequestOptions,
 ): PromptCommandUserRequest {
   if (!isPromptCommandFileRequestName(promptName)) {
     return { source: "inline", requestText: args };
@@ -230,6 +240,9 @@ export function resolvePromptCommandUserRequest(
   const trimmed = args.trim();
   if (trimmed.length === 0) {
     return { source: "empty", requestText: PROMPT_COMMAND_EMPTY_REQUEST_PLACEHOLDER };
+  }
+  if (options?.literalArgs === true) {
+    return { source: "inline", requestText: args };
   }
   if (!trimmed.startsWith("@")) {
     return { source: "inline", requestText: args };

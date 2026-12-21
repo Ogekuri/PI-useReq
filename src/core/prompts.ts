@@ -17,7 +17,17 @@ import {
   comparePiUsereqStartupToolNames,
   type PiUsereqStartupToolName,
 } from "./pi-usereq-tools.js";
-import { computeContextOccupancyFacts, formatContextFileSize, sumEnabledContextFileTokens, type ContextFileSizeFacts } from "./context-file-size.js";
+import {
+  computeContextDocsConfigKey,
+  computeContextDocsFingerprint,
+  computeContextOccupancyFacts,
+  CONTEXT_FILE_NAMES,
+  formatContextFileSize,
+  sumEnabledContextFileTokens,
+  type ContextFileName,
+  type ContextFileSizeFacts,
+} from "./context-file-size.js";
+import type { ReusablePromptContextState } from "./prompt-command-state.js";
 import {
   formatRuntimePathForDisplay,
   getInstallationPackageMetadata,
@@ -212,6 +222,81 @@ export function resolvePromptCommandFlowKind(workflowState: PiUsereqWorkflowStat
 }
 
 /**
+ * @brief Describes the resolved flow kind and exact document injection list for one prompt execution.
+ * @satisfies REQ-329, REQ-649, REQ-652
+ */
+export interface PromptContextFlowDecision {
+  flowKind: PromptCommandFlowKind;
+  injectDocFileNames: ContextFileName[];
+  currentDocsFingerprint: Record<string, string>;
+  docsConfigKey: string;
+  fallbackReason?: string;
+}
+
+/**
+ * @brief Resolves `new` vs `continue` and changed-doc re-injection from reusable LLM prompt context state.
+ * @details Decouples reusable LLM prompt context from native-command `done` states (`/req-audit`, `/req-references`, `/req-renumber`), verifies project path, session identity, docs config key, compaction count, and SHA-256 content fingerprints, re-injects changed/newly-required docs on `continue` (or falls back to `new` on binding/config/compaction mismatch), and ALWAYS excludes `REFERENCES.md` and `WORKFLOW.md` for `write`.
+ * @param[in] params {object} Current workflow state, prompt name, project base, config, session identity, compaction count, and persisted reusable prompt context.
+ * @return {PromptContextFlowDecision} Resolved flow kind and exact doc filenames to inject.
+ * @satisfies REQ-329, REQ-649, REQ-652
+ */
+export function resolvePromptContextFlowDecision(params: {
+  workflowState: PiUsereqWorkflowState;
+  promptName: string;
+  projectBase: string;
+  config: UseReqConfig;
+  sessionId: string;
+  compactionCount: number;
+  reusableContext: ReusablePromptContextState | undefined;
+}): PromptContextFlowDecision {
+  const { workflowState, promptName, projectBase, config, sessionId, compactionCount, reusableContext } = params;
+  const docsConfigKey = computeContextDocsConfigKey(config);
+  const currentDocsFingerprint = computeContextDocsFingerprint(projectBase, config, promptName);
+  const applicableDocNames: ContextFileName[] = CONTEXT_FILE_NAMES.filter((fileName) => {
+    if (promptName === "write" && fileName !== "REQUIREMENTS.md") {
+      return false;
+    }
+    return Object.prototype.hasOwnProperty.call(currentDocsFingerprint, fileName);
+  });
+
+  if (workflowState === "idle" || !reusableContext?.hasReusablePromptContext) {
+    return {
+      flowKind: "new",
+      injectDocFileNames: applicableDocNames,
+      currentDocsFingerprint,
+      docsConfigKey,
+      fallbackReason: workflowState === "idle" ? "idle_state" : "no_reusable_prompt_context",
+    };
+  }
+
+  const normalizedProject = path.resolve(projectBase);
+  if (
+    path.resolve(reusableContext.projectPath) !== normalizedProject
+    || (reusableContext.sessionId !== "" && sessionId !== "" && reusableContext.sessionId !== sessionId)
+    || reusableContext.docsConfigKey !== docsConfigKey
+    || reusableContext.compactionCount !== compactionCount
+  ) {
+    return {
+      flowKind: "new",
+      injectDocFileNames: applicableDocNames,
+      currentDocsFingerprint,
+      docsConfigKey,
+      fallbackReason: "context_binding_changed",
+    };
+  }
+
+  const changedDocNames = applicableDocNames.filter(
+    (fileName) => reusableContext.docsFingerprint[fileName] !== currentDocsFingerprint[fileName],
+  );
+  return {
+    flowKind: "continue",
+    injectDocFileNames: changedDocNames,
+    currentDocsFingerprint,
+    docsConfigKey,
+  };
+}
+
+/**
  * @brief Computes a backtick fence strictly longer than any backtick run in `content`.
  * @details Guarantees injected markdown files containing four or more consecutive backticks cannot break out of their enclosing code fence. Runtime is O(n) in content length.
  * @param[in] content {string} Raw document content.
@@ -237,14 +322,23 @@ function computeSafeBacktickFence(content: string): string {
  * @return {string} Rendered markdown block, or the empty string when no enabled context file exists.
  * @satisfies REQ-329, REQ-330, REQ-331, REQ-332
  */
-function buildContextFilesBlock(contextPath: string, config: UseReqConfig, promptName = ""): string {
+function buildContextFilesBlock(
+  contextPath: string,
+  config: UseReqConfig,
+  promptName = "",
+  allowedDocNames?: readonly string[],
+): string {
   const normalizedDocsDir = normalizeRelativeDirContract(config["docs-dir"]) || DEFAULT_DOCS_DIR;
+  const allowedSet = allowedDocNames !== undefined ? new Set<string>(allowedDocNames) : undefined;
   const sections: string[] = [];
   for (const { flagKey, fileName } of CONTEXT_FILE_DESCRIPTORS) {
     if (!config[flagKey]) {
       continue;
     }
     if (promptName === "write" && fileName !== "REQUIREMENTS.md") {
+      continue;
+    }
+    if (allowedSet !== undefined && !allowedSet.has(fileName)) {
       continue;
     }
     const filePath = path.join(contextPath, normalizedDocsDir, fileName);
@@ -446,6 +540,7 @@ export function renderPrompt(
   config: UseReqConfig,
   executionPlan?: PromptCommandExecutionPlan,
   flowKind: PromptCommandFlowKind = "new",
+  injectDocFileNames?: readonly string[],
 ): string {
   const contextPath = executionPlan?.contextPath ?? projectBase;
   const prompt = readBundledPrompt(promptName);
@@ -474,7 +569,12 @@ export function renderPrompt(
     projectBase,
   );
   const adapted = adaptPromptForInternalTools(withPiDevConformance);
-  const contextFilesBlock = flowKind === "new" ? buildContextFilesBlock(contextPath, config, promptName) : "";
+  const shouldInjectDocs = injectDocFileNames !== undefined
+    ? injectDocFileNames.length > 0
+    : flowKind === "new";
+  const contextFilesBlock = shouldInjectDocs
+    ? buildContextFilesBlock(contextPath, config, promptName, injectDocFileNames)
+    : "";
   return applyReplacements(adapted, {
     "%%ARGS%%": args,
     "%%CONTEXT_FILES%%": contextFilesBlock,
@@ -507,7 +607,9 @@ export function renderPromptCommandSummary(
   contextFileSizes?: Record<string, ContextFileSizeFacts>,
   maxContextTokens?: number | undefined,
   flowKind: PromptCommandFlowKind = "new",
+  contextInjectionPerformed?: boolean,
 ): string {
+  const effectiveInjectionPerformed = contextInjectionPerformed ?? (flowKind === "new");
   const contextSegments = CONTEXT_FILE_DESCRIPTORS
     .filter((descriptor) => config[descriptor.flagKey])
     .map((descriptor) => {
@@ -518,7 +620,7 @@ export function renderPromptCommandSummary(
     .join(", ");
   const totalContextTokens = contextFileSizes ? sumEnabledContextFileTokens(config, contextFileSizes) : 0;
   const contextFiles = (contextSegments || "none")
-    + (flowKind === "new" && contextSegments && totalContextTokens > 0
+    + (effectiveInjectionPerformed && contextSegments && totalContextTokens > 0
       ? ` ${computeContextOccupancyFacts(totalContextTokens, maxContextTokens).suffix}`
       : "");
   const enabledLanguages = DEFAULT_STATIC_CHECK_LANGUAGES
@@ -543,7 +645,7 @@ export function renderPromptCommandSummary(
     `- document dir:        ${config["docs-dir"]}`,
     `- source-code dirs:    ${config["src-dir"].join(", ")}`,
     `- unit tests dir:      ${config["tests-dir"]}`,
-    `- context injection:   ${flowKind === "new" ? "performed" : "skipped"}`,
+    `- context injection:   ${effectiveInjectionPerformed ? "performed" : "skipped"}`,
     `- context files:       ${contextFiles}`,
     `- auto git commit:     ${config.AUTO_GIT_COMMIT}`,
     `- git worktree:        ${effectiveWorktree}`,

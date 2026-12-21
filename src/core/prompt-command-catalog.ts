@@ -42,3 +42,59 @@ export function formatPromptCommandName(
 ): `req-${PromptCommandName}` {
   return `req-${promptName}`;
 }
+
+/**
+ * @brief Lists all specialized non-prompt UI slash commands registered by the extension.
+ * @details Includes direct operator/UI commands (`req-audit`, `req-wtd`, `req-print-result`, `req-continue`) alongside native mutating/documentation commands (`req-references`, `req-renumber`). Access complexity is O(1).
+ * @satisfies REQ-655, REQ-780
+ */
+export const UI_SPECIALIZED_COMMAND_NAMES = [
+  "req-references",
+  "req-renumber",
+  "req-audit",
+  "req-wtd",
+  "req-print-result",
+  "req-continue",
+] as const;
+
+/**
+ * @brief Lists every UI slash command registered by pi-usereq.
+ * @details Separates the complete operator UI slash-command catalog from the narrower model-allowed `next_commands` allowlist so UI commands stay directly invocable while control commands remain blocked from model suggestion. Access complexity is O(1).
+ * @satisfies REQ-655, REQ-780
+ */
+export const UI_SLASH_COMMAND_NAMES: readonly string[] = [
+  ...PROMPT_COMMAND_NAMES.map((promptName) => formatPromptCommandName(promptName)),
+  ...UI_SPECIALIZED_COMMAND_NAMES,
+];
+
+/**
+ * @brief Lists specialized non-prompt commands permitted in model-suggested `next_commands`.
+ * @details Strictly excludes operator-only and control-plane commands (`req-continue`, `req-wtd`, `req-print-result`, `req-audit`). Access complexity is O(1).
+ * @satisfies REQ-655, REQ-780, REQ-973
+ */
+export const MODEL_ALLOWED_NEXT_WORKFLOW_SPECIALIZED_COMMAND_NAMES = [
+  "req-references",
+  "req-renumber",
+] as const;
+
+/**
+ * @brief Lists UI slash commands strictly forbidden as model-suggested `next_commands`.
+ * @details Enforces control-plane separation so models cannot suggest cyclic `/req-continue` re-entry, destructive `/req-wtd` cleanup, `/req-print-result`, or `/req-audit`. Access complexity is O(1).
+ * @satisfies REQ-655, REQ-780
+ */
+export const FORBIDDEN_MODEL_NEXT_WORKFLOW_COMMAND_NAMES = [
+  "req-continue",
+  "req-wtd",
+  "req-print-result",
+  "req-audit",
+] as const;
+
+/**
+ * @brief Lists every pi-usereq slash command permitted in model-suggested `next_commands`.
+ * @details Combines the 14 bundled prompt commands with `req-references` and `req-renumber`, strictly excluding `FORBIDDEN_MODEL_NEXT_WORKFLOW_COMMAND_NAMES`. Access complexity is O(1).
+ * @satisfies REQ-655, REQ-678, REQ-726, REQ-780
+ */
+export const MODEL_ALLOWED_NEXT_WORKFLOW_COMMAND_NAMES: readonly string[] = [
+  ...PROMPT_COMMAND_NAMES.map((promptName) => formatPromptCommandName(promptName)),
+  ...MODEL_ALLOWED_NEXT_WORKFLOW_SPECIALIZED_COMMAND_NAMES,
+];

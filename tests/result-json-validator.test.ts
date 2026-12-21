@@ -287,4 +287,28 @@ test("runResultJsonValidator enforces the final-output mandatory-field contract 
   assert.match(unparseable.stdout, /> Result: invalid/);
   assert.match(unparseable.stdout, /> Final-output contract: invalid/);
   assert.ok(!unparseable.stdout.includes("@final-output-issue"));
+
+  // Shared matrix checks: astral emoji 1010 vs 1011, padded command whitespace, forbidden commands, extra fields under result@1
+  const emoji1010 = runResultJsonValidator({
+    content: JSON.stringify({ result: "ok", summary: "😀".repeat(1010), next_commands: [{ command: "/req-fix", text: "ok" }] }),
+  });
+  assert.match(emoji1010.stdout, /> Final-output contract: valid/);
+
+  const emoji1011 = runResultJsonValidator({
+    content: JSON.stringify({ result: "ok", summary: "😀".repeat(1011), next_commands: [] }),
+  });
+  assert.match(emoji1011.stdout, /> Final-output contract: invalid/);
+  assert.match(emoji1011.stdout, /exceeds maximum 1010/);
+
+  const paddedCmd = runResultJsonValidator({
+    content: JSON.stringify({ result: "ok", summary: "ok", next_commands: [{ command: " /req-fix", text: "" }] }),
+  });
+  assert.match(paddedCmd.stdout, /> Final-output contract: invalid/);
+  assert.match(paddedCmd.stdout, /leading or trailing whitespace/);
+
+  const forbiddenCmd = runResultJsonValidator({
+    content: JSON.stringify({ result: "ok", summary: "ok", next_commands: [{ command: "/req-continue", text: "1" }] }),
+  });
+  assert.match(forbiddenCmd.stdout, /> Final-output contract: invalid/);
+  assert.match(forbiddenCmd.stdout, /unsupported command/);
 });

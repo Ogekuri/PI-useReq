@@ -7,6 +7,15 @@
 
 import { ANSI_BOLD, ANSI_CODE, ANSI_INTENSE_WHITE, ANSI_INTENSE_YELLOW, ANSI_ITALIC, ANSI_LINK, ANSI_UNDERLINE, wrapAnsiStyle } from "./ansi-style.js";
 import { measureDisplayWidth } from "./config-cli-render.js";
+import { MODEL_ALLOWED_NEXT_WORKFLOW_COMMAND_NAMES } from "./prompt-command-catalog.js";
+
+/**
+ * @brief Maximum number of Unicode code points allowed in `summary`.
+ * @satisfies REQ-678, REQ-726
+ */
+export const MAX_FINAL_OUTPUT_SUMMARY_CODE_POINTS = 1010;
+
+const MODEL_ALLOWED_NEXT_WORKFLOW_COMMAND_SET = new Set<string>(MODEL_ALLOWED_NEXT_WORKFLOW_COMMAND_NAMES);
 
 /**
  * @brief Lists the only allowed values of the mandatory `result` field.
@@ -71,8 +80,23 @@ export interface AgentFinalOutputReport {
   assumptions?: string;
   /** Optional human-readable next-workflow description. */
   next_workflow?: string;
+  /** Optional host-commit message string validated under host-commit@1 / mutating workflows. */
+  commit_message?: string;
   /** Mandatory array of mandated follow-up command entries; `[]` when none is mandated. */
   next_commands: AgentFinalOutputCommandEntry[];
+}
+
+/**
+ * @brief Controls strictness options for shared final-output JSON validation.
+ * @satisfies REQ-677, REQ-678, REQ-679, REQ-726
+ */
+export interface FinalOutputValidationOptions {
+  /** When true (`result@1` profile), reject any undeclared top-level or `next_commands` item fields. */
+  strictExtraFields?: boolean;
+  /** Optional explicit set of allowed top-level field names when `strictExtraFields` is active. */
+  allowedFields?: readonly string[];
+  /** Optional explicit list of allowed `next_commands` targets (with or without leading `/`). */
+  allowedNextCommands?: readonly string[];
 }
 
 /**
@@ -82,7 +106,7 @@ export interface AgentFinalOutputReport {
  */
 export type AgentFinalOutputParse =
   | { ok: true; report: AgentFinalOutputReport }
-  | { ok: false; errorMessage: string };
+  | { ok: false; errorMessage: string; issues?: string[] };
 
 /**
  * @brief Describes one report field rendered as one markdown section.
@@ -137,39 +161,178 @@ function isPlainJsonObject(value: unknown): value is Record<string, unknown> {
  * @return {AgentFinalOutputCommandEntry[]} Normalized command entries in payload order.
  * @satisfies REQ-688
  */
-function normalizeAgentFinalOutputCommands(value: unknown): AgentFinalOutputCommandEntry[] {
-  if (!Array.isArray(value)) {
-    return [];
+function describeJsonValueType(value: unknown): string {
+  if (value === null) {
+    return "null";
   }
+  if (Array.isArray(value)) {
+    return "array";
+  }
+  return typeof value;
+}
+
+const KNOWN_FINAL_OUTPUT_FIELD_SET: ReadonlySet<string> = new Set<string>([
+  "result",
+  "summary",
+  "outcome",
+  "requirement_delta",
+  "design_delta",
+  "implementation_delta",
+  "verification_delta",
+  "evidence",
+  "assumptions",
+  "next_workflow",
+  "next_commands",
+  "commit_message",
+]);
+
+/**
+ * @brief Pure shared validator for parsed final-output JSON objects used by both `req-result-json-validator` and runtime closure.
+ * @details Enforces root plain-object check, mandatory `result` (`ok`|`error`), mandatory `summary` string (`<= 1010` Unicode code points), mandatory `next_commands` array of `{command, text}` objects with non-padded allowed commands and string `text` (no silent coercion), string types for present optional report fields, optional non-empty string `commit_message`, and strict extra-field rejection when `strictExtraFields` (`result@1`) is enabled. Runtime is O(n) in object field and command count. Pure; no side effects.
+ * @param[in] parsed {unknown} Parsed JSON root value.
+ * @param[in] options {FinalOutputValidationOptions | undefined} Optional strictness overrides.
+ * @return {string[]} Ordered list of contract violation diagnostics; empty when valid.
+ * @satisfies REQ-677, REQ-678, REQ-679, REQ-726, REQ-727, REQ-728
+ */
+export function validateFinalOutputJsonObject(
+  parsed: unknown,
+  options?: FinalOutputValidationOptions,
+): string[] {
+  const issues: string[] = [];
+  if (!isPlainJsonObject(parsed)) {
+    issues.push(`final output root must be a JSON object; found ${describeJsonValueType(parsed)}`);
+    return issues;
+  }
+
+  const allowedCommands = options?.allowedNextCommands !== undefined
+    ? new Set(options.allowedNextCommands.map((cmd) => cmd.replace(/^\//, "")))
+    : MODEL_ALLOWED_NEXT_WORKFLOW_COMMAND_SET;
+
+  if (!("result" in parsed) || parsed.result === undefined) {
+    issues.push('result: missing mandatory field "result"');
+  } else if (!isAgentFinalOutputResult(parsed.result)) {
+    issues.push(`result: expected exactly "ok" or "error"; found ${JSON.stringify(parsed.result)}`);
+  }
+
+  if (!("summary" in parsed) || parsed.summary === undefined) {
+    issues.push('summary: missing mandatory field "summary"');
+  } else if (typeof parsed.summary !== "string") {
+    issues.push(`summary: expected string; found ${describeJsonValueType(parsed.summary)}`);
+  } else {
+    const summaryLength = Array.from(parsed.summary).length;
+    if (summaryLength > MAX_FINAL_OUTPUT_SUMMARY_CODE_POINTS) {
+      issues.push(`summary: length ${summaryLength} exceeds maximum ${MAX_FINAL_OUTPUT_SUMMARY_CODE_POINTS} Unicode characters`);
+    }
+  }
+
+  if (!("next_commands" in parsed) || parsed.next_commands === undefined) {
+    issues.push('next_commands: missing mandatory field "next_commands"');
+  } else if (!Array.isArray(parsed.next_commands)) {
+    issues.push(`next_commands: expected array; found ${describeJsonValueType(parsed.next_commands)}`);
+  } else {
+    parsed.next_commands.forEach((item, index) => {
+      if (!isPlainJsonObject(item)) {
+        issues.push(`next_commands[${index}]: expected object with string "command" and "text"; found ${describeJsonValueType(item)}`);
+        return;
+      }
+      if (typeof item.command !== "string" || item.command.trim() === "") {
+        issues.push(`next_commands[${index}].command: expected non-empty string`);
+      } else if (item.command !== item.command.trim()) {
+        issues.push(`next_commands[${index}].command: must not contain leading or trailing whitespace`);
+      } else {
+        const normalizedCommand = item.command.startsWith("/") ? item.command.slice(1) : item.command;
+        if (!allowedCommands.has(normalizedCommand)) {
+          issues.push(`next_commands[${index}].command: unsupported command ${JSON.stringify(item.command)}`);
+        }
+      }
+      if (!("text" in item) || typeof item.text !== "string") {
+        issues.push(`next_commands[${index}].text: expected string`);
+      }
+      if (options?.strictExtraFields) {
+        for (const itemKey of Object.keys(item)) {
+          if (itemKey !== "command" && itemKey !== "text") {
+            issues.push(`next_commands[${index}].${itemKey}: undeclared field is not allowed under result@1`);
+          }
+        }
+      }
+    });
+  }
+
+  for (const { field } of AGENT_FINAL_OUTPUT_REPORT_FIELDS) {
+    if (field === "summary" || !(field in parsed) || parsed[field] === undefined) {
+      continue;
+    }
+    if (typeof parsed[field] !== "string") {
+      issues.push(`${field}: expected string when present; found ${describeJsonValueType(parsed[field])}`);
+    }
+  }
+
+  if ("commit_message" in parsed && parsed.commit_message !== undefined) {
+    if (typeof parsed.commit_message !== "string" || parsed.commit_message.trim().length === 0) {
+      issues.push("commit_message: expected non-empty string when present");
+    }
+  }
+
+  if (options?.strictExtraFields) {
+    const allowedTopLevelFields = options.allowedFields !== undefined
+      ? new Set(options.allowedFields)
+      : KNOWN_FINAL_OUTPUT_FIELD_SET;
+    for (const key of Object.keys(parsed)) {
+      if (!allowedTopLevelFields.has(key)) {
+        issues.push(`${key}: undeclared field is not allowed under result@1`);
+      }
+    }
+  }
+
+  return issues;
+}
+
+/**
+ * @brief Normalizes pre-validated `next_commands` entries into canonical `{command, text}` pairs.
+ * @details Strips one optional leading slash from already-validated command strings without silently coercing invalid entries. Runtime is O(n) in entry count. No external state is mutated.
+ * @param[in] value {readonly Record<string, unknown>[]} Validated `next_commands` payload.
+ * @return {AgentFinalOutputCommandEntry[]} Normalized command entries in payload order.
+ * @satisfies REQ-688
+ */
+function normalizeValidatedAgentFinalOutputCommands(value: readonly unknown[]): AgentFinalOutputCommandEntry[] {
   const entries: AgentFinalOutputCommandEntry[] = [];
   for (const candidate of value) {
-    if (!isPlainJsonObject(candidate)) {
-      continue;
-    }
-    const rawCommand = candidate.command;
-    if (typeof rawCommand !== "string" || rawCommand.trim().length === 0) {
-      continue;
-    }
-    const command = rawCommand.startsWith("/") ? rawCommand.slice(1) : rawCommand;
-    const text = typeof candidate.text === "string" ? candidate.text : "";
-    entries.push({ command, text });
+    const entry = candidate as { command: string; text: string };
+    const command = entry.command.startsWith("/") ? entry.command.slice(1) : entry.command;
+    entries.push({ command, text: entry.text });
   }
   return entries;
 }
 
 /**
  * @brief Extracts the single embedded final-output JSON object from one terminal agent output.
- * @details Scans the trimmed text for every balanced top-level brace pair using string-literal-aware matching, validates each candidate through the native JSON parser plus `isPlainJsonObject`, and returns the sole candidate when exactly one valid JSON object exists; every other outcome returns the original trimmed text unchanged so `JSON.parse` fails with the existing JSON-contract diagnostic. The scan strips surrounding non-JSON prose and optional markdown code fences around the first balanced top-level JSON object without mutating the source text. Runtime is O(n) in output length. No external state is mutated.
+ * @details First attempts parsing the trimmed full output as root JSON: if it parses as a plain object, returns it directly; if it parses as a non-object JSON value (such as an array or primitive), strictly rejects without scanning inside it. Otherwise scans balanced top-level brace pairs and returns the unique candidate (or the unique candidate carrying `result`, `summary`, and `next_commands` when auxiliary non-report objects appear in prose), rejecting empty or competing multi-object outputs. Runtime is O(n) in output length. No external state is mutated.
  * @param[in] agentOutputText {string} Concatenated text content blocks of the final assistant message.
- * @return {string} The extracted JSON object substring when exactly one exists; otherwise the trimmed input text unchanged.
- * @satisfies REQ-710, REQ-711
+ * @return {{ ok: true; parsed: Record<string, unknown> } | { ok: false }} Parsed unique JSON object or rejection.
+ * @satisfies REQ-584, REQ-710, REQ-711, REQ-728
  */
 function isFinalOutputCandidateShape(value: Record<string, unknown>): boolean {
   return "result" in value && "summary" in value && "next_commands" in value;
 }
 
-function extractFinalOutputJsonObject(agentOutputText: string): string {
+function extractFinalOutputJsonObject(
+  agentOutputText: string,
+): { ok: true; parsed: Record<string, unknown> } | { ok: false } {
   const trimmed = agentOutputText.trim();
+  if (trimmed.length === 0) {
+    return { ok: false };
+  }
+  try {
+    const rootParsed: unknown = JSON.parse(trimmed);
+    if (isPlainJsonObject(rootParsed)) {
+      return { ok: true, parsed: rootParsed };
+    }
+    // Root text is valid JSON (e.g. array/primitive), NOT a JSON object: strictly reject without scanning inside!
+    return { ok: false };
+  } catch {
+    // Not pure root JSON; fall through to embedded single-object scan (TST-225).
+  }
+
   const candidates: Array<{ raw: string; parsed: Record<string, unknown> }> = [];
   let index = 0;
   while (index < trimmed.length) {
@@ -229,47 +392,69 @@ function extractFinalOutputJsonObject(agentOutputText: string): string {
     }
   }
   if (candidates.length === 1) {
-    return candidates[0]!.raw;
+    return { ok: true, parsed: candidates[0]!.parsed };
   }
   const finalOutputCandidates = candidates.filter((entry) => isFinalOutputCandidateShape(entry.parsed));
   if (finalOutputCandidates.length === 1) {
-    return finalOutputCandidates[0]!.raw;
+    return { ok: true, parsed: finalOutputCandidates[0]!.parsed };
   }
-  return trimmed;
+  return { ok: false };
 }
 
 /**
  * @brief Extracts and parses the terminal agent output as exactly one validated final-output JSON object.
- * @details Extracts the one embedded JSON object from the trimmed output through `extractFinalOutputJsonObject(...)` (stripping surrounding non-JSON prose and optional markdown code fences, rejecting object-free and multi-object outputs), then validates the mandatory `result` field against the `ok|error` domain, the mandatory `summary` field as a string, and the mandatory `next_commands` field as an array, normalizes `next_commands` entries, and copies every optional report field only when present as a string so absent optional fields never fail the parse. Every rejection returns one deterministic English diagnostic that callers surface to the user. Runtime is O(n) in output length. No external state is mutated.
+ * @details Extracts one unique JSON object via `extractFinalOutputJsonObject(...)` (checking root JSON first and rejecting root arrays/primitives and competing objects), validates it via the shared `validateFinalOutputJsonObject(...)` BEFORE normalization, and returns either the normalized report or a deterministic English diagnostic listing the contract violations. Runtime is O(n) in output length. No external state is mutated.
  * @param[in] agentOutputText {string} Concatenated text content blocks of the final assistant message.
+ * @param[in] options {FinalOutputValidationOptions | undefined} Optional strictness overrides (`result@1` strict extra-field mode).
  * @return {AgentFinalOutputParse} Validated report, or the deterministic parse/validation diagnostic.
- * @satisfies REQ-584, REQ-677, REQ-678, REQ-679, REQ-680, REQ-710, REQ-711
+ * @satisfies REQ-584, REQ-677, REQ-678, REQ-679, REQ-680, REQ-710, REQ-711, REQ-726, REQ-728
  */
-export function parseAgentFinalOutput(agentOutputText: string): AgentFinalOutputParse {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(extractFinalOutputJsonObject(agentOutputText));
-  } catch {
+export function parseAgentFinalOutput(
+  agentOutputText: string,
+  options?: FinalOutputValidationOptions,
+): AgentFinalOutputParse {
+  const extracted = extractFinalOutputJsonObject(agentOutputText);
+  if (!extracted.ok) {
     return { ok: false, errorMessage: "The final agent output is not exactly one valid JSON object." };
   }
-  if (!isPlainJsonObject(parsed)) {
-    return { ok: false, errorMessage: "The final agent output is not exactly one valid JSON object." };
-  }
-  if (parsed.result === undefined) {
-    return { ok: false, errorMessage: 'The final agent output JSON is missing the mandatory field "result".' };
-  }
-  if (!isAgentFinalOutputResult(parsed.result)) {
+  const parsed = extracted.parsed;
+  const issues = validateFinalOutputJsonObject(parsed, options);
+  if (issues.length > 0) {
+    if (!("result" in parsed) || parsed.result === undefined) {
+      return {
+        ok: false,
+        errorMessage: 'The final agent output JSON is missing the mandatory field "result".',
+        issues,
+      };
+    }
+    if (!isAgentFinalOutputResult(parsed.result)) {
+      return {
+        ok: false,
+        errorMessage: 'The final agent output JSON field "result" must be exactly "ok" or "error".',
+        issues,
+      };
+    }
+    if (typeof parsed.summary !== "string") {
+      return {
+        ok: false,
+        errorMessage: 'The final agent output JSON is missing the mandatory string field "summary".',
+        issues,
+      };
+    }
+    if (!Array.isArray(parsed.next_commands)) {
+      return {
+        ok: false,
+        errorMessage: 'The final agent output JSON is missing the mandatory array field "next_commands".',
+        issues,
+      };
+    }
     return {
       ok: false,
-      errorMessage: 'The final agent output JSON field "result" must be exactly "ok" or "error".',
+      errorMessage: `The final agent output JSON violates the final-output contract: ${issues.join("; ")}.`,
+      issues,
     };
   }
-  if (typeof parsed.summary !== "string") {
-    return { ok: false, errorMessage: 'The final agent output JSON is missing the mandatory string field "summary".' };
-  }
-  if (!Array.isArray(parsed.next_commands)) {
-    return { ok: false, errorMessage: 'The final agent output JSON is missing the mandatory array field "next_commands".' };
-  }
+
   const optionalFields: Record<string, string> = {};
   for (const { field } of AGENT_FINAL_OUTPUT_REPORT_FIELDS) {
     if (field === "summary") {
@@ -281,10 +466,11 @@ export function parseAgentFinalOutput(agentOutputText: string): AgentFinalOutput
     }
   }
   const report: AgentFinalOutputReport = {
-    result: parsed.result,
-    summary: parsed.summary,
-    next_commands: normalizeAgentFinalOutputCommands(parsed.next_commands),
+    result: parsed.result as AgentFinalOutputResult,
+    summary: parsed.summary as string,
+    next_commands: normalizeValidatedAgentFinalOutputCommands(parsed.next_commands as unknown[]),
     ...optionalFields,
+    ...(typeof parsed.commit_message === "string" ? { commit_message: parsed.commit_message } : {}),
   };
   return { ok: true, report };
 }

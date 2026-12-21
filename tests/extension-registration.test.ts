@@ -1938,7 +1938,7 @@ test("req-static-check tools return monolithic text payloads with minimal execut
     };
     assert.equal(
       filesStaticCheckResult.content?.[0]?.text,
-      `# Static-Check(Command[node]): node -e process.exit(0) ${path.join(projectBase, "src", "check.ts")}\nResult: OK`,
+      `# Static-Check(Command[node]): node -e process.exit(0) ${path.join(projectBase, "src", "check.ts")}\nResult: OK\n\n[stderr]\n  Warning: skipping (not found or not a file): src/missing.ts`,
     );
     assert.equal(filesStaticCheckResult.details?.execution.code, 0);
     assert.ok(filesStaticCheckResult.details?.execution.stderr_lines?.some((line) => /src\/missing\.ts/.test(line)));
@@ -4455,8 +4455,10 @@ test("req-workflow writes the no-source WORKFLOW.md placeholder without dispatch
     assert.match(ctx.__state.statuses.get("pi-usereq") ?? "", /<warning>workflow ➔ done<\/warning>/);
     assert.ok(ctx.__state.notifications.some((entry: { message: string }) => /no analyzable source file detected/.test(entry.message)));
     const statusLines = spawnSync("git", ["status", "--porcelain"], { cwd: projectBase, encoding: "utf8" })
-      .stdout.trim().split(/\r?\n/);
-    assert.ok(statusLines.some((line) => line.endsWith(`${DEFAULT_DOCS_DIR}/WORKFLOW.md`)));
+      .stdout.trim().split(/\r?\n/).filter(Boolean);
+    assert.deepEqual(statusLines, [], "AUTO_GIT_COMMIT=enable must commit the no-source WORKFLOW.md placeholder cleanly");
+    const lastSubject = spawnSync("git", ["log", "-1", "--pretty=%s"], { cwd: projectBase, encoding: "utf8" }).stdout.trim();
+    assert.match(lastSubject, /WORKFLOW\.md.*\[useReq\]/);
   } finally {
     process.chdir(previousCwd);
     fs.rmSync(projectBase, { recursive: true, force: true });
@@ -4627,21 +4629,25 @@ test("lost settlement facts never bleed into a successor reused-worktree orchest
       /<accent>status:<\/accent><warning>implement ➔ running<\/warning>/,
     );
 
-    // The first successor attempt is rejected by the REQ-823 in-flight gate, which parks
-    // the stale orchestration in `error` and freezes its render source.
+    // Under REQ-823, rejecting a concurrent command preserves the active owner's live
+    // `running` workflow state instead of flipping it to `error`.
     await assert.rejects(
       pi.commands.get("req-change")!.handler("Continue the adjustment", ctx),
       /ERROR: Prompt workflow state is running, expected idle or done\./,
     );
     assert.match(
       ctx.__state.statuses.get("pi-usereq") ?? "",
+      /<accent>status:<\/accent><warning>implement ➔ running<\/warning>/,
+    );
+
+    // Park the active run in `error` via its real terminal settlement (`result: "error"`),
+    // then verify REQ-224 auto-recovery clears the stale snapshot and reuses the retained worktree.
+    await pi.emit("agent_settled", {}, ctx);
+    assert.match(
+      ctx.__state.statuses.get("pi-usereq") ?? "",
       /<accent>status:<\/accent><error>/,
     );
 
-    // The retry auto-recovers (REQ-224) and reuses the retained worktree (REQ-826). The
-    // recovery must clear the execution-session-keyed terminal candidate snapshot together
-    // with the runtime state so the settlement rebind recovery can never adopt the stale
-    // outcome onto the successor orchestration reusing the same execution session.
     await pi.commands.get("req-change")!.handler("Continue the adjustment", ctx);
     assert.ok(
       ctx.__state.notifications.some((entry: { message: string; level: string }) =>
@@ -5608,11 +5614,17 @@ test("req commands reject in-flight workflow state and transition to error", asy
     );
     assert.match(
       ctx.__state.statuses.get("pi-usereq") ?? "",
-      /<accent>status:<\/accent><error>/,
+      /<accent>status:<\/accent><warning>change ➔ running<\/warning>/,
     );
-
-    // The busy-command rejection preserves the active prompt metadata, so the first
-    // flow still completes through its terminal agent events.
+    // A 3rd concurrent command is also rejected while active owner remains live in `running` (REQ-823).
+    await assert.rejects(
+      pi.commands.get("req-check")!.handler("", ctx),
+      /expected idle/,
+    );
+    assert.match(
+      ctx.__state.statuses.get("pi-usereq") ?? "",
+      /<accent>status:<\/accent><warning>change ➔ running<\/warning>/,
+    );
     await pi.emit("agent_start", {}, ctx);
     await pi.emit("agent_end", {
       messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
@@ -5642,11 +5654,11 @@ test("req commands reject in-flight workflow state and transition to error", asy
     assert.equal(pi.sentUserMessages.length, 2);
     assert.equal(
       ctx.__state.notifications.filter((entry: { message: string; level: string }) => /expected idle/.test(entry.message)).length,
-      2,
+      3,
     );
     assert.match(
       ctx.__state.statuses.get("pi-usereq") ?? "",
-      /<accent>status:<\/accent><error>/,
+      /<accent>status:<\/accent><warning>change ➔ running<\/warning>/,
     );
 
     await pi.emit("agent_start", {}, ctx);
@@ -5730,7 +5742,7 @@ test("worktree-backed prompt finalization still succeeds after a busy-command re
     assert.equal(
       ctx.__state.statuses.get("pi-usereq"),
       buildExpectedFakeStatusText({
-        workflowState: "error",
+        workflowState: "running",
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(executionBasePath),
         docsDir: DEFAULT_DOCS_DIR,
@@ -9908,6 +9920,7 @@ test("configuration menu orders tool toggles and can disable embedded builtin to
     "req-test",
     "req-tokens",
     "req-trace",
+    "req-verification",
     "req-files-compress",
     "req-files-search",
     "req-files-static-check",
@@ -11666,7 +11679,7 @@ test("status-marker closure captures next_commands and prints the Next-Workflow 
     await run.pi.emit("agent_settled", {}, run.eventCtx);
 
     assert.deepEqual(getNextWorkflowCommands(), [
-      { command: "req-change", inputText: "Revise REQ-1 to allow the fix." },
+      { command: "req-change", inputText: "Revise REQ-1 to allow the fix.", status: "pending" },
     ]);
     const blockedNotifications = run.eventCtx.__state.notifications.filter(
       (entry: { message: string; level: string }) => entry.level === "info"
@@ -12370,8 +12383,7 @@ test("completed prompt run captures next-workflow commands and renders the repor
             "Retry handling improved.",
             [
               { command: "/req-fix", text: "Fix the flaky retry path in the orchestrator loop" },
-              { command: "/req-check" },
-              { command: "/new" },
+              { command: "/req-check", text: "" },
             ],
             {
               outcome: "Retry handling hardened.",
@@ -12608,7 +12620,7 @@ test("req-print-result reprints the emitted retention notification identically f
     const printResultCommand = pi.commands.get("req-print-result");
     assert.ok(printResultCommand, "missing req-print-result registration");
     assert.equal(printResultCommand!.description, REQ_PRINT_RESULT_COMMAND_DESCRIPTION);
-    assert.ok(NEXT_WORKFLOW_COMMAND_NAMES.includes("req-print-result"));
+    assert.equal(NEXT_WORKFLOW_COMMAND_NAMES.includes("req-print-result"), false);
 
     // REQ-779: no retained message yet, so the invocation emits the deterministic
     // `ERROR: `-prefixed diagnostic at `info` severity (REQ-797), rejects, and mutates
@@ -12682,15 +12694,10 @@ test("req-print-result reprints the emitted retention notification identically f
       /<accent>status:<\/accent><error>\u001b\[5mreferences ➔ error\u001b\[25m<\/error>/,
     );
 
-    // REQ-780: the registered handler is reachable through `/req-continue` delegation.
+    // REQ-780 / TST-244: req-print-result is excluded from model-allowed `/req-continue` delegation.
     clearNextWorkflowCommands();
-    captureTestNextWorkflowCommands([{ command: "/req-print-result" }]);
-    const notificationsBeforeDelegation = ctx.__state.notifications.length;
-    await pi.commands.get("req-continue")!.handler("1", ctx);
-    const delegatedReprint = ctx.__state.notifications.at(-1)!;
-    assert.equal(ctx.__state.notifications.length, notificationsBeforeDelegation + 1);
-    assert.equal(delegatedReprint.level, "info");
-    assert.equal(delegatedReprint.message, retainedMessage);
+    captureTestNextWorkflowCommands([{ command: "/req-print-result", text: "" }]);
+    assert.deepEqual(getNextWorkflowCommands(), []);
   } finally {
     resetNextWorkflowStateForTests();
     resetResultRetentionStateForTests();
@@ -13031,7 +13038,7 @@ test("req-audit audits configured static checkers via the notification channel w
     const auditCommand = pi.commands.get("req-audit");
     assert.ok(auditCommand, "missing req-audit registration");
     assert.equal(auditCommand!.description, REQ_AUDIT_COMMAND_DESCRIPTION);
-    assert.ok(NEXT_WORKFLOW_COMMAND_NAMES.includes("req-audit"));
+    assert.equal(NEXT_WORKFLOW_COMMAND_NAMES.includes("req-audit"), false);
 
     await assert.rejects(
       () => Promise.resolve(auditCommand!.handler(`--prj-base ${projectBase}`, ctx)),
@@ -13559,6 +13566,181 @@ test("restore failure on completed non-worktree run preserves error state and re
     assert.ok(ctx.__state.notifications.some((e: { message: string }) => /Simulated non-worktree restore failure/.test(e.message)));
     assert.equal(readPersistedPromptCommandRuntimeState().activePromptRequest?.promptName, "analyze");
   } finally {
+    process.chdir(previousCwd);
+    fs.rmSync(projectBase, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @brief Verifies Wave 4 U-C4 single-copy sendMessage + UI-only summary + decoupled reusable prompt context after /req-audit, and U-C3 literalArgs / sibling retention.
+ * @satisfies DES-016, REQ-335, REQ-649, REQ-656, REQ-663, REQ-783
+ */
+test("Wave 4 U-C3/U-C4: single LLM sendMessage copy, first prompt after /req-audit runs as new, and /req-continue passes literalArgs without @file expansion", async () => {
+  const { projectBase } = initFixtureRepo({ fixtures: [] });
+  const previousCwd = process.cwd();
+  const secretDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-secret-arg-"));
+  const secretFile = path.join(secretDir, "secret-prompt-file.txt");
+  fs.writeFileSync(secretFile, "SECRET_CONTENT_MUST_NOT_EXPAND\n", "utf8");
+  try {
+    writeProjectConfigOverrides(projectBase, {
+      AUTO_GIT_COMMIT: "disable",
+      GIT_WORKTREE_ENABLED: "disable",
+    });
+    const pi = createFakePi();
+    const sentMessages: Array<{ customType: string; content: string; display: boolean }> = [];
+    const appendedEntries: Array<{ customType: string; data: unknown }> = [];
+    (pi as unknown as Record<string, unknown>).sendMessage = (
+      message: { customType: string; content: string; display: boolean },
+    ) => {
+      sentMessages.push(message);
+    };
+    (pi as unknown as Record<string, unknown>).appendEntry = (customType: string, data: unknown) => {
+      appendedEntries.push({ customType, data });
+    };
+    piUsereqExtension(pi);
+    const ctx = createFakeCtx(projectBase);
+    await pi.emit("session_start", { reason: "startup" }, ctx);
+
+    // 1. Run native /req-audit -> sets workflowState to `done`, WITHOUT creating reusable LLM prompt context
+    await pi.commands.get("req-audit")!.handler("", ctx);
+    assert.match(ctx.__state.statuses.get("pi-usereq") ?? "", /audit ➔ done/);
+
+    // 2. First prompt command (/req-analyze) after /req-audit MUST run as `new` with docs injected and EXACTLY ONE sendMessage!
+    const uniqueToken = "UNIQUE_REQ_PAYLOAD_TOKEN_550K_SIM";
+    await pi.commands.get("req-analyze")!.handler(uniqueToken, ctx);
+    assert.equal(sentMessages.length, 1, "sendMessage MUST be called exactly once (no duplicate summary message)");
+    assert.equal(sentMessages[0]?.display, false);
+    assert.equal(sentMessages[0]?.content.split(uniqueToken).length - 1, 1, "user request MUST appear exactly once in LLM payload");
+    assert.ok(sentMessages[0]?.content.includes("<file name="), "first prompt after /req-audit MUST inject docs as new flow");
+    assert.ok(
+      appendedEntries.some((entry) => entry.customType === "pi-usereq-prompt-command"),
+      "command invocation summary MUST be emitted via UI-only appendEntry",
+    );
+
+    // 3. Complete run with two sibling next_commands including an `@secretFile` payload
+    await pi.emit("agent_start", {}, ctx);
+    await pi.emit("agent_end", {
+      messages: [{
+        role: "assistant",
+        stopReason: "stop",
+        content: [{
+          type: "text",
+          text: buildFinalOutputText("Done", [
+            { command: "/req-change", text: `@${secretFile}` },
+            { command: "/req-check", text: "Second sibling" },
+          ]),
+        }],
+      }],
+    }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
+
+    // 4. Execute sibling 1 via /req-continue 1 -> `@secretFile` MUST stay literal, and sibling 2 MUST remain pending!
+    sentMessages.length = 0;
+    await pi.commands.get("req-continue")!.handler("1", ctx);
+    assert.equal(sentMessages.length, 1);
+    assert.ok(sentMessages[0]?.content.includes(`@${secretFile}`), "model-delegated @file must stay literal");
+    assert.equal(sentMessages[0]?.content.includes("SECRET_CONTENT_MUST_NOT_EXPAND"), false, "model-delegated @file MUST NOT expand");
+    const afterSibling1 = getNextWorkflowCommands();
+    assert.equal(afterSibling1.length, 2);
+    assert.equal(afterSibling1[0]?.status, "consumed");
+    assert.equal(afterSibling1[1]?.status, "pending");
+    // Re-running already-consumed ordinal 1 must fail deterministically
+    await assert.rejects(pi.commands.get("req-continue")!.handler("1", ctx), /already been consumed/);
+  } finally {
+    resetNextWorkflowStateForTests();
+    process.chdir(previousCwd);
+    fs.rmSync(secretDir, { recursive: true, force: true });
+    fs.rmSync(projectBase, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @brief Verifies Wave 4 U-C5 req-verification tool registration, AUTO_GIT_COMMIT=disable on /req-references, read-only guard on /req-analyze, and U-C6 tracked stash OID preserving unrelated stashes.
+ * @satisfies REQ-291, REQ-301, REQ-736, REQ-960, REQ-989
+ */
+test("Wave 4 U-C5/U-C6: req-verification tool, AUTO_GIT_COMMIT=disable on /req-references, read-only violation block, and tracked stash OID", async () => {
+  const { projectBase } = initFixtureRepo({ fixtures: [] });
+  const previousCwd = process.cwd();
+  try {
+    // 1. req-verification tool is registered and executes status action
+    const pi = createFakePi();
+    piUsereqExtension(pi);
+    assert.ok(
+      pi.tools.some((tool: { name: string }) => tool.name === "req-verification"),
+      "req-verification tool must be registered",
+    );
+    const verifStatus = await executeRegisteredTool(pi, "req-verification", projectBase, { action: "status" }) as {
+      content?: Array<{ type: string; text?: string }>;
+      details?: { execution: { code: number } };
+    };
+    assert.equal(verifStatus.details?.execution.code, 0);
+    assert.match(verifStatus.content?.[0]?.text ?? "", /"workflow"/);
+
+    // 2. AUTO_GIT_COMMIT=disable on /req-references writes REFERENCES.md without staging or committing
+    writeProjectConfigOverrides(projectBase, {
+      AUTO_GIT_COMMIT: "disable",
+      GIT_WORKTREE_ENABLED: "disable",
+    });
+    const ctx = createFakeCtx(projectBase);
+    await pi.emit("session_start", { reason: "startup" }, ctx);
+    const headBeforeRef = spawnSync("git", ["rev-parse", "HEAD"], { cwd: projectBase, encoding: "utf8" }).stdout.trim();
+    await pi.commands.get("req-references")!.handler("", ctx);
+    const headAfterRef = spawnSync("git", ["rev-parse", "HEAD"], { cwd: projectBase, encoding: "utf8" }).stdout.trim();
+    assert.equal(headAfterRef, headBeforeRef, "AUTO_GIT_COMMIT=disable must not create a commit on /req-references");
+    assert.equal(
+      spawnSync("git", ["diff", "--cached", "--name-only"], { cwd: projectBase, encoding: "utf8" }).stdout.trim(),
+      "",
+      "AUTO_GIT_COMMIT=disable must leave git index clean",
+    );
+    // Clean unstaged REFERENCES.md produced by step 2 before testing read-only /req-analyze
+    spawnSync("git", ["checkout", "--", "."], { cwd: projectBase, encoding: "utf8" });
+
+    // 3. Read-only /req-analyze blocks closure in `error` if unexpected repo modifications occurred
+    await pi.commands.get("req-analyze")!.handler("Read-only check", ctx);
+    await pi.emit("agent_start", {}, ctx);
+    fs.writeFileSync(path.join(projectBase, "unexpected-write.txt"), "dirty\n", "utf8");
+    await pi.emit("agent_end", {
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("All good") }] }],
+    }, ctx);
+    await pi.emit("agent_settled", {}, ctx);
+    assert.match(ctx.__state.statuses.get("pi-usereq") ?? "", /analyze ➔ error/);
+    assert.ok(ctx.__state.notifications.some((e: { message: string }) => /Read-only workflow \/req-analyze modified repository files/.test(e.message)));
+    fs.rmSync(path.join(projectBase, "unexpected-write.txt"), { force: true });
+
+    // 4. Tracked explicit stash OID preserves pre-existing unrelated stash untouched during worktree closure
+    const trackedFile = path.join(projectBase, "tracked-stash.txt");
+    fs.writeFileSync(trackedFile, "initial\n", "utf8");
+    spawnSync("git", ["add", "tracked-stash.txt"], { cwd: projectBase, encoding: "utf8" });
+    spawnSync("git", ["commit", "-m", "add tracked file"], { cwd: projectBase, encoding: "utf8" });
+    // Create an UNRELATED pre-existing stash
+    fs.writeFileSync(trackedFile, "unrelated-stash-content\n", "utf8");
+    assert.equal(spawnSync("git", ["stash", "push", "-m", "UNRELATED_USER_STASH"], { cwd: projectBase, encoding: "utf8" }).status, 0);
+    const unrelatedStashOid = spawnSync("git", ["rev-parse", "refs/stash"], { cwd: projectBase, encoding: "utf8" }).stdout.trim();
+
+    writeProjectConfigOverrides(projectBase, {
+      AUTO_GIT_COMMIT: "enable",
+      GIT_WORKTREE_ENABLED: "enable",
+    });
+    const pi2 = createFakePi();
+    piUsereqExtension(pi2);
+    const ctx2 = createFakeCtx(projectBase);
+    await pi2.emit("session_start", { reason: "startup" }, ctx2);
+    await pi2.commands.get("req-change")!.handler("Worktree change", ctx2);
+    await pi2.emit("before_agent_start", {}, ctx2);
+    await pi2.emit("agent_start", {}, ctx2);
+    // Dirty base-path tracked file so closure uses tracked stash OID
+    fs.writeFileSync(trackedFile, "live-base-edit\n", "utf8");
+    await pi2.emit("agent_end", {
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Merged cleanly") }] }],
+    }, ctx2);
+    await pi2.emit("agent_settled", {}, ctx2);
+
+    // Pre-existing UNRELATED_USER_STASH MUST still be intact at the top of stash list!
+    const stashListAfter = spawnSync("git", ["stash", "list", "--format=%H %s"], { cwd: projectBase, encoding: "utf8" }).stdout;
+    assert.ok(stashListAfter.includes(unrelatedStashOid), `unrelated stash ${unrelatedStashOid} must remain untouched: ${stashListAfter}`);
+    assert.equal(fs.readFileSync(trackedFile, "utf8"), "live-base-edit\n");
+  } finally {
+    resetNextWorkflowStateForTests();
     process.chdir(previousCwd);
     fs.rmSync(projectBase, { recursive: true, force: true });
   }

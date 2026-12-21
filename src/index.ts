@@ -10,6 +10,7 @@
  */
 export const VERSION = getInstallationPackageMetadata().version;
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type {
@@ -118,11 +119,13 @@ import {
   renderPrompt,
   renderPromptCommandSummary,
   resolvePromptCommandFlowKind,
+  resolvePromptContextFlowDecision,
 } from "./core/prompts.js";
 import {
   abortPromptCommandExecution,
   activatePromptCommandExecution,
   classifyPromptCommandOutcome,
+  executeHostCommitForClosure,
   finalizePromptCommandExecution,
   getPromptCommandErrorContext,
   establishPromptRunIdentity,
@@ -131,6 +134,7 @@ import {
   resolvePromptCommandMergeGate,
   restorePromptCommandExecution,
   validatePromptGitState,
+  verifyReadOnlyWorkflowIntegrity,
   type PromptCommandExecutionPlan,
   type PromptCommandModelSelection,
   type PromptCommandModelSelectionSurface,
@@ -182,11 +186,17 @@ import {
   captureNextWorkflowCommands,
   clearNextWorkflowCommands,
   formatNextWorkflowCommandTable,
+  getNextWorkflowBinding,
   getNextWorkflowCommands,
+  isForbiddenNextWorkflowCommand,
+  markNextWorkflowEntryConsumed,
   registerNextWorkflowCommandHandler,
   resolveNextWorkflowCommandHandler,
   resolveNextWorkflowEntryIndex,
+  updateNextWorkflowBindingRevision,
+  validateNextWorkflowBinding,
   type NextWorkflowCommandHandler,
+  type NextWorkflowDelegationOptions,
 } from "./core/next-workflow.js";
 import {
   REQ_PRINT_RESULT_COMMAND_DESCRIPTION,
@@ -235,17 +245,35 @@ import { resolvePromptCommandUserRequest } from "./core/prompt-command-args.js";
 import { hasAnalyzableSourceFiles, writeNoSourcePlaceholderDocument } from "./core/source-presence.js";
 import { invalidateRuntimeGitBranchCache, resolveRuntimeGitPath } from "./core/runtime-project-paths.js";
 import {
+  clearConsumedTerminalRuns,
   clearPersistedPromptCommandFinalizationSnapshot,
   clearPersistedPromptCommandRuntimeState,
+  clearPromptJsonRepairAttempts,
+  clearReusablePromptContextState,
+  hasConsumedTerminalRun,
+  incrementPromptJsonRepairAttempts,
+  markTerminalRunConsumed,
   readPersistedPromptCommandFinalizationSnapshot,
   readPersistedPromptCommandRuntimeApi,
   readPersistedPromptCommandRuntimeState,
+  readPromptJsonRepairAttempts,
+  readReusablePromptContextState,
   writePersistedPromptCommandFinalizationSnapshot,
   writePersistedPromptCommandRuntimeApi,
   writePersistedPromptCommandRuntimeState,
+  writeReusablePromptContextState,
   type PersistedPromptCommandRuntimeApi,
   type PromptTerminalCandidate,
 } from "./core/prompt-command-state.js";
+import {
+  VERIFICATION_WORKFLOW_NAMES,
+  executeVerificationAction,
+  recordHostToolGate,
+  type ToolGateName,
+  type ToolGateStatus,
+  type VerificationSessionContext,
+  type VerificationWorkflowName,
+} from "./core/verification-ledger.js";
 import {
   drainDeferredNotifications,
   enqueueDeferredNotification,
@@ -256,13 +284,20 @@ import {
   schedulePiHostVersionProbe,
 } from "./core/pi-host-version.js";
 import { resolvePromptDescription } from "./core/prompt-front-matter.js";
-import { ensureBundledResourcesAccessible, readBundledPrompt } from "./core/resources.js";
+import {
+  ensureBundledResourcesAccessible,
+  hasInstalledPromptCapability,
+  readBundledPrompt,
+  readInstalledPromptsContractManifest,
+} from "./core/resources.js";
 import {
   appendCommandReportEntry,
+  appendPromptCommandSummaryEntry,
   buildCommandReportErrorEntryData,
   buildReqReferencesCommandReportEntryData,
   buildReqRenumberCommandReportEntryData,
   registerCommandReportEntryRenderer,
+  registerPromptCommandSummaryEntryRenderer,
 } from "./core/command-report-entry.js";
 import { ReqError } from "./core/errors.js";
 import { deployPiUsereqLauncher, deployUserBinPiUsereqLauncher, isPiPackageInstallation } from "./core/bin-deploy.js";
@@ -1103,28 +1138,30 @@ function deliverPromptCommand(
       message: string,
       options?: { deliverAs?: "steer" | "followUp" },
     ) => Promise<void> | void;
+    ui?: {
+      notify?: (message: string, level?: "info" | "warning" | "error") => void;
+    };
   } | undefined;
-  const summaryMessage = {
-    customType: PROMPT_COMMAND_SUMMARY_CUSTOM_TYPE,
-    content: summary,
-    display: true,
-  };
   const hiddenPromptMessage = {
     customType: PROMPT_COMMAND_SUMMARY_CUSTOM_TYPE,
     content,
     display: false,
   };
+  // DES-016 / REQ-335: render the command execution summary strictly on a UI-only surface
+  // (`appendEntry` custom session entry excluded from LLM `convertToLlm` messages, with
+  // fallback to `ui.notify`) so the LLM receives ONLY ONE copy of the user request inside
+  // the single `display:false` `sendMessage(..., { triggerTurn: true })` payload.
+  try {
+    const appended = appendPromptCommandSummaryEntry(pi, summary, replacementContext);
+    if (!appended && typeof replacementContext?.ui?.notify === "function") {
+      replacementContext.ui.notify(summary, "info");
+    }
+  } catch {
+    // Non-critical UI summary errors must never block authoritative prompt turn dispatch.
+  }
   if (typeof replacementContext?.sendMessage === "function") {
-    // The on-screen summary is non-critical; await it and suppress its delivery failures so a
-    // rejecting summary never surfaces as an unhandled rejection that could terminate the
-    // process before the authoritative hidden prompt turn drives prompt-end closure.
-    const summaryDelivery = Promise.resolve(
-      replacementContext.sendMessage(summaryMessage),
-    ).catch(() => {
-      // Intentionally suppressed: the hidden prompt message below is the authoritative turn trigger.
-    });
-    return summaryDelivery.then(() =>
-      replacementContext!.sendMessage!(hiddenPromptMessage, { triggerTurn: true }),
+    return Promise.resolve(
+      replacementContext.sendMessage(hiddenPromptMessage, { triggerTurn: true }),
     ).catch((error) => {
       if (isStaleExtensionContextError(error)) {
         return;
@@ -1133,22 +1170,10 @@ function deliverPromptCommand(
     });
   }
   if (typeof pi.sendMessage === "function") {
-    // `pi.sendMessage` is a fire-and-forget dispatcher in the pi runtime; chain both deliveries
-    // through one suppressed summary promise so a rejecting summary cannot terminate the process
-    // before the hidden prompt turn drives prompt-end closure.
-    const fallbackSummary = Promise.resolve(
-      pi.sendMessage(summaryMessage),
-    ).catch(() => {
-      // Intentionally suppressed: the hidden prompt message below is the authoritative turn trigger.
-    });
-    return fallbackSummary.then(() => {
-      pi.sendMessage(hiddenPromptMessage, { triggerTurn: true });
-    });
+    pi.sendMessage(hiddenPromptMessage, { triggerTurn: true });
+    return Promise.resolve();
   }
   if (typeof replacementContext?.sendUserMessage === "function") {
-    // v1.5.2 sessions count as busy while a run starts, and `sendUserMessage(...)` rejects with
-    // "Agent is already processing" when it is streaming without `deliverAs`; `followUp` queues
-    // the dispatched prompt for the next turn instead of failing the fallback delivery.
     return Promise.resolve(
       replacementContext.sendUserMessage(content, { deliverAs: "followUp" }),
     ).catch((error) => {
@@ -1450,19 +1475,10 @@ function rejectNonIdleReqCommand(
   ctx: ExtensionContext | ExtensionCommandContext,
   promptName?: import("./core/prompt-command-catalog.js").PromptCommandName,
 ): never {
+  void promptName;
+  // REQ-823: Rejecting a concurrent req-* command MUST NOT flip the active owner's live
+  // workflow state (`checking`, `running`, `merging`) to `error`; keep live ownership intact!
   const message = `ERROR: Prompt workflow state is ${statusController.state.workflowState}, expected idle or done.`;
-  if (promptName !== undefined && statusController.config !== undefined) {
-    transitionPromptWorkflowState(
-      statusController,
-      ctx,
-      resolveDebugProjectBase(ctx.cwd, statusController),
-      statusController.config,
-      promptName,
-      "error",
-    );
-  } else {
-    setPiUsereqWorkflowState(statusController, "error", ctx);
-  }
   notifyContextSafely(ctx, message, "error");
   throw new ReqError(message, 1);
 }
@@ -1629,6 +1645,7 @@ function recordPromptTerminalCandidate(
   writePersistedPromptCommandFinalizationSnapshot({
     ...candidate,
     executionSessionFile: promptRequest.executionSessionFile,
+    runId: promptRequest.runId,
   });
 }
 
@@ -1709,6 +1726,45 @@ function parkPromptOrchestrationError(
  * @return {Promise<void>} Promise resolved when the terminal transition completes.
  * @satisfies REQ-208, REQ-209, REQ-227, REQ-228, REQ-229, REQ-230, REQ-354, REQ-585, REQ-586, REQ-587, REQ-588, REQ-653, REQ-654, REQ-656, REQ-681, REQ-712, REQ-796
  */
+function resolveGitHeadRevisionForBinding(projectBase: string): string | undefined {
+  const result = spawnSync("git", ["rev-parse", "HEAD"], {
+    cwd: projectBase,
+    encoding: "utf8",
+  });
+  if (result.status !== 0) {
+    return undefined;
+  }
+  const head = (result.stdout ?? "").trim();
+  return head.length > 0 ? head : undefined;
+}
+
+function resolveCanonicalSessionId(ctx: unknown, fallbackFile?: string): string {
+  const sm = (ctx as { sessionManager?: { getSessionFile?: () => string | undefined; getSessionId?: () => string | undefined } } | undefined)?.sessionManager;
+  const sessionFile = sm?.getSessionFile?.() ?? fallbackFile;
+  if (typeof sessionFile === "string" && sessionFile.trim().length > 0) {
+    return path.resolve(sessionFile);
+  }
+  const sessionId = sm?.getSessionId?.();
+  if (typeof sessionId === "string" && sessionId.trim().length > 0) {
+    return sessionId.trim();
+  }
+  return "";
+}
+
+function countSessionBranchCompactions(ctx: unknown): number {
+  const branch = (ctx as { sessionManager?: { getBranch?: () => unknown[] } } | undefined)?.sessionManager?.getBranch?.();
+  if (!Array.isArray(branch)) {
+    return 0;
+  }
+  let count = 0;
+  for (const entry of branch) {
+    if (typeof entry === "object" && entry !== null && (entry as { type?: unknown }).type === "compaction") {
+      count += 1;
+    }
+  }
+  return count;
+}
+
 async function finalizePromptOrchestration(
   pi: ExtensionAPI,
   statusController: PiUsereqStatusController,
@@ -1717,6 +1773,10 @@ async function finalizePromptOrchestration(
   candidate: PromptTerminalCandidate,
   transitionThroughMerging: boolean,
 ): Promise<void> {
+  if (hasConsumedTerminalRun(promptRequest.runId)) {
+    return;
+  }
+  markTerminalRunConsumed(promptRequest.runId);
   const finalizationPlan = planPromptOrchestrationFinalization({
     candidate,
     worktreeDir: promptRequest.worktreeDir,
@@ -1727,7 +1787,15 @@ async function finalizePromptOrchestration(
     // commands of the terminal completed run before the terminal notifications render them.
     const reportParse = { ok: true as const, report: candidate.report };
     captureAgentFinalOutputReport(reportParse);
-    captureNextWorkflowCommands(reportParse);
+    captureNextWorkflowCommands(reportParse, {
+      binding: {
+        projectPath: promptRequest.basePath,
+        sessionId: resolveCanonicalSessionId(ctx, promptRequest.originalSessionFile),
+        runId: promptRequest.runId || promptRequest.branchName || promptRequest.executionSessionFile,
+        revision: resolveGitHeadRevisionForBinding(promptRequest.basePath),
+      },
+      preserveUnconsumedSiblings: true,
+    });
   }
   if (finalizationPlan.clearPendingFinalizationState) {
     clearPendingPromptFinalization(statusController.state);
@@ -1737,6 +1805,36 @@ async function finalizePromptOrchestration(
   }
   if (finalizationPlan.clearJsonRepairAttempts) {
     clearPromptJsonRepairAttempt(promptRequest);
+  }
+  if (candidate.outcome === "completed" && candidate.statusMarker === "ok") {
+    const readOnlyViolation = verifyReadOnlyWorkflowIntegrity(promptRequest, statusController.config);
+    if (readOnlyViolation !== undefined) {
+      parkPromptOrchestrationError(statusController, promptRequest, ctx);
+      notifyAgentFinalOutputBlockedGate(
+        ctx,
+        candidate.report,
+        statusController.state.contextUsage?.percent,
+        readOnlyViolation,
+      );
+      return;
+    }
+    if (promptRequest.hostCommitEnabled && statusController.config !== undefined) {
+      const hostCommitResult = executeHostCommitForClosure(
+        promptRequest,
+        candidate.report,
+        statusController.config,
+      );
+      if (!hostCommitResult.ok) {
+        parkPromptOrchestrationError(statusController, promptRequest, ctx);
+        notifyAgentFinalOutputBlockedGate(
+          ctx,
+          candidate.report,
+          statusController.state.contextUsage?.percent,
+          hostCommitResult.errorMessage ?? "ERROR: Host commit failed during closure.",
+        );
+        return;
+      }
+    }
   }
   switch (finalizationPlan.branch.kind) {
     case "worktree_matched_success": {
@@ -1897,6 +1995,9 @@ async function finalizeMatchedPromptSuccess(
         : undefined,
     );
     invalidateRuntimeGitBranchCache();
+    if (finalization.mergeSucceeded) {
+      updateNextWorkflowBindingRevision(resolveGitHeadRevisionForBinding(promptRequest.basePath));
+    }
     promptContext = (finalization.activeContext ?? promptContext) as typeof ctx;
     if (planMatchedSuccessFinalization(finalization).reapplyCapturedModelSelection) {
       await reapplyCapturedPromptModelSelection(
@@ -2080,8 +2181,6 @@ function buildAgentFinalOutputInspectionText(event: unknown): string {
   return "";
 }
 
-const promptJsonRepairAttempts = new Map<string, number>();
-
 /**
  * @brief Computes the stable per-run key used to bound automatic JSON-repair follow-ups.
  * @param[in] request {PiUsereqPromptRequest} Active prompt request.
@@ -2089,7 +2188,7 @@ const promptJsonRepairAttempts = new Map<string, number>();
  * @satisfies REQ-974
  */
 function buildPromptJsonRepairKey(request: PiUsereqPromptRequest): string {
-  return `${path.resolve(request.executionSessionFile)}::${path.resolve(request.worktreeDir ?? request.basePath)}::${request.promptName}`;
+  return `${request.runId ?? ""}::${path.resolve(request.executionSessionFile)}::${path.resolve(request.worktreeDir ?? request.basePath)}::${request.promptName}`;
 }
 
 /**
@@ -2100,14 +2199,15 @@ function buildPromptJsonRepairKey(request: PiUsereqPromptRequest): string {
  */
 function clearPromptJsonRepairAttempt(request?: PiUsereqPromptRequest): void {
   if (request === undefined) {
-    promptJsonRepairAttempts.clear();
+    clearPromptJsonRepairAttempts();
     return;
   }
-  promptJsonRepairAttempts.delete(buildPromptJsonRepairKey(request));
+  clearPromptJsonRepairAttempts(buildPromptJsonRepairKey(request));
 }
 
 /**
  * @brief Attempts to queue at most one bounded JSON-repair follow-up turn for an invalid completed run.
+ * @details Reads and increments attempt counters in process-scoped state (`prompt-command-state.ts`) so the 1-turn repair bound survives extension rebinds; valid `result: "error"` runs have `statusMarker === "error"` and never trigger repair.
  * @param[in] pi {ExtensionAPI} Active extension API instance.
  * @param[in] request {PiUsereqPromptRequest} Active prompt request.
  * @param[in] outcome {PiNotifyOutcome} Classified outcome of the ended run.
@@ -2124,7 +2224,7 @@ function maybeDispatchJsonRepairFollowUp(
   parseResult: AgentFinalOutputParse,
 ): boolean {
   const key = buildPromptJsonRepairKey(request);
-  const attempts = promptJsonRepairAttempts.get(key) ?? 0;
+  const attempts = readPromptJsonRepairAttempts(key);
   if (
     !isPromptJsonRepairEligible({
       outcome,
@@ -2136,7 +2236,7 @@ function maybeDispatchJsonRepairFollowUp(
   ) {
     return false;
   }
-  promptJsonRepairAttempts.set(key, attempts + 1);
+  incrementPromptJsonRepairAttempts(key);
   try {
     pi.sendUserMessage(buildJsonRepairFollowUpMessage(parseResult), { deliverAs: "followUp" });
     return true;
@@ -2192,16 +2292,18 @@ async function handleExtensionStatusEvent(
     applyConfiguredPiUsereqTools(pi, config);
     setPiUsereqStatusConfig(statusController, config);
     if (shouldResetWorkflowStateOnSessionStart(event)) {
-      // The captured Next-Workflow array belongs to the completed agentic flow of one
-      // process lifetime: the idle-reset bootstrap boundaries drop it together with the
-      // workflow state so stale follow-up commands never survive an extension reload.
-      // REQ-773: the retained final-output notification message shares that lifetime.
-      // REQ-800: the active prompt-run debug identity shares the same lifetime so a fresh
-      // process falls back to the documented no-run debug filename prefix.
       clearNextWorkflowCommands();
       clearRetainedResultMessage();
       clearActivePromptDebugRunIdentity();
       clearPromptJsonRepairAttempt();
+      clearReusablePromptContextState();
+      clearConsumedTerminalRuns();
+    } else if (
+      typeof event === "object"
+      && event !== null
+      && (event as { reason?: unknown }).reason === "new"
+    ) {
+      clearReusablePromptContextState();
     }
     const missingCheckers = checkDefaultCheckersAvailability(config);
     if (missingCheckers.length > 0) {
@@ -2377,7 +2479,15 @@ async function handleExtensionStatusEvent(
       const outcome = classifyPromptCommandOutcome(
         event as { messages: AgentEndEvent["messages"] },
       );
-      const finalOutputParse = parseAgentFinalOutput(finalOutputInspectionText);
+      const installedContract = readInstalledPromptsContractManifest();
+      const strictResultContract = hasInstalledPromptCapability("result@1");
+      const workflowContract = installedContract?.workflows?.find(
+        (wf) => wf.name === completionPromptRequest.promptName,
+      );
+      const finalOutputParse = parseAgentFinalOutput(finalOutputInspectionText, {
+        strictExtraFields: strictResultContract,
+        allowedFields: strictResultContract ? workflowContract?.resultFields : undefined,
+      });
       const statusMarker = resolvePromptCommandMergeGate(finalOutputInspectionText, finalOutputParse);
       const terminalCandidate = buildPromptTerminalCandidate(
         completionPromptRequest,
@@ -2452,8 +2562,16 @@ async function handleExtensionStatusEvent(
     const inMemoryCandidate = settledPromptRequest !== undefined
       ? readPendingPromptTerminalCandidate(statusController.state)
       : undefined;
-    const persistedCandidate = settledPromptRequest !== undefined && inMemoryCandidate === undefined
+    const rawPersistedCandidate = settledPromptRequest !== undefined && inMemoryCandidate === undefined
       ? readPersistedPromptCommandFinalizationSnapshot(settledPromptRequest.executionSessionFile)
+      : undefined;
+    const persistedCandidate = rawPersistedCandidate !== undefined
+      && (
+        rawPersistedCandidate.runId === undefined
+        || settledPromptRequest?.runId === undefined
+        || rawPersistedCandidate.runId === settledPromptRequest.runId
+      )
+      ? rawPersistedCandidate
       : undefined;
     const settledDecision = planAgentSettledRouting({
       hasActivePromptRequest: settledPromptRequest !== undefined,
@@ -4260,12 +4378,16 @@ function registerReqWtdCommand(
       const shouldClearPromptState = executionResult.restoredBasePath
         || executionPlan.promptRequest === undefined;
       if (shouldClearPromptState) {
+        markTerminalRunConsumed(statusController.state.activePromptRequest?.runId);
+        markTerminalRunConsumed(statusController.state.pendingPromptRequest?.runId);
+        markTerminalRunConsumed(executionPlan.promptRequest?.runId);
         statusController.state.pendingPromptRequest = undefined;
         statusController.state.activePromptRequest = undefined;
         clearPendingPromptFinalization(statusController.state);
         clearPersistedPromptCommandRuntimeState();
         clearPersistedPromptCommandFinalizationSnapshot();
         clearPromptJsonRepairAttempt();
+        clearReusablePromptContextState();
       }
       invalidateRuntimeGitBranchCache();
 
@@ -4291,7 +4413,6 @@ function registerReqWtdCommand(
     description: REQ_WTD_COMMAND_DESCRIPTION,
     handler: wtdCommandHandler,
   });
-  registerNextWorkflowCommandHandler("req-wtd", wtdCommandHandler);
 }
 
 /**
@@ -4493,7 +4614,6 @@ function registerReqAuditCommand(
     description: REQ_AUDIT_COMMAND_DESCRIPTION,
     handler: auditCommandHandler,
   });
-  registerNextWorkflowCommandHandler("req-audit", auditCommandHandler);
 }
 
 /**
@@ -4538,24 +4658,49 @@ function registerReqContinueCommand(
       notifyContextSafely(ctx, message, "error");
       throw new ReqError(message, 1);
     }
-    const entry = entries[resolveNextWorkflowEntryIndex(args, entries.length)]!;
+    const selectedIndex = resolveNextWorkflowEntryIndex(args, entries.length);
+    const entry = entries[selectedIndex]!;
+    if (isForbiddenNextWorkflowCommand(entry.command)) {
+      const message = `ERROR: /req-continue refuses forbidden control command /${entry.command}.`;
+      notifyContextSafely(ctx, message, "error");
+      throw new ReqError(message, 1);
+    }
+    if (entry.status === "consumed") {
+      const message = `ERROR: /req-continue entry ${selectedIndex + 1} (/${entry.command}) has already been consumed.`;
+      notifyContextSafely(ctx, message, "error");
+      throw new ReqError(message, 1);
+    }
+    const liveCwd = resolveLiveBootstrapCwd(ctx.cwd);
+    const liveProjectBase = getProjectBase(liveCwd);
+    const liveSessionId = resolveCanonicalSessionId(ctx);
+    const liveRevision = resolveGitHeadRevisionForBinding(liveProjectBase);
+    try {
+      validateNextWorkflowBinding({
+        projectPath: liveProjectBase,
+        sessionId: liveSessionId || undefined,
+        revision: liveRevision,
+      });
+    } catch (bindingError) {
+      const message = bindingError instanceof Error ? bindingError.message : String(bindingError);
+      notifyContextSafely(ctx, message, "error");
+      throw bindingError;
+    }
     const delegatedHandler = resolveNextWorkflowCommandHandler(entry.command);
     if (delegatedHandler === undefined) {
       const message = `ERROR: /req-continue found no registered handler for the captured command /${entry.command}.`;
       notifyContextSafely(ctx, message, "error");
       throw new ReqError(message, 1);
     }
-    // Delegate exactly like a manual user invocation: the selected pi-usereq command
-    // records its own active request, performs its own state transitions, and owns its
-    // own terminal outcome, so `/req-continue` itself never terminates with the
-    // `continue` to `done` transition.
-    await delegatedHandler(entry.inputText, ctx);
+    // REQ-656/REQ-663: mark ONLY the selected entry consumed while preserving unconsumed
+    // sibling entries in order, and pass `{ literalArgs: true }` so model-delegated
+    // `next_commands[].text` never expands `@file` references.
+    markNextWorkflowEntryConsumed(selectedIndex);
+    await delegatedHandler(entry.inputText, ctx, { literalArgs: true });
   };
   pi.registerCommand("req-continue", {
     description: REQ_CONTINUE_COMMAND_DESCRIPTION,
     handler: continueCommandHandler,
   });
-  registerNextWorkflowCommandHandler("req-continue", continueCommandHandler);
 }
 
 /**
@@ -4585,7 +4730,6 @@ function registerReqPrintResultCommand(pi: ExtensionAPI): void {
     description: REQ_PRINT_RESULT_COMMAND_DESCRIPTION,
     handler: printResultCommandHandler,
   });
-  registerNextWorkflowCommandHandler("req-print-result", printResultCommandHandler);
 }
 
 /**
@@ -4601,7 +4745,11 @@ function registerPromptCommands(
   statusController: PiUsereqStatusController,
 ): void {
   PROMPT_COMMAND_NAMES.forEach((promptName) => {
-    const promptCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> => {
+    const promptCommandHandler = async (
+      args: string,
+      ctx: ExtensionCommandContext,
+      options?: NextWorkflowDelegationOptions,
+    ): Promise<void> => {
         // A replacement extension runtime bound by a session replacement can stay parked on
         // the bootstrap `idle` state after the initiating instance persisted its terminal
         // transition; resynchronize so the startability gate and the REQ-649 agentic-flow
@@ -4611,7 +4759,7 @@ function registerPromptCommands(
         if (!isPiUsereqWorkflowStartable(statusController.state.workflowState)) {
           rejectNonIdleReqCommand(statusController, ctx, promptName);
         }
-        const promptFlowKind = resolvePromptCommandFlowKind(statusController.state.workflowState);
+        const bootstrapWorkflowState = statusController.state.workflowState;
         const commandCwd = resolveLiveBootstrapCwd(ctx.cwd);
         syncContextCwdMirror(ctx, commandCwd);
         bootstrapRuntimePathState(commandCwd, {
@@ -4620,6 +4768,19 @@ function registerPromptCommands(
         const projectBase = getProjectBase(commandCwd);
         const config = loadProjectConfig(commandCwd);
         const maxContextTokens = resolveModelContextWindowTokens(statusController.state.contextUsage);
+        const currentSessionId = resolveCanonicalSessionId(ctx);
+        const currentCompactionCount = countSessionBranchCompactions(ctx);
+        const flowDecision = resolvePromptContextFlowDecision({
+          workflowState: bootstrapWorkflowState,
+          promptName,
+          projectBase,
+          config,
+          sessionId: currentSessionId,
+          compactionCount: currentCompactionCount,
+          reusableContext: readReusablePromptContextState(),
+        });
+        const promptFlowKind = flowDecision.flowKind;
+        const contextInjectionPerformed = flowDecision.injectDocFileNames.length > 0;
         establishPromptRunIdentity(projectBase, config, promptName);
         setPiUsereqWorkflowRequest(statusController, promptName, ctx);
         transitionPromptWorkflowState(
@@ -4630,7 +4791,6 @@ function registerPromptCommands(
           promptName,
           "checking",
         );
-        ensureBundledResourcesAccessible();
         let executionPlan: PromptCommandExecutionPlan | undefined;
         let promptContext = ctx;
         const originalModel = resolveCurrentModelSelection(
@@ -4638,7 +4798,10 @@ function registerPromptCommands(
         );
         const originalThinkingLevel = resolveCurrentThinkingLevel(pi, ctx);
         try {
-          const userRequest = resolvePromptCommandUserRequest(promptName, args);
+          ensureBundledResourcesAccessible();
+          const userRequest = resolvePromptCommandUserRequest(promptName, args, undefined, {
+            literalArgs: options?.literalArgs === true,
+          });
           if (promptName === "workflow") {
             validatePromptGitState(projectBase, config);
             if (!hasAnalyzableSourceFiles(projectBase, config)) {
@@ -4647,6 +4810,20 @@ function registerPromptCommands(
                 config,
                 "WORKFLOW.md",
               );
+              if (config.AUTO_GIT_COMMIT === "enable") {
+                const relWf = path.relative(projectBase, workflowDocumentPath).split(path.sep).join("/");
+                const addRes = spawnSync("git", ["add", "--", relWf], { cwd: projectBase, encoding: "utf8" });
+                if (addRes.status === 0) {
+                  const diffRes = spawnSync("git", ["diff", "--cached", "--quiet", "--", relWf], { cwd: projectBase, encoding: "utf8" });
+                  if (diffRes.status === 1) {
+                    spawnSync(
+                      "git",
+                      ["commit", "-m", "docs(workflow): Update WORKFLOW.md no-source placeholder. [useReq]"],
+                      { cwd: projectBase, encoding: "utf8" },
+                    );
+                  }
+                }
+              }
               transitionPromptWorkflowState(
                 statusController,
                 ctx,
@@ -4664,10 +4841,36 @@ function registerPromptCommands(
               return;
             }
           }
-          const extraContextTokens = promptFlowKind === "new"
-            ? countTextTokensAndChars(`${readBundledPrompt(promptName)}\n${userRequest.requestText}`).tokens
-              + Math.ceil((maxContextTokens ?? CONTEXT_OCCUPANCY_FALLBACK_CONTEXT_WINDOW_TOKENS) * 0.1)
+          // Precheck required workflow tools BEFORE worktree creation without silently enabling disabled tools
+          const installedManifest = readInstalledPromptsContractManifest();
+          const workflowSpec = installedManifest?.workflows?.find((wf) => wf.name === promptName);
+          if (workflowSpec?.tools && workflowSpec.tools.length > 0) {
+            const enabledSet = new Set<string>(config["enabled-tools"]);
+            const registeredTools = typeof pi.getAllTools === "function"
+              ? new Set<string>(pi.getAllTools().map((tool) => tool.name))
+              : undefined;
+            const missingRequired = workflowSpec.tools.filter((toolName) =>
+              !enabledSet.has(toolName) || (registeredTools !== undefined && registeredTools.size > 0 && !registeredTools.has(toolName)),
+            );
+            if (missingRequired.length > 0) {
+              throw new ReqError(
+                `ERROR: Required tools are not registered or accessible! Missing or disabled: ${missingRequired.join(", ")}`,
+                1,
+              );
+            }
+          }
+          const basisWindowTokens = maxContextTokens ?? CONTEXT_OCCUPANCY_FALLBACK_CONTEXT_WINDOW_TOKENS;
+          const historyTokens = promptFlowKind === "continue"
+            && typeof statusController.state.contextUsage?.tokens === "number"
+            && Number.isFinite(statusController.state.contextUsage.tokens)
+            && statusController.state.contextUsage.tokens > 0
+            ? statusController.state.contextUsage.tokens
             : 0;
+          const promptAndArgsTokens = countTextTokensAndChars(
+            renderPrompt(promptName, userRequest.requestText, projectBase, config, undefined, "continue", []),
+          ).tokens;
+          const toolAndOutputReserveTokens = Math.min(Math.ceil(basisWindowTokens * 0.1), 50_000);
+          const extraContextTokens = historyTokens + promptAndArgsTokens + toolAndOutputReserveTokens;
           executionPlan = preparePromptCommandExecution(
             promptName,
             userRequest.requestText,
@@ -4685,7 +4888,9 @@ function registerPromptCommands(
             maxContextTokens,
             promptFlowKind,
             extraContextTokens,
+            flowDecision.injectDocFileNames,
           );
+          executionPlan.hostCommitEnabled = hasInstalledPromptCapability("host-commit@1");
           clearPromptJsonRepairAttempt(executionPlan);
           invalidateRuntimeGitBranchCache();
           const content = renderPrompt(
@@ -4695,6 +4900,7 @@ function registerPromptCommands(
             config,
             executionPlan,
             promptFlowKind,
+            flowDecision.injectDocFileNames,
           );
           statusController.state.pendingPromptRequest = executionPlan;
           writePersistedPromptCommandRuntimeState({
@@ -4734,6 +4940,7 @@ function registerPromptCommands(
             await measureContextFileSizesAsync(projectBase, config),
             maxContextTokens,
             promptFlowKind,
+            contextInjectionPerformed,
           );
           if (promptFlowKind === "new") {
             // REQ-669: the captured Next-Workflow array is wiped immediately before the
@@ -4746,6 +4953,15 @@ function registerPromptCommands(
             clearRetainedResultMessage();
           }
           const promptDelivery = deliverPromptCommand(pi, content, commandSummary, promptContext);
+          writeReusablePromptContextState({
+            hasReusablePromptContext: true,
+            projectPath: projectBase,
+            sessionId: resolveCanonicalSessionId(promptContext, executionPlan.originalSessionFile),
+            profile: promptName,
+            docsConfigKey: flowDecision.docsConfigKey,
+            docsFingerprint: flowDecision.currentDocsFingerprint,
+            compactionCount: countSessionBranchCompactions(promptContext),
+          });
           transitionPromptWorkflowState(
             statusController,
             promptContext,
@@ -4815,7 +5031,67 @@ function registerPromptCommands(
  * @return {void} No return value.
  * @satisfies REQ-005, REQ-010, REQ-011, REQ-014, REQ-017, REQ-044, REQ-069, REQ-070, REQ-071, REQ-072, REQ-073, REQ-074, REQ-075, REQ-076, REQ-077, REQ-078, REQ-079, REQ-080, REQ-089, REQ-090, REQ-091, REQ-092, REQ-093, REQ-094, REQ-095, REQ-096, REQ-097, REQ-098, REQ-099, REQ-100, REQ-101, REQ-102, REQ-293, REQ-294, REQ-295, REQ-296, REQ-297
  */
-function registerAgentTools(pi: ExtensionAPI): void {
+function resolveActiveVerificationSessionContext(
+  contextPath: string,
+  statusController: PiUsereqStatusController,
+  config?: UseReqConfig,
+): VerificationSessionContext | undefined {
+  const workflowRaw = statusController.state.activePromptRequest?.promptName
+    ?? statusController.state.pendingPromptRequest?.promptName
+    ?? statusController.state.workflowRequest;
+  const workflow: VerificationWorkflowName = (VERIFICATION_WORKFLOW_NAMES as readonly string[]).includes(workflowRaw ?? "")
+    ? (workflowRaw as VerificationWorkflowName)
+    : "check";
+  const sessionId = statusController.state.activePromptRequest?.executionSessionFile
+    ?? statusController.state.pendingPromptRequest?.executionSessionFile
+    ?? `default-session-${path.resolve(contextPath)}`;
+  return {
+    projectRoot: path.resolve(contextPath),
+    sessionId,
+    workflow,
+    config,
+  };
+}
+
+function recordHostVerificationToolOutcome(
+  toolName: ToolGateName,
+  result: ToolResult,
+  contextPath: string,
+  statusController: PiUsereqStatusController,
+  config?: UseReqConfig,
+): void {
+  const ctx = resolveActiveVerificationSessionContext(contextPath, statusController, config);
+  if (ctx === undefined) {
+    return;
+  }
+  let status: ToolGateStatus;
+  if (toolName === "req-static-check") {
+    if (result.status === "no_source_code_detected") {
+      status = "na";
+    } else if (result.status === "pass") {
+      status = "pass";
+    } else if (result.status === "incomplete") {
+      status = "incomplete";
+    } else {
+      status = result.code === 0 ? "pass" : "fail";
+    }
+  } else if (toolName === "req-srs-lint") {
+    status = result.code === 0 && !/# SRS Lint Verdict: FAIL/.test(result.stdout) ? "pass" : "fail";
+  } else {
+    status = result.code === 0 ? "pass" : "fail";
+  }
+  try {
+    recordHostToolGate(ctx, {
+      tool: toolName,
+      status,
+      summary: (result.stderr.trim() || result.stdout.trim()).slice(0, 200) || `${toolName}: ${status}`,
+    });
+  } catch {
+    // Best-effort ledger recording must never crash non-ledger tool execution.
+  }
+}
+
+function registerAgentTools(pi: ExtensionAPI, statusController: PiUsereqStatusController): void {
   const filesSummarizeSchema = Type.Object(
     {
       files: Type.Array(
@@ -5007,7 +5283,11 @@ function registerAgentTools(pi: ExtensionAPI): void {
       const contextPath = getRuntimeContextPath(process.cwd());
       const projectBase = getProjectBase(contextPath);
       const config = loadProjectConfig(projectBase);
-      return executeStatusTool(() => runReferences(contextPath, config));
+      return executeStatusTool(() => {
+        const result = runReferences(contextPath, config);
+        recordHostVerificationToolOutcome("req-references", result, contextPath, statusController, config);
+        return result;
+      });
     },
   });
 
@@ -5137,7 +5417,11 @@ function registerAgentTools(pi: ExtensionAPI): void {
       const contextPath = getRuntimeContextPath(process.cwd());
       const projectBase = getProjectBase(contextPath);
       const config = loadProjectConfig(projectBase);
-      return executeMonolithicTool(() => runProjectStaticCheck(contextPath, config));
+      return executeMonolithicTool(() => {
+        const result = runProjectStaticCheck(contextPath, config);
+        recordHostVerificationToolOutcome("req-static-check", result, contextPath, statusController, config);
+        return result;
+      });
     },
   });
 
@@ -5239,7 +5523,11 @@ function registerAgentTools(pi: ExtensionAPI): void {
       const contextPath = getRuntimeContextPath(process.cwd());
       const projectBase = getProjectBase(contextPath);
       const config = loadProjectConfig(projectBase);
-      return executeMonolithicTool(() => runSrsTrace(contextPath, params, config));
+      return executeMonolithicTool(() => {
+        const result = runSrsTrace(contextPath, params, config);
+        recordHostVerificationToolOutcome("req-trace", result, contextPath, statusController, config);
+        return result;
+      });
     },
   });
 
@@ -5264,7 +5552,11 @@ function registerAgentTools(pi: ExtensionAPI): void {
       const contextPath = getRuntimeContextPath(process.cwd());
       const projectBase = getProjectBase(contextPath);
       const config = loadProjectConfig(projectBase);
-      return executeMonolithicTool(() => runSrsLint(contextPath, config));
+      return executeMonolithicTool(() => {
+        const result = runSrsLint(contextPath, config);
+        recordHostVerificationToolOutcome("req-srs-lint", result, contextPath, statusController, config);
+        return result;
+      });
     },
   });
 
@@ -5292,7 +5584,77 @@ function registerAgentTools(pi: ExtensionAPI): void {
     parameters: reqTestSchema,
     async execute(_toolCallId, params) {
       const contextPath = getRuntimeContextPath(process.cwd());
-      return executeMonolithicTool(() => runProjectTests(contextPath, params));
+      const projectBase = getProjectBase(contextPath);
+      let config: UseReqConfig | undefined;
+      try {
+        config = loadProjectConfig(projectBase);
+      } catch {
+        config = undefined;
+      }
+      return executeMonolithicTool(() => {
+        const result = runProjectTests(contextPath, params, config);
+        recordHostVerificationToolOutcome("req-test", result, contextPath, statusController, config);
+        return result;
+      });
+    },
+  });
+
+  const verificationSchema = Type.Object(
+    {
+      action: Type.Union([Type.Literal("status"), Type.Literal("record")], {
+        description: "Verification ledger action: 'status' to inspect pending/stale IDs and tool gates, or 'record' to upsert requirement verdicts",
+      }),
+      items: Type.Optional(Type.Array(
+        Type.Object({
+          id: Type.String({ description: "Active SRS requirement ID (e.g. REQ-001)" }),
+          status: Type.Union([Type.Literal("OK"), Type.Literal("FAIL")], { description: "Requirement verification verdict" }),
+          evidence: Type.String({ description: "Non-empty verification evidence citing code/tests/contract proof" }),
+          files: Type.Optional(Type.Array(Type.String({ description: "Optional project-relative file paths supporting the verdict" }))),
+        }),
+        { description: "Batch of requirement verification verdicts (required when action is 'record')" },
+      )),
+    },
+    {
+      description: "Input contract: action ('status' | 'record') and optional items[] for 'record'. Session-scoped requirement verification ledger bound to the active project, session, and workflow.",
+    },
+  );
+
+  pi.registerTool({
+    name: "req-verification",
+    label: "req-verification",
+    description: "Session-scoped requirement verification ledger supporting strictly two actions (`status` and `record`) bound to the active project, session, and workflow. Automatically initializes/resumes active SRS IDs, tracks host-executed tool gates, and invalidates stale verdicts when workspace content changes.",
+    promptSnippet: "Inspect verification status (`action: 'status'`) or record requirement verdicts (`action: 'record'`, `items`).",
+    promptGuidelines: [
+      "Call `req-verification` with `action: \"status\"` to view remaining/stale requirement IDs and required host tool gate statuses.",
+      "Call `req-verification` with `action: \"record\"` and non-empty `items` (`{id, status, evidence, files?}`) to record verified `OK`/`FAIL` verdicts.",
+    ],
+    renderResult: buildStructuredToolRenderResult("req-verification"),
+    parameters: verificationSchema,
+    async execute(_toolCallId, params) {
+      const contextPath = getRuntimeContextPath(process.cwd());
+      const projectBase = getProjectBase(contextPath);
+      const config = loadProjectConfig(projectBase);
+      const sessionCtx = resolveActiveVerificationSessionContext(contextPath, statusController, config);
+      if (sessionCtx === undefined) {
+        return buildMonolithicToolExecuteResult({
+          stdout: "",
+          stderr: "ERROR: Unable to resolve active verification session context.",
+          code: 1,
+        });
+      }
+      return executeMonolithicTool(() => {
+        const summary = executeVerificationAction(
+          sessionCtx,
+          params.action === "record"
+            ? { action: "record", items: params.items ?? [] }
+            : { action: "status" },
+        );
+        return {
+          stdout: JSON.stringify(summary, null, 2),
+          stderr: "",
+          code: 0,
+        };
+      });
     },
   });
 }
@@ -6607,6 +6969,7 @@ function activatePiUsereqExtension(pi: ExtensionAPI): void {
   }
   writePersistedPromptCommandRuntimeApi(pi as unknown as PersistedPromptCommandRuntimeApi);
   registerCommandReportEntryRenderer(pi);
+  registerPromptCommandSummaryEntryRenderer(pi);
   schedulePiHostVersionProbe();
   const statusController = createPiUsereqStatusController();
   ensureBundledResourcesAccessible();
@@ -6625,7 +6988,7 @@ function activatePiUsereqExtension(pi: ExtensionAPI): void {
   if (shouldRegisterDebugToolCommands(getProcessCwdSafe())) {
     registerDebugToolCommands(pi);
   }
-  registerAgentTools(pi);
+  registerAgentTools(pi, statusController);
   registerConfigCommands(pi, statusController);
   registerPiNotifyShortcut(pi, statusController);
   registerExtensionStatusHooks(pi, statusController);

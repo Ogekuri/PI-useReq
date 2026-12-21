@@ -1006,8 +1006,26 @@ test("req-renumber enforces REQ-201 all three docs, preserves fences/frontmatter
  * @satisfies REQ-969, TST-323
  */
 test("req-trace lists all untested IDs without 200-item truncation, surfaces scan errors, and handles spaces/Unicode paths", () => {
-  // 1. Untested counts: 0, 200, 201, 250 (and exact parity, zero duplicates)
-  for (const total of [0, 200, 201, 250]) {
+  // 1. Empty SRS (0 active requirements) is rejected per REQ-970; non-empty untested counts 200, 201, 250 pass without truncation
+  {
+    const emptyRepo = createTempGitRepo("pi-usereq-trace-count-0-");
+    try {
+      fs.mkdirSync(path.join(emptyRepo, "req", "docs"), { recursive: true });
+      fs.mkdirSync(path.join(emptyRepo, "src"), { recursive: true });
+      fs.writeFileSync(path.join(emptyRepo, "req", "docs", "REQUIREMENTS.md"), "# SRS\n", "utf8");
+      const cfg = getDefaultConfig(emptyRepo);
+      cfg["docs-dir"] = "req/docs";
+      cfg["src-dir"] = ["src"];
+      cfg["tests-dir"] = "tests";
+      assert.throws(() => runSrsTrace(emptyRepo, { mode: "uncovered" }, cfg), /0 active requirements/);
+      const lintEmpty = runSrsLint(emptyRepo, cfg);
+      assert.match(lintEmpty.stdout, /# SRS Lint Verdict: FAIL/);
+      assert.match(lintEmpty.stdout, /Empty SRS: 0 active requirements/);
+    } finally {
+      fs.rmSync(emptyRepo, { recursive: true, force: true });
+    }
+  }
+  for (const total of [200, 201, 250]) {
     const repo = createTempGitRepo(`pi-usereq-trace-count-${total}-`);
     try {
       fs.mkdirSync(path.join(repo, "req", "docs"), { recursive: true });
@@ -1102,4 +1120,57 @@ test("req-trace lists all untested IDs without 200-item truncation, surfaces sca
   } finally {
     fs.rmSync(uniRepo, { recursive: true, force: true });
   }
+});
+
+/**
+ * @brief Verifies Python unittest auto-detection without pyproject.toml, shell-safe quoted command tokenization, req-verification registration/legacy adoption, and neutral no-source placeholders.
+ * @satisfies REQ-622, REQ-736, REQ-971, REQ-978, REQ-979
+ */
+test("Wave 4 U-C5 + U-NEW-5: Python unittest detection, quoted arg tokenization, req-verification tool & neutral placeholders", async () => {
+  const { tokenizeCommandArgs } = await import("../src/core/srs-tools.js");
+  const { normalizeEnabledPiUsereqTools, PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES } = await import("../src/core/pi-usereq-tools.js");
+  const { NO_SOURCE_REFERENCES_PLACEHOLDER } = await import("../src/core/source-presence.js");
+
+  // 1. Quoted argument tokenizer (single quotes, double quotes, escapes, unterminated quote)
+  assert.deepEqual(tokenizeCommandArgs(`node -e "console.log('hello world')"`), ["node", "-e", "console.log('hello world')"]);
+  assert.deepEqual(tokenizeCommandArgs(`pytest -k 'alpha or beta'`), ["pytest", "-k", "alpha or beta"]);
+  assert.deepEqual(tokenizeCommandArgs(`cmd --flag="a b" plain\\ arg`), ["cmd", "--flag=a b", "plain arg"]);
+  assert.throws(() => tokenizeCommandArgs(`node -e "unterminated`), /unterminated double quote/);
+
+  // 2. Python unittest auto-detection without pyproject.toml/pytest.ini (PI-Prompts layout)
+  const pyRepo = createTempGitRepo("pi-usereq-py-unittest-");
+  try {
+    fs.mkdirSync(path.join(pyRepo, "tests"), { recursive: true });
+    fs.writeFileSync(
+      path.join(pyRepo, "tests", "test_sample.py"),
+      "import unittest\nclass SampleTest(unittest.TestCase):\n    def test_ok(self):\n        self.assertEqual(1 + 1, 2)\n",
+      "utf8",
+    );
+    const pyRes = runProjectTests(pyRepo, {});
+    assert.equal(pyRes.code, 0, pyRes.stdout);
+    assert.match(pyRes.stdout, /# Test Execution: PASS/);
+    assert.match(pyRes.stdout, /-m unittest discover/);
+  } finally {
+    fs.rmSync(pyRepo, { recursive: true, force: true });
+  }
+
+  // 3. req-verification tool in default inventory + legacy 16-custom-tool default upgrade adoption
+  assert.ok(PI_USEREQ_CUSTOM_TOOL_NAMES.includes("req-verification"));
+  const legacy16Defaults = [
+    "req-files-tokens", "req-files-summarize", "req-files-compress", "req-files-search",
+    "req-summarize", "req-references", "req-compress", "req-result-json-validator",
+    "req-search", "req-tokens", "req-files-static-check", "req-static-check",
+    "req-srs-lookup", "req-trace", "req-srs-lint", "req-test",
+    "read", "bash", "powershell", "edit", "write", "grep", "find", "ls", "codemode",
+  ];
+  assert.deepEqual(normalizeEnabledPiUsereqTools(legacy16Defaults), [...PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES]);
+  // Custom user exclusion stays preserved verbatim (REQ-979)
+  assert.deepEqual(normalizeEnabledPiUsereqTools(["req-trace", "read"]), ["req-trace", "read"]);
+
+  // 4. Neutral no-source placeholders contain NO <system_directive> or DEPRECATED markers
+  assert.equal(NO_SOURCE_REFERENCES_PLACEHOLDER.includes("<system_directive>"), false);
+  assert.equal(NO_SOURCE_REFERENCES_PLACEHOLDER.includes("DEPRECATED"), false);
+  assert.equal(NO_SOURCE_STATIC_CHECK_RESULT.includes("<system_directive>"), false);
+  assert.equal(NO_SOURCE_STATIC_CHECK_RESULT.includes("DEPRECATED"), false);
+  assert.equal(NO_SOURCE_WORKFLOW_PLACEHOLDER.includes("<system_directive>"), false);
 });

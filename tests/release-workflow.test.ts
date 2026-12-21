@@ -107,7 +107,8 @@ test(
     assert.ok(workflow.includes("check-branch:"));
     assert.ok(workflow.includes("is_master: ${{ steps.check.outputs.is_master }}"));
     assert.ok(workflow.includes("git fetch origin master"));
-    assert.ok(workflow.includes('grep -q "origin/master"'));
+    assert.ok(workflow.includes('git merge-base --is-ancestor "${GITHUB_SHA}" origin/master'));
+    assert.equal(workflow.includes('grep -q "origin/master"'), false);
     assert.ok(
       workflow.includes("if: needs.check-branch.outputs.is_master == 'true'"),
     );
@@ -128,6 +129,7 @@ test(
     assert.ok(workflow.includes("Resolve pre-built release artifact"));
     assert.ok(workflow.includes('artifact="dist/pi-usereq-${version}.tgz"'));
     assert.ok(workflow.includes('git cat-file -e "${GITHUB_SHA}:${artifact}"'));
+    assert.ok(workflow.includes("Tarball byte-parity mismatch"));
     assert.ok(
       workflow.includes(
         'npm publish "${{ steps.prebuilt.outputs.artifact_path }}" --provenance --access public',
@@ -381,6 +383,7 @@ test(
     assert.ok(workflow.includes("Resolve pre-built release artifact"));
     assert.ok(workflow.includes('artifact="dist/pi-usereq-${version}.tgz"'));
     assert.ok(workflow.includes('git cat-file -e "${GITHUB_SHA}:${artifact}"'));
+    assert.ok(workflow.includes("Tarball byte-parity mismatch"));
     assert.ok(
       workflow.includes(
         'npm publish "${{ steps.prebuilt.outputs.artifact_path }}" --provenance --access public',
@@ -449,6 +452,28 @@ test(
  * @return {void} No return value.
  * @satisfies TST-195, REQ-140, REQ-499
  */
+/**
+ * @brief Asserts scripts/pre-release-check.sh suppresses cli-usereq update checks and verifies tarball parity.
+ * @satisfies REQ-937, REQ-574
+ */
+test(
+  "pre-release-check.sh sets USEREQ_NO_UPDATE_CHECK=1 and verifies tarball byte-parity",
+  () => {
+    const scriptText = fs.readFileSync(
+      path.join(process.cwd(), "scripts", "pre-release-check.sh"),
+      "utf8",
+    );
+    assert.ok(
+      scriptText.includes('USEREQ_NO_UPDATE_CHECK=1 cli-usereq static-check --prj-base "${REPO_ROOT}" >/dev/null'),
+      "pre-release-check.sh must prefix cli-usereq static-check with USEREQ_NO_UPDATE_CHECK=1",
+    );
+    assert.ok(
+      scriptText.includes("Tarball byte-parity mismatch"),
+      "pre-release-check.sh must verify tarball byte-parity against repository files",
+    );
+  },
+);
+
 test(
   "release workflow publishes the pre-built tarball through an explicit local path",
   () => {

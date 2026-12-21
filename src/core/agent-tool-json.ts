@@ -20,6 +20,10 @@ import type { ToolResult } from "./tool-runner.js";
  */
 export interface ToolExecutionSection {
   code: number;
+  status?: "pass" | "fail" | "incomplete" | "no_source_code_detected";
+  executed_checkers?: string[];
+  skipped_checkers?: string[];
+  missing_checkers?: string[];
   stdout_lines?: string[];
   stderr_lines?: string[];
 }
@@ -126,6 +130,10 @@ export function buildToolExecutionSection(result: ToolResult): ToolExecutionSect
   const stderrLines = splitToolOutputLines(stderrText);
   return {
     code: result.code,
+    ...(result.status !== undefined ? { status: result.status } : {}),
+    ...(result.executedCheckers !== undefined ? { executed_checkers: result.executedCheckers } : {}),
+    ...(result.skippedCheckers !== undefined ? { skipped_checkers: result.skippedCheckers } : {}),
+    ...(result.missingCheckers !== undefined ? { missing_checkers: result.missingCheckers } : {}),
     stdout_lines: stdoutLines.length === 0 ? undefined : stdoutLines,
     stderr_lines: stderrLines.length === 0 ? undefined : stderrLines,
   };
@@ -133,16 +141,21 @@ export function buildToolExecutionSection(result: ToolResult): ToolExecutionSect
 
 /**
  * @brief Selects the monolithic tool text exposed to the LLM-facing content channel.
- * @details Prefers stdout so successful tool payloads preserve the primary formatter output verbatim, and falls back to stderr when the command failed before producing stdout. Runtime is O(n) in output length. No external state is mutated.
+ * @details Preserves stdout and NEVER drops non-empty stderr diagnostics when stdout is also non-empty. Runtime is O(n) in output length. No external state is mutated.
  * @param[in] result {ToolResult} Raw tool result.
  * @return {string} Monolithic text payload written to `content[0].text`.
+ * @satisfies REQ-867
  */
 function selectMonolithicToolText(result: ToolResult): string {
   const stdoutText = result.stdout.trimEnd();
+  const stderrText = result.stderr.trimEnd();
+  if (stdoutText !== "" && stderrText !== "") {
+    return `${stdoutText}\n\n[stderr]\n${stderrText}`;
+  }
   if (stdoutText !== "") {
     return stdoutText;
   }
-  return result.stderr.trimEnd();
+  return stderrText;
 }
 
 /**

@@ -29,7 +29,7 @@ jobs:
         id: check
         run: |
           git fetch origin master
-          if git branch -r --contains ${GITHUB_SHA} | grep -q "origin/master"; then
+          if git merge-base --is-ancestor "${GITHUB_SHA}" origin/master; then
             echo "✅ Tag ${{ github.ref }} is on master branch. Proceeding with release and npm publication."
             echo "is_master=true" >> "$GITHUB_OUTPUT"
           else
@@ -71,6 +71,60 @@ jobs:
             exit 1
           fi
           git cat-file -e "${GITHUB_SHA}:${artifact}"
+          if [ "${{ github.ref_name }}" != "v${version}" ]; then
+            echo "::error::Tag ${{ github.ref_name }} does not match package.json version v${version}."
+            exit 1
+          fi
+          verify_dir="$(mktemp -d)"
+          trap 'rm -rf "${verify_dir}"' EXIT
+          tar -xzf "${artifact}" -C "${verify_dir}"
+          node -e '
+            const crypto = require("node:crypto");
+            const { execFileSync } = require("node:child_process");
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const [verifyRoot, commitSha, expectedVersion] = process.argv.slice(1);
+            const pkgRoot = path.join(verifyRoot, "package");
+            const packedPkg = JSON.parse(fs.readFileSync(path.join(pkgRoot, "package.json"), "utf8"));
+            if (packedPkg.version !== expectedVersion) {
+              console.error(`Tarball package.json version (${packedPkg.version}) != tag version (${expectedVersion})`);
+              process.exit(1);
+            }
+            for (const reqEntry of ["package.json", "LICENSE", "README.md", "src/index.ts", "scripts/pi-usereq.js"]) {
+              if (!fs.existsSync(path.join(pkgRoot, reqEntry))) {
+                console.error(`Tarball missing required entry: package/${reqEntry}`);
+                process.exit(1);
+              }
+            }
+            if (fs.existsSync(path.join(pkgRoot, "src/resources/pi-prompts-version.txt"))) {
+              console.error("Tarball must exclude package/src/resources/pi-prompts-version.txt");
+              process.exit(1);
+            }
+            const sha256Buf = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
+            const walk = (dir, rel = "") => {
+              for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+                const nextRel = rel ? `${rel}/${ent.name}` : ent.name;
+                const full = path.join(dir, ent.name);
+                if (ent.isDirectory()) {
+                  walk(full, nextRel);
+                } else if (ent.isFile()) {
+                  const packedBuf = fs.readFileSync(full);
+                  let gitBuf;
+                  try {
+                    gitBuf = execFileSync("git", ["cat-file", "-p", `${commitSha}:${nextRel}`], { maxBuffer: 50 * 1024 * 1024 });
+                  } catch {
+                    console.error(`Tarball entry absent from tagged commit tree: ${nextRel}`);
+                    process.exit(1);
+                  }
+                  if (sha256Buf(packedBuf) !== sha256Buf(gitBuf)) {
+                    console.error(`Tarball byte-parity mismatch against ${commitSha} for: ${nextRel}`);
+                    process.exit(1);
+                  }
+                }
+              }
+            };
+            walk(pkgRoot);
+          ' "${verify_dir}" "${GITHUB_SHA}" "${version}"
           # npm resolves a bare `dir/file.tgz` argument as a hosted-git GitHub
           # shorthand (`git ls-remote ssh://git@github.com/dir/file.tgz.git`),
           # so the publication target MUST carry an explicit local-file prefix.

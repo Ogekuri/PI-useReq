@@ -39,7 +39,7 @@ test("agent-final-output parsing accepts one valid object and normalizes next_co
     next_workflow: "Continue with the captured commands.",
     next_commands: [
       { command: "/req-fix", text: "Fix the flaky retry path" },
-      { command: "req-check" },
+      { command: "req-check", text: "" },
     ],
   }));
   assert.equal(parsed.ok, true);
@@ -523,4 +523,71 @@ test("ANSI colorizer renders the Summary section body in intense white", () => {
     .replace(/^## \*\*Summary\*\*$/m, "╭─────────╮\n│ Summary │\n╰─────────╯")
     .replace(/^## \*\*Outcome\*\*$/m, "╭─────────╮\n│ Outcome │\n╰─────────╯");
   assert.equal(colored.replace(/\u001b\[[0-9;]*m/g, ""), expectedPlain, "every source character outside escape sequences and heading box substitutions must survive the coloring");
+});
+
+/**
+ * @brief Verifies unified strict final-output contract validation shared between parser and validator.
+ * @satisfies REQ-677, REQ-678, REQ-679, REQ-726, REQ-728
+ */
+test("agent-final-output enforces astral 1010/1011 code points, root arrays, strict types, whitespace, extra fields, and allowlist", () => {
+  const ok1010Emoji = "🚀".repeat(1010);
+  const bad1011Emoji = "🚀".repeat(1011);
+
+  const valid1010 = parseAgentFinalOutput(JSON.stringify({
+    result: "ok",
+    summary: ok1010Emoji,
+    next_commands: [{ command: "/req-fix", text: "Apply fix" }],
+    commit_message: "fix(core): Repair parser edge case [useReq]",
+  }));
+  assert.equal(valid1010.ok, true);
+  if (valid1010.ok) {
+    assert.equal(valid1010.report.commit_message, "fix(core): Repair parser edge case [useReq]");
+  }
+
+  const invalid1011 = parseAgentFinalOutput(JSON.stringify({
+    result: "ok",
+    summary: bad1011Emoji,
+    next_commands: [],
+  }));
+  assert.equal(invalid1011.ok, false);
+  if (!invalid1011.ok) {
+    assert.match(invalid1011.errorMessage, /1011/);
+  }
+
+  // Root JSON array wrapping a valid object must be rejected strictly without scanning inside
+  const rootArrayWrappingObject = parseAgentFinalOutput(JSON.stringify([
+    { result: "ok", summary: "Inside array", next_commands: [] },
+  ]));
+  assert.equal(rootArrayWrappingObject.ok, false);
+
+  // Missing or non-string text, padded command whitespace, non-string optional field, forbidden commands
+  const badCases: string[] = [
+    JSON.stringify({ result: "ok", summary: "Missing text", next_commands: [{ command: "/req-fix" }] }),
+    JSON.stringify({ result: "ok", summary: "Numeric text", next_commands: [{ command: "/req-fix", text: 123 }] }),
+    JSON.stringify({ result: "ok", summary: "Padded command", next_commands: [{ command: " /req-fix ", text: "" }] }),
+    JSON.stringify({ result: "ok", summary: "Numeric outcome", outcome: 42, next_commands: [] }),
+    JSON.stringify({ result: "ok", summary: "Empty commit_message", commit_message: "   ", next_commands: [] }),
+    JSON.stringify({ result: "ok", summary: "Forbidden continue", next_commands: [{ command: "/req-continue", text: "1" }] }),
+    JSON.stringify({ result: "ok", summary: "Forbidden wtd", next_commands: [{ command: "/req-wtd", text: "" }] }),
+    JSON.stringify({ result: "ok", summary: "Forbidden print", next_commands: [{ command: "/req-print-result", text: "" }] }),
+    JSON.stringify({ result: "ok", summary: "Forbidden audit", next_commands: [{ command: "/req-audit", text: "" }] }),
+  ];
+  for (const payload of badCases) {
+    const res = parseAgentFinalOutput(payload);
+    assert.equal(res.ok, false, `expected strict rejection for ${payload}`);
+  }
+
+  // Strict extra-field rejection under result@1
+  const extraFieldPayload = JSON.stringify({
+    result: "ok",
+    summary: "Extra field test",
+    next_commands: [],
+    undeclared_extra: "nope",
+  });
+  assert.equal(parseAgentFinalOutput(extraFieldPayload, { strictExtraFields: false }).ok, true);
+  const strictRejected = parseAgentFinalOutput(extraFieldPayload, { strictExtraFields: true });
+  assert.equal(strictRejected.ok, false);
+  if (!strictRejected.ok) {
+    assert.match(strictRejected.errorMessage, /undeclared_extra/);
+  }
 });

@@ -4,12 +4,17 @@
  * @details Centralizes prompt-template-backed `req-<prompt>` repository validation, prompt-specific required-document checks, slash-command-owned worktree naming and lifecycle handling, reusable transcript-preservation plus session-restoration helpers, persisted replacement-session context reuse for non-command lifecycle handlers, matched-success stash-assisted fast-forward merge finalization, and command-side abort cleanup. Runtime is dominated by git subprocess execution plus bounded filesystem and session-file metadata checks. Side effects include active-session replacement, worktree creation and deletion, branch merges, stash-stack mutation, and filesystem reads and writes.
  */
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { ReqError } from "./errors.js";
 import { enforceContextOccupancyLimit, measureContextFileSizes } from "./context-file-size.js";
-import { parseAgentFinalOutput, type AgentFinalOutputParse } from "./agent-final-output.js";
+import {
+  parseAgentFinalOutput,
+  type AgentFinalOutputParse,
+  type AgentFinalOutputReport,
+} from "./agent-final-output.js";
 import { classifyPiNotifyOutcome, type PiNotifyOutcome } from "./pi-notify.js";
 import {
   normalizeGitWorktreePrefix,
@@ -53,10 +58,13 @@ export interface PromptRequiredDocSpec {
  * @details Stores the prompt identity, runtime git root, associated branch name, original project base, execution context path, persisted origin and execution session files, and optional worktree metadata so the extension can switch all cwd surfaces before prompt dispatch and finalize worktree lifecycle after agent end. The `reusedWorktree` flag marks plans that continue a previously generated worktree instead of creating a new one. The interface is compile-time only and introduces no runtime cost.
  */
 export interface PromptCommandExecutionPlan {
+  runId?: string;
   promptName: PromptCommandName;
   promptArgs: string;
   gitPath: string;
   branchName: string;
+  baseBranch?: string;
+  baseCommit?: string;
   basePath: string;
   contextPath: string;
   parentPath: string;
@@ -67,6 +75,7 @@ export interface PromptCommandExecutionPlan {
   worktreePath?: string;
   worktreeRootPath?: string;
   reusedWorktree?: boolean;
+  hostCommitEnabled?: boolean;
   originalModel?: PromptCommandModelSelection;
   originalThinkingLevel?: string;
 }
@@ -1074,12 +1083,190 @@ export const PROMPT_COMMAND_MERGE_FAILURE_ERROR_MESSAGE =
  * @return {{ mergeAttempted: boolean; mergeSucceeded: boolean; errorMessage?: string; warningMessage?: string }} Merge-attempt facts plus optional warning text.
  * @satisfies REQ-208, REQ-245, REQ-291, REQ-292
  */
+function resolveCurrentGitBranchName(cwd: string): string | undefined {
+  const sym = runCapture(["git", "symbolic-ref", "--short", "HEAD"], cwd);
+  if (!sym.error && sym.status === 0) {
+    const name = sym.stdout.trim();
+    return name.length > 0 ? name : undefined;
+  }
+  const head = runCapture(["git", "rev-parse", "--verify", "HEAD"], cwd);
+  return !head.error && head.status === 0 ? "HEAD" : undefined;
+}
+
+function resolveCurrentGitHeadOid(cwd: string): string | undefined {
+  const head = runCapture(["git", "rev-parse", "--verify", "HEAD"], cwd);
+  if (head.error || head.status !== 0) {
+    return undefined;
+  }
+  const oid = head.stdout.trim();
+  return oid.length > 0 ? oid : undefined;
+}
+
+function dropSpecificStashByOid(cwd: string, stashOid: string): boolean {
+  const listResult = runCapture(["git", "stash", "list", "--format=%gd:%H"], cwd);
+  if (listResult.error || listResult.status !== 0) {
+    return false;
+  }
+  for (const line of listResult.stdout.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    const sepIndex = trimmed.indexOf(":");
+    if (sepIndex <= 0) continue;
+    const ref = trimmed.slice(0, sepIndex);
+    const oid = trimmed.slice(sepIndex + 1);
+    if (oid === stashOid) {
+      const dropResult = runCapture(["git", "stash", "drop", ref], cwd);
+      return !dropResult.error && dropResult.status === 0;
+    }
+  }
+  return false;
+}
+
+function restoreTrackedStashByOid(
+  cwd: string,
+  stashOid: string,
+): { ok: boolean; detail?: string } {
+  const applyResult = runCapture(["git", "stash", "apply", "--index", stashOid], cwd);
+  if (applyResult.error || applyResult.status !== 0) {
+    const detail = applyResult.stderr.trim() || applyResult.stdout.trim() || "conflict restoring stashed changes";
+    return { ok: false, detail };
+  }
+  dropSpecificStashByOid(cwd, stashOid);
+  return { ok: true };
+}
+
+/**
+ * @brief Verifies read-only workflows (`analyze`, `check`) made zero repository modifications or commits.
+ * @param[in] plan {PromptCommandExecutionPlan} Active execution plan.
+ * @param[in] config {UseReqConfig | undefined} Optional config for ignored debug paths.
+ * @return {string | undefined} Violation diagnostic when unexpected writes/commits occurred; `undefined` when clean.
+ * @satisfies REQ-209, REQ-959
+ */
+export function verifyReadOnlyWorkflowIntegrity(
+  plan: PromptCommandExecutionPlan,
+  config?: UseReqConfig,
+): string | undefined {
+  if (plan.promptName !== "analyze" && plan.promptName !== "check") {
+    return undefined;
+  }
+  const targetDir = plan.worktreeRootPath ?? plan.basePath;
+  const statusResult = runCapture(["git", "status", "--porcelain"], targetDir);
+  if (!statusResult.error && statusResult.status === 0) {
+    const ignoredPrefixes: string[] = [];
+    if (config) {
+      const configuredLogPath = path.isAbsolute(config.DEBUG_PROMPTS_LOG_PATH)
+        ? path.normalize(config.DEBUG_PROMPTS_LOG_PATH)
+        : path.resolve(plan.basePath, config.DEBUG_PROMPTS_LOG_PATH);
+      const rel = path.relative(targetDir, configuredLogPath);
+      if (rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+        ignoredPrefixes.push(rel.split(path.sep).join("/"));
+      }
+    }
+    const dirtyLines = statusResult.stdout
+      .split(/\r?\n/)
+      .map((l) => l.trimEnd())
+      .filter((l) => l !== "")
+      .filter((l) => {
+        const p = (l.slice(3).split(" -> ").at(-1) ?? "").replace(/\/+$/u, "");
+        return !ignoredPrefixes.some((prefix) => p === prefix || p.startsWith(`${prefix}/`));
+      });
+    if (dirtyLines.length > 0) {
+      return `ERROR: Read-only workflow /req-${plan.promptName} modified repository files (${dirtyLines.length} dirty path(s)); retaining workspace without merge.`;
+    }
+  }
+  if (plan.baseCommit) {
+    const currentHead = resolveCurrentGitHeadOid(targetDir);
+    if (currentHead && currentHead !== plan.baseCommit) {
+      return `ERROR: Read-only workflow /req-${plan.promptName} created unexpected git commit(s) (${plan.baseCommit.slice(0, 8)} -> ${currentHead.slice(0, 8)}); retaining workspace without merge.`;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * @brief Executes host-owned staging and single commit under `host-commit@1` when active.
+ * @details Respects `AUTO_GIT_COMMIT=disable` (leaves changes unstaged and index clean), handles zero-diff `ok` runs cleanly without empty commits, and creates one verified commit using `report.commit_message` (enforcing `[useReq]` suffix) when dirty changes exist.
+ * @param[in] plan {PromptCommandExecutionPlan} Active execution plan.
+ * @param[in] report {AgentFinalOutputReport | undefined} Validated final-output JSON report.
+ * @param[in] config {UseReqConfig} Effective configuration.
+ * @return {{ ok: boolean; committed: boolean; errorMessage?: string }} Commit execution outcome.
+ * @satisfies REQ-213, REQ-357
+ */
+export function executeHostCommitForClosure(
+  plan: PromptCommandExecutionPlan,
+  report: AgentFinalOutputReport | undefined,
+  config: UseReqConfig,
+): { ok: boolean; committed: boolean; errorMessage?: string } {
+  if (!plan.hostCommitEnabled || plan.promptName === "analyze" || plan.promptName === "check") {
+    return { ok: true, committed: false };
+  }
+  if (config.AUTO_GIT_COMMIT === "disable") {
+    return { ok: true, committed: false };
+  }
+  const targetDir = plan.worktreeRootPath ?? plan.basePath;
+  const statusResult = runCapture(["git", "status", "--porcelain"], targetDir);
+  if (statusResult.error || statusResult.status !== 0) {
+    return { ok: false, committed: false, errorMessage: "ERROR: Unable to inspect git status before host commit." };
+  }
+  const configuredLogPath = path.isAbsolute(config.DEBUG_PROMPTS_LOG_PATH)
+    ? path.normalize(config.DEBUG_PROMPTS_LOG_PATH)
+    : path.resolve(plan.basePath, config.DEBUG_PROMPTS_LOG_PATH);
+  const relLog = path.relative(targetDir, configuredLogPath);
+  const ignoredLogPrefix = relLog !== "" && !relLog.startsWith("..") && !path.isAbsolute(relLog)
+    ? relLog.split(path.sep).join("/")
+    : undefined;
+
+  const dirtyPaths = statusResult.stdout
+    .split(/\r?\n/)
+    .map((line) => line.trimEnd())
+    .filter((line) => line !== "")
+    .map((line) => (line.slice(3).split(" -> ").at(-1) ?? "").replace(/^"|"$/g, ""))
+    .filter((filePath) => filePath !== "")
+    .filter((filePath) =>
+      ignoredLogPrefix === undefined
+      || (filePath !== ignoredLogPrefix && !filePath.startsWith(`${ignoredLogPrefix}/`)),
+    );
+
+  if (dirtyPaths.length === 0) {
+    return { ok: true, committed: false };
+  }
+
+  const rawMessage = report?.commit_message?.trim()
+    || `${plan.promptName}(workspace): Apply ${plan.promptName} workflow changes [useReq]`;
+  const commitMessage = rawMessage.endsWith("[useReq]") ? rawMessage : `${rawMessage} [useReq]`;
+
+  const addResult = runCapture(["git", "add", "--", ...dirtyPaths], targetDir);
+  if (addResult.error || addResult.status !== 0) {
+    return {
+      ok: false,
+      committed: false,
+      errorMessage: `ERROR: Host commit staging failed: ${addResult.stderr.trim() || "unknown error"}`,
+    };
+  }
+  const diffResult = runCapture(["git", "diff", "--cached", "--quiet"], targetDir);
+  if (diffResult.status === 0) {
+    return { ok: true, committed: false };
+  }
+  const commitResult = runCapture(["git", "commit", "-m", commitMessage], targetDir);
+  if (commitResult.error || commitResult.status !== 0) {
+    runCapture(["git", "reset", "--quiet", "--", ...dirtyPaths], targetDir);
+    return {
+      ok: false,
+      committed: false,
+      errorMessage: `ERROR: Host commit failed: ${commitResult.stderr.trim() || commitResult.stdout.trim() || "unknown error"}`,
+    };
+  }
+  return { ok: true, committed: true };
+}
+
 function finalizePromptCommandMerge(
   plan: PromptCommandExecutionPlan,
   debugOptions?: PromptCommandDebugOptions,
 ): {
   mergeAttempted: boolean;
   mergeSucceeded: boolean;
+  stashRestoreFailed?: boolean;
+  preservedStashOid?: string;
   errorMessage?: string;
   warningMessage?: string;
 } {
@@ -1088,6 +1275,18 @@ function finalizePromptCommandMerge(
     worktree_dir: worktreeDir,
     branch_name: plan.branchName,
   };
+  if (plan.baseBranch) {
+    const currentBaseBranch = resolveCurrentGitBranchName(plan.basePath);
+    if (currentBaseBranch !== undefined && currentBaseBranch !== plan.baseBranch) {
+      const errorMessage = `Base branch changed from ${plan.baseBranch} to ${currentBaseBranch} before merge for worktree ${worktreeDir}.`;
+      return {
+        mergeAttempted: true,
+        mergeSucceeded: false,
+        errorMessage,
+      };
+    }
+  }
+
   let trackedStatusLines: string[];
   try {
     trackedStatusLines = listPromptTrackedBasePathChanges(plan.basePath);
@@ -1116,58 +1315,66 @@ function finalizePromptCommandMerge(
     };
   }
   const usedStash = trackedStatusLines.length > 0;
+  let stashOid: string | undefined;
   let stashStatus: number | null | undefined;
   if (usedStash) {
-    const stashResult = runCapture(["git", "stash"], plan.basePath);
-    stashStatus = stashResult.status;
-    if (stashResult.error || stashResult.status !== 0) {
-      const errorMessage = `ERROR: Unable to stash base-path changes before merge for worktree ${worktreeDir}.`;
-      if (debugOptions) {
-        logDebugPromptEvent(
-          plan.basePath,
-          debugOptions.config,
-          debugOptions.workflowState,
-          plan.promptName,
-          "merge",
-          {
-            ...mergeLogInput,
-            used_stash: true,
-            tracked_change_count: trackedStatusLines.length,
-          },
-          {
-            success: false,
-            merge_attempted: false,
-            error: errorMessage,
-            stash_status: stashStatus,
-          },
-          true,
-        );
-      }
+    const createResult = runCapture(["git", "stash", "create"], plan.basePath);
+    stashStatus = createResult.status;
+    const createdOid = createResult.stdout.trim();
+    if (createResult.error || createResult.status !== 0 || createdOid === "") {
+      const errorMessage = `ERROR: Unable to create explicit stash OID for base-path changes before merge for worktree ${worktreeDir}.`;
       return {
         mergeAttempted: false,
         mergeSucceeded: false,
         errorMessage,
       };
     }
+    const storeResult = runCapture(
+      ["git", "stash", "store", "-m", `pi-usereq-closure-${plan.runId ?? plan.branchName}`, createdOid],
+      plan.basePath,
+    );
+    if (storeResult.error || storeResult.status !== 0) {
+      const errorMessage = `ERROR: Unable to store explicit stash OID ${createdOid} before merge for worktree ${worktreeDir}.`;
+      return {
+        mergeAttempted: false,
+        mergeSucceeded: false,
+        errorMessage,
+      };
+    }
+    const resetResult = runCapture(["git", "reset", "--hard", "HEAD"], plan.basePath);
+    if (resetResult.error || resetResult.status !== 0) {
+      const errorMessage = `ERROR: Unable to clean tracked base-path changes after storing stash OID ${createdOid} for worktree ${worktreeDir}.`;
+      return {
+        mergeAttempted: false,
+        mergeSucceeded: false,
+        preservedStashOid: createdOid,
+        errorMessage,
+      };
+    }
+    stashOid = createdOid;
   }
   const mergeResult = runCapture(
     ["git", "merge", "--ff-only", plan.branchName],
     plan.basePath,
   );
-  let mergeSucceeded = !mergeResult.error && mergeResult.status === 0;
+  const mergeSucceeded = !mergeResult.error && mergeResult.status === 0;
   let errorMessage = mergeSucceeded
     ? undefined
     : `Fast-forward merge failed for worktree ${worktreeDir}.`;
-  let stashPopStatus: number | null | undefined;
+  let stashRestoreFailed = false;
+  let preservedStashOid: string | undefined;
   let warningMessage: string | undefined;
-  if (usedStash) {
-    const stashPopResult = runCapture(["git", "stash", "pop"], plan.basePath);
-    stashPopStatus = stashPopResult.status;
-    const stashPopFailed = Boolean(stashPopResult.error) || stashPopResult.status !== 0;
-    if (stashPopFailed) {
-      mergeSucceeded = false;
-      const stashDetail = stashPopResult.stderr.trim() || stashPopResult.stdout.trim() || "conflict restoring stashed changes";
-      errorMessage = `ERROR: git stash pop failed after merge for worktree ${worktreeDir}: ${stashDetail}`;
+  if (usedStash && stashOid !== undefined) {
+    const restore = restoreTrackedStashByOid(plan.basePath, stashOid);
+    if (!restore.ok) {
+      stashRestoreFailed = true;
+      preservedStashOid = stashOid;
+      if (mergeSucceeded) {
+        // REQ-960: Merge SUCCEEDED! Do NOT claim merge failed; report merge success + preserved stash OID!
+        errorMessage = `ERROR: Fast-forward merge succeeded for worktree ${worktreeDir}, but restoring stashed base-path changes failed; preserved stash OID ${stashOid} for manual recovery (git stash apply ${stashOid}): ${restore.detail}`;
+      } else {
+        errorMessage = `Fast-forward merge failed for worktree ${worktreeDir}, and restoring stash OID ${stashOid} also failed: ${restore.detail}`;
+      }
     } else if (mergeSucceeded) {
       warningMessage = "WARNING: Restored base-path changes after merge; base-path is not clean.";
     }
@@ -1183,21 +1390,26 @@ function finalizePromptCommandMerge(
         ...mergeLogInput,
         used_stash: usedStash,
         tracked_change_count: trackedStatusLines.length,
+        stash_oid: stashOid,
       },
       {
-        success: mergeSucceeded,
+        success: mergeSucceeded && !stashRestoreFailed,
         merge_attempted: true,
+        merge_succeeded: mergeSucceeded,
+        stash_restore_failed: stashRestoreFailed,
+        preserved_stash_oid: preservedStashOid,
         error: errorMessage,
         warning: warningMessage,
         stash_status: stashStatus,
-        stash_pop_status: stashPopStatus,
       },
-      !mergeSucceeded,
+      !mergeSucceeded || stashRestoreFailed,
     );
   }
   return {
     mergeAttempted: true,
     mergeSucceeded,
+    stashRestoreFailed,
+    preservedStashOid,
     errorMessage,
     warningMessage,
   };
@@ -2356,6 +2568,7 @@ export function preparePromptCommandExecution(
   maxContextTokens?: number | undefined,
   flowKind: "new" | "continue" = "new",
   extraContextTokens = 0,
+  injectDocFileNames?: readonly string[],
 ): PromptCommandExecutionPlan {
   const gitWorktreeEnabled = resolveEffectiveGitWorktreeEnabled(
     config.AUTO_GIT_COMMIT,
@@ -2368,27 +2581,38 @@ export function preparePromptCommandExecution(
     reusedWorktree ? reusedWorktree.basePath : projectBase,
     config,
   );
-  if (flowKind === "new") {
-    const effectiveConfigForOccupancy = promptName === "write"
-      ? {
-          ...config,
-          "context-files-references": false,
-          "context-files-workflow": false,
-        }
-      : config;
-    enforceContextOccupancyLimit(
-      effectiveConfigForOccupancy,
-      measureContextFileSizes(projectBase, config),
-      maxContextTokens,
-      extraContextTokens,
-    );
-  }
+  const injectSet = injectDocFileNames !== undefined
+    ? new Set<string>(injectDocFileNames)
+    : flowKind === "new"
+      ? undefined
+      : new Set<string>();
+  const effectiveConfigForOccupancy = {
+    ...config,
+    "context-files-requirements": config["context-files-requirements"]
+      && (injectSet === undefined || injectSet.has("REQUIREMENTS.md")),
+    "context-files-references": promptName !== "write"
+      && config["context-files-references"]
+      && (injectSet === undefined || injectSet.has("REFERENCES.md")),
+    "context-files-workflow": promptName !== "write"
+      && config["context-files-workflow"]
+      && (injectSet === undefined || injectSet.has("WORKFLOW.md")),
+  };
+  enforceContextOccupancyLimit(
+    effectiveConfigForOccupancy,
+    measureContextFileSizes(projectBase, config),
+    maxContextTokens,
+    extraContextTokens,
+  );
   const reuseCurrentSessionFile = isUsablePromptSessionFile(currentSessionFile, projectBase);
   setRuntimeGitPath(reusedWorktree ? reusedWorktree.gitRoot : gitPath);
   const runIdentity = reusedWorktree
     ? consumeReusedPromptRunIdentity(promptName, reusedWorktree, config)
     : consumePromptRunIdentity(promptName, gitPath, config);
   validatePromptRequiredDocs(promptName, projectBase, config, debugOptions);
+  const effectiveBaseRoot = reusedWorktree ? reusedWorktree.basePath : projectBase;
+  const recordedRunId = crypto.randomUUID();
+  const recordedBaseBranch = resolveCurrentGitBranchName(effectiveBaseRoot);
+  const recordedBaseCommit = resolveCurrentGitHeadOid(effectiveBaseRoot);
   if (gitWorktreeEnabled === "disable") {
     const staticWorktreePaths = resolveWorktreePaths(projectBase, gitPath, "");
     const originalSessionFile = resolvePromptSessionFile(
@@ -2397,10 +2621,13 @@ export function preparePromptCommandExecution(
     );
     setRuntimeWorktreePathState({});
     return {
+      runId: recordedRunId,
       promptName,
       promptArgs,
       gitPath,
       branchName: runIdentity.branchName,
+      baseBranch: recordedBaseBranch,
+      baseCommit: recordedBaseCommit,
       basePath: projectBase,
       contextPath: projectBase,
       parentPath: staticWorktreePaths.parentPath,
@@ -2431,10 +2658,13 @@ export function preparePromptCommandExecution(
       worktreePath: reusedWorktree.worktreePath,
     });
     return {
+      runId: recordedRunId,
       promptName,
       promptArgs,
       gitPath,
       branchName: reusedWorktree.branchName,
+      baseBranch: recordedBaseBranch,
+      baseCommit: recordedBaseCommit,
       basePath: reusedWorktree.basePath,
       contextPath: reusedWorktree.worktreePath,
       parentPath: reusedWorktree.parentPath,
@@ -2483,10 +2713,13 @@ export function preparePromptCommandExecution(
     worktreePath: worktreePaths.worktreePath,
   });
   return {
+    runId: recordedRunId,
     promptName,
     promptArgs,
     gitPath,
     branchName: worktreeDir,
+    baseBranch: recordedBaseBranch,
+    baseCommit: recordedBaseCommit,
     basePath: projectBase,
     contextPath: worktreePaths.worktreePath,
     parentPath: worktreePaths.parentPath,
@@ -2784,6 +3017,8 @@ export async function finalizePromptCommandExecution(
   mergeAttempted: boolean;
   mergeSucceeded: boolean;
   cleanupSucceeded: boolean;
+  stashRestoreFailed?: boolean;
+  preservedStashOid?: string;
   errorMessage?: string;
   warningMessage?: string;
   redirectedToWorktree?: boolean;
@@ -2792,6 +3027,10 @@ export async function finalizePromptCommandExecution(
   let activeContext = ctx;
   let verificationErrorMessage: string | undefined;
   try {
+    const readOnlyViolation = verifyReadOnlyWorkflowIntegrity(plan, debugOptions?.config);
+    if (readOnlyViolation !== undefined) {
+      throw new ReqError(readOnlyViolation, 1);
+    }
     verifyPromptCommandClosureArtifacts(plan, debugOptions?.config);
     if (plan.worktreePath && plan.worktreeDir && plan.worktreeRootPath) {
       preservePromptCommandExecutionTranscript(plan);
@@ -2801,6 +3040,15 @@ export async function finalizePromptCommandExecution(
   }
   if (!plan.worktreeDir || !plan.worktreeRootPath) {
     setRuntimeWorktreePathState({});
+    if (verificationErrorMessage !== undefined) {
+      return {
+        mergeAttempted: false,
+        mergeSucceeded: false,
+        cleanupSucceeded: false,
+        errorMessage: verificationErrorMessage,
+        activeContext,
+      };
+    }
     return {
       mergeAttempted: false,
       mergeSucceeded: false,
@@ -2809,9 +3057,6 @@ export async function finalizePromptCommandExecution(
     };
   }
   if (verificationErrorMessage !== undefined) {
-    // REQ-209/REQ-959: closure verification failed (e.g., dirty worktree or inconsistent
-    // execution session); retain the worktree and leave the original base-path session
-    // unresumed instead of prematurely restoring base-path.
     return {
       mergeAttempted: false,
       mergeSucceeded: false,
@@ -2836,8 +3081,6 @@ export async function finalizePromptCommandExecution(
   if (!mergeFinalization.mergeSucceeded) {
     let redirectedToWorktree = false;
     if (mergeFinalization.mergeAttempted) {
-      // REQ-665: the worktree stays retained for manual recovery, so the pi CLI
-      // execution surfaces must return to it before orchestration termination.
       const redirect = await redirectPromptCommandExecutionToRetainedWorktree(plan, activeContext);
       redirectedToWorktree = redirect.redirected;
       activeContext = redirect.activeContext ?? activeContext;
@@ -2846,9 +3089,24 @@ export async function finalizePromptCommandExecution(
       mergeAttempted: mergeFinalization.mergeAttempted,
       mergeSucceeded: false,
       cleanupSucceeded: true,
+      stashRestoreFailed: mergeFinalization.stashRestoreFailed,
+      preservedStashOid: mergeFinalization.preservedStashOid,
       errorMessage: mergeFinalization.errorMessage,
       warningMessage: mergeFinalization.warningMessage,
       redirectedToWorktree,
+      activeContext,
+    };
+  }
+  if (mergeFinalization.stashRestoreFailed) {
+    // Merge SUCCEEDED, stash restore failed: report mergeSucceeded: true + preservedStashOid clearly!
+    return {
+      mergeAttempted: mergeFinalization.mergeAttempted,
+      mergeSucceeded: true,
+      cleanupSucceeded: true,
+      stashRestoreFailed: true,
+      preservedStashOid: mergeFinalization.preservedStashOid,
+      errorMessage: mergeFinalization.errorMessage,
+      warningMessage: mergeFinalization.warningMessage,
       activeContext,
     };
   }
@@ -2894,14 +3152,14 @@ export function classifyPromptCommandOutcome(
 
 /**
  * @brief Represents one inspected final-output gate of a terminal prompt-orchestration run.
- * @details Discriminates the merge-gating facts recovered from the final agent output: `ok` for one final-output JSON carrying `result` `ok` (or one empty inspected output), `error` for one final-output JSON carrying `result` `error`, and `invalid` for one output that is not one valid final-output JSON object. The alias is compile-time only and introduces no runtime cost.
- * @satisfies REQ-584, REQ-585, REQ-586, REQ-587, REQ-588
+ * @details Discriminates the merge-gating facts recovered from the final agent output: `ok` for one valid final-output JSON carrying `result` `ok`, `error` for one valid final-output JSON carrying `result` `error`, and `invalid` for empty output or any output violating the final-output JSON contract. The alias is compile-time only and introduces no runtime cost.
+ * @satisfies REQ-584, REQ-585, REQ-586, REQ-587, REQ-588, REQ-589
  */
 export type PromptCommandStatusMarker = "ok" | "error" | "invalid";
 
 /**
  * @brief Resolves the merge gate for one terminal prompt-orchestration run.
- * @details Treats a terminal run that exposes no assistant text content block as merge-eligible because no report text was delivered for inspection; otherwise consumes the supplied final-output parse, mapping `result` `ok` to the merge-eligible `ok` gate, `result` `error` to the `error` gate, and every invalid parse to the `invalid` gate. Runtime is O(n) in output length when the parse is supplied lazily. No external state is mutated.
+ * @details Classifies empty or whitespace-only inspected assistant output as `invalid` (never merge-eligible), and otherwise consumes the supplied final-output parse, mapping `result` `ok` to the merge-eligible `ok` gate, `result` `error` to the `error` gate, and every invalid parse to the `invalid` gate. Runtime is O(n) in output length when the parse is supplied lazily. No external state is mutated.
  * @param[in] agentOutputText {string} Concatenated text content blocks of the final assistant message.
  * @param[in] finalOutput {AgentFinalOutputParse} Precomputed parse of `agentOutputText`; defaults to one fresh `parseAgentFinalOutput(...)` call so single-argument callers parse on demand.
  * @return {PromptCommandStatusMarker} Merge gate marker; only `ok` permits merge and worktree deletion.

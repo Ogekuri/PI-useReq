@@ -14,6 +14,7 @@ import type {
 import { Text } from "@earendil-works/pi-tui";
 import type { Component } from "@earendil-works/pi-tui";
 import { formatRuntimePathForDisplay } from "./path-context.js";
+import { PROMPT_COMMAND_SUMMARY_CUSTOM_TYPE } from "./prompts.js";
 import type { ReqReferencesCommandExecutionResult } from "./req-references-command.js";
 import type { ReqRenumberCommandExecutionResult } from "./req-renumber-command.js";
 
@@ -208,4 +209,77 @@ export function registerCommandReportEntryRenderer(pi: ExtensionAPI): void {
     return;
   }
   registrar.registerEntryRenderer(COMMAND_REPORT_ENTRY_TYPE, renderCommandReportEntry);
+}
+
+/**
+ * @brief Payload stored in a UI-only custom session entry for a prompt-command invocation summary.
+ * @details Excluded from LLM messages by pi's `convertToLlm` pipeline so user requests are never duplicated to the model.
+ * @satisfies DES-016, REQ-334, REQ-335
+ */
+export interface PromptCommandSummaryEntryData {
+  summary: string;
+}
+
+interface PromptCommandSummaryEntryRegistrar {
+  registerEntryRenderer?: (
+    customType: string,
+    renderer: EntryRenderer<PromptCommandSummaryEntryData>,
+  ) => void;
+  appendEntry?: (customType: string, data?: PromptCommandSummaryEntryData) => void;
+}
+
+/**
+ * @brief Appends one UI-only prompt-command invocation summary as a custom session entry excluded from LLM history.
+ * @param[in] pi {ExtensionAPI} Active extension API instance.
+ * @param[in] summary {string} Rendered command invocation summary.
+ * @param[in] replacementContext {unknown} Optional replacement-session context carrying `appendEntry`.
+ * @return {boolean} `true` when appended via `appendEntry`; `false` when the host does not expose `appendEntry`.
+ * @satisfies DES-016, REQ-334, REQ-335
+ */
+export function appendPromptCommandSummaryEntry(
+  pi: ExtensionAPI,
+  summary: string,
+  replacementContext?: unknown,
+): boolean {
+  const ctxRegistrar = replacementContext as PromptCommandSummaryEntryRegistrar | undefined;
+  if (typeof ctxRegistrar?.appendEntry === "function") {
+    ctxRegistrar.appendEntry(PROMPT_COMMAND_SUMMARY_CUSTOM_TYPE, { summary });
+    return true;
+  }
+  const apiRegistrar = pi as ExtensionAPI & PromptCommandSummaryEntryRegistrar;
+  if (typeof apiRegistrar.appendEntry === "function") {
+    apiRegistrar.appendEntry(PROMPT_COMMAND_SUMMARY_CUSTOM_TYPE, { summary });
+    return true;
+  }
+  return false;
+}
+
+function renderPromptCommandSummaryEntry(
+  entry: CustomEntry<PromptCommandSummaryEntryData>,
+  _options: EntryRenderOptions,
+  theme: Theme,
+): Component | undefined {
+  const summary = entry.data?.summary;
+  if (typeof summary !== "string" || summary.length === 0) {
+    return undefined;
+  }
+  const lines = summary.split("\n");
+  const rendered = lines
+    .map((line, index) => (index === 0 ? theme.fg("accent", line) : theme.fg("muted", line)))
+    .join("\n");
+  return new Text(rendered, 1, 0);
+}
+
+/**
+ * @brief Registers the UI-only transcript renderer for prompt-command invocation summary entries.
+ * @param[in] pi {ExtensionAPI} Active extension API instance.
+ * @return {void} No return value.
+ * @satisfies DES-016, REQ-334, REQ-335
+ */
+export function registerPromptCommandSummaryEntryRenderer(pi: ExtensionAPI): void {
+  const registrar = pi as ExtensionAPI & PromptCommandSummaryEntryRegistrar;
+  if (typeof registrar.registerEntryRenderer !== "function") {
+    return;
+  }
+  registrar.registerEntryRenderer(PROMPT_COMMAND_SUMMARY_CUSTOM_TYPE, renderPromptCommandSummaryEntry);
 }

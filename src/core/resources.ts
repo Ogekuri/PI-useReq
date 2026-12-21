@@ -87,3 +87,72 @@ export function listBundledPromptNames(): string[] {
     .map((entry) => entry.name.slice(0, -3))
     .sort((left, right) => left.localeCompare(right));
 }
+
+/**
+ * @brief Minimal installed prompt-contract manifest metadata consumed at runtime.
+ * @satisfies REQ-213, REQ-678, REQ-981
+ */
+export interface InstalledPromptsContractSummary {
+  schemaVersion: number;
+  promptVersion: string;
+  capabilities: string[];
+  workflows?: Array<{
+    name: string;
+    resultFields?: string[];
+    allowedNext?: string[];
+    writes?: string;
+    tools?: string[];
+  }>;
+}
+
+/**
+ * @brief Reads the installed `pi-prompts-contract.json` manifest when present under bundled resources.
+ * @details Returns `undefined` cleanly when the manifest is absent or unreadable (legacy `v0.16.1` installs without a contract manifest). Runtime is O(n) in manifest size. Side effects: read-only filesystem access.
+ * @param[in] resourceRoot {string | undefined} Optional resource root override.
+ * @return {InstalledPromptsContractSummary | undefined} Parsed contract summary or `undefined`.
+ * @satisfies REQ-213, REQ-678, REQ-981
+ */
+export function readInstalledPromptsContractManifest(
+  resourceRoot: string = getBundledResourceRoot(),
+): InstalledPromptsContractSummary | undefined {
+  const manifestPath = path.join(resourceRoot, "pi-prompts-contract.json");
+  if (!fs.existsSync(manifestPath)) {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(fs.readFileSync(manifestPath, "utf8")) as Partial<InstalledPromptsContractSummary>;
+    if (
+      typeof parsed !== "object"
+      || parsed === null
+      || parsed.schemaVersion !== 1
+      || typeof parsed.promptVersion !== "string"
+      || !Array.isArray(parsed.capabilities)
+    ) {
+      return undefined;
+    }
+    return {
+      schemaVersion: parsed.schemaVersion,
+      promptVersion: parsed.promptVersion,
+      capabilities: parsed.capabilities.filter((cap): cap is string => typeof cap === "string"),
+      workflows: Array.isArray(parsed.workflows) ? parsed.workflows : undefined,
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * @brief Tests whether the installed prompt pack declares a specific protocol capability.
+ * @details Checks `capabilities` in `src/resources/pi-prompts-contract.json` when installed, returning `false` on legacy installs without a contract manifest. Runtime is O(n) in manifest size.
+ * @param[in] capability {string} Capability identifier such as `result@1` or `host-commit@1`.
+ * @param[in] resourceRoot {string | undefined} Optional resource root override.
+ * @return {boolean} `true` when the installed contract manifest declares `capability`.
+ * @satisfies REQ-213, REQ-678, REQ-981
+ */
+export function hasInstalledPromptCapability(
+  capability: string,
+  resourceRoot?: string,
+): boolean {
+  const manifest = readInstalledPromptsContractManifest(resourceRoot);
+  return manifest !== undefined && manifest.capabilities.includes(capability);
+}

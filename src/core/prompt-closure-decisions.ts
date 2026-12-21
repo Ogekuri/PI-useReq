@@ -193,6 +193,8 @@ export interface MatchedSuccessFinalizationOutcome {
   mergeAttempted: boolean;
   mergeSucceeded: boolean;
   cleanupSucceeded: boolean;
+  stashRestoreFailed?: boolean;
+  preservedStashOid?: string;
   errorMessage?: string;
   warningMessage?: string;
 }
@@ -511,9 +513,11 @@ export function planMatchedSuccessFinalization(
   finalization: MatchedSuccessFinalizationOutcome,
 ): MatchedSuccessFinalizationPlan {
   const reapplyCapturedModelSelection = finalization.cleanupSucceeded
-    && !finalization.errorMessage;
+    && !finalization.errorMessage
+    && !finalization.stashRestoreFailed;
+  const stashRestoreFailed = Boolean(finalization.stashRestoreFailed);
   const closureFailed = Boolean(finalization.errorMessage)
-    && (!finalization.cleanupSucceeded || !finalization.mergeSucceeded);
+    && (!finalization.cleanupSucceeded || !finalization.mergeSucceeded || stashRestoreFailed);
   const mergeFailed = closureFailed
     && finalization.mergeAttempted
     && !finalization.mergeSucceeded;

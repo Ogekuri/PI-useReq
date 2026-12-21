@@ -288,6 +288,55 @@ verify_built_artifact() {
   if [[ ! -s "${EXPECTED_ARTIFACT}" ]]; then
     die "release artifact is empty: ${EXPECTED_ARTIFACT}"
   fi
+  if [[ -f "${REPO_ROOT}/package.json" ]]; then
+    local verify_dir=""
+    verify_dir="$(mktemp -d "${TMPDIR:-/tmp}/pi-usereq-build-verify.XXXXXX")"
+    if ! tar -xzf "${EXPECTED_ARTIFACT}" -C "${verify_dir}" >/dev/null 2>&1; then
+      rm -rf -- "${verify_dir}"
+      die "release artifact is not a valid gzip tarball: ${EXPECTED_ARTIFACT}"
+    fi
+    if ! node -e '
+      const crypto = require("node:crypto");
+      const fs = require("node:fs");
+      const path = require("node:path");
+      const [repoRoot, verifyRoot, expectedVersion] = process.argv.slice(1);
+      const pkgRoot = path.join(verifyRoot, "package");
+      const packedPkg = JSON.parse(fs.readFileSync(path.join(pkgRoot, "package.json"), "utf8"));
+      if (packedPkg.version !== expectedVersion) {
+        console.error(`Tarball package.json version (${packedPkg.version}) != repository version (${expectedVersion})`);
+        process.exit(1);
+      }
+      if (fs.existsSync(path.join(pkgRoot, "src/resources/pi-prompts-version.txt"))) {
+        console.error("Tarball must exclude src/resources/pi-prompts-version.txt");
+        process.exit(1);
+      }
+      const sha256 = (filePath) => crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
+      const walk = (dir, rel = "") => {
+        for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+          const nextRel = rel ? `${rel}/${ent.name}` : ent.name;
+          const full = path.join(dir, ent.name);
+          if (ent.isDirectory()) {
+            walk(full, nextRel);
+          } else if (ent.isFile()) {
+            const repoFile = path.join(repoRoot, nextRel);
+            if (!fs.existsSync(repoFile) || !fs.statSync(repoFile).isFile()) {
+              console.error(`Tarball contains file absent from repository: ${nextRel}`);
+              process.exit(1);
+            }
+            if (sha256(full) !== sha256(repoFile)) {
+              console.error(`Tarball byte-parity mismatch for: ${nextRel}`);
+              process.exit(1);
+            }
+          }
+        }
+      };
+      walk(pkgRoot);
+    ' "${REPO_ROOT}" "${verify_dir}" "${PACKAGE_VERSION}"; then
+      rm -rf -- "${verify_dir}"
+      die "release artifact byte-parity verification failed: ${EXPECTED_ARTIFACT}"
+    fi
+    rm -rf -- "${verify_dir}"
+  fi
   local size
   size="$(wc -c < "${EXPECTED_ARTIFACT}")"
   size="$(printf '%s' "${size}" | tr -d '[:space:]')"

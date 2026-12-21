@@ -249,9 +249,12 @@ test("project static-check prints nothing and exits 0 when the configured checke
   // Act: run the project static-check with no executable checker.
   const result = runProjectStaticCheck(repo.projectBase, config);
 
-  // Assert: no command block is printed and the run still succeeds with one skip diagnostic.
+  // Assert: no command block is printed, skip diagnostic emitted, and status is explicitly `incomplete` (NEVER `pass`!).
   assert.equal(result.stdout, "");
   assert.equal(result.code, 0);
+  assert.equal(result.status, "incomplete");
+  assert.deepEqual(result.executedCheckers, []);
+  assert.deepEqual(result.missingCheckers, ["Python:pi-usereq-unavailable-checker-xyz"]);
   assert.equal(
     result.stderr,
     "  Warning: skipping unavailable static checker 'pi-usereq-unavailable-checker-xyz' for language 'Python'.",

@@ -1,11 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ANSI_INTENSE_RED } from "../src/core/ansi-style.js";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { getDefaultConfig } from "../src/core/config.js";
 import {
   CONTEXT_OCCUPANCY_MENU_ALERT_THRESHOLD_PERCENT,
+  computeContextDocsConfigKey,
+  computeContextDocsFingerprint,
   computeContextOccupancyFacts,
+  enforceContextOccupancyLimit,
   formatConfigMenuContextOccupancySuffix,
 } from "../src/core/context-file-size.js";
+import { resolvePromptContextFlowDecision } from "../src/core/prompts.js";
 
 /**
  * @brief Verifies occupancy facts expose the numeric displayed percentage beside the unchanged known-basis suffix.
@@ -71,4 +79,91 @@ test("menu suffix helper wraps the unchanged suffix in intense-red above 80 disp
   assert.equal(fallback, `\u001b[${ANSI_INTENSE_RED}m[110%/1.0M* context]\u001b[0m`);
   const fractional = formatConfigMenuContextOccupancySuffix(computeContextOccupancyFacts(800_600, 1_000_000));
   assert.equal(fractional, `\u001b[${ANSI_INTENSE_RED}m[80.1% context]\u001b[0m`);
+});
+
+/**
+ * @brief Verifies decoupled reusable LLM prompt context, SHA-256 same-byte-length drift detection, write doc exclusion, and 550k single-copy context budget.
+ * @satisfies REQ-329, REQ-408, REQ-409, REQ-649, REQ-652
+ */
+test("reusable prompt context decouples from native done, detects same-length doc edits, excludes write docs, and fits 550k once", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-uc4-ctx-"));
+  try {
+    const docsDir = path.join(dir, "usereq", "docs");
+    fs.mkdirSync(docsDir, { recursive: true });
+    fs.writeFileSync(path.join(docsDir, "REQUIREMENTS.md"), "- **REQ-001**: MUST do AAAA.\n", "utf8");
+    fs.writeFileSync(path.join(docsDir, "WORKFLOW.md"), "# Workflow\n", "utf8");
+    fs.writeFileSync(path.join(docsDir, "REFERENCES.md"), "# References\n", "utf8");
+    const config = getDefaultConfig(dir);
+
+    // 1. After native command (`done`) with NO reusable LLM prompt context -> first prompt command runs as `new` with all docs!
+    const afterNativeDone = resolvePromptContextFlowDecision({
+      workflowState: "done",
+      promptName: "analyze",
+      projectBase: dir,
+      config,
+      sessionId: "sess-1",
+      compactionCount: 0,
+      reusableContext: undefined,
+    });
+    assert.equal(afterNativeDone.flowKind, "new");
+    assert.deepEqual(afterNativeDone.injectDocFileNames, ["REQUIREMENTS.md", "REFERENCES.md", "WORKFLOW.md"]);
+
+    // 2. Same-byte-length edit to REQUIREMENTS.md triggers re-injection on `continue` via SHA-256 fingerprint
+    const savedContext = {
+      hasReusablePromptContext: true,
+      projectPath: dir,
+      sessionId: "sess-1",
+      profile: "analyze",
+      docsConfigKey: computeContextDocsConfigKey(config),
+      docsFingerprint: computeContextDocsFingerprint(dir, config, "analyze"),
+      compactionCount: 0,
+    };
+    const unchangedContinue = resolvePromptContextFlowDecision({
+      workflowState: "done",
+      promptName: "change",
+      projectBase: dir,
+      config,
+      sessionId: "sess-1",
+      compactionCount: 0,
+      reusableContext: savedContext,
+    });
+    assert.equal(unchangedContinue.flowKind, "continue");
+    assert.deepEqual(unchangedContinue.injectDocFileNames, []);
+
+    fs.writeFileSync(path.join(docsDir, "REQUIREMENTS.md"), "- **REQ-001**: MUST do BBBB.\n", "utf8");
+    const mutatedContinue = resolvePromptContextFlowDecision({
+      workflowState: "done",
+      promptName: "change",
+      projectBase: dir,
+      config,
+      sessionId: "sess-1",
+      compactionCount: 0,
+      reusableContext: savedContext,
+    });
+    assert.equal(mutatedContinue.flowKind, "continue");
+    assert.deepEqual(mutatedContinue.injectDocFileNames, ["REQUIREMENTS.md"]);
+
+    // 3. `write` ALWAYS excludes REFERENCES.md and WORKFLOW.md
+    const writeDecision = resolvePromptContextFlowDecision({
+      workflowState: "idle",
+      promptName: "write",
+      projectBase: dir,
+      config,
+      sessionId: "sess-1",
+      compactionCount: 0,
+      reusableContext: undefined,
+    });
+    assert.deepEqual(writeDecision.injectDocFileNames, ["REQUIREMENTS.md"]);
+
+    // 4. 550k-token single-copy user request fits inside 1M context window (whereas 2x 550k = 1.1M fails)
+    const sizes = {
+      "REQUIREMENTS.md": { exists: true, chars: 1000, tokens: 20_000 },
+      "REFERENCES.md": { exists: true, chars: 1000, tokens: 20_000 },
+      "WORKFLOW.md": { exists: true, chars: 1000, tokens: 10_000 },
+    };
+    assert.doesNotThrow(() => enforceContextOccupancyLimit(config, sizes, 1_000_000, 550_000 + 50_000));
+    assert.throws(() => enforceContextOccupancyLimit(config, sizes, 1_000_000, 1_100_000), /Context occupancy early check failed/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

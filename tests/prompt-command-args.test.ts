@@ -224,6 +224,14 @@ test("quoted-path syntax errors and rendered-prompt embedding of the resolved re
     const renderedEmpty = renderPrompt("change", emptyResolved.requestText, projectBase, config);
     assert.match(renderedEmpty, /The user did not input any specific request/);
     assert.doesNotMatch(renderedEmpty, /%%ARGS%%/);
+
+    // REQ-663/REQ-783: model-delegated `literalArgs: true` NEVER expands `@file` references!
+    const literalResolved = resolvePromptCommandUserRequest("change", `@"${fixturePath}"`, undefined, {
+      literalArgs: true,
+    });
+    assert.equal(literalResolved.source, "inline");
+    assert.equal(literalResolved.requestText, `@"${fixturePath}"`);
+    assert.equal(literalResolved.filePath, undefined);
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }

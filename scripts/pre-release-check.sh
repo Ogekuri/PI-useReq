@@ -231,7 +231,7 @@ run_static_source_check() {
   if ! command -v cli-usereq >/dev/null 2>&1; then
     die "required command not found on PATH: cli-usereq"
   fi
-  cli-usereq static-check --prj-base "${REPO_ROOT}" >/dev/null
+  USEREQ_NO_UPDATE_CHECK=1 cli-usereq static-check --prj-base "${REPO_ROOT}" >/dev/null
 }
 
 ##
@@ -268,7 +268,7 @@ run_release_pack() {
 # @satisfies REQ-491, REQ-572, REQ-573, REQ-605
 ##
 validate_release_artifacts() {
-  local version expected listing entry
+  local version expected listing entry extract_dir
   version="$(node -p 'require("./package.json").version')"
   expected="${PRC_TEMP_BUILD_DIR}/pi-usereq-${version}.tgz"
   if [[ ! -f "${expected}" ]]; then
@@ -283,7 +283,59 @@ validate_release_artifacts() {
       die "release artifact ${expected} is missing required entry: ${entry}"
     fi
   done
-  printf 'validated release artifact: %s (%s bytes)\n' "${expected}" "$(wc -c < "${expected}" | tr -d '[:space:]')"
+  if printf '%s\n' "${listing}" | grep -Fxq -- "package/src/resources/pi-prompts-version.txt"; then
+    die "release artifact ${expected} must exclude package/src/resources/pi-prompts-version.txt"
+  fi
+  extract_dir="${PRC_TEMP_BUILD_DIR}/verify-extract"
+  rm -rf -- "${extract_dir}"
+  mkdir -p -- "${extract_dir}"
+  tar -xzf "${expected}" -C "${extract_dir}"
+  node -e '
+    const crypto = require("node:crypto");
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const [repoRoot, extractRoot, expectedVersion] = process.argv.slice(1);
+    const pkgRoot = path.join(extractRoot, "package");
+    const packedPkg = JSON.parse(fs.readFileSync(path.join(pkgRoot, "package.json"), "utf8"));
+    if (packedPkg.version !== expectedVersion) {
+      console.error(`Tarball package.json version (${packedPkg.version}) != repository version (${expectedVersion})`);
+      process.exit(1);
+    }
+    const sha256 = (filePath) => crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
+    const walk = (dir, rel = "") => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const nextRel = rel ? `${rel}/${ent.name}` : ent.name;
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) {
+          walk(full, nextRel);
+        } else if (ent.isFile()) {
+          const repoFile = path.join(repoRoot, nextRel);
+          if (!fs.existsSync(repoFile) || !fs.statSync(repoFile).isFile()) {
+            console.error(`Tarball contains file absent from repository tree: ${nextRel}`);
+            process.exit(1);
+          }
+          if (sha256(full) !== sha256(repoFile)) {
+            console.error(`Tarball byte-parity mismatch for: ${nextRel}`);
+            process.exit(1);
+          }
+        }
+      }
+    };
+    walk(pkgRoot);
+    const contractRel = "src/resources/pi-prompts-contract.json";
+    if (fs.existsSync(path.join(repoRoot, contractRel))) {
+      const packedContract = path.join(pkgRoot, contractRel);
+      if (!fs.existsSync(packedContract)) {
+        console.error(`Tarball is missing ${contractRel}`);
+        process.exit(1);
+      }
+      if (sha256(packedContract) !== sha256(path.join(repoRoot, contractRel))) {
+        console.error(`Tarball contract byte-parity mismatch for ${contractRel}`);
+        process.exit(1);
+      }
+    }
+  ' "${REPO_ROOT}" "${extract_dir}" "${version}" || die "tarball byte-parity verification failed for ${expected}"
+  printf 'validated release artifact: %s (%s bytes, byte-parity OK)\n' "${expected}" "$(wc -c < "${expected}" | tr -d '[:space:]')"
 }
 
 ##

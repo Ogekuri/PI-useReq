@@ -42,10 +42,16 @@ import { hasAnalyzableSourceFiles, NO_SOURCE_STATIC_CHECK_RESULT, writeNoSourceP
  * @brief Represents the normalized output contract for a tool invocation.
  * @details Every tool emits stdout, stderr, and a numeric exit code so CLI and extension front-ends can handle results uniformly. The interface is compile-time only and adds no runtime cost.
  */
+export type StaticCheckExecutionStatus = "pass" | "fail" | "incomplete" | "no_source_code_detected";
+
 export interface ToolResult {
   stdout: string;
   stderr: string;
   code: number;
+  status?: StaticCheckExecutionStatus;
+  executedCheckers?: string[];
+  skippedCheckers?: string[];
+  missingCheckers?: string[];
 }
 
 /**
@@ -451,6 +457,10 @@ export function runFilesStaticCheck(files: string[], projectBase: string, config
   let overall = 0;
   let stdout = "";
   const warnedUnavailableIdentities = new Set<string>();
+  const executedCheckers = new Set<string>();
+  const skippedCheckers = new Set<string>();
+  const missingCheckers = new Set<string>();
+  let matchedSupportedFile = false;
   for (const rawPath of files) {
     if (!fs.existsSync(rawPath) || !fs.statSync(rawPath).isFile()) {
       stderr += `${stderr ? "\n" : ""}  Warning: skipping (not found or not a file): ${rawPath}`;
@@ -459,16 +469,21 @@ export function runFilesStaticCheck(files: string[], projectBase: string, config
     const filePath = path.resolve(rawPath);
     const lang = STATIC_CHECK_EXT_TO_LANG[path.extname(filePath).toLowerCase()];
     if (!lang) continue;
+    matchedSupportedFile = true;
     const langConfigs = getActiveStaticCheckEntries(scConfig, lang);
     for (const langConfig of langConfigs) {
+      const checkerLabel = `${lang}:${typeof langConfig.cmd === "string" && langConfig.cmd.trim() !== "" ? langConfig.cmd.trim() : langConfig.module}`;
       if (!isStaticCheckEntryExecutableAvailable(langConfig)) {
         const identity = buildStaticCheckEntryIdentity(lang, langConfig);
+        skippedCheckers.add(checkerLabel);
+        missingCheckers.add(checkerLabel);
         if (!warnedUnavailableIdentities.has(identity)) {
           warnedUnavailableIdentities.add(identity);
           stderr = recordUnavailableStaticCheckerSkip(stderr, lang, langConfig);
         }
         continue;
       }
+      executedCheckers.add(checkerLabel);
       stdout += captureStaticCheckOutput(() => {
         const rc = dispatchStaticCheckForFile(filePath, langConfig, {
           projectBase: base,
@@ -477,7 +492,22 @@ export function runFilesStaticCheck(files: string[], projectBase: string, config
       });
     }
   }
-  return { stdout, stderr, code: overall };
+  const status: StaticCheckExecutionStatus = !matchedSupportedFile
+    ? "no_source_code_detected"
+    : overall !== 0
+      ? "fail"
+      : missingCheckers.size > 0 || executedCheckers.size === 0
+        ? "incomplete"
+        : "pass";
+  return {
+    stdout,
+    stderr,
+    code: overall,
+    status,
+    executedCheckers: [...executedCheckers],
+    skippedCheckers: [...skippedCheckers],
+    missingCheckers: [...missingCheckers],
+  };
 }
 
 /**
@@ -581,7 +611,17 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
     const rel = path.relative(base, filePath).split(path.sep).join("/");
     return ![...fixtureRoots].some((fixtureRoot) => rel === fixtureRoot || rel.startsWith(`${fixtureRoot}/`));
   });
-  if (files.length === 0) return ok(NO_SOURCE_STATIC_CHECK_RESULT);
+  if (files.length === 0) {
+    return {
+      stdout: NO_SOURCE_STATIC_CHECK_RESULT,
+      stderr: "",
+      code: 0,
+      status: "no_source_code_detected",
+      executedCheckers: [],
+      skippedCheckers: [],
+      missingCheckers: [],
+    };
+  }
   files = files.map((filePath) => path.resolve(filePath));
   const scConfig = effectiveConfig["static-check"] ?? {};
   const existingFixtureRoots = [...fixtureRoots].filter((fixtureRoot) => {
@@ -590,11 +630,11 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
   });
   const dirScanTargets = resolveStaticCheckDirScanTargets(selectionDirs, files, base);
   const seenDirScanIdentities = new Set<string>();
-  const dirScanEntries: StaticCheckEntry[] = [];
+  const dirScanEntries: Array<{ language: string; langConfig: StaticCheckEntry }> = [];
   const seenCrateScanIdentities = new Set<string>();
-  const crateScanEntries: StaticCheckEntry[] = [];
+  const crateScanEntries: Array<{ language: string; langConfig: StaticCheckEntry }> = [];
   const seenConfigScanIdentities = new Set<string>();
-  const configScanEntries: StaticCheckEntry[] = [];
+  const configScanEntries: Array<{ language: string; langConfig: StaticCheckEntry }> = [];
   const configScanFallbackIndex = new Map<string, number>();
   const configScanFallbacks: { language: string; langConfig: StaticCheckEntry; filePaths: string[] }[] = [];
   const configScanFilePresence = new Map<string, string | undefined>();
@@ -602,13 +642,21 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
   let overall = 0;
   let stdout = "";
   const warnedUnavailableIdentities = new Set<string>();
+  const executedCheckers = new Set<string>();
+  const skippedCheckers = new Set<string>();
+  const missingCheckers = new Set<string>();
+  const formatCheckerLabel = (language: string, entry: StaticCheckEntry): string =>
+    `${language}:${typeof entry.cmd === "string" && entry.cmd.trim() !== "" ? entry.cmd.trim() : entry.module}`;
   for (const filePath of files) {
     const lang = STATIC_CHECK_EXT_TO_LANG[path.extname(filePath).toLowerCase()];
     if (!lang) continue;
     const langConfigs = getActiveStaticCheckEntries(scConfig, lang);
     for (const langConfig of langConfigs) {
+      const checkerLabel = formatCheckerLabel(lang, langConfig);
       if (!isStaticCheckEntryExecutableAvailable(langConfig)) {
         const identity = buildStaticCheckEntryIdentity(lang, langConfig);
+        skippedCheckers.add(checkerLabel);
+        missingCheckers.add(checkerLabel);
         if (!warnedUnavailableIdentities.has(identity)) {
           warnedUnavailableIdentities.add(identity);
           stderr = recordUnavailableStaticCheckerSkip(stderr, lang, langConfig);
@@ -627,7 +675,7 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
         if (configScanFilePresence.get(identity)) {
           if (!seenConfigScanIdentities.has(identity)) {
             seenConfigScanIdentities.add(identity);
-            configScanEntries.push(langConfig);
+            configScanEntries.push({ language: lang, langConfig });
           }
         } else {
           const fallbackIndex = configScanFallbackIndex.get(identity);
@@ -647,7 +695,7 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
         const identity = buildStaticCheckEntryIdentity(lang, langConfig);
         if (!seenCrateScanIdentities.has(identity)) {
           seenCrateScanIdentities.add(identity);
-          crateScanEntries.push(langConfig);
+          crateScanEntries.push({ language: lang, langConfig });
         }
         continue;
       }
@@ -659,10 +707,11 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
         const identity = buildStaticCheckEntryIdentity(lang, langConfig);
         if (!seenDirScanIdentities.has(identity)) {
           seenDirScanIdentities.add(identity);
-          dirScanEntries.push(langConfig);
+          dirScanEntries.push({ language: lang, langConfig });
         }
         continue;
       }
+      executedCheckers.add(checkerLabel);
       stdout += captureStaticCheckOutput(() => {
         const rc = dispatchStaticCheckForFile(filePath, langConfig, {
           projectBase: base,
@@ -671,7 +720,8 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
       });
     }
   }
-  for (const langConfig of dirScanEntries) {
+  for (const { language, langConfig } of dirScanEntries) {
+    executedCheckers.add(formatCheckerLabel(language, langConfig));
     stdout += captureStaticCheckOutput(() => {
       const rc = dispatchStaticCheckForDirectories(dirScanTargets, langConfig, {
         projectBase: base,
@@ -680,7 +730,8 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
       if (rc !== 0) overall = 1;
     });
   }
-  for (const langConfig of crateScanEntries) {
+  for (const { language, langConfig } of crateScanEntries) {
+    executedCheckers.add(formatCheckerLabel(language, langConfig));
     stdout += captureStaticCheckOutput(() => {
       const rc = dispatchStaticCheckForCrate(langConfig, {
         projectBase: base,
@@ -689,7 +740,8 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
       if (rc !== 0) overall = 1;
     });
   }
-  for (const langConfig of configScanEntries) {
+  for (const { language, langConfig } of configScanEntries) {
+    executedCheckers.add(formatCheckerLabel(language, langConfig));
     stdout += captureStaticCheckOutput(() => {
       const rc = dispatchStaticCheckForConfig(langConfig, {
         projectBase: base,
@@ -698,6 +750,7 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
     });
   }
   for (const fallback of configScanFallbacks) {
+    executedCheckers.add(formatCheckerLabel(fallback.language, fallback.langConfig));
     stderr = recordMissingConfigScanFallbackWarning(stderr, fallback.language, fallback.langConfig);
     stdout += captureStaticCheckOutput(() => {
       const rc = dispatchStaticCheckForFiles(fallback.filePaths, fallback.langConfig, {
@@ -706,5 +759,18 @@ export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig
       if (rc !== 0) overall = 1;
     });
   }
-  return { stdout, stderr, code: overall };
+  const status: StaticCheckExecutionStatus = overall !== 0
+    ? "fail"
+    : missingCheckers.size > 0 || executedCheckers.size === 0
+      ? "incomplete"
+      : "pass";
+  return {
+    stdout,
+    stderr,
+    code: overall,
+    status,
+    executedCheckers: [...executedCheckers],
+    skippedCheckers: [...skippedCheckers],
+    missingCheckers: [...missingCheckers],
+  };
 }

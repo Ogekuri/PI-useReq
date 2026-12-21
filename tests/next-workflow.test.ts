@@ -7,7 +7,10 @@ import {
   condenseNextWorkflowTableInputText,
   formatNextWorkflowCommandTable,
   formatNextWorkflowContinueCommandTable,
+  getNextWorkflowBinding,
   getNextWorkflowCommands,
+  isForbiddenNextWorkflowCommand,
+  markNextWorkflowEntryConsumed,
   NEXT_WORKFLOW_COMMAND_NAMES,
   NEXT_WORKFLOW_TEXT_COLUMN_MAX_WIDTH,
   parseNextWorkflowCommandEntries,
@@ -17,6 +20,7 @@ import {
   resolveNextWorkflowCommandHandler,
   resolveNextWorkflowEntryIndex,
   resolveNextWorkflowTextColumnTargetWidth,
+  validateNextWorkflowBinding,
 } from "../src/core/next-workflow.js";
 
 /**
@@ -40,29 +44,29 @@ function buildFinalOutputJson(nextCommands: AgentFinalOutputCommandEntry[]): str
  * @throws {AssertionError} Throws when the mapping keeps purged commands, drops the `/req-continue` exception, or loses entry order.
  * @satisfies REQ-653, REQ-654, REQ-655, TST-215
  */
-test("next-workflow mapping keeps pi-usereq commands plus req-continue and purges orchestration commands", () => {
+test("next-workflow mapping keeps model-allowed pi-usereq commands and rejects forbidden control commands", () => {
   resetNextWorkflowStateForTests();
   const entries = parseNextWorkflowCommandEntries(parseAgentFinalOutput(buildFinalOutputJson([
     { command: "/req-fix", text: "Fix the flaky retry path in the orchestrator loop" },
     { command: "/req-check", text: "" },
-    { command: "/new", text: "" },
-    { command: "/req-continue", text: "" },
+    { command: "/req-readme", text: "Update README" },
   ])));
   assert.deepEqual(entries, [
     { command: "req-fix", inputText: "Fix the flaky retry path in the orchestrator loop" },
     { command: "req-check", inputText: "" },
-    { command: "req-continue", inputText: "" },
+    { command: "req-readme", inputText: "Update README" },
   ]);
+  for (const forbidden of ["/req-continue", "/req-wtd", "/req-print-result", "/req-audit", "/new"]) {
+    assert.equal(isForbiddenNextWorkflowCommand(forbidden), true, `${forbidden} must be forbidden`);
+    const parsedForbidden = parseAgentFinalOutput(buildFinalOutputJson([{ command: forbidden, text: "" }]));
+    assert.equal(parsedForbidden.ok, false, `final output with ${forbidden} must be rejected`);
+  }
 });
 
 /**
- * @brief Verifies Next-Workflow mapping skips malformed entries and yields none for invalid parses.
- * @details Parses one valid final-output JSON whose `next_commands` array mixes one well-formed entry with a non-object entry, an entry missing `command`, and an entry whose `command` is a number, asserting only the well-formed entry survives; additionally asserts one non-JSON terminal output parses to no valid final-output JSON and yields no entry. Runtime is O(n) in entry count. Side effects are limited to process-scoped capture reset.
- * @return {void} Promise-less assertions executed synchronously.
- * @throws {AssertionError} Throws when malformed entries leak into the array or an invalid parse produces entries.
- * @satisfies REQ-653, REQ-654, TST-215
+ * @satisfies REQ-653, REQ-654, REQ-677, TST-215
  */
-test("next-workflow mapping skips malformed entries and yields none for invalid parses", () => {
+test("next-workflow mapping rejects malformed entries and yields none for invalid parses", () => {
   resetNextWorkflowStateForTests();
   const rawPayload = JSON.stringify({
     result: "ok",
@@ -74,8 +78,9 @@ test("next-workflow mapping skips malformed entries and yields none for invalid 
       { command: "req-refactor", text: "Rename the duplicated retry helper" },
     ],
   });
-  const entries = parseNextWorkflowCommandEntries(parseAgentFinalOutput(rawPayload));
-  assert.deepEqual(entries, [{ command: "req-refactor", inputText: "Rename the duplicated retry helper" }]);
+  const mixedParse = parseAgentFinalOutput(rawPayload);
+  assert.equal(mixedParse.ok, false);
+  assert.deepEqual(parseNextWorkflowCommandEntries(mixedParse), []);
   const invalidParse = parseAgentFinalOutput("No final-output JSON here.");
   assert.equal(invalidParse.ok, false);
   assert.deepEqual(parseNextWorkflowCommandEntries(invalidParse), []);
@@ -246,23 +251,64 @@ test("next-workflow ordinal selection requires a numeric ordinal and validates o
  * @throws {AssertionError} Throws when the store accumulates stale entries or leaks detached references.
  * @satisfies REQ-653, REQ-654, REQ-655, REQ-656, TST-215
  */
-test("next-workflow capture store replaces entries and clears deterministically", () => {
+test("next-workflow capture store preserves prior valid entries on invalid output, binds context, and retains unconsumed siblings", () => {
   resetNextWorkflowStateForTests();
   assert.deepEqual(getNextWorkflowCommands(), []);
-  const captured = captureNextWorkflowCommands(parseAgentFinalOutput(buildFinalOutputJson([
-    { command: "/req-check", text: "" },
-  ])));
-  assert.equal(captured.length, 1);
-  const snapshot = getNextWorkflowCommands();
-  assert.equal(snapshot.length, 1);
-  snapshot.length = 0;
-  assert.equal(getNextWorkflowCommands().length, 1);
+  const captured = captureNextWorkflowCommands(
+    parseAgentFinalOutput(buildFinalOutputJson([
+      { command: "/req-readme", text: "Update docs" },
+      { command: "/req-flowchart", text: "" },
+    ])),
+    {
+      binding: {
+        projectPath: "/tmp/proj-a",
+        sessionId: "/tmp/sessions/s1.jsonl",
+        runId: "run-1",
+        revision: "abc123",
+      },
+    },
+  );
+  assert.equal(captured.length, 2);
+  assert.equal(captured[0]?.status, "pending");
+  assert.equal(captured[1]?.status, "pending");
+  assert.equal(getNextWorkflowBinding()?.revision, "abc123");
+
+  // Invalid output MUST NOT replace prior valid retained actions
   captureNextWorkflowCommands(parseAgentFinalOutput("No final-output JSON section."));
-  assert.deepEqual(getNextWorkflowCommands(), []);
+  assert.equal(getNextWorkflowCommands().length, 2);
+
+  // Consuming entry 0 keeps sibling entry 1 pending, and a sibling completion with empty next_commands preserves it
+  markNextWorkflowEntryConsumed(0);
+  const afterConsume = getNextWorkflowCommands();
+  assert.equal(afterConsume[0]?.status, "consumed");
+  assert.equal(afterConsume[1]?.status, "pending");
+  captureNextWorkflowCommands(
+    parseAgentFinalOutput(buildFinalOutputJson([])),
+    { binding: { revision: "def456" }, preserveUnconsumedSiblings: true },
+  );
+  assert.equal(getNextWorkflowCommands().length, 2);
+  assert.equal(getNextWorkflowCommands()[1]?.status, "pending");
+  assert.equal(getNextWorkflowBinding()?.revision, "def456");
+
+  // Binding validation catches cross-project, cross-session, and revision mismatches
+  assert.doesNotThrow(() => validateNextWorkflowBinding({
+    projectPath: "/tmp/proj-a",
+    sessionId: "/tmp/sessions/s1.jsonl",
+    revision: "def456",
+  }));
+  assert.throws(() => validateNextWorkflowBinding({ projectPath: "/tmp/proj-b" }), /belong to project/);
+  assert.throws(() => validateNextWorkflowBinding({ sessionId: "/tmp/sessions/s2.jsonl" }), /different session/);
+  assert.throws(() => validateNextWorkflowBinding({ revision: "999999" }), /workspace revision changed/);
+
   clearNextWorkflowCommands();
   assert.deepEqual(getNextWorkflowCommands(), []);
-  assert.ok(NEXT_WORKFLOW_COMMAND_NAMES.includes("req-continue"));
+  assert.equal(getNextWorkflowBinding(), undefined);
+  assert.ok(!NEXT_WORKFLOW_COMMAND_NAMES.includes("req-continue"));
+  assert.ok(!NEXT_WORKFLOW_COMMAND_NAMES.includes("req-wtd"));
+  assert.ok(!NEXT_WORKFLOW_COMMAND_NAMES.includes("req-print-result"));
+  assert.ok(!NEXT_WORKFLOW_COMMAND_NAMES.includes("req-audit"));
   assert.ok(NEXT_WORKFLOW_COMMAND_NAMES.includes("req-references"));
+  assert.ok(NEXT_WORKFLOW_COMMAND_NAMES.includes("req-renumber"));
   assert.ok(!NEXT_WORKFLOW_COMMAND_NAMES.includes("new"));
   assert.equal(REQ_CONTINUE_COMMAND_DESCRIPTION, "Continue the previous agentic workflow with a captured Next-Workflow command");
 });

@@ -25,6 +25,7 @@ export const PI_USEREQ_CUSTOM_TOOL_NAMES = [
   "req-trace",
   "req-srs-lint",
   "req-test",
+  "req-verification",
 ] as const;
 
 /**
@@ -154,6 +155,14 @@ export const PI_USEREQ_LEGACY_DEFAULT_ENABLED_TOOL_SELECTIONS: readonly (readonl
     "req-files-tokens", "req-files-summarize", "req-files-compress", "req-files-search",
     "req-summarize", "req-references", "req-compress", "req-result-json-validator",
     "req-search", "req-tokens", "req-files-static-check", "req-static-check",
+    "read", "bash", "powershell", "edit", "write", "grep", "find", "ls", "codemode",
+  ],
+  [
+    // 16-custom-tool shipped defaults immediately preceding req-verification introduction.
+    "req-files-tokens", "req-files-summarize", "req-files-compress", "req-files-search",
+    "req-summarize", "req-references", "req-compress", "req-result-json-validator",
+    "req-search", "req-tokens", "req-files-static-check", "req-static-check",
+    "req-srs-lookup", "req-trace", "req-srs-lint", "req-test",
     "read", "bash", "powershell", "edit", "write", "grep", "find", "ls", "codemode",
   ],
 ] as const;
