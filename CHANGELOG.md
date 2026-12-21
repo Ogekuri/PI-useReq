@@ -1,7 +1,15 @@
 # Changelog
 
-## [0.112.1](https://github.com/Ogekuri/PI-useReq/compare/v0.112.0..v0.112.1) - 2026-12-15
+## [0.113.0](https://github.com/Ogekuri/PI-useReq/compare/v0.112.0..v0.113.0) - 2026-12-21
+### ⛰️  Features
+- add offline prompts contract verifier and verification ledger [useReq] *(core)*
+
+### 🐛  Bug Fixes
+- Defer manifest check past no-op semver gate [useReq] *(prompts-update)*
+- harden worktree disposal, closure, renumber, trace, and updater [useReq] *(core)*
+
 ### 🚜  Changes
+- Harden updater, JSON gate, context flow, tools, and closure [useReq] *(runtime)*
 - Adopt legacy default enabled-tools selections after upgrades [useReq] *(tools)*
   All req-* configurable tools now stay enabled by default after an upgrade.
   REQ-978/REQ-979 + TST-329 (SRS 0.0.217): a persisted enabled-tools array
@@ -14,6 +22,9 @@
   historical shipped default selections resolved from release history.
   Fixed the flaky scan-by-config FALSE test assertion to token level so the
   random mkdtemp suffix can no longer false-positive the '-p' flag check.
+
+### ✨  Refactor
+- extract pure prompt closure decision module [useReq] *(closure)*
 
 ## [0.112.0](https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.112.0) - 2026-12-14
 ### ⛰️  Features
@@ -2285,7 +2296,7 @@
 - \[0.110.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.110.0
 - \[0.111.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.111.0
 - \[0.112.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.112.0
-- \[0.112.1\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.112.1
+- \[0.113.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.113.0
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2397,4 +2408,4 @@
 [0.110.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.109.0..v0.110.0
 [0.111.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.110.0..v0.111.0
 [0.112.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.112.0
-[0.112.1]: https://github.com/Ogekuri/PI-useReq/compare/v0.112.0..v0.112.1
+[0.113.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.112.0..v0.113.0
