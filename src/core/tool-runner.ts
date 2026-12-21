@@ -117,7 +117,7 @@ function runCapture(command: string[], options: { cwd?: string } = {}) {
 
 /**
  * @brief Collects tracked and untracked source files from configured source directories.
- * @details Uses `git ls-files` to enumerate candidate files, filters them by configured source roots, excluded directories, and supported extensions, and returns sorted absolute paths. Runtime is O(n log n) in collected file count plus git execution cost. Side effects include process spawning.
+ * @details Uses `git ls-files -z` with NUL-delimited output to enumerate candidate files without octal escaping or whitespace trimming, filters them by configured source roots, excluded directories, and supported extensions, and returns sorted absolute paths. Runtime is O(n log n) in collected file count plus git execution cost. Side effects include process spawning.
  * @param[in] srcDirs {string[]} Configured source-directory roots.
  * @param[in] projectBase {string} Absolute project root.
  * @return {string[]} Sorted absolute source-file paths.
@@ -125,7 +125,7 @@ function runCapture(command: string[], options: { cwd?: string } = {}) {
  */
 export function collectSourceFiles(srcDirs: string[], projectBase: string): string[] {
   const result = runCapture(
-    ["git", "-C", projectBase, "ls-files", "--cached", "--others", "--exclude-standard"],
+    ["git", "-C", projectBase, "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
     { cwd: projectBase },
   );
   if (result.error || result.status !== 0) {
@@ -133,8 +133,9 @@ export function collectSourceFiles(srcDirs: string[], projectBase: string): stri
   }
   const normalizedSrcDirs = srcDirs.map((srcDir) => makeRelativeIfContainsProject(srcDir, projectBase).split(path.sep).join("/").replace(/^\.?\/?/, "").replace(/\/+$/, ""));
   const collected = new Set<string>();
-  for (const relPathRaw of result.stdout.split(/\r?\n/)) {
-    let relPath = relPathRaw.trim().replace(/^\.\//, "");
+  for (const relPathRaw of result.stdout.split("\0")) {
+    if (relPathRaw === "") continue;
+    const relPath = relPathRaw.replace(/^\.\//, "");
     if (!relPath) continue;
     if (
       !normalizedSrcDirs.some(

@@ -1849,6 +1849,19 @@ async function finalizePromptOrchestration(
     deferredRestoreFailureDiagnostic = error instanceof Error ? error.message : String(error);
     parkPromptOrchestrationError(statusController, promptRequest, promptContext);
   }
+  if (deferredRestoreFailureDiagnostic !== undefined) {
+    // REQ-229/REQ-719: preserve `error` workflow state and recoverable `activePromptRequest`
+    // identity on restore failure; never overwrite the restore error with `done`.
+    statusController.state.pendingPromptRequest = undefined;
+    statusController.state.activePromptRequest = promptRequest;
+    statusController.state.activeRunBelongsToPrompt = false;
+    parkPromptOrchestrationError(statusController, promptRequest, promptContext);
+    if (candidate.outcome === "completed") {
+      notifyContextRetentionReminder(statusController, promptContext);
+    }
+    notifyTerminalOrchestrationDiagnostic(promptContext, deferredRestoreFailureDiagnostic, "error");
+    return;
+  }
   statusController.state.pendingPromptRequest = undefined;
   statusController.state.activePromptRequest = undefined;
   statusController.state.activeRunBelongsToPrompt = false;
@@ -1868,9 +1881,6 @@ async function finalizePromptOrchestration(
   }
   if (terminalWorkflowState === "done") {
     notifyContextRetentionReminder(statusController, promptContext);
-  }
-  if (deferredRestoreFailureDiagnostic !== undefined) {
-    notifyTerminalOrchestrationDiagnostic(promptContext, deferredRestoreFailureDiagnostic, "error");
   }
 }
 
@@ -1950,10 +1960,9 @@ async function finalizeMatchedPromptSuccess(
       errorMessage,
     };
   }
-  if (
-    finalization.errorMessage
-    && (!finalization.cleanupSucceeded || !finalization.mergeSucceeded)
-  ) {
+  const closureFailed = Boolean(finalization.errorMessage)
+    && (!finalization.cleanupSucceeded || !finalization.mergeSucceeded);
+  if (closureFailed) {
     const mergeFailed = finalization.mergeAttempted && !finalization.mergeSucceeded;
     // REQ-712/REQ-719: every terminal error termination carrying a parsed final-output
     // report prints the context-retention notification (report sections, Next-Workflow
@@ -1964,18 +1973,22 @@ async function finalizeMatchedPromptSuccess(
       promptContext,
       mergeFailed
         ? `${finalization.errorMessage}\n${PROMPT_COMMAND_MERGE_FAILURE_ERROR_MESSAGE}`
-        : finalization.errorMessage,
+        : finalization.errorMessage!,
       "error",
     );
   }
   clearPendingPromptFinalization(statusController.state);
   statusController.state.pendingPromptRequest = undefined;
-  statusController.state.activePromptRequest = undefined;
+  statusController.state.activeRunBelongsToPrompt = false;
   clearPersistedPromptCommandFinalizationSnapshot();
-  const terminalWorkflowState = finalization.errorMessage
-    && (!finalization.cleanupSucceeded || !finalization.mergeSucceeded)
-    ? "error" as const
-    : "done" as const;
+  if (closureFailed) {
+    // REQ-209/REQ-229: retain recoverable activePromptRequest identity and park in `error`
+    // so subsequent `/req-wtd` recovery keeps the exact original/execution session and worktree facts.
+    statusController.state.activePromptRequest = promptRequest;
+    parkPromptOrchestrationError(statusController, promptRequest, promptContext);
+    return;
+  }
+  statusController.state.activePromptRequest = undefined;
   if (debugConfig) {
     transitionPromptWorkflowState(
       statusController,
@@ -1983,10 +1996,10 @@ async function finalizeMatchedPromptSuccess(
       promptRequest.basePath,
       debugConfig,
       promptRequest.promptName,
-      terminalWorkflowState,
+      "done",
     );
   } else {
-    setPiUsereqWorkflowState(statusController, terminalWorkflowState, promptContext);
+    setPiUsereqWorkflowState(statusController, "done", promptContext);
   }
   // REQ-292/REQ-712/REQ-719: the stash-restoration warning rides inside the retention
   // notification as its last intense-red line; emitting it as a second back-to-back info
@@ -6573,7 +6586,7 @@ async function configurePiUsereq(
  * @param[in] pi {ExtensionAPI} Active extension API instance.
  * @param[in,out] statusController {PiUsereqStatusController} Mutable status controller.
  * @return {void} No return value.
- * @satisfies REQ-006, REQ-031
+ * @satisfies REQ-006
  */
 function registerConfigCommands(
   pi: ExtensionAPI,

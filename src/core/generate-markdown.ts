@@ -6,6 +6,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { ReqError } from "./errors.js";
 import {
   SourceAnalyzer,
   buildRequirementTraceabilityIndex,
@@ -138,21 +139,40 @@ export function generateMarkdown(filePaths: string[], verbose = false, outputBas
 
 /**
  * @brief Collects symbol-to-requirement traceability entries across explicit source files.
- * @details Reuses `SourceAnalyzer` to analyze and enrich every supported source file and returns the combined traceability entries for `REFERENCES.md` and `req-trace`. Runtime is O(F + S).
+ * @details Reuses `SourceAnalyzer` to analyze and enrich every supported source file and returns the combined traceability entries for `REFERENCES.md` and `req-trace`. When `options.failOnReadError` is enabled, unreadable or unanalyzable source files throw `ReqError` instead of being silently skipped. Runtime is O(F + S).
  * @param[in] filePaths {string[]} Explicit source file paths to analyze.
  * @param[in] outputBase {string | undefined} Optional project base used to normalize displayed file paths.
+ * @param[in] options {{ failOnReadError?: boolean } | undefined} Optional error-handling overrides.
  * @return {SourceSymbolTraceEntry[]} Combined symbol traceability records.
+ * @throws {ReqError} Throws when `options.failOnReadError` is `true` and any source file cannot be read or analyzed.
  * @satisfies REQ-966, REQ-969
  */
 export function collectSourceSymbolTraceability(
   filePaths: string[],
   outputBase?: string,
+  options?: { failOnReadError?: boolean },
 ): SourceSymbolTraceEntry[] {
   const analyzer = new SourceAnalyzer();
   const resolvedOutputBase = outputBase ? path.resolve(outputBase) : undefined;
   const entries: SourceSymbolTraceEntry[] = [];
   for (const filePath of filePaths) {
-    if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
+    let stat: fs.Stats;
+    try {
+      stat = fs.statSync(filePath);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | undefined)?.code;
+      if (code === "ENOENT") {
+        continue;
+      }
+      if (options?.failOnReadError) {
+        throw new ReqError(
+          `Error: failed to inspect source file '${filePath}': ${error instanceof Error ? error.message : String(error)}`,
+          1,
+        );
+      }
+      continue;
+    }
+    if (!stat.isFile()) {
       continue;
     }
     const language = detectLanguage(filePath);
@@ -163,8 +183,14 @@ export function collectSourceSymbolTraceability(
       const elements = analyzer.analyze(filePath, language);
       analyzer.enrich(elements, language, filePath);
       entries.push(...extractFileTraceEntries(elements, formatOutputPath(filePath, resolvedOutputBase)));
-    } catch {
-      // Skip unreadable or unparseable files without aborting traceability collection.
+    } catch (error) {
+      if (options?.failOnReadError) {
+        throw new ReqError(
+          `Error: failed to scan source file '${filePath}': ${error instanceof Error ? error.message : String(error)}`,
+          1,
+        );
+      }
+      // Skip unreadable or unparseable files without aborting reference generation.
     }
   }
   return entries;

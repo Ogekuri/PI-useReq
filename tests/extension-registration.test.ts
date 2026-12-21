@@ -8306,7 +8306,7 @@ test("worktree-backed prompt commands abort before prompt dispatch when the pers
   }
 });
 
-test("worktree-backed successful merge stops before merge when fork-session verification cannot reattach", async () => {
+test("worktree-backed successful merge stops before merge and does not restore base-path prematurely when closure verification fails", async () => {
   const { projectBase } = initFixtureRepo({ fixtures: [] });
   const previousCwd = process.cwd();
   try {
@@ -8330,26 +8330,31 @@ test("worktree-backed successful merge stops before merge when fork-session veri
     const worktreeCommit = spawnSync("git", ["commit", "-m", "worktree change"], { cwd: executionBasePath, encoding: "utf8" });
     assert.equal(worktreeCommit.status, 0, worktreeCommit.stderr);
 
-    // Simulate a pi runtime that rewrites the execution-session header with a divergent cwd at prompt-end so closure verification must abort before merge.
+    // Simulate a pi runtime that rewrites the execution-session header with a divergent cwd at prompt-end so closure verification must abort before merge without prematurely restoring base-path (REQ-209).
     assert.equal(typeof executionSessionFile, "string");
     if (typeof executionSessionFile === "string" && fs.existsSync(executionSessionFile)) {
       const tamperedHeader = `${JSON.stringify({ type: "session", cwd: projectBase })}\n`;
       fs.writeFileSync(executionSessionFile, tamperedHeader, "utf8");
     }
-    // Make ctx.sessionManager report a stale session file path so base-path restoration performs an explicit switch attempt after finalization verification fails.
-    ctx.sessionManager.getSessionFile = () => path.join(projectBase, "stale-execution-session.jsonl");
-    ctx.switchSession = async (_sessionPath: string) => ({ cancelled: false });
+    let switchSessionCalls = 0;
+    ctx.switchSession = async (_sessionPath: string) => {
+      switchSessionCalls += 1;
+      return { cancelled: false };
+    };
 
     await pi.emit("agent_end", {
       messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Completed.") }] }],
     }, ctx);
     await pi.emit("agent_settled", {}, ctx);
 
-    assert.equal(process.cwd(), projectBase);
-    assert.equal(ctx.cwd, projectBase);
+    assert.equal(switchSessionCalls, 0);
+    assert.equal(path.resolve(process.cwd()), path.resolve(executionBasePath));
+    assert.equal(path.resolve(ctx.cwd), path.resolve(executionBasePath));
     assert.equal(fs.existsSync(executionBasePath), true);
     assert.equal(fs.existsSync(path.join(projectBase, "src", "restore-failed.ts")), false);
+    assert.match(ctx.__state.statuses.get("pi-usereq") ?? "", /<accent>status:<\/accent><error>/);
     assert.ok(ctx.__state.notifications.some((entry: { message: string; level: string }) => /Prompt execution finalization expected session/.test(entry.message)));
+    assert.ok(readPersistedPromptCommandRuntimeState().activePromptRequest?.worktreePath === executionBasePath);
   } finally {
     process.chdir(previousCwd);
     fs.rmSync(projectBase, { recursive: true, force: true });
@@ -13402,5 +13407,159 @@ test("lost agent_settled keeps the workflow running without timer-driven transit
   } finally {
     run.cleanup();
     resetNextWorkflowStateForTests();
+  }
+});
+
+/**
+ * @brief Verifies nested-project worktree lifecycle (new + reused) uses worktreeRootPath for registration/cleanliness and catches dirty files outside packages/app.
+ * @satisfies REQ-206, REQ-208, REQ-209, REQ-270, REQ-282, REQ-825, REQ-826, REQ-827, REQ-829, REQ-959, TST-081, TST-265, TST-318
+ */
+test("nested packages/app project succeeds for new and reused worktrees and rejects dirty files outside nested subdir without premature base restore", async () => {
+  const { projectBase: repoRoot } = initFixtureRepo({ fixtures: [] });
+  const nestedBase = path.join(repoRoot, "packages", "app");
+  const previousCwd = process.cwd();
+  try {
+    fs.mkdirSync(path.join(nestedBase, DEFAULT_DOCS_DIR), { recursive: true });
+    fs.mkdirSync(path.join(nestedBase, "src"), { recursive: true });
+    fs.mkdirSync(path.join(nestedBase, "tests"), { recursive: true });
+    fs.writeFileSync(path.join(nestedBase, "src", "index.ts"), "export const BASE = 0;\n", "utf8");
+    fs.writeFileSync(path.join(nestedBase, DEFAULT_DOCS_DIR, "REQUIREMENTS.md"), "# SRS\n- **REQ-001**: System MUST work.\n", "utf8");
+    fs.writeFileSync(path.join(nestedBase, DEFAULT_DOCS_DIR, "WORKFLOW.md"), "# Workflow\n", "utf8");
+    fs.writeFileSync(path.join(nestedBase, DEFAULT_DOCS_DIR, "REFERENCES.md"), "# References\n", "utf8");
+    fs.writeFileSync(path.join(nestedBase, ".usereq.conf"), JSON.stringify({
+      "docs-dir": DEFAULT_DOCS_DIR,
+      "src-dir": ["src"],
+      "tests-dir": "tests",
+      AUTO_GIT_COMMIT: "enable",
+      GIT_WORKTREE_ENABLED: "enable",
+    }), "utf8");
+    assert.equal(spawnSync("git", ["add", "-A"], { cwd: repoRoot, encoding: "utf8" }).status, 0);
+    const initCommit = spawnSync("git", ["commit", "-m", "add nested packages/app project"], { cwd: repoRoot, encoding: "utf8" });
+    assert.equal(initCommit.status, 0, initCommit.stderr);
+
+    // 1. New worktree for nested packages/app completes cleanly, merges, and removes worktree
+    const pi1 = createFakePi();
+    piUsereqExtension(pi1);
+    const ctx1 = createFakeCtx(nestedBase);
+    await pi1.emit("session_start", { reason: "startup" }, ctx1);
+    await pi1.commands.get("req-change")!.handler("Update nested app", ctx1);
+    const prompt1 = String(pi1.sentUserMessages[0]?.content ?? "");
+    const match1 = prompt1.match(/created worktree-dir `([^`]+)` and prepared context-path `([^`]+)`\./);
+    assert.ok(match1, prompt1);
+    const wtDir1 = match1?.[1] ?? "";
+    const wtPath1 = match1?.[2] ?? "";
+    assert.ok(wtPath1.endsWith(path.join(wtDir1, "packages", "app")));
+
+    await pi1.emit("before_agent_start", {}, ctx1);
+    await pi1.emit("agent_start", {}, ctx1);
+    fs.writeFileSync(path.join(wtPath1, "src", "nested-ok.ts"), "export const NESTED_OK = 1;\n", "utf8");
+    assert.equal(spawnSync("git", ["add", "src/nested-ok.ts"], { cwd: wtPath1, encoding: "utf8" }).status, 0);
+    assert.equal(spawnSync("git", ["commit", "-m", "nested change"], { cwd: wtPath1, encoding: "utf8" }).status, 0);
+    await pi1.emit("agent_end", {
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Nested change merged.") }] }],
+    }, ctx1);
+    await pi1.emit("agent_settled", {}, ctx1);
+
+    assert.equal(path.resolve(process.cwd()), path.resolve(nestedBase));
+    assert.equal(path.resolve(ctx1.cwd), path.resolve(nestedBase));
+    assert.equal(fs.existsSync(path.join(nestedBase, "src", "nested-ok.ts")), true);
+    assert.equal(fs.existsSync(path.join(path.dirname(repoRoot), wtDir1)), false);
+
+    // 2. Dirty file OUTSIDE nested packages/app subdir (at worktreeRootPath) must fail closure WITHOUT prematurely restoring base-path,
+    // retaining error state + recoverable activePromptRequest, and then a reused run cleans up and merges cleanly!
+    const pi2 = createFakePi();
+    piUsereqExtension(pi2);
+    const ctx2 = createFakeCtx(nestedBase);
+    await pi2.emit("session_start", { reason: "startup" }, ctx2);
+    await pi2.commands.get("req-change")!.handler("Second nested change", ctx2);
+    const prompt2 = String(pi2.sentUserMessages[0]?.content ?? "");
+    const match2 = prompt2.match(/created worktree-dir `([^`]+)` and prepared context-path `([^`]+)`\./);
+    assert.ok(match2, prompt2);
+    const wtDir2 = match2?.[1] ?? "";
+    const wtPath2 = match2?.[2] ?? "";
+    const wtRoot2 = path.join(path.dirname(repoRoot), wtDir2);
+
+    await pi2.emit("before_agent_start", {}, ctx2);
+    await pi2.emit("agent_start", {}, ctx2);
+    // Write uncommitted dirty file at worktree root OUTSIDE packages/app
+    fs.writeFileSync(path.join(wtRoot2, "root-uncommitted.txt"), "dirty at root\n", "utf8");
+    await pi2.emit("agent_end", {
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Left dirty root file.") }] }],
+    }, ctx2);
+    await pi2.emit("agent_settled", {}, ctx2);
+
+    // Must NOT restore base-path prematurely; must stay in error with recoverable activePromptRequest
+    assert.equal(path.resolve(process.cwd()), path.resolve(wtPath2));
+    assert.equal(path.resolve(ctx2.cwd), path.resolve(wtPath2));
+    assert.equal(fs.existsSync(wtRoot2), true);
+    assert.match(ctx2.__state.statuses.get("pi-usereq") ?? "", /<accent>status:<\/accent><error>/);
+    assert.ok(ctx2.__state.notifications.some((e: { message: string }) => /contains uncommitted changes/.test(e.message)));
+    assert.equal(readPersistedPromptCommandRuntimeState().activePromptRequest?.worktreeDir, wtDir2);
+
+    // 3. Reused worktree for nested packages/app cleans the root file, commits, and merges cleanly
+    await pi2.commands.get("req-change")!.handler("Clean root file and finish", ctx2);
+    assert.match(String(pi2.sentUserMessages[1]?.content ?? ""), /reused the retained worktree-dir/);
+    await pi2.emit("before_agent_start", {}, ctx2);
+    await pi2.emit("agent_start", {}, ctx2);
+    fs.rmSync(path.join(wtRoot2, "root-uncommitted.txt"));
+    fs.writeFileSync(path.join(wtPath2, "src", "nested-reused.ts"), "export const REUSED = 2;\n", "utf8");
+    assert.equal(spawnSync("git", ["add", "packages/app/src/nested-reused.ts"], { cwd: wtRoot2, encoding: "utf8" }).status, 0);
+    assert.equal(spawnSync("git", ["commit", "-m", "nested reused change"], { cwd: wtRoot2, encoding: "utf8" }).status, 0);
+    await pi2.emit("agent_end", {
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Reused nested merged.") }] }],
+    }, ctx2);
+    await pi2.emit("agent_settled", {}, ctx2);
+
+    assert.equal(path.resolve(process.cwd()), path.resolve(nestedBase));
+    assert.equal(path.resolve(ctx2.cwd), path.resolve(nestedBase));
+    assert.equal(fs.existsSync(path.join(nestedBase, "src", "nested-reused.ts")), true);
+    assert.equal(fs.existsSync(wtRoot2), false);
+  } finally {
+    process.chdir(previousCwd);
+    fs.rmSync(repoRoot, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @brief Verifies restore failure on a completed non-worktree run preserves `error` state (never overwritten with `done`) and recoverable activePromptRequest.
+ * @satisfies REQ-229
+ */
+test("restore failure on completed non-worktree run preserves error state and recoverable activePromptRequest", async () => {
+  const { projectBase } = initFixtureRepo({ fixtures: [] });
+  const previousCwd = process.cwd();
+  try {
+    writeProjectConfigOverrides(projectBase, {
+      AUTO_GIT_COMMIT: "disable",
+      GIT_WORKTREE_ENABLED: "disable",
+    });
+    const pi = createFakePi();
+    piUsereqExtension(pi);
+    const ctx = createFakeCtx(projectBase);
+    await pi.emit("session_start", { reason: "startup" }, ctx);
+
+    await pi.commands.get("req-analyze")!.handler("Inspect codebase", ctx);
+    await pi.emit("agent_start", {}, ctx);
+    await pi.emit("agent_end", {
+      messages: [{ role: "assistant", stopReason: "stop", content: [{ type: "text", text: buildFinalOutputText("Analysis complete.") }] }],
+    }, ctx);
+
+    // Force Reflect.set(ctx, "cwd", basePath) inside restorePromptCommandExecution to throw a non-stale error
+    Object.defineProperty(ctx, "cwd", {
+      get: () => projectBase,
+      set: () => {
+        throw new Error("Simulated non-worktree restore failure");
+      },
+      configurable: true,
+    });
+    await pi.emit("agent_settled", {}, ctx);
+
+    const statusText = ctx.__state.statuses.get("pi-usereq") ?? "";
+    assert.ok(statusText.includes(buildExpectedFakeStatusFieldFragment("error", "analyze")), statusText);
+    assert.doesNotMatch(statusText, /analyze ➔ done/);
+    assert.ok(ctx.__state.notifications.some((e: { message: string }) => /Simulated non-worktree restore failure/.test(e.message)));
+    assert.equal(readPersistedPromptCommandRuntimeState().activePromptRequest?.promptName, "analyze");
+  } finally {
+    process.chdir(previousCwd);
+    fs.rmSync(projectBase, { recursive: true, force: true });
   }
 });

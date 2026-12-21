@@ -351,3 +351,180 @@ test("req-wtd returns the pi CLI to the main branch path before removing a gener
     fs.rmSync(projectBase, { recursive: true, force: true });
   }
 });
+
+/**
+ * @brief Verifies `req-wtd` resolves strictly by canonical full path under parentPath and never deletes colliding basenames outside parentPath.
+ * @satisfies REQ-309, REQ-310, REQ-311, REQ-822, TST-259, TST-261
+ */
+test("req-wtd resolves strictly by canonical full path when two registered worktrees share a basename", async () => {
+  const { projectBase } = initFixtureRepo({ fixtures: [] });
+  const previousCwd = process.cwd();
+  const parentPath = path.resolve(projectBase, "..");
+  const otherParent = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-wtd-collide-"));
+  const projectName = path.basename(projectBase);
+  const sharedName = `PI-useReq-${projectName}-master-20260923165540`;
+  const expectedWorktreeRoot = path.join(parentPath, sharedName);
+  const collidingWorktreeRoot = path.join(otherParent, sharedName);
+  try {
+    assert.equal(
+      spawnSync("git", ["worktree", "add", expectedWorktreeRoot, "-b", sharedName], { cwd: projectBase, encoding: "utf8" }).status,
+      0,
+    );
+    assert.equal(
+      spawnSync("git", ["worktree", "add", "--detach", collidingWorktreeRoot], { cwd: projectBase, encoding: "utf8" }).status,
+      0,
+    );
+    fs.writeFileSync(path.join(expectedWorktreeRoot, "local-edit.txt"), "edited\n", "utf8");
+    fs.writeFileSync(path.join(collidingWorktreeRoot, "keep-me.txt"), "important\n", "utf8");
+
+    // 1. Invoking from the colliding worktree outside parentPath must refuse and preserve BOTH.
+    process.chdir(collidingWorktreeRoot);
+    const outOfParentPlan = prepareReqWtdCommandExecution(collidingWorktreeRoot, getDefaultConfig(projectBase));
+    const outOfParentResult = await executeReqWtdCommandExecution(outOfParentPlan);
+    assert.ok(outOfParentResult.errorMessage);
+    assert.match(outOfParentResult.errorMessage, /outside expected parent directory/);
+    assert.equal(fs.existsSync(expectedWorktreeRoot), true);
+    assert.equal(fs.existsSync(collidingWorktreeRoot), true);
+
+    // 2. Direct /req-wtd from the single verified target under parentPath deletes ONLY that target (even with local edits) and preserves the colliding worktree.
+    process.chdir(expectedWorktreeRoot);
+    const validPlan = prepareReqWtdCommandExecution(expectedWorktreeRoot, getDefaultConfig(projectBase));
+    const validResult = await executeReqWtdCommandExecution(validPlan);
+    assert.equal(validResult.errorMessage, undefined);
+    assert.deepEqual(validResult.removedWorktreeDirs, [sharedName]);
+    assert.equal(fs.existsSync(expectedWorktreeRoot), false);
+    assert.equal(fs.existsSync(collidingWorktreeRoot), true);
+    assert.equal(fs.readFileSync(path.join(collidingWorktreeRoot, "keep-me.txt"), "utf8"), "important\n");
+  } finally {
+    process.chdir(previousCwd);
+    spawnSync("git", ["worktree", "remove", "--force", collidingWorktreeRoot], { cwd: projectBase, encoding: "utf8" });
+    spawnSync("git", ["worktree", "remove", "--force", expectedWorktreeRoot], { cwd: projectBase, encoding: "utf8" });
+    fs.rmSync(otherParent, { recursive: true, force: true });
+    fs.rmSync(expectedWorktreeRoot, { recursive: true, force: true });
+    fs.rmSync(projectBase, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @brief Verifies `req-wtd` refuses to delete plain unregistered directories and symlinks matching the generated naming pattern.
+ * @satisfies REQ-309, REQ-310, REQ-311, REQ-822, TST-260
+ */
+test("req-wtd refuses to delete plain directories and symbolic links matching generated worktree names", async () => {
+  const { projectBase } = initFixtureRepo({ fixtures: [] });
+  const previousCwd = process.cwd();
+  const parentPath = path.resolve(projectBase, "..");
+  const projectName = path.basename(projectBase);
+  const plainName = `PI-useReq-${projectName}-master-20260923165541`;
+  const symlinkName = `PI-useReq-${projectName}-master-20260923165542`;
+  const plainDir = path.join(parentPath, plainName);
+  const symlinkTarget = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-wtd-symtarget-"));
+  const symlinkPath = path.join(parentPath, symlinkName);
+  try {
+    fs.mkdirSync(plainDir, { recursive: true });
+    fs.writeFileSync(path.join(plainDir, "user-data.txt"), "preserve-me\n", "utf8");
+    fs.writeFileSync(path.join(symlinkTarget, "target-data.txt"), "preserve-target\n", "utf8");
+    fs.symlinkSync(symlinkTarget, symlinkPath, "dir");
+
+    // Plain unregistered directory: refused and preserved.
+    const plainPlan = prepareReqWtdCommandExecution(projectBase, getDefaultConfig(projectBase));
+    const plainResult = await executeReqWtdCommandExecution(plainPlan, { cwd: plainDir });
+    assert.ok(plainResult.errorMessage);
+    assert.match(plainResult.errorMessage, /not a registered git worktree/);
+    assert.deepEqual(plainResult.removedWorktreeDirs, []);
+    assert.equal(fs.readFileSync(path.join(plainDir, "user-data.txt"), "utf8"), "preserve-me\n");
+
+    // Symbolic link: refused and both symlink and target preserved.
+    const symlinkPlan = prepareReqWtdCommandExecution(projectBase, getDefaultConfig(projectBase));
+    const symlinkResult = await executeReqWtdCommandExecution(symlinkPlan, { cwd: symlinkPath });
+    assert.ok(symlinkResult.errorMessage);
+    assert.match(symlinkResult.errorMessage, /symbolic link/);
+    assert.deepEqual(symlinkResult.removedWorktreeDirs, []);
+    assert.equal(fs.lstatSync(symlinkPath).isSymbolicLink(), true);
+    assert.equal(fs.readFileSync(path.join(symlinkTarget, "target-data.txt"), "utf8"), "preserve-target\n");
+  } finally {
+    process.chdir(previousCwd);
+    fs.rmSync(symlinkPath, { recursive: true, force: true });
+    fs.rmSync(symlinkTarget, { recursive: true, force: true });
+    fs.rmSync(plainDir, { recursive: true, force: true });
+    fs.rmSync(projectBase, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @brief Verifies `req-wtd` refuses deletion and preserves data plus branch on mismatched branch, locked worktree, and Git enumeration errors.
+ * @satisfies REQ-309, REQ-310, REQ-311, REQ-822, TST-260
+ */
+test("req-wtd preserves worktree and branch on mismatched branch, locked worktree, and Git enumeration error", async () => {
+  const { projectBase } = initFixtureRepo({ fixtures: [] });
+  const previousCwd = process.cwd();
+  const parentPath = path.resolve(projectBase, "..");
+  const projectName = path.basename(projectBase);
+  const mismatchName = `PI-useReq-${projectName}-master-20260923165543`;
+  const lockedName = `PI-useReq-${projectName}-master-20260923165544`;
+  const mismatchRoot = path.join(parentPath, mismatchName);
+  const lockedRoot = path.join(parentPath, lockedName);
+  try {
+    // 1. Mismatched branch checked out in generated-name worktree
+    assert.equal(
+      spawnSync("git", ["worktree", "add", mismatchRoot, "-b", "feature-unexpected"], { cwd: projectBase, encoding: "utf8" }).status,
+      0,
+    );
+    fs.writeFileSync(path.join(mismatchRoot, "keep.txt"), "branch-mismatch\n", "utf8");
+    process.chdir(mismatchRoot);
+    const mismatchPlan = prepareReqWtdCommandExecution(mismatchRoot, getDefaultConfig(projectBase));
+    const mismatchResult = await executeReqWtdCommandExecution(mismatchPlan);
+    assert.ok(mismatchResult.errorMessage);
+    assert.match(mismatchResult.errorMessage, /mismatched branch/);
+    assert.deepEqual(mismatchResult.removedWorktreeDirs, []);
+    assert.equal(fs.existsSync(mismatchRoot), true);
+    assert.equal(
+      spawnSync("git", ["show-ref", "--verify", "--quiet", "refs/heads/feature-unexpected"], { cwd: projectBase }).status,
+      0,
+    );
+
+    // 2. Locked worktree must NOT be deleted (no fs.rmSync fallback!) and branch must be preserved
+    assert.equal(
+      spawnSync("git", ["worktree", "add", lockedRoot, "-b", lockedName], { cwd: projectBase, encoding: "utf8" }).status,
+      0,
+    );
+    assert.equal(
+      spawnSync("git", ["worktree", "lock", lockedRoot], { cwd: projectBase, encoding: "utf8" }).status,
+      0,
+    );
+    fs.writeFileSync(path.join(lockedRoot, "locked.txt"), "do-not-delete\n", "utf8");
+    process.chdir(lockedRoot);
+    const lockedPlan = prepareReqWtdCommandExecution(lockedRoot, getDefaultConfig(projectBase));
+    const lockedResult = await executeReqWtdCommandExecution(lockedPlan);
+    assert.ok(lockedResult.errorMessage);
+    assert.match(lockedResult.errorMessage, /locked/);
+    assert.deepEqual(lockedResult.removedWorktreeDirs, []);
+    assert.equal(fs.readFileSync(path.join(lockedRoot, "locked.txt"), "utf8"), "do-not-delete\n");
+    assert.equal(
+      spawnSync("git", ["show-ref", "--verify", "--quiet", `refs/heads/${lockedName}`], { cwd: projectBase }).status,
+      0,
+    );
+
+    // 3. Git enumeration error preserves worktree and branch
+    process.chdir(projectBase);
+    const brokenGitPlan = {
+      ...lockedPlan,
+      gitPath: path.join(os.tmpdir(), `pi-usereq-nonexistent-git-${Date.now()}`),
+    };
+    const gitErrResult = await executeReqWtdCommandExecution(brokenGitPlan);
+    assert.ok(gitErrResult.errorMessage);
+    assert.match(gitErrResult.errorMessage, /Unable to enumerate git worktrees/);
+    assert.equal(fs.existsSync(lockedRoot), true);
+    assert.equal(
+      spawnSync("git", ["show-ref", "--verify", "--quiet", `refs/heads/${lockedName}`], { cwd: projectBase }).status,
+      0,
+    );
+  } finally {
+    process.chdir(previousCwd);
+    spawnSync("git", ["worktree", "unlock", lockedRoot], { cwd: projectBase, encoding: "utf8" });
+    spawnSync("git", ["worktree", "remove", "--force", lockedRoot], { cwd: projectBase, encoding: "utf8" });
+    spawnSync("git", ["worktree", "remove", "--force", mismatchRoot], { cwd: projectBase, encoding: "utf8" });
+    fs.rmSync(lockedRoot, { recursive: true, force: true });
+    fs.rmSync(mismatchRoot, { recursive: true, force: true });
+    fs.rmSync(projectBase, { recursive: true, force: true });
+  }
+});

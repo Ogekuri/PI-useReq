@@ -15,12 +15,17 @@ import {
 } from "./config.js";
 import { ReqError } from "./errors.js";
 import {
+  canonicalizeWorktreePath,
   deletePromptWorktree,
   getPromptCommandErrorContext,
+  isSymbolicLinkPath,
+  listRegisteredGitWorktrees,
   preservePromptCommandExecutionTranscript,
+  resolveGitCommonDir,
   restorePromptCommandExecution,
   switchPromptCommandSession,
   type PromptCommandExecutionPlan,
+  type RegisteredGitWorktree,
 } from "./prompt-command-runtime.js";
 import {
   isSameOrAncestorPath,
@@ -109,111 +114,344 @@ function buildReqWtdWorktreeNamePattern(gitRoot: string, config: UseReqConfig): 
 }
 
 /**
- * @brief Lists every registered git worktree root for one repository.
- * @details Executes `git worktree list --porcelain`, extracts each `worktree <path>` record, resolves every listed path to an absolute form, and returns the ordered list used by generated-worktree cleanup. Runtime is dominated by one git subprocess plus O(n) parsing in listed worktree count. Side effects include subprocess creation.
- * @param[in] gitRoot {string} Absolute runtime git root.
- * @return {string[]} Absolute registered worktree-root paths.
- * @throws {ReqError} Throws when git worktree enumeration fails.
+ * @brief Describes one verified, uniquely resolved `req-wtd` target worktree.
+ * @details Binds the exact canonical worktree root path, directory basename, associated branch name, and detached state proven against `git worktree list --porcelain` and `--git-common-dir` so branch switching and deletion never operate on bare-basename collisions, plain directories, symlinks, or mismatched branches. The interface is compile-time only and introduces no runtime cost.
+ * @satisfies REQ-309, REQ-310, REQ-311, REQ-822
  */
-function listReqWtdRegisteredWorktreeRoots(gitRoot: string): string[] {
-  const listResult = runCapture(["git", "worktree", "list", "--porcelain"], gitRoot);
-  if (listResult.error || listResult.status !== 0) {
-    throw new ReqError("ERROR: Unable to enumerate git worktrees for req-wtd.", 1);
-  }
-  return listResult.stdout
-    .split(/\r?\n/u)
-    .filter((line) => line.startsWith("worktree "))
-    .map((line) => path.resolve(line.slice("worktree ".length)));
+interface ReqWtdResolvedTarget {
+  worktreeDir: string;
+  worktreeRootPath: string;
+  canonicalRootPath: string;
+  branchName: string;
+  detached: boolean;
 }
 
 /**
- * @brief Lists sibling directories whose names match the generated-worktree contract.
- * @details Reads the repository parent directory, keeps only direct child directories whose basenames match the supplied generated-name pattern, and resolves each candidate to an absolute path so `req-wtd` can remove unregistered leftover directories as well as registered git worktrees. Runtime is dominated by directory enumeration plus O(n) matcher cost. Side effects are limited to filesystem reads.
- * @param[in] parentPath {string} Absolute directory containing sibling worktree roots.
- * @param[in] worktreeNamePattern {RegExp} Generated-worktree name matcher.
- * @return {string[]} Absolute sibling directory paths whose basenames match the generated-name contract.
- * @throws {ReqError} Throws when directory enumeration fails.
+ * @brief Reads the persisted `cwd` header from the live session file attached to a command context.
+ * @details Probes `activeContext.sessionManager.getSessionFile()` stale-safely and extracts the header `cwd` field so `req-wtd` can verify session identity consistency before targeting a worktree. Runtime is O(n) in header size. No external state is mutated.
+ * @param[in] activeContext {ReqWtdCommandContext | undefined} Candidate session-bound context.
+ * @return {string | undefined} Persisted session header `cwd` or `undefined` when unavailable.
  */
-function listReqWtdSiblingWorktreeRoots(
-  parentPath: string,
-  worktreeNamePattern: RegExp,
-): string[] {
-  const normalizedParentPath = path.resolve(parentPath);
-  let siblingEntries: fs.Dirent[];
+function readReqWtdCurrentSessionHeaderCwd(activeContext: ReqWtdCommandContext | undefined): string | undefined {
+  let currentSessionFile: string | undefined;
   try {
-    siblingEntries = fs.readdirSync(normalizedParentPath, { withFileTypes: true });
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
+    currentSessionFile = typeof activeContext?.sessionManager?.getSessionFile === "function"
+      ? activeContext.sessionManager.getSessionFile()
+      : undefined;
+  } catch {
+    return undefined;
+  }
+  if (typeof currentSessionFile !== "string" || currentSessionFile === "") {
+    return undefined;
+  }
+  return readReqWtdSessionHeader(path.resolve(currentSessionFile))?.cwd;
+}
+
+/**
+ * @brief Verifies all safety invariants for one registered Git worktree candidate targeted by `req-wtd`.
+ * @details Rejects symlinks, main-repository roots, worktrees outside `plan.parentPath`, basenames failing `plan.worktreeNamePattern`, `common-dir` mismatches, locked worktrees, mismatched checked-out branches, and detached targets whose expected branch is checked out in another linked worktree. Runtime is dominated by one `git rev-parse --git-common-dir` probe. No external state is mutated.
+ * @param[in] plan {ReqWtdCommandPlan} Prepared recovery and cleanup plan.
+ * @param[in] entry {RegisteredGitWorktree} Registered Git worktree record from `git worktree list --porcelain`.
+ * @param[in] registeredWorktrees {readonly RegisteredGitWorktree[]} Complete registered worktree list for cross-worktree branch checks.
+ * @param[in] mainCommonDir {string} Canonical `--git-common-dir` of the main repository.
+ * @param[in] expectedBranchName {string | undefined} Optional expected associated branch name from persisted prompt state.
+ * @param[in] strictExpectedRootPath {string | undefined} Optional exact expected root path from persisted prompt state.
+ * @return {ReqWtdResolvedTarget} Verified unique worktree target.
+ * @throws {ReqError} Throws when any safety invariant fails, preserving data and branch.
+ * @satisfies REQ-309, REQ-310, REQ-311, REQ-822
+ */
+function verifyReqWtdRegisteredTarget(
+  plan: ReqWtdCommandPlan,
+  entry: RegisteredGitWorktree,
+  registeredWorktrees: readonly RegisteredGitWorktree[],
+  mainCommonDir: string,
+  expectedBranchName?: string,
+  strictExpectedRootPath?: string,
+): ReqWtdResolvedTarget {
+  const canonicalMainGitPath = canonicalizeWorktreePath(plan.gitPath);
+  const canonicalParentPath = canonicalizeWorktreePath(plan.parentPath);
+  const worktreeDir = path.basename(entry.worktreePath);
+
+  if (isSymbolicLinkPath(entry.worktreePath)) {
     throw new ReqError(
-      `ERROR: Unable to inspect sibling worktrees in ${normalizedParentPath}: ${errorMessage}.`,
+      `ERROR: Refusing to delete symbolic link worktree path ${entry.worktreePath}.`,
       1,
     );
   }
-  return siblingEntries
-    .filter((entry) => entry.isDirectory() && worktreeNamePattern.test(entry.name))
-    .map((entry) => path.join(normalizedParentPath, entry.name));
-}
-
-/**
- * @brief Lists every generated sibling worktree candidate targeted by `req-wtd`.
- * @details Unions registered git-worktree roots with matching sibling directories so cleanup covers both registered worktrees and unregistered leftover directories, then sorts the canonical absolute paths for deterministic deletion order. Runtime is dominated by git worktree enumeration plus sibling-directory scanning. Side effects are limited to subprocess creation and filesystem reads.
- * @param[in] parentPath {string} Absolute directory containing sibling worktree roots.
- * @param[in] gitRoot {string} Absolute runtime git root.
- * @param[in] worktreeNamePattern {RegExp} Generated-worktree name matcher.
- * @return {string[]} Sorted absolute worktree-root paths targeted for deletion.
- * @throws {ReqError} Throws when git worktree or sibling-directory enumeration fails.
- */
-function listReqWtdMatchingWorktreeRoots(
-  parentPath: string,
-  gitRoot: string,
-  worktreeNamePattern: RegExp,
-): string[] {
-  const matchingRoots = new Set<string>();
-  for (const worktreeRootPath of listReqWtdRegisteredWorktreeRoots(gitRoot)) {
-    if (worktreeNamePattern.test(path.basename(worktreeRootPath))) {
-      matchingRoots.add(path.resolve(worktreeRootPath));
+  if (entry.canonicalPath === canonicalMainGitPath) {
+    throw new ReqError(
+      `ERROR: Refusing to target main repository worktree ${entry.worktreePath} for req-wtd.`,
+      1,
+    );
+  }
+  if (canonicalizeWorktreePath(path.dirname(entry.worktreePath)) !== canonicalParentPath) {
+    throw new ReqError(
+      `ERROR: Target worktree ${entry.worktreePath} is outside expected parent directory ${canonicalParentPath}; preserving data and branch.`,
+      1,
+    );
+  }
+  if (
+    strictExpectedRootPath !== undefined
+    && entry.canonicalPath !== canonicalizeWorktreePath(strictExpectedRootPath)
+  ) {
+    throw new ReqError(
+      `ERROR: Target worktree path ${entry.worktreePath} does not match expected path ${strictExpectedRootPath}; preserving data and branch.`,
+      1,
+    );
+  }
+  if (!plan.worktreeNamePattern.test(worktreeDir)) {
+    throw new ReqError(
+      `ERROR: Worktree ${entry.worktreePath} does not match generated naming rules; preserving data and branch.`,
+      1,
+    );
+  }
+  if (fs.existsSync(entry.worktreePath)) {
+    const targetCommonDir = resolveGitCommonDir(entry.worktreePath);
+    if (!targetCommonDir || targetCommonDir !== mainCommonDir) {
+      throw new ReqError(
+        `ERROR: Worktree ${entry.worktreePath} does not share git common-dir with ${plan.gitPath}; preserving data and branch.`,
+        1,
+      );
     }
   }
-  for (const siblingRootPath of listReqWtdSiblingWorktreeRoots(parentPath, worktreeNamePattern)) {
-    matchingRoots.add(path.resolve(siblingRootPath));
+  if (entry.locked) {
+    throw new ReqError(
+      `ERROR: Worktree ${worktreeDir} at ${entry.worktreePath} is locked; preserving worktree and branch.`,
+      1,
+    );
   }
-  return [...matchingRoots].sort((left, right) => left.localeCompare(right));
+  const expectedBranch = expectedBranchName ?? worktreeDir;
+  if (entry.branchName !== undefined && entry.branchName !== expectedBranch) {
+    throw new ReqError(
+      `ERROR: Worktree ${worktreeDir} is checked out on mismatched branch ${entry.branchName} (expected ${expectedBranch}); preserving worktree and branch.`,
+      1,
+    );
+  }
+  if (entry.detached) {
+    const branchCheckedOutInOtherLinked = registeredWorktrees.some(
+      (other) => other.canonicalPath !== entry.canonicalPath
+        && other.canonicalPath !== canonicalMainGitPath
+        && other.branchName === expectedBranch,
+    );
+    if (branchCheckedOutInOtherLinked) {
+      throw new ReqError(
+        `ERROR: Expected branch ${expectedBranch} is checked out in another linked worktree; preserving worktree and branch.`,
+        1,
+      );
+    }
+  }
+  return {
+    worktreeDir,
+    worktreeRootPath: entry.worktreePath,
+    canonicalRootPath: entry.canonicalPath,
+    branchName: entry.branchName ?? expectedBranch,
+    detached: entry.detached,
+  };
 }
 
 /**
- * @brief Resolves the one target worktree directory removed by `req-wtd`.
- * @details Prefers the persisted prompt-orchestration worktree name when the plan carries a worktree-backed execution plan, and otherwise resolves the sibling generated worktree that anchors the live pi CLI session by matching the context cwd — degrading stale getter reads to the host process cwd — against the sibling directories whose basenames satisfy the generated-name pattern, including nested cwd positions inside the worktree. Every other sibling worktree stays untouched. Runtime is O(s) in sibling-directory count plus bounded filesystem probes. No external state is mutated.
+ * @brief Resolves the single verified target worktree removed by `req-wtd`.
+ * @details Enumerates registered Git worktrees strictly via `git worktree list --porcelain` (never matching by bare `path.basename` collision and never scanning plain directories as deletable targets), verifies canonical full path containment under `plan.parentPath`, `--git-common-dir` equality, actual associated branch, lock state, symlink absence, and session identity consistency. Prefers the persisted prompt-orchestration worktree when `plan.promptRequest` carries one, and otherwise resolves the registered sibling worktree anchoring the live session cwd. Fails closed on ambiguity, plain directories, symlinks, mismatched branches, locked worktrees, or Git enumeration errors so data and branches are preserved. Runtime is dominated by Git subprocess execution plus bounded filesystem probes. No external state is mutated.
  * @param[in] plan {ReqWtdCommandPlan} Prepared recovery and cleanup plan.
  * @param[in] activeContext {ReqWtdCommandContext | undefined} Session-bound context whose live cwd may anchor the current worktree.
- * @return {string | undefined} Resolved target worktree and branch directory name, or `undefined` when no persisted worktree exists and the pi CLI session is not anchored inside a generated sibling worktree.
- * @throws {ReqError} Throws when sibling-directory enumeration fails.
+ * @return {ReqWtdResolvedTarget | undefined} Verified target worktree, or `undefined` when no persisted worktree exists and the session is not anchored inside a generated worktree.
+ * @throws {ReqError} Throws when Git enumeration fails or target invariants are violated.
  * @satisfies REQ-309, REQ-310, REQ-311, REQ-822
  */
-function resolveReqWtdTargetWorktreeDir(
+function resolveReqWtdTarget(
   plan: ReqWtdCommandPlan,
   activeContext: ReqWtdCommandContext | undefined,
-): string | undefined {
-  if (plan.promptRequest?.worktreeDir !== undefined) {
-    return plan.promptRequest.worktreeDir;
+): ReqWtdResolvedTarget | undefined {
+  const registeredWorktrees = listRegisteredGitWorktrees(plan.gitPath);
+  const canonicalMainGitPath = canonicalizeWorktreePath(plan.gitPath);
+  const canonicalParentPath = canonicalizeWorktreePath(plan.parentPath);
+  const mainCommonDir = resolveGitCommonDir(plan.gitPath);
+  if (!mainCommonDir) {
+    throw new ReqError(`ERROR: Unable to resolve git common-dir for ${plan.gitPath}.`, 1);
   }
+
+  if (plan.promptRequest?.worktreeDir !== undefined && plan.promptRequest.worktreeRootPath !== undefined) {
+    const requestedRootPath = path.resolve(plan.promptRequest.worktreeRootPath);
+    if (isSymbolicLinkPath(requestedRootPath)) {
+      throw new ReqError(
+        `ERROR: Refusing to delete symbolic link worktree path ${requestedRootPath}.`,
+        1,
+      );
+    }
+    if (path.basename(requestedRootPath) !== plan.promptRequest.worktreeDir) {
+      throw new ReqError(
+        `ERROR: Persisted worktree path ${requestedRootPath} does not match worktreeDir ${plan.promptRequest.worktreeDir}.`,
+        1,
+      );
+    }
+    if (canonicalizeWorktreePath(path.dirname(requestedRootPath)) !== canonicalParentPath) {
+      throw new ReqError(
+        `ERROR: Persisted worktree path ${requestedRootPath} is outside expected parent directory ${canonicalParentPath}.`,
+        1,
+      );
+    }
+    const canonicalRequestedRoot = canonicalizeWorktreePath(requestedRootPath);
+    const matches = registeredWorktrees.filter(
+      (entry) => entry.canonicalPath === canonicalRequestedRoot && entry.canonicalPath !== canonicalMainGitPath,
+    );
+    if (matches.length === 0) {
+      throw new ReqError(
+        `ERROR: Target worktree ${requestedRootPath} is not registered in git; preserving path and branch.`,
+        1,
+      );
+    }
+    if (matches.length > 1) {
+      throw new ReqError(
+        `ERROR: Ambiguous git worktree registration for ${requestedRootPath}; preserving path and branch.`,
+        1,
+      );
+    }
+    if (
+      typeof plan.promptRequest.executionSessionFile === "string"
+      && plan.promptRequest.executionSessionFile !== ""
+      && fs.existsSync(plan.promptRequest.executionSessionFile)
+    ) {
+      const execHeader = readReqWtdSessionHeader(path.resolve(plan.promptRequest.executionSessionFile));
+      if (execHeader?.cwd !== undefined && fs.existsSync(execHeader.cwd)) {
+        const canonicalExecSessionCwd = canonicalizeWorktreePath(execHeader.cwd);
+        if (!isSameOrAncestorPath(canonicalRequestedRoot, canonicalExecSessionCwd)) {
+          throw new ReqError(
+            `ERROR: Persisted execution session cwd ${execHeader.cwd} does not match target worktree ${requestedRootPath}; preserving worktree and branch.`,
+            1,
+          );
+        }
+      }
+    }
+    return verifyReqWtdRegisteredTarget(
+      plan,
+      matches[0]!,
+      registeredWorktrees,
+      mainCommonDir,
+      plan.promptRequest.branchName,
+      requestedRootPath,
+    );
+  }
+
   let processCwd: string | undefined;
   try {
     processCwd = path.resolve(process.cwd());
   } catch {
     processCwd = undefined;
   }
-  const executionPath = readReqWtdContextCwd(activeContext) ?? processCwd;
+  const contextCwd = readReqWtdContextCwd(activeContext);
+  const executionPath = contextCwd ?? processCwd;
   if (executionPath === undefined) {
     return undefined;
   }
-  const normalizedExecutionPath = path.resolve(executionPath);
-  for (const siblingRootPath of listReqWtdSiblingWorktreeRoots(plan.parentPath, plan.worktreeNamePattern)) {
-    const normalizedRoot = path.resolve(siblingRootPath);
-    if (normalizedExecutionPath === normalizedRoot || normalizedExecutionPath.startsWith(`${normalizedRoot}${path.sep}`)) {
-      return path.basename(normalizedRoot);
+
+  const lexicalParent = path.resolve(plan.parentPath);
+  const lexicalExecutionPath = path.resolve(executionPath);
+  const inspectDirectParentChild = (parentDir: string, candidatePath: string): string | undefined => {
+    const rel = path.relative(parentDir, candidatePath);
+    if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
+      return undefined;
+    }
+    const firstSegment = rel.split(path.sep)[0];
+    if (!firstSegment || !plan.worktreeNamePattern.test(firstSegment)) {
+      return undefined;
+    }
+    return path.join(parentDir, firstSegment);
+  };
+
+  const directLexicalChild = inspectDirectParentChild(lexicalParent, lexicalExecutionPath)
+    ?? inspectDirectParentChild(canonicalParentPath, lexicalExecutionPath);
+  if (directLexicalChild !== undefined && isSymbolicLinkPath(directLexicalChild)) {
+    throw new ReqError(
+      `ERROR: Refusing to delete symbolic link path ${directLexicalChild}; preserving target and branch.`,
+      1,
+    );
+  }
+
+  const canonicalExecutionPath = canonicalizeWorktreePath(executionPath);
+  const linkedWorktrees = registeredWorktrees.filter(
+    (entry) => entry.canonicalPath !== canonicalMainGitPath,
+  );
+  const matchedLinked = linkedWorktrees.filter(
+    (entry) => isSameOrAncestorPath(entry.canonicalPath, canonicalExecutionPath),
+  );
+
+  const sessionHeaderCwd = readReqWtdCurrentSessionHeaderCwd(activeContext);
+  if (sessionHeaderCwd !== undefined && fs.existsSync(sessionHeaderCwd)) {
+    const canonicalSessionCwd = canonicalizeWorktreePath(sessionHeaderCwd);
+    const sessionMatchedLinked = linkedWorktrees.filter(
+      (entry) => isSameOrAncestorPath(entry.canonicalPath, canonicalSessionCwd),
+    );
+    if (
+      matchedLinked.length === 1
+      && sessionMatchedLinked.length === 1
+      && matchedLinked[0]!.canonicalPath !== sessionMatchedLinked[0]!.canonicalPath
+    ) {
+      throw new ReqError(
+        `ERROR: Ambiguous worktree session identity: live cwd is in ${matchedLinked[0]!.worktreePath} while active session header points to ${sessionMatchedLinked[0]!.worktreePath}; preserving worktrees and branches.`,
+        1,
+      );
     }
   }
+
+  if (matchedLinked.length > 1) {
+    throw new ReqError(
+      `ERROR: Ambiguous worktree target for ${executionPath}; preserving worktrees and branches.`,
+      1,
+    );
+  }
+  if (matchedLinked.length === 1) {
+    return verifyReqWtdRegisteredTarget(
+      plan,
+      matchedLinked[0]!,
+      registeredWorktrees,
+      mainCommonDir,
+    );
+  }
+  if (directLexicalChild !== undefined) {
+    throw new ReqError(
+      `ERROR: Target directory ${directLexicalChild} is not a registered git worktree; preserving directory and branch.`,
+      1,
+    );
+  }
   return undefined;
+}
+
+/**
+ * @brief Re-verifies target invariants immediately before branch switching or deletion.
+ * @details Re-queries `git worktree list --porcelain` and `--git-common-dir` to confirm the previously resolved target worktree still satisfies every path, registration, lock, common-dir, and branch invariant without drift. Runtime is dominated by Git subprocess execution. No external state is mutated.
+ * @param[in] plan {ReqWtdCommandPlan} Prepared recovery and cleanup plan.
+ * @param[in] target {ReqWtdResolvedTarget} Previously resolved target worktree.
+ * @return {ReqWtdResolvedTarget} Re-verified target worktree.
+ * @throws {ReqError} Throws when any invariant fails or Git enumeration errors.
+ * @satisfies REQ-309, REQ-310, REQ-311, REQ-822
+ */
+function reverifyReqWtdTarget(
+  plan: ReqWtdCommandPlan,
+  target: ReqWtdResolvedTarget,
+): ReqWtdResolvedTarget {
+  const registeredWorktrees = listRegisteredGitWorktrees(plan.gitPath);
+  const canonicalMainGitPath = canonicalizeWorktreePath(plan.gitPath);
+  const mainCommonDir = resolveGitCommonDir(plan.gitPath);
+  if (!mainCommonDir) {
+    throw new ReqError(`ERROR: Unable to resolve git common-dir for ${plan.gitPath}.`, 1);
+  }
+  const matches = registeredWorktrees.filter(
+    (entry) => entry.canonicalPath === target.canonicalRootPath && entry.canonicalPath !== canonicalMainGitPath,
+  );
+  if (matches.length !== 1) {
+    throw new ReqError(
+      `ERROR: Target worktree ${target.worktreeRootPath} is no longer uniquely registered; preserving data and branch.`,
+      1,
+    );
+  }
+  return verifyReqWtdRegisteredTarget(
+    plan,
+    matches[0]!,
+    registeredWorktrees,
+    mainCommonDir,
+    target.branchName,
+    target.worktreeRootPath,
+  );
 }
 
 /**
@@ -780,85 +1018,128 @@ export async function executeReqWtdCommandExecution(
     }
   }
 
-  let targetWorktreeDir: string | undefined;
+  let target: ReqWtdResolvedTarget | undefined;
   try {
-    targetWorktreeDir = resolveReqWtdTargetWorktreeDir(plan, activeContext);
+    target = resolveReqWtdTarget(plan, activeContext);
   } catch (error) {
     errorMessages.push(error instanceof Error ? error.message : String(error));
+    return {
+      activeContext,
+      transcriptPreserved,
+      restoredBasePath,
+      removedWorktreeDirs,
+      removedBranchNames,
+      errorMessage: errorMessages.join(" "),
+    };
   }
 
-  try {
-    ensureReqWtdMainBranch(plan.gitPath, targetWorktreeDir);
-  } catch (error) {
-    errorMessages.push(error instanceof Error ? error.message : String(error));
-  }
-
-  let matchingWorktreeRoots: string[] = [];
-  try {
-    matchingWorktreeRoots = targetWorktreeDir === undefined
-      ? []
-      : listReqWtdMatchingWorktreeRoots(
-          plan.parentPath,
-          plan.gitPath,
-          plan.worktreeNamePattern,
-        ).filter((worktreeRootPath) => path.basename(worktreeRootPath) === targetWorktreeDir);
-  } catch (error) {
-    errorMessages.push(error instanceof Error ? error.message : String(error));
+  if (target === undefined) {
+    restoreReqWtdExecutionCwd(plan.basePath, activeContext);
+    return {
+      activeContext,
+      transcriptPreserved,
+      restoredBasePath,
+      removedWorktreeDirs,
+      removedBranchNames,
+      errorMessage: errorMessages.length > 0 ? errorMessages.join(" ") : undefined,
+    };
   }
 
   const redirectOutcome = await redirectReqWtdExecutionToMainBranch(
     plan.basePath,
     activeContext,
-    matchingWorktreeRoots,
+    [target.worktreeRootPath],
   );
   activeContext = redirectOutcome.context;
   if (redirectOutcome.reanchorErrorMessage !== undefined) {
     errorMessages.push(redirectOutcome.reanchorErrorMessage);
   }
-  const retainedWorktreeDirs = new Set(
-    redirectOutcome.reanchorErrorMessage !== undefined
-      ? resolveReqWtdAnchoredWorktreeRoots(activeContext, matchingWorktreeRoots)
-        .map((worktreeRootPath) => path.basename(worktreeRootPath))
-      : [],
-  );
+  const anchoredRoots = resolveReqWtdAnchoredWorktreeRoots(activeContext, [target.worktreeRootPath]);
+  let processStillAnchored = false;
+  try {
+    const currentProcessCwd = canonicalizeWorktreePath(process.cwd());
+    processStillAnchored = isSameOrAncestorPath(target.canonicalRootPath, currentProcessCwd);
+  } catch {
+    processStillAnchored = false;
+  }
+  const sessionStillAttached = redirectOutcome.reanchorErrorMessage !== undefined
+    || anchoredRoots.length > 0
+    || processStillAnchored;
 
-  for (const worktreeRootPath of matchingWorktreeRoots) {
-    const worktreeDir = path.basename(worktreeRootPath);
-    if (retainedWorktreeDirs.has(worktreeDir)) {
-      errorMessages.push(
-        `ERROR: req-wtd retained worktree ${worktreeDir} because the pi session could not be re-anchored to ${plan.basePath}.`,
-      );
-      continue;
-    }
-    try {
-      deletePromptWorktree(plan.basePath, worktreeDir, worktreeRootPath);
-      removedWorktreeDirs.push(worktreeDir);
-    } catch (error) {
-      errorMessages.push(error instanceof Error ? error.message : String(error));
-    }
+  if (sessionStillAttached) {
+    errorMessages.push(
+      `ERROR: req-wtd retained worktree ${target.worktreeDir} and branch ${target.branchName} because the pi session could not be re-anchored to ${plan.basePath}.`,
+    );
+    return {
+      activeContext,
+      transcriptPreserved,
+      restoredBasePath,
+      removedWorktreeDirs,
+      removedBranchNames,
+      errorMessage: errorMessages.join(" "),
+    };
   }
 
-  if (targetWorktreeDir !== undefined) {
-    if (retainedWorktreeDirs.has(targetWorktreeDir)) {
-      errorMessages.push(
-        `ERROR: req-wtd retained branch ${targetWorktreeDir} because its worktree still anchors the pi session.`,
-      );
-    } else {
-      const branchExistsResult = runCapture(
-        ["git", "show-ref", "--verify", "--quiet", `refs/heads/${targetWorktreeDir}`],
-        plan.gitPath,
-      );
-      if (!branchExistsResult.error && branchExistsResult.status === 0) {
-        const deleteResult = runCapture(["git", "branch", "-D", targetWorktreeDir], plan.gitPath);
-        if (deleteResult.error || deleteResult.status !== 0) {
-          const diagnostic = deleteResult.stderr.trim()
-            || deleteResult.stdout.trim()
-            || deleteResult.error?.message
-            || `Unable to remove branch ${targetWorktreeDir}.`;
-          errorMessages.push(`ERROR: git branch -D failed for ${targetWorktreeDir}: ${diagnostic}`);
-        } else {
-          removedBranchNames.push(targetWorktreeDir);
-        }
+  try {
+    target = reverifyReqWtdTarget(plan, target);
+  } catch (error) {
+    errorMessages.push(error instanceof Error ? error.message : String(error));
+    return {
+      activeContext,
+      transcriptPreserved,
+      restoredBasePath,
+      removedWorktreeDirs,
+      removedBranchNames,
+      errorMessage: errorMessages.join(" "),
+    };
+  }
+
+  try {
+    ensureReqWtdMainBranch(plan.gitPath, target.branchName);
+  } catch (error) {
+    errorMessages.push(error instanceof Error ? error.message : String(error));
+    return {
+      activeContext,
+      transcriptPreserved,
+      restoredBasePath,
+      removedWorktreeDirs,
+      removedBranchNames,
+      errorMessage: errorMessages.join(" "),
+    };
+  }
+
+  let worktreeRemoved = false;
+  try {
+    target = reverifyReqWtdTarget(plan, target);
+    deletePromptWorktree(
+      plan.basePath,
+      target.worktreeDir,
+      target.worktreeRootPath,
+      undefined,
+      undefined,
+      { expectedBranchName: target.branchName },
+    );
+    removedWorktreeDirs.push(target.worktreeDir);
+    worktreeRemoved = true;
+  } catch (error) {
+    errorMessages.push(error instanceof Error ? error.message : String(error));
+  }
+
+  if (worktreeRemoved) {
+    const branchExistsResult = runCapture(
+      ["git", "show-ref", "--verify", "--quiet", `refs/heads/${target.branchName}`],
+      plan.gitPath,
+    );
+    if (!branchExistsResult.error && branchExistsResult.status === 0) {
+      const deleteResult = runCapture(["git", "branch", "-D", target.branchName], plan.gitPath);
+      if (deleteResult.error || deleteResult.status !== 0) {
+        const diagnostic = deleteResult.stderr.trim()
+          || deleteResult.stdout.trim()
+          || deleteResult.error?.message
+          || `Unable to remove branch ${target.branchName}.`;
+        errorMessages.push(`ERROR: git branch -D failed for ${target.branchName}: ${diagnostic}`);
+      } else {
+        removedBranchNames.push(target.branchName);
       }
     }
   }

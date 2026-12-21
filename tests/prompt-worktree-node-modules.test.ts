@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   abortPromptCommandExecution,
@@ -184,6 +185,120 @@ test("preparePromptCommandExecution performs no node_modules copy for reused wor
   } finally {
     spawnSync("git", ["worktree", "remove", "--force", worktreeRoot], { cwd: projectBase, encoding: "utf8" });
     spawnSync("git", ["branch", "-D", worktreeName], { cwd: projectBase, encoding: "utf8" });
+    process.chdir(previousCwd);
+    fs.rmSync(projectBase, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @brief Verifies startup rollback preserves a locked worktree instead of falling back to fs.rmSync when git refuses removal.
+ * @satisfies REQ-309, REQ-879, TST-260
+ */
+test("copy failure rollback does not force-delete a locked worktree via fs.rmSync", () => {
+  const { projectBase, config } = initNodeModulesFixtureRepo(true);
+  const previousCwd = process.cwd();
+  let createdWorktreeRoot = "";
+  let createdWorktreeDir = "";
+  try {
+    setPromptCommandPostCreateHookForTests((hookContext) => {
+      createdWorktreeRoot = hookContext.worktreeRootPath;
+      createdWorktreeDir = hookContext.worktreeDir;
+      assert.equal(
+        spawnSync("git", ["worktree", "lock", hookContext.worktreeRootPath], { cwd: projectBase, encoding: "utf8" }).status,
+        0,
+      );
+      fs.writeFileSync(path.join(hookContext.worktreePath, "node_modules"), "blocked", "utf8");
+    });
+    assert.throws(
+      () => preparePromptCommandExecution("change", "", projectBase, config, undefined, undefined, undefined),
+      /ERROR: Unable to copy node_modules into worktree/,
+    );
+    assert.notEqual(createdWorktreeRoot, "");
+    // Locked worktree and branch MUST be preserved when git refuses worktree removal.
+    assert.equal(fs.existsSync(createdWorktreeRoot), true);
+    assert.equal(
+      spawnSync("git", ["show-ref", "--verify", "--quiet", `refs/heads/${createdWorktreeDir}`], { cwd: projectBase }).status,
+      0,
+    );
+  } finally {
+    setPromptCommandPostCreateHookForTests(undefined);
+    if (createdWorktreeRoot) {
+      spawnSync("git", ["worktree", "unlock", createdWorktreeRoot], { cwd: projectBase, encoding: "utf8" });
+      spawnSync("git", ["worktree", "remove", "--force", createdWorktreeRoot], { cwd: projectBase, encoding: "utf8" });
+      spawnSync("git", ["branch", "-D", createdWorktreeDir], { cwd: projectBase, encoding: "utf8" });
+    }
+    process.chdir(previousCwd);
+    fs.rmSync(projectBase, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @brief Verifies session-file creation failure rolls back a newly created worktree while never deleting a reused worktree.
+ * @satisfies REQ-206, REQ-209, REQ-825, REQ-826, REQ-828
+ */
+test("preparePromptCommandExecution rolls back newly created worktree when session creation fails and preserves reused worktree", () => {
+  const { projectBase, config } = initNodeModulesFixtureRepo(false);
+  const previousCwd = process.cwd();
+  const parentPath = path.dirname(projectBase);
+  const projectName = path.basename(projectBase);
+  const blockingFile = path.join(os.tmpdir(), `pi-usereq-session-blocker-${Date.now()}`);
+  const reusedName = `PI-useReq-${projectName}-master-20261124173409`;
+  const reusedRoot = path.join(parentPath, reusedName);
+  try {
+    // 1. Newly created worktree: supply a valid origin session file whose sessionDir is a regular file so snapshot mkdir/write fails
+    const validSessionDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-orig-sess-"));
+    const originSessionFile = path.join(validSessionDir, "orig.jsonl");
+    fs.writeFileSync(
+      originSessionFile,
+      `${JSON.stringify({ type: "session", version: 3, id: "orig", timestamp: new Date(0).toISOString(), cwd: projectBase })}\n`,
+      "utf8",
+    );
+    fs.writeFileSync(blockingFile, "not-a-directory", "utf8");
+    const beforeWorktrees = spawnSync("git", ["worktree", "list", "--porcelain"], { cwd: projectBase, encoding: "utf8" }).stdout;
+    const beforeBranches = spawnSync("git", ["branch", "--list"], { cwd: projectBase, encoding: "utf8" }).stdout;
+    try {
+      assert.throws(
+        () => preparePromptCommandExecution(
+          "change",
+          "",
+          projectBase,
+          config,
+          originSessionFile,
+          path.join(blockingFile, "cannot-create"),
+          [],
+        ),
+      );
+      // Newly created worktree and branch MUST have been rolled back!
+      const afterWorktrees = spawnSync("git", ["worktree", "list", "--porcelain"], { cwd: projectBase, encoding: "utf8" }).stdout;
+      const afterBranches = spawnSync("git", ["branch", "--list"], { cwd: projectBase, encoding: "utf8" }).stdout;
+      assert.equal(afterWorktrees, beforeWorktrees);
+      assert.equal(afterBranches, beforeBranches);
+    } finally {
+      fs.rmSync(validSessionDir, { recursive: true, force: true });
+    }
+
+    // 2. Reused worktree: even if session creation/preparation fails, the reused worktree MUST NEVER be deleted
+    assert.equal(
+      spawnSync("git", ["worktree", "add", reusedRoot, "-b", reusedName], { cwd: projectBase, encoding: "utf8" }).status,
+      0,
+    );
+    fs.writeFileSync(path.join(reusedRoot, "retained.txt"), "keep\n", "utf8");
+    // Delete REQUIREMENTS.md inside reused worktree to trigger preparation failure after reuse detection
+    const reusedReqPath = path.join(reusedRoot, config["docs-dir"], "REQUIREMENTS.md");
+    if (fs.existsSync(reusedReqPath)) {
+      fs.rmSync(reusedReqPath);
+    }
+    assert.throws(
+      () => preparePromptCommandExecution("change", "", reusedRoot, config, undefined, undefined, undefined),
+      /REQUIREMENTS\.md/,
+    );
+    assert.equal(fs.existsSync(reusedRoot), true);
+    assert.equal(fs.readFileSync(path.join(reusedRoot, "retained.txt"), "utf8"), "keep\n");
+  } finally {
+    spawnSync("git", ["worktree", "remove", "--force", reusedRoot], { cwd: projectBase, encoding: "utf8" });
+    spawnSync("git", ["branch", "-D", reusedName], { cwd: projectBase, encoding: "utf8" });
+    fs.rmSync(blockingFile, { force: true });
+    fs.rmSync(reusedRoot, { recursive: true, force: true });
     process.chdir(previousCwd);
     fs.rmSync(projectBase, { recursive: true, force: true });
   }

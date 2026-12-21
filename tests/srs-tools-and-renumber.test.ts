@@ -31,13 +31,14 @@ import {
   executeReqRenumberCommandExecution,
   prepareReqRenumberCommandExecution,
   renumberSrsContent,
+  rewriteSatisfiesTagsInBuffer,
 } from "../src/core/req-renumber-command.js";
 import { runResultJsonValidator } from "../src/core/result-json-validator.js";
 import { invalidateRuntimeGitBranchCache, resolveRuntimeGitBranchName } from "../src/core/runtime-project-paths.js";
 import { SourceAnalyzer } from "../src/core/source-analyzer.js";
 import { NO_SOURCE_STATIC_CHECK_RESULT, NO_SOURCE_WORKFLOW_PLACEHOLDER } from "../src/core/source-presence.js";
 import { runProjectTests, runSrsLint, runSrsLookup, runSrsTrace } from "../src/core/srs-tools.js";
-import { runReferences, SUPPORTED_EXTENSIONS } from "../src/core/tool-runner.js";
+import { collectSourceFiles, runReferences, SUPPORTED_EXTENSIONS } from "../src/core/tool-runner.js";
 import piUsereqExtension from "../src/index.js";
 
 let originalHome: string | undefined;
@@ -410,6 +411,8 @@ test("dedicated non-agentic /req-renumber renumbers prefixes, syncs @satisfies, 
       ].join("\n") + "\n",
       "utf8",
     );
+    fs.writeFileSync(path.join(repo, "req", "docs", "WORKFLOW.md"), "# Workflow\n", "utf8");
+    fs.writeFileSync(path.join(repo, "req", "docs", "REFERENCES.md"), "# References\n", "utf8");
     fs.writeFileSync(
       path.join(repo, "src", "main.ts"),
       "/**\n * @brief Main entry.\n * @satisfies REQ-010, REQ-020\n */\nexport function main(): void {}\n",
@@ -821,5 +824,282 @@ test("PI-Prompts v0.16.0 compatibility: single %%COMMIT%% expansion, no double-b
     assert.doesNotMatch(plainNodeTestRes.stdout, /--import tsx/);
   } finally {
     fs.rmSync(compoundRepo, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @satisfies REQ-201, REQ-357, REQ-972, TST-324
+ */
+test("req-renumber enforces REQ-201 all three docs, preserves fences/frontmatter/literals/binaries, rolls back on failures, and is idempotent", () => {
+  // 1. Fenced code blocks (``` and ~~~) and YAML front matter preserved verbatim; cyclic swaps + compound prefixes
+  const fencedSrs = [
+    "---",
+    "title: \"Spec referencing REQ-002 and ANZ-CTX-010\"",
+    "---",
+    "# SRS",
+    "```md",
+    "- **REQ-002**: Example inside backtick fence referencing REQ-001.",
+    "```",
+    "~~~markdown",
+    "- **ANZ-CTX-010**: Example inside tilde fence referencing REQ-002.",
+    "~~~",
+    "- **REQ-002**: System MUST run before REQ-001.",
+    "- **REQ-001**: System MUST run after REQ-002.",
+    "- **ANZ-CTX-010**: System MUST verify ANZ-STP-005.",
+    "- **ANZ-STP-005**: System MUST complete ANZ-CTX-010.",
+  ].join("\n") + "\n";
+  const fencedResult = renumberSrsContent(fencedSrs);
+  assert.equal(fencedResult.changedCount, 4);
+  assert.match(fencedResult.updatedContent, /title: "Spec referencing REQ-002 and ANZ-CTX-010"/);
+  assert.match(fencedResult.updatedContent, /```md\n- \*\*REQ-002\*\*: Example inside backtick fence referencing REQ-001\.\n```/);
+  assert.match(fencedResult.updatedContent, /~~~markdown\n- \*\*ANZ-CTX-010\*\*: Example inside tilde fence referencing REQ-002\.\n~~~/);
+  assert.match(fencedResult.updatedContent, /- \*\*REQ-001\*\*: System MUST run before REQ-002\./);
+  assert.match(fencedResult.updatedContent, /- \*\*REQ-002\*\*: System MUST run after REQ-001\./);
+  assert.match(fencedResult.updatedContent, /- \*\*ANZ-CTX-001\*\*: System MUST verify ANZ-STP-001\./);
+  assert.match(fencedResult.updatedContent, /- \*\*ANZ-STP-001\*\*: System MUST complete ANZ-CTX-001\./);
+
+  // 2. Comment-only @satisfies rewrite preserves string literals, regex literals, fixtures (like L408-440), and binary files
+  const idMap = new Map<string, string>([
+    ["REQ-010", "REQ-001"],
+    ["REQ-020", "REQ-002"],
+  ]);
+  const fixtureTs = [
+    "/**",
+    " * @brief Real JSDoc comment.",
+    " * @satisfies REQ-010, REQ-020",
+    " */",
+    "// @satisfies REQ-020",
+    "const literal = \"/**\\n * @satisfies REQ-010, REQ-020\\n */\";",
+    "const tmpl = `@satisfies REQ-010`;",
+    "const re = /@satisfies REQ-010, REQ-020/;",
+    "/* inline block @satisfies REQ-010 */ const x = 1;",
+  ].join("\n") + "\n";
+  const rewrittenTs = rewriteSatisfiesTagsInBuffer(Buffer.from(fixtureTs, "utf8"), "/tmp/fixture.test.ts", idMap);
+  assert.ok(rewrittenTs !== undefined);
+  assert.match(rewrittenTs, /\* @satisfies REQ-001, REQ-002/);
+  assert.match(rewrittenTs, /\/\/ @satisfies REQ-002/);
+  assert.match(rewrittenTs, /\/\* inline block @satisfies REQ-001 \*\//);
+  assert.ok(rewrittenTs.includes('const literal = "/**\\n * @satisfies REQ-010, REQ-020\\n */";'));
+  assert.ok(rewrittenTs.includes("const tmpl = `@satisfies REQ-010`;"));
+  assert.ok(rewrittenTs.includes("const re = /@satisfies REQ-010, REQ-020/;"));
+
+  const hashPy = [
+    "# @satisfies REQ-010",
+    'msg = "# @satisfies REQ-010"',
+    'doc = """# @satisfies REQ-020"""',
+  ].join("\n") + "\n";
+  const rewrittenPy = rewriteSatisfiesTagsInBuffer(Buffer.from(hashPy, "utf8"), "/tmp/sample.py", idMap);
+  assert.ok(rewrittenPy !== undefined);
+  assert.match(rewrittenPy, /^# @satisfies REQ-001$/m);
+  assert.ok(rewrittenPy.includes('msg = "# @satisfies REQ-010"'));
+  assert.ok(rewrittenPy.includes('doc = """# @satisfies REQ-020"""'));
+
+  const binaryBuf = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, ...Buffer.from("@satisfies REQ-010")]);
+  assert.equal(rewriteSatisfiesTagsInBuffer(binaryBuf, "/tmp/data.ts", idMap), undefined);
+
+  // 3. REQ-201 missing-doc enforcement for each of REQUIREMENTS.md, WORKFLOW.md, REFERENCES.md
+  for (const missingDoc of ["REQUIREMENTS.md", "WORKFLOW.md", "REFERENCES.md"] as const) {
+    const missingRepo = createTempGitRepo(`pi-usereq-renumber-missing-${missingDoc}-`);
+    try {
+      fs.mkdirSync(path.join(missingRepo, "req", "docs"), { recursive: true });
+      for (const docName of ["REQUIREMENTS.md", "WORKFLOW.md", "REFERENCES.md"] as const) {
+        if (docName !== missingDoc) {
+          fs.writeFileSync(path.join(missingRepo, "req", "docs", docName), `# ${docName}\n`, "utf8");
+        }
+      }
+      commitAll(missingRepo, "init");
+      const cfg = getDefaultConfig(missingRepo);
+      cfg["docs-dir"] = "req/docs";
+      assert.throws(
+        () => prepareReqRenumberCommandExecution(missingRepo, cfg),
+        new RegExp(missingDoc.replace(".", "\\.")),
+      );
+    } finally {
+      fs.rmSync(missingRepo, { recursive: true, force: true });
+    }
+  }
+
+  // 4. Transactional rollback on unreadable file, references write failure, and git commit failure + idempotency
+  const repo = createTempGitRepo("pi-usereq-renumber-rollback-");
+  try {
+    fs.mkdirSync(path.join(repo, "req", "docs"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "src"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "tests"), { recursive: true });
+    const srsInitial = "# SRS\n- **REQ-010**: System MUST start cleanly.\n- **REQ-020**: System MUST log per REQ-010.\n";
+    const srcInitial = "/**\n * @brief Start.\n * @satisfies REQ-010\n */\nexport function start(): void {}\n";
+    const testInitial = "/**\n * @satisfies REQ-020\n */\nconst fixture = \"@satisfies REQ-010\";\n";
+    const refInitial = "# References\n";
+    fs.writeFileSync(path.join(repo, "req", "docs", "REQUIREMENTS.md"), srsInitial, "utf8");
+    fs.writeFileSync(path.join(repo, "req", "docs", "WORKFLOW.md"), "# Workflow\n", "utf8");
+    fs.writeFileSync(path.join(repo, "req", "docs", "REFERENCES.md"), refInitial, "utf8");
+    fs.writeFileSync(path.join(repo, "src", "app.ts"), srcInitial, "utf8");
+    fs.writeFileSync(path.join(repo, "tests", "app.test.ts"), testInitial, "utf8");
+    fs.writeFileSync(path.join(repo, "README.md"), "original readme\n", "utf8");
+    commitAll(repo, "initial");
+
+    const cfg = getDefaultConfig(repo);
+    cfg["docs-dir"] = "req/docs";
+    cfg["src-dir"] = ["src"];
+    cfg["tests-dir"] = "tests";
+    cfg.AUTO_GIT_COMMIT = "enable";
+
+    // 4a. Unreadable file fails BEFORE writing any byte to disk
+    const plan = prepareReqRenumberCommandExecution(repo, cfg);
+    if (process.getuid?.() !== 0) {
+      fs.chmodSync(path.join(repo, "src", "app.ts"), 0o000);
+      try {
+        assert.throws(() => executeReqRenumberCommandExecution(plan, cfg), /Unable to read file/);
+        assert.equal(fs.readFileSync(path.join(repo, "req", "docs", "REQUIREMENTS.md"), "utf8"), srsInitial);
+      } finally {
+        fs.chmodSync(path.join(repo, "src", "app.ts"), 0o644);
+      }
+    }
+
+    // 4b. REFERENCES.md write failure rolls back SRS and source/test files while preserving concurrent unrelated edits
+    fs.writeFileSync(path.join(repo, "README.md"), "concurrent unrelated edit\n", "utf8");
+    if (process.getuid?.() !== 0) {
+      fs.chmodSync(path.join(repo, "req", "docs", "REFERENCES.md"), 0o444);
+      try {
+        assert.throws(() => executeReqRenumberCommandExecution(plan, cfg));
+        assert.equal(fs.readFileSync(path.join(repo, "req", "docs", "REQUIREMENTS.md"), "utf8"), srsInitial);
+        assert.equal(fs.readFileSync(path.join(repo, "src", "app.ts"), "utf8"), srcInitial);
+        assert.equal(fs.readFileSync(path.join(repo, "tests", "app.test.ts"), "utf8"), testInitial);
+        assert.equal(fs.readFileSync(path.join(repo, "README.md"), "utf8"), "concurrent unrelated edit\n");
+      } finally {
+        fs.chmodSync(path.join(repo, "req", "docs", "REFERENCES.md"), 0o644);
+      }
+    }
+
+    // 4c. git commit failure (failing pre-commit hook) rolls back ONLY touched files and index entries while preserving unrelated edits
+    const hookPath = path.join(repo, ".git", "hooks", "pre-commit");
+    fs.writeFileSync(hookPath, "#!/usr/bin/env bash\nexit 1\n", { mode: 0o755 });
+    try {
+      assert.throws(() => executeReqRenumberCommandExecution(plan, cfg), /git commit failed/);
+      assert.equal(fs.readFileSync(path.join(repo, "req", "docs", "REQUIREMENTS.md"), "utf8"), srsInitial);
+      assert.equal(fs.readFileSync(path.join(repo, "src", "app.ts"), "utf8"), srcInitial);
+      assert.equal(fs.readFileSync(path.join(repo, "tests", "app.test.ts"), "utf8"), testInitial);
+      assert.equal(fs.readFileSync(path.join(repo, "req", "docs", "REFERENCES.md"), "utf8"), refInitial);
+      assert.equal(fs.readFileSync(path.join(repo, "README.md"), "utf8"), "concurrent unrelated edit\n");
+      assert.equal(spawnSync("git", ["diff", "--cached", "--name-only"], { cwd: repo, encoding: "utf8" }).stdout.trim(), "");
+    } finally {
+      fs.rmSync(hookPath, { force: true });
+    }
+
+    // 4d. Clean execution + idempotency on second run
+    fs.writeFileSync(path.join(repo, "README.md"), "original readme\n", "utf8");
+    const firstRun = executeReqRenumberCommandExecution(prepareReqRenumberCommandExecution(repo, cfg), cfg);
+    assert.equal(firstRun.changedRequirementsCount, 2);
+    assert.equal(firstRun.commitCreated, true);
+    assert.ok(fs.readFileSync(path.join(repo, "tests", "app.test.ts"), "utf8").includes('const fixture = "@satisfies REQ-010";'));
+    assert.match(fs.readFileSync(path.join(repo, "tests", "app.test.ts"), "utf8"), /\* @satisfies REQ-002/);
+
+    const secondRun = executeReqRenumberCommandExecution(prepareReqRenumberCommandExecution(repo, cfg), cfg);
+    assert.equal(secondRun.changedRequirementsCount, 0);
+    assert.equal(secondRun.commitCreated, false);
+    assert.deepEqual(secondRun.updatedTraceabilityFiles, []);
+  } finally {
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @satisfies REQ-969, TST-323
+ */
+test("req-trace lists all untested IDs without 200-item truncation, surfaces scan errors, and handles spaces/Unicode paths", () => {
+  // 1. Untested counts: 0, 200, 201, 250 (and exact parity, zero duplicates)
+  for (const total of [0, 200, 201, 250]) {
+    const repo = createTempGitRepo(`pi-usereq-trace-count-${total}-`);
+    try {
+      fs.mkdirSync(path.join(repo, "req", "docs"), { recursive: true });
+      fs.mkdirSync(path.join(repo, "src"), { recursive: true });
+      const srsLines = ["# SRS"];
+      for (let i = 1; i <= total; i += 1) {
+        srsLines.push(`- **REQ-${String(i).padStart(3, "0")}**: System MUST satisfy item ${i}.`);
+      }
+      fs.writeFileSync(path.join(repo, "req", "docs", "REQUIREMENTS.md"), `${srsLines.join("\n")}\n`, "utf8");
+      const cfg = getDefaultConfig(repo);
+      cfg["docs-dir"] = "req/docs";
+      cfg["src-dir"] = ["src"];
+      cfg["tests-dir"] = "tests"; // intentionally absent optional tests-dir
+
+      const res = runSrsTrace(repo, { mode: "uncovered" }, cfg);
+      assert.equal(res.code, 0);
+      assert.match(res.stdout, new RegExp(`## Untested Requirements \\(${total}\\)`));
+      const untestedSection = res.stdout.split(`## Untested Requirements (${total})\n`)[1] ?? "";
+      const renderedIds = [...untestedSection.matchAll(/`(REQ-\d+)`/g)].map((m) => m[1]!);
+      assert.equal(renderedIds.length, total);
+      assert.equal(new Set(renderedIds).size, total);
+      if (total > 200) {
+        assert.ok(renderedIds.includes(`REQ-${String(total).padStart(3, "0")}`));
+      }
+
+      // summary mode retains explicit 50-item sample cap
+      const summaryRes = runSrsTrace(repo, { mode: "summary" }, cfg);
+      assert.match(summaryRes.stdout, new RegExp(`## Uncovered Sample \\(${Math.min(total, 50)} / ${total}\\)`));
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  }
+
+  // 2. Non-git directory surfaces git ls-files error instead of empty array
+  const nonGitDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-trace-nongit-"));
+  try {
+    fs.mkdirSync(path.join(nonGitDir, "req", "docs"), { recursive: true });
+    fs.writeFileSync(path.join(nonGitDir, "req", "docs", "REQUIREMENTS.md"), "# SRS\n- **REQ-001**: System MUST work.\n", "utf8");
+    const cfg = getDefaultConfig(nonGitDir);
+    cfg["docs-dir"] = "req/docs";
+    assert.throws(() => runSrsTrace(nonGitDir, { mode: "summary" }, cfg), /git ls-files/);
+  } finally {
+    fs.rmSync(nonGitDir, { recursive: true, force: true });
+  }
+
+  // 3. Spaces and Unicode filenames collected cleanly via git ls-files -z, and unreadable files surface errors
+  const uniRepo = createTempGitRepo("pi-usereq-trace-unicode-");
+  try {
+    fs.mkdirSync(path.join(uniRepo, "req", "docs"), { recursive: true });
+    fs.mkdirSync(path.join(uniRepo, "src"), { recursive: true });
+    fs.mkdirSync(path.join(uniRepo, "tests"), { recursive: true });
+    fs.writeFileSync(
+      path.join(uniRepo, "req", "docs", "REQUIREMENTS.md"),
+      "# SRS\n- **REQ-001**: System MUST handle spaces.\n- **REQ-002**: System MUST handle Unicode.\n",
+      "utf8",
+    );
+    const spaceFile = path.join(uniRepo, "src", "my module.ts");
+    const unicodeFile = path.join(uniRepo, "src", "café_日本語.ts");
+    fs.writeFileSync(spaceFile, "/**\n * @brief Space file.\n * @satisfies REQ-001\n */\nexport function f1(): void {}\n", "utf8");
+    fs.writeFileSync(unicodeFile, "/**\n * @brief Unicode file.\n * @satisfies REQ-002\n */\nexport function f2(): void {}\n", "utf8");
+    const testFile = path.join(uniRepo, "tests", "uni.test.ts");
+    fs.writeFileSync(testFile, "// covers REQ-001 and REQ-002\n", "utf8");
+
+    const collected = collectSourceFiles(["src"], uniRepo);
+    assert.ok(collected.includes(spaceFile));
+    assert.ok(collected.includes(unicodeFile));
+
+    const cfg = getDefaultConfig(uniRepo);
+    cfg["docs-dir"] = "req/docs";
+    cfg["src-dir"] = ["src"];
+    cfg["tests-dir"] = "tests";
+
+    const traceRes = runSrsTrace(uniRepo, { mode: "summary" }, cfg);
+    assert.match(traceRes.stdout, /Mapped in `src\/`: 2/);
+    assert.match(traceRes.stdout, /Referenced in `tests\/`: 2/);
+
+    if (process.getuid?.() !== 0) {
+      fs.chmodSync(testFile, 0o000);
+      try {
+        assert.throws(() => runSrsTrace(uniRepo, { mode: "summary" }, cfg), /failed to read test file/);
+      } finally {
+        fs.chmodSync(testFile, 0o644);
+      }
+
+      fs.chmodSync(spaceFile, 0o000);
+      try {
+        assert.throws(() => runSrsTrace(uniRepo, { mode: "summary" }, cfg), /failed to scan source file/);
+      } finally {
+        fs.chmodSync(spaceFile, 0o644);
+      }
+    }
+  } finally {
+    fs.rmSync(uniRepo, { recursive: true, force: true });
   }
 });

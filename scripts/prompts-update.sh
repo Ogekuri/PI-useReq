@@ -35,9 +35,9 @@
 
 set -euo pipefail
 
-PROMPTS_REPO_URL_PRIMARY="https://github.com/Ogekuri/PI-Prompts.git"
-PROMPTS_REPO_URL_FALLBACK="https://github.com/Ogekuri/PI-Prompts"
-PROMPTS_RELEASE_API_URL="https://api.github.com/repos/Ogekuri/PI-Prompts/releases/latest"
+PROMPTS_REPO_URL_PRIMARY="${PROMPTS_REPO_URL_PRIMARY:-https://github.com/Ogekuri/PI-Prompts.git}"
+PROMPTS_REPO_URL_FALLBACK="${PROMPTS_REPO_URL_FALLBACK:-https://github.com/Ogekuri/PI-Prompts}"
+PROMPTS_RELEASE_API_URL="${PROMPTS_RELEASE_API_URL:-https://api.github.com/repos/Ogekuri/PI-Prompts/releases/latest}"
 PROMPTS_BRANCH="master"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -179,51 +179,97 @@ is_update_eligible() {
   printf '%s\n' "${stored_version}" "${latest_version}" | sort -Vc 2>/dev/null
 }
 
+## @brief Verifies that no unrelated pre-existing staged changes exist in the git index.
+## @details Inspects `git diff --cached --name-only -z` and aborts before any
+##     repository mutation or commit whenever any staged path lies outside the
+##     authorized synchronization directories (`SYNC_SPECS`) and version marker
+##     (`PROMPTS_VERSION_REL`), preventing the synchronization commit from
+##     absorbing unrelated index changes. Runtime is dominated by one git
+##     subprocess plus O(n) path checks. No external state is mutated.
+## @return {void} No return value.
+## @throws Exits through `fail(...)` when git index inspection fails or any
+##     unrelated staged path exists.
+## @satisfies REQ-753
+ensure_no_unrelated_staged_changes() {
+  git -C "${REPO_ROOT}" diff --cached --name-only >/dev/null 2>&1 \
+    || fail "Unable to inspect pre-existing staged changes in the git index."
+
+  local staged_path spec target_rel allowed
+  while IFS= read -r -d '' staged_path; do
+    [ -n "${staged_path}" ] || continue
+    allowed=0
+    if [ "${staged_path}" = "${PROMPTS_VERSION_REL}" ]; then
+      allowed=1
+    else
+      for spec in "${SYNC_SPECS[@]}"; do
+        target_rel="${spec#*:}"
+        if [ "${staged_path}" = "${target_rel}" ] || [[ "${staged_path}" == "${target_rel}/"* ]]; then
+          allowed=1
+          break
+        fi
+      done
+    fi
+    if [ "${allowed}" -eq 0 ]; then
+      fail "Refusing to update bundled prompts while unrelated staged changes exist in the git index: ${staged_path}"
+    fi
+  done < <(git -C "${REPO_ROOT}" diff --cached --name-only -z)
+}
+
 ## @brief Commits the synchronized bundled prompt resources on the current branch.
-## @details Stages only the synchronized target directories declared in
-##     `SYNC_SPECS` plus the version marker file, skips commit creation with a
-##     progress line when the staged diff is empty, and otherwise creates
-##     exactly one commit with subject `change(prompts): Update bundled prompts
-##     from <stored> to <resolved> [useReq]` on the current branch. Runtime is
-##     dominated by git
+## @details Verifies no unrelated staged changes exist, stages only the
+##     synchronized target directories declared in `SYNC_SPECS` plus the
+##     version marker file, distinguishes empty staged diff from git errors,
+##     skips commit creation with a progress line when the scoped staged diff
+##     is empty, and otherwise creates exactly one scoped commit (`--only`)
+##     with subject `change(prompts): Update bundled prompts from <stored> to
+##     <resolved> [useReq]` on the current branch. Runtime is dominated by git
 ##     subprocess execution. Side effects include git index mutation, one git
 ##     commit object, and one current-branch head advance; paths outside the
-##     synchronization scope are never staged by this function.
+##     synchronization scope are never staged or committed by this function.
 ## @pre `${REPO_ROOT}` is inside a git work tree with a resolvable `HEAD`.
 ## @param[in] stored_version {string} Stored version before synchronization.
 ## @param[in] latest_version {string} Resolved upstream release version.
 ## @return {void} No return value.
-## @throws Exits through `fail(...)` when staging or commit creation fails.
+## @throws Exits through `fail(...)` when staging, diff inspection, or commit creation fails.
 ## @satisfies REQ-753, REQ-754, REQ-755, REQ-756
 commit_update() {
   local stored_version="$1"
   local latest_version="$2"
 
-  local spec target_paths=()
-  for spec in "${SYNC_SPECS[@]}"; do
-    target_paths+=("${REPO_ROOT}/${spec#*:}")
-  done
-  target_paths+=("${REPO_ROOT}/${PROMPTS_VERSION_REL}")
+  ensure_no_unrelated_staged_changes
 
-  git -C "${REPO_ROOT}" add -- "${target_paths[@]}" \
+  local spec target_rel_paths=()
+  for spec in "${SYNC_SPECS[@]}"; do
+    target_rel_paths+=("${spec#*:}")
+  done
+  target_rel_paths+=("${PROMPTS_VERSION_REL}")
+
+  git -C "${REPO_ROOT}" add -A -- "${target_rel_paths[@]}" \
     || fail "Unable to stage the synchronized prompt resources."
-  if git -C "${REPO_ROOT}" diff --cached --quiet; then
+
+  local diff_rc=0
+  git -C "${REPO_ROOT}" diff --cached --quiet -- "${target_rel_paths[@]}" || diff_rc=$?
+  if [ "${diff_rc}" -eq 0 ]; then
     log "No synchronized content changed; skipping the prompt-resource commit."
     return 0
+  elif [ "${diff_rc}" -ne 1 ]; then
+    fail "Unable to inspect staged diff for the synchronized prompt resources (exit ${diff_rc})."
   fi
-  git -C "${REPO_ROOT}" commit --quiet \
-    -m "change(prompts): Update bundled prompts from ${stored_version} to ${latest_version} [useReq]" \
+
+  local commit_subject="change(prompts): Update bundled prompts from ${stored_version} to ${latest_version} [useReq]"
+  git -C "${REPO_ROOT}" commit --quiet --only \
+    -m "${commit_subject}" -- "${target_rel_paths[@]}" \
     || fail "Unable to commit the synchronized prompt resources."
-  log "Committed: change(prompts): Update bundled prompts from ${stored_version} to ${latest_version} [useReq]"
+  log "Committed: ${commit_subject}"
 }
 
 ## @brief Clones the upstream PI-Prompts master branch into one target directory.
 ## @details Attempts a quiet, no-checkout clone of `${PROMPTS_BRANCH}` from
 ##     `${PROMPTS_REPO_URL_PRIMARY}`, removes the partial destination on failure,
-##     and retries once with `${PROMPTS_REPO_URL_FALLBACK}`. Prints the resolved
-##     upstream URL on `stdout` so callers can capture provenance. Runtime is
-##     dominated by git subprocess execution. Side effects include
-##     destination-directory creation and removal.
+##     and retries once with `${PROMPTS_REPO_URL_FALLBACK}`. Emits retry
+##     diagnostics to `stderr` so `stdout` returns only the clean resolved
+##     upstream URL. Runtime is dominated by git subprocess execution. Side
+##     effects include destination-directory creation and removal.
 ## @param[in] destination {string} Target directory path for the clone.
 ## @return {string} Resolved upstream repository URL on stdout.
 ## @throws Exits through `fail(...)` when both upstream URLs are unreachable.
@@ -234,7 +280,7 @@ clone_upstream() {
     printf '%s\n' "${PROMPTS_REPO_URL_PRIMARY}"
     return 0
   fi
-  log "Primary clone failed, retrying with the fallback repository URL ..."
+  log "Primary clone failed, retrying with the fallback repository URL ..." >&2
   rm -rf "${destination}"
   if git clone --quiet --no-checkout --branch "${PROMPTS_BRANCH}" "${PROMPTS_REPO_URL_FALLBACK}" "${destination}" 2>/dev/null; then
     printf '%s\n' "${PROMPTS_REPO_URL_FALLBACK}"
@@ -245,16 +291,23 @@ clone_upstream() {
 
 ## @brief Resolves the upstream synchronization ref for the cloned repository.
 ## @details Prefers the newest tag reported by the GitHub Releases API when
-##     `curl` is available and that tag exists in the local clone; otherwise
-##     selects the newest version-sorted tag reachable from `${PROMPTS_BRANCH}`;
-##     otherwise falls back to the `${PROMPTS_BRANCH}` head. Prints the resolved
-##     ref name on `stdout`. Runtime is dominated by one optional HTTPS request
-##     plus git ref enumeration. No external state is mutated.
+##     `curl` is available and that tag exists in the local clone AND is
+##     reachable from `origin/${PROMPTS_BRANCH}`; otherwise selects the newest
+##     version-sorted tag reachable from `origin/${PROMPTS_BRANCH}`; otherwise
+##     falls back to the `${PROMPTS_BRANCH}` head. Emits fallback/ignore
+##     diagnostics to `stderr` so `stdout` returns only the clean resolved ref.
+##     Runtime is dominated by one optional HTTPS request plus git ref
+##     enumeration. No external state is mutated.
 ## @param[in] repository {string} Cloned upstream repository path.
 ## @return {string} Resolved `refs/tags/<tag>` or `refs/heads/master` ref on stdout.
+## @satisfies REQ-380
 resolve_release_ref() {
   local repository="$1"
   local release_tag=""
+  local upstream_branch_ref="refs/remotes/origin/${PROMPTS_BRANCH}"
+  if ! git -C "${repository}" rev-parse --verify --quiet "${upstream_branch_ref}^{commit}" >/dev/null 2>&1; then
+    upstream_branch_ref="refs/heads/${PROMPTS_BRANCH}"
+  fi
 
   if command -v curl >/dev/null 2>&1; then
     release_tag="$(curl -fsSL --max-time 20 "${PROMPTS_RELEASE_API_URL}" 2>/dev/null \
@@ -262,19 +315,22 @@ resolve_release_ref() {
       | head -n 1 || true)"
   fi
 
-  if [ -n "${release_tag}" ] \
-    && git -C "${repository}" rev-parse --verify --quiet "refs/tags/${release_tag}" >/dev/null 2>&1; then
-    printf 'refs/tags/%s\n' "${release_tag}"
-    return 0
+  if [ -n "${release_tag}" ]; then
+    if git -C "${repository}" rev-parse --verify --quiet "refs/tags/${release_tag}^{commit}" >/dev/null 2>&1 \
+      && git -C "${repository}" merge-base --is-ancestor "refs/tags/${release_tag}^{commit}" "${upstream_branch_ref}" 2>/dev/null; then
+      printf 'refs/tags/%s\n' "${release_tag}"
+      return 0
+    fi
+    log "Ignoring GitHub release tag ${release_tag} not reachable from origin/${PROMPTS_BRANCH}." >&2
   fi
 
-  release_tag="$(git -C "${repository}" tag --sort=-v:refname --merged "${PROMPTS_BRANCH}" 2>/dev/null | head -n 1 || true)"
+  release_tag="$(git -C "${repository}" tag --sort=-v:refname --merged "${upstream_branch_ref}" 2>/dev/null | head -n 1 || true)"
   if [ -n "${release_tag}" ]; then
     printf 'refs/tags/%s\n' "${release_tag}"
     return 0
   fi
 
-  log "No PI-Prompts release resolvable, falling back to the ${PROMPTS_BRANCH} head."
+  log "No PI-Prompts release resolvable, falling back to the ${PROMPTS_BRANCH} head." >&2
   printf 'refs/heads/%s\n' "${PROMPTS_BRANCH}"
 }
 
@@ -352,6 +408,8 @@ main() {
 
   [ "$(git -C "${REPO_ROOT}" rev-parse --is-inside-work-tree 2>/dev/null)" = "true" ] \
     || fail "Repository root is not inside a git work tree: ${REPO_ROOT}"
+
+  ensure_no_unrelated_staged_changes
 
   local prompts_version
   prompts_version="$(read_version_file "${REPO_ROOT}/${PROMPTS_VERSION_REL}")"

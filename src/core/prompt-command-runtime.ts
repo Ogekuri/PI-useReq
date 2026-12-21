@@ -627,7 +627,7 @@ function readPromptSessionJsonLines(
  * @return {void} No return value.
  * @throws {ReqError} Throws when either session file is unreadable or when appended execution records are not persisted to the original session file.
  * @note pi CLI 1.8.0 creates session directories lazily on first flush, so the materialized base-session header write owns parent-directory creation and MUST NOT rely on `SessionManager.create(...)` eager directory creation (REQ-940).
- * @satisfies REQ-208, REQ-307, REQ-940
+ * @satisfies REQ-208, REQ-940
  */
 export function preservePromptCommandExecutionTranscript(plan: PromptCommandExecutionPlan): void {
   const normalizedOriginalSessionFile = path.resolve(plan.originalSessionFile);
@@ -787,11 +787,12 @@ function verifyPromptCommandSessionTarget(
 
 /**
  * @brief Verifies persisted prompt execution artifacts before successful closure merge.
- * @details Re-reads the persisted execution-session header, verifies the worktree path still exists, confirms the sibling worktree remains registered, and confirms the linked branch is still present before prompt-end closure attempts to restore `base-path` and merge from the original repository. Unlike prompt-start activation checks, this helper intentionally does not require the live process cwd or current session-bound context to remain on `worktree-path`, because pi CLI may already have started end-of-session session replacement or other post-run housekeeping before the extension finishes closure handling. Runtime is dominated by one session-file read, two git subprocess checks, and bounded filesystem probes. No external state is mutated.
+ * @details Re-reads the persisted execution-session header, verifies both the worktree root and effective execution project path still exist, confirms the sibling worktree root remains registered, confirms the linked branch is still present, and inspects `git status --porcelain` across the entire `worktreeRootPath` (so dirty files outside nested project subdirectories are never missed) before prompt-end closure attempts to restore `base-path` and merge from the original repository. Unlike prompt-start activation checks, this helper intentionally does not require the live process cwd or current session-bound context to remain on `worktree-path`, because pi CLI may already have started end-of-session session replacement or other post-run housekeeping before the extension finishes closure handling. Runtime is dominated by one session-file read, three git subprocess checks, and bounded filesystem probes. No external state is mutated.
  * @param[in] plan {PromptCommandExecutionPlan} Prompt execution plan.
+ * @param[in] config {UseReqConfig | undefined} Optional effective project configuration used to ignore extension-owned debug logs.
  * @return {void} No return value.
- * @throws {ReqError} Throws when persisted execution-session metadata or worktree artifacts no longer match the expected worktree target.
- * @satisfies REQ-208, REQ-219, REQ-258, REQ-282
+ * @throws {ReqError} Throws when persisted execution-session metadata or worktree artifacts no longer match the expected worktree target or when residual uncommitted changes remain.
+ * @satisfies REQ-208, REQ-219, REQ-258, REQ-282, REQ-959
  */
 function verifyPromptCommandClosureArtifacts(
   plan: PromptCommandExecutionPlan,
@@ -801,6 +802,7 @@ function verifyPromptCommandClosureArtifacts(
     return;
   }
   const normalizedExecutionSessionFile = path.resolve(plan.executionSessionFile);
+  const normalizedWorktreeRootPath = path.resolve(plan.worktreeRootPath);
   const normalizedWorktreePath = path.resolve(plan.worktreePath);
   const mismatchLines: string[] = [];
   if (!fs.existsSync(normalizedExecutionSessionFile)) {
@@ -813,20 +815,23 @@ function verifyPromptCommandClosureArtifacts(
       mismatchLines.push(`execution-session cwd=${path.resolve(persistedHeaderCwd)}`);
     }
   }
+  if (!fs.existsSync(normalizedWorktreeRootPath)) {
+    mismatchLines.push(`worktree-root-path=missing(${normalizedWorktreeRootPath})`);
+  }
   if (!fs.existsSync(normalizedWorktreePath)) {
     mismatchLines.push(`worktree-path=missing(${normalizedWorktreePath})`);
   }
-  if (!promptWorktreeRegistered(plan.gitPath, normalizedWorktreePath)) {
-    mismatchLines.push(`worktree=unregistered(${normalizedWorktreePath})`);
+  if (!promptWorktreeRegistered(plan.gitPath, normalizedWorktreeRootPath)) {
+    mismatchLines.push(`worktree=unregistered(${normalizedWorktreeRootPath})`);
   }
   if (!promptWorktreeBranchExists(plan.gitPath, plan.branchName)) {
     mismatchLines.push(`branch=missing(${plan.branchName})`);
   }
   if (mismatchLines.length === 0) {
-    const worktreeStatus = runCapture(["git", "status", "--porcelain"], normalizedWorktreePath);
+    const worktreeStatus = runCapture(["git", "status", "--porcelain"], normalizedWorktreeRootPath);
     if (worktreeStatus.error || worktreeStatus.status !== 0) {
       throw new ReqError(
-        `ERROR: Unable to inspect worktree cleanliness at ${normalizedWorktreePath} before merge.`,
+        `ERROR: Unable to inspect worktree cleanliness at ${normalizedWorktreeRootPath} before merge.`,
         1,
       );
     }
@@ -835,7 +840,7 @@ function verifyPromptCommandClosureArtifacts(
       const configuredLogPath = path.isAbsolute(config.DEBUG_PROMPTS_LOG_PATH)
         ? path.normalize(config.DEBUG_PROMPTS_LOG_PATH)
         : path.resolve(plan.basePath, config.DEBUG_PROMPTS_LOG_PATH);
-      const relativeLogPath = path.relative(normalizedWorktreePath, configuredLogPath);
+      const relativeLogPath = path.relative(normalizedWorktreeRootPath, configuredLogPath);
       if (relativeLogPath !== "" && !relativeLogPath.startsWith("..") && !path.isAbsolute(relativeLogPath)) {
         ignoredPrefixes.add(relativeLogPath.split(path.sep).join("/"));
       }
@@ -1316,6 +1321,7 @@ function buildPromptWorktreeNamePattern(mainRepositoryRootPath: string, config: 
  */
 export interface PromptCommandReusedWorktree {
   gitRoot: string;
+  mainRepositoryRootPath: string;
   worktreeDir: string;
   worktreeRootPath: string;
   worktreePath: string;
@@ -1327,7 +1333,7 @@ export interface PromptCommandReusedWorktree {
 
 /**
  * @brief Resolves the previously generated worktree anchoring the live project base.
- * @details Detects whether the supplied project base resolves inside a linked git worktree whose directory name satisfies the generated prompt-command naming rules (REQ-311) against the main repository root, then derives the reused-worktree facts: the linked worktree root and project base inside it, the main-repository base path, the sibling parent directory, the base-dir offset, and the branch currently checked out in the reused worktree. Returns `undefined` for the main worktree, non-generated directory names, non-standard repository layouts, or a missing main-repository base so ordinary worktree creation proceeds. Runtime is dominated by two git subprocesses. Side effects include process spawning.
+ * @details Detects whether the supplied project base resolves inside a linked git worktree whose directory name satisfies the generated prompt-command naming rules (REQ-311) against the main repository root, then derives the reused-worktree facts: the linked worktree root and project base inside it, the main-repository root and project base path, the sibling parent directory, the base-dir offset, and the branch currently checked out in the reused worktree. Returns `undefined` for the main worktree, symlinks, out-of-parent paths, non-generated directory names, non-standard repository layouts, or a missing main-repository base so ordinary worktree creation proceeds. Runtime is dominated by two git subprocesses. Side effects include process spawning.
  * @param[in] projectBase {string} Absolute current project base path inside the candidate worktree.
  * @param[in] config {UseReqConfig} Effective project configuration.
  * @return {PromptCommandReusedWorktree | undefined} Reused-worktree facts, or `undefined` when no previous generated worktree anchors the project base.
@@ -1342,6 +1348,9 @@ export function resolveReusedPromptWorktree(
     return undefined;
   }
   const worktreeRootPath = path.resolve(gitRoot);
+  if (isSymbolicLinkPath(worktreeRootPath)) {
+    return undefined;
+  }
   const commonDirResult = runCapture(
     ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
     worktreeRootPath,
@@ -1354,7 +1363,11 @@ export function resolveReusedPromptWorktree(
     return undefined;
   }
   const mainRepositoryRootPath = path.resolve(commonDir, "..");
-  if (mainRepositoryRootPath === worktreeRootPath) {
+  if (canonicalizeWorktreePath(mainRepositoryRootPath) === canonicalizeWorktreePath(worktreeRootPath)) {
+    return undefined;
+  }
+  const expectedParentPath = canonicalizeWorktreePath(path.resolve(mainRepositoryRootPath, ".."));
+  if (canonicalizeWorktreePath(path.dirname(worktreeRootPath)) !== expectedParentPath) {
     return undefined;
   }
   const worktreeDir = path.basename(worktreeRootPath);
@@ -1375,6 +1388,7 @@ export function resolveReusedPromptWorktree(
   const currentBranchName = resolveCurrentPromptBranchName(worktreeRootPath);
   return {
     gitRoot: worktreeRootPath,
+    mainRepositoryRootPath,
     worktreeDir,
     worktreeRootPath,
     worktreePath: normalizedProjectBase,
@@ -1551,7 +1565,7 @@ function buildReusedPromptRunIdentity(
   config: UseReqConfig,
   promptName: PromptCommandName,
 ): PromptRunIdentity {
-  const projectName = path.basename(reusedWorktree.basePath);
+  const projectName = path.basename(reusedWorktree.mainRepositoryRootPath);
   const worktreePrefix = normalizeGitWorktreePrefix(config.GIT_WORKTREE_PREFIX);
   const strippedWorktreeName = reusedWorktree.worktreeDir.startsWith(worktreePrefix)
     ? reusedWorktree.worktreeDir.slice(worktreePrefix.length)
@@ -1566,7 +1580,7 @@ function buildReusedPromptRunIdentity(
       : undefined
     : undefined;
   if (!branchToken) {
-    return buildPromptRunIdentity(reusedWorktree.basePath, config, promptName);
+    return buildPromptRunIdentity(reusedWorktree.mainRepositoryRootPath, config, promptName);
   }
   const logPrefix = `${projectName}-${branchToken}-${executionId}`;
   setActivePromptDebugRunIdentity(promptName, logPrefix);
@@ -1706,46 +1720,203 @@ function promptWorktreeBranchExists(gitRoot: string, branchName: string): boolea
 }
 
 /**
- * @brief Tests whether the exact prompt-command worktree is registered.
- * @details Scans `git worktree list --porcelain` for the resolved target path so cleanup and verification can distinguish registered worktrees from unrelated sibling directories. Runtime is dominated by one git subprocess plus O(n) parsing in listed worktree count. Side effects include process spawning.
- * @param[in] gitRoot {string} Absolute runtime git root.
- * @param[in] worktreePath {string} Absolute sibling worktree path.
- * @return {boolean} `true` when the exact path is registered as a git worktree.
+ * @brief Represents one registered Git worktree parsed from `git worktree list --porcelain`.
+ * @details Captures the raw path, canonical realpath, checked-out local branch name (when not detached), and detached/locked/prunable flags so worktree verification and disposal never rely on bare basename matching. The interface is compile-time only and introduces no runtime cost.
+ * @satisfies REQ-309, REQ-310, REQ-311, REQ-822
  */
-function promptWorktreeRegistered(gitRoot: string, worktreePath: string): boolean {
-  const listResult = runCapture(["git", "worktree", "list", "--porcelain"], gitRoot);
-  if (listResult.error || listResult.status !== 0) {
-    return false;
-  }
-  const targetPath = path.resolve(worktreePath);
-  return listResult.stdout
-    .split(/\r?\n/)
-    .filter((line) => line.startsWith("worktree "))
-    .map((line) => path.resolve(line.slice("worktree ".length)))
-    .includes(targetPath);
+export interface RegisteredGitWorktree {
+  worktreePath: string;
+  canonicalPath: string;
+  branchName?: string;
+  detached: boolean;
+  locked: boolean;
+  prunable: boolean;
 }
 
 /**
- * @brief Removes partially created prompt-command worktree resources.
- * @details Force-removes the registered sibling worktree when present, deletes the matching local branch, and falls back to filesystem removal for leftover directories so failed prompt preflight leaves no reusable worktree residue. Runtime is dominated by git subprocess execution. Side effects include branch deletion and directory removal.
+ * @brief Resolves one path to its canonical realpath, falling back to canonicalized parent plus basename when the leaf is absent.
+ * @details Uses `fs.realpathSync.native` on existing paths so symlinked temp or parent directories compare deterministically with Git porcelain output. Runtime is O(p). Side effects are limited to filesystem stat/readlink calls.
+ * @param[in] targetPath {string} Candidate filesystem path.
+ * @return {string} Canonical absolute path.
+ */
+export function canonicalizeWorktreePath(targetPath: string): string {
+  const resolved = path.resolve(targetPath);
+  try {
+    return fs.realpathSync.native(resolved);
+  } catch {
+    const parentDir = path.dirname(resolved);
+    if (parentDir !== resolved) {
+      try {
+        return path.join(fs.realpathSync.native(parentDir), path.basename(resolved));
+      } catch {
+        return resolved;
+      }
+    }
+    return resolved;
+  }
+}
+
+/**
+ * @brief Tests whether a filesystem path itself is a symbolic link without following it.
+ * @details Uses `fs.lstatSync` and degrades `ENOENT` or inaccessible paths to `false` so callers can reject symlinks before any destructive worktree operation. Runtime is O(1). Side effects are limited to one `lstat`.
+ * @param[in] targetPath {string} Candidate filesystem path.
+ * @return {boolean} `true` when `targetPath` is a symbolic link.
+ */
+export function isSymbolicLinkPath(targetPath: string): boolean {
+  try {
+    return fs.lstatSync(path.resolve(targetPath)).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @brief Resolves the canonical `--git-common-dir` of one Git worktree or repository directory.
+ * @details Executes `git rev-parse --path-format=absolute --git-common-dir` inside `dirPath` and canonicalizes the returned path so worktree ownership can be proven across symlinks. Runtime is dominated by one git subprocess. Side effects include process spawning.
+ * @param[in] dirPath {string} Candidate repository or worktree directory.
+ * @return {string | undefined} Canonical git common-dir path, or `undefined` when probing fails.
+ */
+export function resolveGitCommonDir(dirPath: string): string | undefined {
+  const result = runCapture(
+    ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+    path.resolve(dirPath),
+  );
+  if (result.error || result.status !== 0) {
+    return undefined;
+  }
+  const raw = result.stdout.trim();
+  return raw === "" ? undefined : canonicalizeWorktreePath(raw);
+}
+
+/**
+ * @brief Lists every registered Git worktree with branch, detached, locked, and prunable metadata.
+ * @details Parses `git worktree list --porcelain` stanzas strictly and fails closed with `ReqError` whenever Git enumeration fails so callers never proceed with an incomplete worktree inventory. Runtime is dominated by one git subprocess plus O(n) line parsing. Side effects include process spawning.
  * @param[in] gitRoot {string} Absolute runtime git root.
- * @param[in] worktreePath {string} Absolute sibling worktree path.
- * @param[in] worktreeName {string} Exact worktree and branch name.
+ * @return {RegisteredGitWorktree[]} Structured registered worktree entries.
+ * @throws {ReqError} Throws when `git worktree list --porcelain` fails.
+ * @satisfies REQ-309, REQ-310, REQ-822
+ */
+export function listRegisteredGitWorktrees(gitRoot: string): RegisteredGitWorktree[] {
+  const listResult = runCapture(["git", "worktree", "list", "--porcelain"], gitRoot);
+  if (listResult.error || listResult.status !== 0) {
+    const diagnostic = (listResult.stderr ?? "").trim()
+      || (listResult.stdout ?? "").trim()
+      || listResult.error?.message
+      || "unknown git error";
+    throw new ReqError(`ERROR: Unable to enumerate git worktrees: ${diagnostic}`, 1);
+  }
+  const entries: RegisteredGitWorktree[] = [];
+  let current: RegisteredGitWorktree | undefined;
+  for (const rawLine of listResult.stdout.split(/\r?\n/u)) {
+    const line = rawLine.trimEnd();
+    if (line === "") {
+      if (current !== undefined) {
+        entries.push(current);
+        current = undefined;
+      }
+      continue;
+    }
+    if (line.startsWith("worktree ")) {
+      if (current !== undefined) {
+        entries.push(current);
+      }
+      const wtPath = path.resolve(line.slice("worktree ".length));
+      current = {
+        worktreePath: wtPath,
+        canonicalPath: canonicalizeWorktreePath(wtPath),
+        detached: false,
+        locked: false,
+        prunable: false,
+      };
+    } else if (current !== undefined) {
+      if (line.startsWith("branch refs/heads/")) {
+        current.branchName = line.slice("branch refs/heads/".length);
+      } else if (line === "detached") {
+        current.detached = true;
+      } else if (line === "locked" || line.startsWith("locked ")) {
+        current.locked = true;
+      } else if (line === "prunable" || line.startsWith("prunable ")) {
+        current.prunable = true;
+      }
+    }
+  }
+  if (current !== undefined) {
+    entries.push(current);
+  }
+  return entries;
+}
+
+/**
+ * @brief Tests whether the exact prompt-command worktree is registered.
+ * @details Scans `git worktree list --porcelain` for the canonical resolved target path so cleanup and verification can distinguish registered worktrees from unrelated sibling directories. Runtime is dominated by one git subprocess plus O(n) parsing in listed worktree count. Side effects include process spawning.
+ * @param[in] gitRoot {string} Absolute runtime git root.
+ * @param[in] worktreePath {string} Absolute sibling worktree root path.
+ * @return {boolean} `true` when the exact canonical path is registered as a git worktree.
+ */
+function promptWorktreeRegistered(gitRoot: string, worktreePath: string): boolean {
+  try {
+    const canonicalTarget = canonicalizeWorktreePath(worktreePath);
+    return listRegisteredGitWorktrees(gitRoot).some((entry) => entry.canonicalPath === canonicalTarget);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @brief Rolls back newly created prompt-command worktree resources after a startup failure.
+ * @details Strictly scoped to startup rollback of a worktree created in the current `preparePromptCommandExecution` call (never used for explicit `/req-wtd` disposal or reused worktrees). Refuses symlinks, out-of-parent paths, and main-repository roots; removes registered worktrees exclusively via `git worktree remove --force` without an indiscriminate `fs.rmSync` fallback on Git refusal; only removes an unregistered partial directory when Git never registered it; and deletes the newly created local branch only after the worktree is confirmed gone. Runtime is dominated by git subprocess execution. Side effects include worktree rollback and branch deletion.
+ * @param[in] gitRoot {string} Absolute runtime git root.
+ * @param[in] worktreeRootPath {string} Absolute newly created sibling worktree root path.
+ * @param[in] worktreeName {string} Exact newly created worktree and branch name.
  * @return {void} No return value.
  */
-function cleanupPromptWorktreeCreation(
+function rollbackCreatedPromptWorktree(
   gitRoot: string,
-  worktreePath: string,
+  worktreeRootPath: string,
   worktreeName: string,
 ): void {
-  if (promptWorktreeRegistered(gitRoot, worktreePath) || fs.existsSync(worktreePath)) {
-    runCapture(["git", "worktree", "remove", "--force", worktreePath], gitRoot);
+  const canonicalGitRoot = canonicalizeWorktreePath(gitRoot);
+  const expectedParent = canonicalizeWorktreePath(path.resolve(canonicalGitRoot, ".."));
+  const resolvedTarget = path.resolve(worktreeRootPath);
+  if (isSymbolicLinkPath(resolvedTarget)) {
+    return;
   }
-  if (fs.existsSync(worktreePath)) {
-    fs.rmSync(worktreePath, { recursive: true, force: true });
+  const canonicalTarget = canonicalizeWorktreePath(resolvedTarget);
+  if (
+    canonicalTarget === canonicalGitRoot
+    || canonicalizeWorktreePath(path.dirname(resolvedTarget)) !== expectedParent
+    || path.basename(resolvedTarget) !== worktreeName
+  ) {
+    return;
   }
-  if (promptWorktreeBranchExists(gitRoot, worktreeName)) {
-    runCapture(["git", "branch", "-D", worktreeName], gitRoot);
+  let registeredEntry: RegisteredGitWorktree | undefined;
+  try {
+    registeredEntry = listRegisteredGitWorktrees(gitRoot).find(
+      (entry) => entry.canonicalPath === canonicalTarget && entry.canonicalPath !== canonicalGitRoot,
+    );
+  } catch {
+    return;
+  }
+  if (registeredEntry !== undefined) {
+    if (registeredEntry.locked) {
+      return;
+    }
+    const removeResult = runCapture(
+      ["git", "worktree", "remove", "--force", registeredEntry.worktreePath],
+      gitRoot,
+    );
+    if (removeResult.error || removeResult.status !== 0) {
+      // Never fall back to fs.rmSync when git worktree remove refuses deletion.
+      return;
+    }
+  } else if (fs.existsSync(resolvedTarget) && !isSymbolicLinkPath(resolvedTarget)) {
+    // Only remove a partial unregistered directory created during a failed startup.
+    fs.rmSync(resolvedTarget, { recursive: true, force: true });
+  }
+  if (!promptWorktreeRegistered(gitRoot, resolvedTarget) && !fs.existsSync(resolvedTarget)) {
+    if (promptWorktreeBranchExists(gitRoot, worktreeName)) {
+      runCapture(["git", "branch", "-D", worktreeName], gitRoot);
+    }
   }
 }
 
@@ -1893,7 +2064,7 @@ function createPromptWorktree(
     );
     return resolvedWorktreePaths;
   } catch (error) {
-    cleanupPromptWorktreeCreation(
+    rollbackCreatedPromptWorktree(
       gitRoot,
       resolvedWorktreePaths.worktreeRootPath,
       worktreeDir,
@@ -1920,15 +2091,17 @@ function createPromptWorktree(
 }
 
 /**
- * @brief Deletes prompt-command worktree resources without invoking custom-tool executors.
- * @details Force-removes the sibling worktree and matching branch, verifies both are absent so prompt finalization remains independent from agent-tool implementations, and appends selected debug entries for worktree deletion. Runtime is dominated by git subprocess execution plus filesystem probes. Side effects include worktree deletion, branch deletion, and optional debug-log writes.
- * @param[in] projectBase {string} Absolute original project base.
- * @param[in] worktreeName {string} Exact worktree and branch name.
+ * @brief Deletes one verified registered prompt-command worktree and its associated branch without invoking custom-tool executors.
+ * @details Strictly re-verifies every safety invariant before deletion: rejects symlinks, rejects paths outside the expected sibling parent directory or equal to the main repository root, requires an exact canonical-path match in `git worktree list --porcelain` with matching `--git-common-dir`, rejects locked worktrees and mismatched branches, removes the worktree exclusively via `git worktree remove --force` with ZERO `fs.rmSync` fallback on Git refusal, and deletes the associated local branch only after the worktree is confirmed unregistered and absent on disk and only when the branch is not checked out elsewhere. Runtime is dominated by git subprocess execution plus filesystem probes. Side effects include worktree deletion, branch deletion, and optional debug-log writes.
+ * @param[in] basePath {string} Absolute original project base.
+ * @param[in] worktreeDir {string} Exact worktree directory basename.
+ * @param[in] worktreeRootPath {string} Exact absolute sibling worktree root path.
  * @param[in] promptName {PromptCommandName | undefined} Optional bundled prompt identifier for debug logging.
  * @param[in] debugOptions {PromptCommandDebugOptions | undefined} Optional prompt debug logging context.
+ * @param[in] options {{ expectedBranchName?: string } | undefined} Optional expected associated branch name enforced before deletion.
  * @return {void} No return value.
- * @throws {ReqError} Throws when cleanup cannot remove the worktree and branch fully.
- * @satisfies REQ-208, REQ-220, REQ-245, REQ-309
+ * @throws {ReqError} Throws when target invariants fail or Git refuses to remove the worktree or branch, preserving data and branch.
+ * @satisfies REQ-208, REQ-220, REQ-245, REQ-309, REQ-310
  */
 export function deletePromptWorktree(
   basePath: string,
@@ -1936,6 +2109,7 @@ export function deletePromptWorktree(
   worktreeRootPath: string,
   promptName?: PromptCommandName,
   debugOptions?: PromptCommandDebugOptions,
+  options?: { expectedBranchName?: string },
 ): void {
   const logWorktreeDelete = (
     input: unknown,
@@ -1956,31 +2130,114 @@ export function deletePromptWorktree(
       isError,
     );
   };
+  const failDelete = (message: string): never => {
+    logWorktreeDelete(
+      { worktree_dir: worktreeDir, worktree_root_path: worktreeRootPath },
+      { success: false, error: message },
+      true,
+    );
+    throw new ReqError(message, 1);
+  };
   logWorktreeDelete(
     { worktree_dir: worktreeDir, worktree_root_path: worktreeRootPath },
     { success: false, stage: "start" },
   );
   const gitPath = resolveRuntimeGitPath(basePath);
   if (!gitPath) {
-    logWorktreeDelete(
-      { worktree_dir: worktreeDir, worktree_root_path: worktreeRootPath },
-      { success: false, error: `ERROR: Unable to remove worktree or branch ${worktreeDir}.` },
-      true,
-    );
-    throw new ReqError(`ERROR: Unable to remove worktree or branch ${worktreeDir}.`, 1);
+    failDelete(`ERROR: Unable to resolve git repository while removing worktree ${worktreeDir}.`);
   }
-  const gitRoot = path.resolve(gitPath);
-  cleanupPromptWorktreeCreation(gitRoot, worktreeRootPath, worktreeDir);
-  const worktreeStillPresent = promptWorktreeRegistered(gitRoot, worktreeRootPath)
-    || fs.existsSync(worktreeRootPath);
-  const branchStillPresent = promptWorktreeBranchExists(gitRoot, worktreeDir);
-  if (worktreeStillPresent || branchStillPresent) {
-    logWorktreeDelete(
-      { worktree_dir: worktreeDir, worktree_root_path: worktreeRootPath },
-      { success: false, error: `ERROR: Unable to remove worktree or branch ${worktreeDir}.` },
-      true,
+  const gitRoot = path.resolve(gitPath!);
+  const canonicalGitRoot = canonicalizeWorktreePath(gitRoot);
+  const expectedParent = canonicalizeWorktreePath(path.resolve(canonicalGitRoot, ".."));
+  const resolvedTarget = path.resolve(worktreeRootPath);
+
+  if (isSymbolicLinkPath(resolvedTarget)) {
+    failDelete(`ERROR: Refusing to delete symbolic link worktree path ${resolvedTarget}.`);
+  }
+  if (path.basename(resolvedTarget) !== worktreeDir) {
+    failDelete(`ERROR: Worktree path ${resolvedTarget} does not match expected directory name ${worktreeDir}.`);
+  }
+  if (canonicalizeWorktreePath(path.dirname(resolvedTarget)) !== expectedParent) {
+    failDelete(`ERROR: Worktree path ${resolvedTarget} is outside expected parent directory ${expectedParent}.`);
+  }
+  const canonicalTarget = canonicalizeWorktreePath(resolvedTarget);
+  if (canonicalTarget === canonicalGitRoot) {
+    failDelete(`ERROR: Refusing to delete main repository root ${resolvedTarget}.`);
+  }
+
+  let registeredWorktrees: RegisteredGitWorktree[];
+  try {
+    registeredWorktrees = listRegisteredGitWorktrees(gitRoot);
+  } catch (error) {
+    failDelete(error instanceof Error ? error.message : String(error));
+  }
+  const matchedEntry = registeredWorktrees!.find(
+    (entry) => entry.canonicalPath === canonicalTarget && entry.canonicalPath !== canonicalGitRoot,
+  );
+  if (!matchedEntry) {
+    failDelete(`ERROR: Target path ${resolvedTarget} is not a registered git worktree for ${gitRoot}; preserving path and branch.`);
+  }
+  if (matchedEntry!.locked) {
+    failDelete(`ERROR: Worktree ${worktreeDir} at ${resolvedTarget} is locked; preserving worktree and branch.`);
+  }
+  const mainCommonDir = resolveGitCommonDir(gitRoot);
+  if (!mainCommonDir) {
+    failDelete(`ERROR: Unable to resolve git common-dir for ${gitRoot}.`);
+  }
+  if (fs.existsSync(matchedEntry!.worktreePath)) {
+    const targetCommonDir = resolveGitCommonDir(matchedEntry!.worktreePath);
+    if (!targetCommonDir || targetCommonDir !== mainCommonDir) {
+      failDelete(`ERROR: Worktree ${resolvedTarget} does not share git common-dir with ${gitRoot}; preserving path and branch.`);
+    }
+  }
+  const expectedBranchName = options?.expectedBranchName;
+  if (
+    expectedBranchName !== undefined
+    && matchedEntry!.branchName !== undefined
+    && matchedEntry!.branchName !== expectedBranchName
+  ) {
+    failDelete(
+      `ERROR: Worktree ${worktreeDir} is checked out on branch ${matchedEntry!.branchName} instead of expected branch ${expectedBranchName}; preserving worktree and branch.`,
     );
-    throw new ReqError(`ERROR: Unable to remove worktree or branch ${worktreeDir}.`, 1);
+  }
+
+  const removeResult = runCapture(
+    ["git", "worktree", "remove", "--force", matchedEntry!.worktreePath],
+    gitRoot,
+  );
+  if (removeResult.error || removeResult.status !== 0) {
+    const diagnostic = (removeResult.stderr ?? "").trim()
+      || (removeResult.stdout ?? "").trim()
+      || removeResult.error?.message
+      || `git worktree remove refused deletion of ${worktreeDir}`;
+    failDelete(`ERROR: git worktree remove failed for ${worktreeDir}: ${diagnostic}`);
+  }
+  const worktreeStillPresent = promptWorktreeRegistered(gitRoot, resolvedTarget)
+    || fs.existsSync(resolvedTarget);
+  if (worktreeStillPresent) {
+    failDelete(`ERROR: Unable to remove worktree ${worktreeDir}; preserving branch.`);
+  }
+
+  const branchToDelete = matchedEntry!.branchName ?? expectedBranchName ?? worktreeDir;
+  if (promptWorktreeBranchExists(gitRoot, branchToDelete)) {
+    const remainingWorktrees = listRegisteredGitWorktrees(gitRoot);
+    const branchCheckedOutElsewhere = remainingWorktrees.some(
+      (entry) => entry.branchName === branchToDelete,
+    );
+    if (branchCheckedOutElsewhere) {
+      failDelete(`ERROR: Branch ${branchToDelete} is checked out in another worktree; preserving branch.`);
+    }
+    const branchDeleteResult = runCapture(["git", "branch", "-D", branchToDelete], gitRoot);
+    if (branchDeleteResult.error || branchDeleteResult.status !== 0) {
+      const diagnostic = (branchDeleteResult.stderr ?? "").trim()
+        || (branchDeleteResult.stdout ?? "").trim()
+        || branchDeleteResult.error?.message
+        || `Unable to remove branch ${branchToDelete}`;
+      failDelete(`ERROR: git branch -D failed for ${branchToDelete}: ${diagnostic}`);
+    }
+  }
+  if (promptWorktreeBranchExists(gitRoot, branchToDelete)) {
+    failDelete(`ERROR: Unable to remove worktree or branch ${worktreeDir}.`);
   }
   logWorktreeDelete(
     { worktree_dir: worktreeDir, worktree_root_path: worktreeRootPath },
@@ -2209,12 +2466,18 @@ export function preparePromptCommandExecution(
     && currentSessionDir !== ""
       ? currentSessionDir
       : path.dirname(originalSessionFile);
-  const executionSessionFile = createPromptExecutionSessionFile(
-    originalSessionFile,
-    worktreePaths.worktreePath,
-    effectiveSessionDir,
-    reuseCurrentSessionFile ? currentSessionBranch : undefined,
-  );
+  let executionSessionFile: string;
+  try {
+    executionSessionFile = createPromptExecutionSessionFile(
+      originalSessionFile,
+      worktreePaths.worktreePath,
+      effectiveSessionDir,
+      reuseCurrentSessionFile ? currentSessionBranch : undefined,
+    );
+  } catch (error) {
+    rollbackCreatedPromptWorktree(gitPath, worktreePaths.worktreeRootPath, worktreeDir);
+    throw error;
+  }
   setRuntimeWorktreePathState({
     worktreeDir: worktreePaths.worktreeDir,
     worktreePath: worktreePaths.worktreePath,
@@ -2488,16 +2751,17 @@ export async function abortPromptCommandExecution(
       plan.worktreeRootPath,
       plan.promptName,
       debugOptions,
+      { expectedBranchName: plan.branchName },
     );
     setRuntimeWorktreePathState({});
     return {
       cleanupSucceeded: true,
       activeContext,
     };
-  } catch {
+  } catch (error) {
     return {
       cleanupSucceeded: false,
-      errorMessage: `ERROR: Unable to remove worktree or branch ${plan.worktreeDir}.`,
+      errorMessage: error instanceof Error ? error.message : `ERROR: Unable to remove worktree or branch ${plan.worktreeDir}.`,
       activeContext,
     };
   }
@@ -2544,6 +2808,18 @@ export async function finalizePromptCommandExecution(
       activeContext,
     };
   }
+  if (verificationErrorMessage !== undefined) {
+    // REQ-209/REQ-959: closure verification failed (e.g., dirty worktree or inconsistent
+    // execution session); retain the worktree and leave the original base-path session
+    // unresumed instead of prematurely restoring base-path.
+    return {
+      mergeAttempted: false,
+      mergeSucceeded: false,
+      cleanupSucceeded: false,
+      errorMessage: verificationErrorMessage,
+      activeContext,
+    };
+  }
   try {
     activeContext = await restorePromptCommandExecution(plan, activeContext, debugOptions);
   } catch (error) {
@@ -2553,15 +2829,6 @@ export async function finalizePromptCommandExecution(
       mergeSucceeded: false,
       cleanupSucceeded: false,
       errorMessage: error instanceof Error ? error.message : String(error),
-      activeContext,
-    };
-  }
-  if (verificationErrorMessage !== undefined) {
-    return {
-      mergeAttempted: false,
-      mergeSucceeded: false,
-      cleanupSucceeded: true,
-      errorMessage: verificationErrorMessage,
       activeContext,
     };
   }
@@ -2592,13 +2859,14 @@ export async function finalizePromptCommandExecution(
       plan.worktreeRootPath,
       plan.promptName,
       debugOptions,
+      { expectedBranchName: plan.branchName },
     );
-  } catch {
+  } catch (error) {
     return {
       mergeAttempted: mergeFinalization.mergeAttempted,
       mergeSucceeded: true,
       cleanupSucceeded: false,
-      errorMessage: `ERROR: Unable to remove worktree or branch ${plan.worktreeDir}.`,
+      errorMessage: error instanceof Error ? error.message : `ERROR: Unable to remove worktree or branch ${plan.worktreeDir}.`,
       warningMessage: mergeFinalization.warningMessage,
       activeContext,
     };

@@ -72,7 +72,8 @@ export function parseSrsDocument(content: string): ParsedSrsDocument {
   const maxByPrefix = new Map<string, { maxNum: number; width: number }>();
   let currentSection = "(root)";
   let inFrontMatter = false;
-  let inFence = false;
+  let activeFenceChar: "`" | "~" | undefined;
+  let activeFenceLen = 0;
 
   for (let index = 0; index < lines.length; index += 1) {
     const rawLine = lines[index] ?? "";
@@ -84,17 +85,28 @@ export function parseSrsDocument(content: string): ParsedSrsDocument {
       continue;
     }
     if (inFrontMatter) {
-      if (trimmed === "---") {
+      if (trimmed === "---" || trimmed === "...") {
         inFrontMatter = false;
       }
       continue;
     }
-    if (trimmed.startsWith("```")) {
-      inFence = !inFence;
+    if (activeFenceChar !== undefined) {
+      const closeMatch = rawLine.match(/^[ \t]{0,3}(`{3,}|~{3,})[ \t]*$/);
+      if (closeMatch?.[1] && closeMatch[1][0] === activeFenceChar && closeMatch[1].length >= activeFenceLen) {
+        activeFenceChar = undefined;
+        activeFenceLen = 0;
+      }
       continue;
     }
-    if (inFence) {
-      continue;
+    const openMatch = rawLine.match(/^[ \t]{0,3}(`{3,}|~{3,})(.*)$/);
+    if (openMatch?.[1]) {
+      const marker = openMatch[1];
+      const info = openMatch[2] ?? "";
+      if (marker[0] === "~" || !info.includes("`")) {
+        activeFenceChar = marker[0] as "`" | "~";
+        activeFenceLen = marker.length;
+        continue;
+      }
     }
 
     const headingMatch = rawLine.match(/^(#{1,6})\s+(.+)$/);
@@ -283,18 +295,39 @@ export function runSrsLookup(
 
 /**
  * @brief Recursively collects regular text/source files under a test directory.
+ * @details Treats an absent optional test directory (`ENOENT`) as an empty inventory, while failing closed with `ReqError` when the root exists as a non-directory or any directory read fails. Runtime is O(n log n) in collected test-file count.
  * @param[in] rootDir {string} Absolute test root directory.
  * @return {string[]} Sorted absolute file paths excluding `fixtures/` and `node_modules/`.
+ * @throws {ReqError} Throws when an existing test root is not a directory or a directory scan fails.
  */
 function collectTestFiles(rootDir: string): string[] {
+  let rootStat: fs.Stats;
+  try {
+    rootStat = fs.statSync(rootDir);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    if (code === "ENOENT") {
+      return [];
+    }
+    throw new ReqError(
+      `Error: failed to inspect test directory '${rootDir}': ${error instanceof Error ? error.message : String(error)}`,
+      1,
+    );
+  }
+  if (!rootStat.isDirectory()) {
+    throw new ReqError(`Error: configured tests-dir '${rootDir}' is not a directory.`, 1);
+  }
   const results: string[] = [];
   const skipDirs = new Set(["fixtures", "fixtures_attended_results", "node_modules", ".git"]);
   const walk = (dirPath: string): void => {
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(dirPath, { withFileTypes: true });
-    } catch {
-      return;
+    } catch (error) {
+      throw new ReqError(
+        `Error: failed to scan test directory '${dirPath}': ${error instanceof Error ? error.message : String(error)}`,
+        1,
+      );
     }
     for (const entry of entries) {
       if (entry.isDirectory()) {
@@ -306,9 +339,7 @@ function collectTestFiles(rootDir: string): string[] {
       }
     }
   };
-  if (fs.existsSync(rootDir) && fs.statSync(rootDir).isDirectory()) {
-    walk(rootDir);
-  }
+  walk(rootDir);
   return results.sort();
 }
 
@@ -346,13 +377,8 @@ export function runSrsTrace(
   const parsed = parseSrsDocument(fs.readFileSync(srsPath, "utf8"));
   const srsIdSet = new Set(parsed.byId.keys());
 
-  let srcFiles: string[] = [];
-  try {
-    srcFiles = collectSourceFiles(effectiveConfig["src-dir"], base);
-  } catch {
-    srcFiles = [];
-  }
-  const srcEntries = collectSourceSymbolTraceability(srcFiles, base);
+  const srcFiles = collectSourceFiles(effectiveConfig["src-dir"], base);
+  const srcEntries = collectSourceSymbolTraceability(srcFiles, base, { failOnReadError: true });
 
   const reqToSrc = new Map<string, string[]>();
   const srcFileToReqs = new Map<string, Set<string>>();
@@ -375,8 +401,11 @@ export function runSrsTrace(
     let content: string;
     try {
       content = fs.readFileSync(testFile, "utf8");
-    } catch {
-      continue;
+    } catch (error) {
+      throw new ReqError(
+        `Error: failed to read test file '${testFile}': ${error instanceof Error ? error.message : String(error)}`,
+        1,
+      );
     }
     const relTestPath = path.relative(base, testFile).split(path.sep).join("/");
     const seen = new Set<string>();
@@ -465,7 +494,7 @@ export function runSrsTrace(
     out.push(uncovered.length > 0 ? uncovered.map((id) => `\`${id}\``).join(", ") : "None.");
     out.push("");
     out.push(`## Untested Requirements (${untested.length})`);
-    out.push(untested.length > 0 ? untested.slice(0, 200).map((id) => `\`${id}\``).join(", ") : "None.");
+    out.push(untested.length > 0 ? untested.map((id) => `\`${id}\``).join(", ") : "None.");
   } else if (mode === "full") {
     out.push("| Requirement | Source Symbols | Test Files |");
     out.push("|---|---|---|");
@@ -514,7 +543,8 @@ export function runSrsLint(projectBase: string, config?: UseReqConfig): ToolResu
 
   const lines = content.split(/\r?\n/);
   let inFrontMatter = false;
-  let inFence = false;
+  let activeFenceChar: "`" | "~" | undefined;
+  let activeFenceLen = 0;
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index] ?? "";
     const trimmed = line.trim();
@@ -523,14 +553,27 @@ export function runSrsLint(projectBase: string, config?: UseReqConfig): ToolResu
       continue;
     }
     if (inFrontMatter) {
-      if (trimmed === "---") inFrontMatter = false;
+      if (trimmed === "---" || trimmed === "...") inFrontMatter = false;
       continue;
     }
-    if (trimmed.startsWith("```")) {
-      inFence = !inFence;
+    if (activeFenceChar !== undefined) {
+      const closeMatch = line.match(/^[ \t]{0,3}(`{3,}|~{3,})[ \t]*$/);
+      if (closeMatch?.[1] && closeMatch[1][0] === activeFenceChar && closeMatch[1].length >= activeFenceLen) {
+        activeFenceChar = undefined;
+        activeFenceLen = 0;
+      }
       continue;
     }
-    if (inFence) continue;
+    const openMatch = line.match(/^[ \t]{0,3}(`{3,}|~{3,})(.*)$/);
+    if (openMatch?.[1]) {
+      const marker = openMatch[1];
+      const info = openMatch[2] ?? "";
+      if (marker[0] === "~" || !info.includes("`")) {
+        activeFenceChar = marker[0] as "`" | "~";
+        activeFenceLen = marker.length;
+        continue;
+      }
+    }
 
     const malformed = line.match(MALFORMED_BULLET_ID_PATTERN);
     if (malformed?.[1] && !REQUIREMENT_BULLET_PATTERN.test(line)) {
