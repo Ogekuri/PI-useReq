@@ -38,6 +38,7 @@
 !scripts/lib/
 !scripts/**/*.sh
 !scripts/**/*.js
+!scripts/**/*.mjs
 !scripts/**/*.ts
 !.usereq.conf
 !usereq/

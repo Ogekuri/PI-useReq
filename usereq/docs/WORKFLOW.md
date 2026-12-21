@@ -14,6 +14,13 @@
     - `configurePiUsereq(...)` [`src/index.ts`]
   - Parent Process: none
   - Threads: no explicit threads detected
+- ID: `PROC:verify-prompts-contract`
+  - Type: Process
+  - Role: Standalone offline `pi-prompts-contract.json` verifier CLI (`scripts/verify-prompts-contract.mjs` external launcher dispatching into `src/core/prompts-contract-verifier.ts`).
+  - Entrypoints:
+    - `runVerifyPromptsContractCli(...)` [`src/core/prompts-contract-verifier.ts`]
+  - Parent Process: none
+  - Threads: no explicit threads detected
 
 ## Execution Units
 ### `PROC:main`
@@ -1589,7 +1596,32 @@
   - Git and static-check subprocesses reused through the same tool-runner and static-check functions documented under `PROC:main`.
   - Detached shell command execution and native outbound HTTPS requests for prompt-end command-notify, sound, and Pushover delivery via `src/core/pi-notify.ts`.
 
+### `PROC:verify-prompts-contract`
+- Entrypoints:
+  - `runVerifyPromptsContractCli(...)`: standalone offline contract-verifier CLI entry invoked by external launcher `scripts/verify-prompts-contract.mjs` [`src/core/prompts-contract-verifier.ts`]
+- Lifecycle/trigger:
+  - Start trigger: Node executes `scripts/verify-prompts-contract.mjs` (external launcher boundary) which registers `tsx/esm/api` and invokes `runVerifyPromptsContractCli(...)`.
+  - Stop trigger: returns exit code `0` (PASS or `--help`) or `1` (FAIL) after one offline verification pass.
+  - Looping model: single-pass CLI parse and offline verification without network calls or resource mutations.
+  - Threads: no explicit threads detected.
+- Internal Call-Trace Tree:
+  - `runVerifyPromptsContractCli(...)`: parse CLI flags, execute offline verification, emit JSON or human-readable output, and return exit code [`src/core/prompts-contract-verifier.ts`]
+    - `parseVerifyPromptsContractCliArgs(...)`: parse `--source`, `--manifest`, `--target-version`, `--json`, and `--help` argv tokens [`src/core/prompts-contract-verifier.ts`]
+    - `verifyPromptsContract(...)`: validate manifest schema, semver, capabilities, non-symlink inventory, canonical workflows, security allowlists, and dry-render integrity [`src/core/prompts-contract-verifier.ts`]
+      - `getInstallationPackageMetadata(...)`: resolve default `targetVersion` from installation `package.json` [`src/core/path-context.ts`]
+      - `parseStrictSemver(...)`: validate strict `X.Y.Z` semver syntax [`src/core/prompts-contract-verifier.ts`]
+      - `compareSemver(...)`: enforce `targetVersion >= minPiUseReq` compatibility [`src/core/prompts-contract-verifier.ts`]
+      - `resolveAssetRootLayout(...)`: detect `src-tree` or `flat` layout while rejecting symlinked `src` [`src/core/prompts-contract-verifier.ts`]
+      - `scanCandidateAssetDirectories(...)`: scan regular non-symlink files under `instructions`, `prompts`, and `templates`, rejecting subdirectories and symlinks [`src/core/prompts-contract-verifier.ts`]
+      - `validateManifestFiles(...)`: verify lexicographic sort, POSIX non-traversal paths, role alignment, SHA-256 digests, and bidirectional inventory completeness [`src/core/prompts-contract-verifier.ts`]
+      - `validateManifestWorkflows(...)`: verify canonical 14 `prompt` + `legacy` `renumber` workflows, tool and `allowedNext` security allowlists, result fields, and placeholder rules [`src/core/prompts-contract-verifier.ts`]
+        - `validatePlaceholderRule(...)`: enforce `ARGS`, `COMMIT`, and terminal `CONTEXT_FILES` cardinality and position bounds [`src/core/prompts-contract-verifier.ts`]
+      - `runIsolatedDryRenderChecks(...)`: dry-render all 14 active prompts and git instructions in memory verifying zero leftover placeholders and existing templates [`src/core/prompts-contract-verifier.ts`]
+        - `applyReplacements(...)`: perform single-pass placeholder substitution in memory [`src/core/prompts.ts`]
+- External Boundaries:
+  - External launcher `scripts/verify-prompts-contract.mjs` (outside `src/`), Node `fs`/`crypto` read-only filesystem probes, and `process.stdout`/`process.stderr`.
+
 ## Communication Edges
-- Internal process communication edges: none. `PROC:main` and `PROC:pi-host` are distinct runtime entry modes; `PROC:pi-host` executes inside the external pi CLI host process and never exchanges data with `PROC:main`.
+- Internal process communication edges: none. `PROC:main`, `PROC:pi-host`, and `PROC:verify-prompts-contract` are distinct runtime entry modes; `PROC:pi-host` executes inside the external pi CLI host process and never exchanges data with `PROC:main` or `PROC:verify-prompts-contract`.
 - Internal thread communication edges: none.
-- Relationship note: both execution units share the same internal `src/` module families (`src/core/tool-runner.ts`, `src/core/config.ts`, `src/core/static-check.ts`, and their dependencies) but instantiate them in separate processes.
+- Relationship note: `PROC:main` and `PROC:pi-host` share `src/core/tool-runner.ts`, `src/core/config.ts`, `src/core/static-check.ts`, and their dependencies in separate processes; `PROC:verify-prompts-contract` reuses `src/core/prompts.ts`, `src/core/prompt-command-catalog.ts`, `src/core/pi-usereq-tools.ts`, and `src/core/path-context.ts` read-only. The standalone service module `src/core/verification-ledger.ts` (`executeVerificationAction(...)`, `getVerificationStatus(...)`, `recordVerificationVerdicts(...)`, `recordHostToolGate(...)`, `computeWorkspaceFingerprint(...)`, `cleanupVerificationLedger(...)`, `pruneExpiredVerificationLedgers(...)`) is currently isolated outside `PROC:pi-host` wiring and exercised directly by tests.

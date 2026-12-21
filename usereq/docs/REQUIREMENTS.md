@@ -139,6 +139,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **DES-045**: MUST implement the pi CLI `extensionChangelogVersions` key migration helper in `src/core/package-manager.ts` with injectable settings readers and writers outside `src/cli.ts` dispatch logic.
 - **DES-046**: MUST implement the configuration-menu occupancy-suffix alert coloring as one shared threshold helper in `src/core/context-file-size.ts` consuming the occupancy facts and reused by both configuration-menu renderers.
 - **DES-047**: MUST implement prompt-command user-request resolution covering `@` file-reference loading, the empty-input placeholder, and inline passthrough in one dedicated `src/core/` module outside `src/index.ts` business logic.
+- **DES-053**: MUST implement offline `pi-prompts-contract.json` schema, inventory, security-allowlist, and dry-render verification in `src/core/prompts-contract-verifier.ts`, invoked by standalone executable `scripts/verify-prompts-contract.mjs` outside `src/index.ts`.
+- **DES-054**: MUST implement workspace fingerprinting, automatic host tool-gate tracking, and the 2-action session-scoped `req-verification` ledger in `src/core/verification-ledger.ts` with atomic out-of-repo persistence outside `src/index.ts`.
 
 ### 3.2 Functions
 - **REQ-001**: MUST access bundled prompts, git execution instructions, templates, and guidelines from `<installation-path>/resources` without requiring user-home resource copies before prompt or tool execution.
@@ -1043,6 +1045,21 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-977**: MUST emit grammatically valid static-check-specific wording in `NO_SOURCE_STATIC_CHECK_RESULT` (`returns SUCCESS` without reference-extraction copy-paste).
 - **REQ-978**: MUST resolve a persisted `enabled-tools` array exactly equal to one recognized legacy shipped default-enabled selection to the current default-enabled selection.
 - **REQ-979**: MUST preserve every persisted `enabled-tools` array matching no recognized legacy shipped default-enabled selection as the verbatim explicit selection.
+- **REQ-980**: MUST validate `pi-prompts-contract.json` `schemaVersion` equals integer `1`, `promptVersion` and `minPiUseReq` match `X.Y.Z` semver, and the target `pi-usereq` version satisfies `minPiUseReq`.
+- **REQ-981**: MUST verify `capabilities` is a non-empty deduplicated subset of locally supported capabilities (`core@1`, `result@1`, `verification@1`, `host-commit@1`) and reject any unknown capability.
+- **REQ-982**: MUST verify sorted `files` entries match regular non-symlink `.md` files under candidate `prompts`, `instructions`, and `templates` directories with exact SHA-256 digests, no traversal, and no extra or missing files.
+- **REQ-983**: MUST reject symlink manifests, symlink asset directories, symlink asset files, subdirectories such as `partials` or `guidelines`, and self-inclusion of `pi-prompts-contract.json` inside `files`.
+- **REQ-984**: MUST verify `workflows` matches the 14 active `prompt` workflows plus `legacy` `renumber`, rejecting `native` kinds, unknown tools, unpermitted `req-verification`, invalid placeholders, or forbidden `allowedNext` entries.
+- **REQ-985**: MUST execute an isolated in-memory dry-render of all 14 active prompts and git instructions against candidate files, verifying zero leftover `%%...%%` placeholders and existing template filenames without mutating installed resources.
+- **REQ-986**: MUST provide executable offline CLI `scripts/verify-prompts-contract.mjs` supporting `--source`, `--manifest`, `--target-version`, and `--json`, exiting `0` on pass and `1` on fail without network calls or resource mutation.
+- **REQ-987**: MUST compute a deterministic workspace content fingerprint covering `REQUIREMENTS.md`, per-requirement normalized hashes, modified tracked files, untracked non-ignored files, and the workspace file-set inventory hash.
+- **REQ-988**: MUST track host-executed outcomes for `req-srs-lint`, `req-trace`, `req-static-check`, `req-test`, and `req-references` bound to workspace fingerprints, automatically invalidating stale gates after workspace mutations and reporting blockers.
+- **REQ-989**: MUST implement session-scoped `req-verification` supporting strictly two actions (`status` and `record`) without manual `auditId` or `revision` parameters, isolated by canonical project path, session identifier, and workflow.
+- **REQ-990**: MUST auto-initialize or resume in-scope active requirement IDs on `status`, ignoring fenced blocks, YAML front matter, and `[REMOVED]` tombstones, and deriving full or scoped ID sets per workflow.
+- **REQ-991**: MUST invalidate recorded `OK` or `FAIL` verdicts automatically on `status` when requirement text changes, cited files change or disappear, or newly added files invalidate absence proofs.
+- **REQ-992**: MUST validate `record` batches for non-empty items, active SRS IDs, `OK` or `FAIL` status, non-empty evidence, existing in-project cited file paths, and idempotent per-ID upsert semantics.
+- **REQ-993**: MUST treat `FAIL` verdicts as reportable without blocking delivery in read-only `check`, while blocking code delivery in mutating workflows (`fix`, `change`, `new`, `implement`, `cover`, `refactor`).
+- **REQ-994**: MUST persist verification ledger state atomically outside the project repository using `0600` file permissions and `0700` directory permissions, omitting full prompts, secrets, or source dumps, with cleanup support.
 
 ## 4. Test Requirements
 - **TST-172**: MUST execute automated tests using repository-owned fixtures and test doubles without requiring an installed Python interpreter, external req application, or upstream source checkout.
@@ -1356,6 +1373,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-327**: MUST verify `handleExtensionStatusEvent` dispatches at most one bounded JSON-repair follow-up turn for `invalid` completed outputs before parking the worktree in `error`.
 - **TST-328**: MUST verify `implement` resolves `@file`/empty user requests, `/req-continue` renders `Continue command`, `pi-notify` expands `%%PROMPT%%`, and `NO_SOURCE_STATIC_CHECK_RESULT` uses clean static-check wording.
 - **TST-329**: MUST verify persisted legacy shipped default `enabled-tools` selections resolve to the current default-enabled selection and customized selections stay verbatim.
+- **TST-330**: MUST verify `prompts-contract-verifier` and `scripts/verify-prompts-contract.mjs` offline against isolated temporary fixtures covering valid layouts, schema/semver/capability/hash/symlink/traversal/inventory/kind/tool/allowlist/dry-render failures, and CLI exit codes.
+- **TST-331**: MUST verify `verification-ledger` covers 1,304-ID scale, compound prefixes, interruption/resume, project/session isolation, headless-edit and new-file invalidation, path-traversal rejection, duplicate idempotency, workflow blocker gating, `0600` out-of-repo atomic storage, and cleanup.
 
 ## 5. Observed Component Model
 

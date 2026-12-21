@@ -36,6 +36,7 @@
     │   ├── prompt-command-runtime.ts
     │   ├── prompt-command-state.ts
     │   ├── prompt-front-matter.ts
+    │   ├── prompts-contract-verifier.ts
     │   ├── prompts.ts
     │   ├── req-audit-command.ts
     │   ├── req-references-command.ts
@@ -54,7 +55,8 @@
     │   ├── static-check.ts
     │   ├── token-counter.ts
     │   ├── tool-runner.ts
-    │   └── utils.ts
+    │   ├── utils.ts
+    │   └── verification-ledger.ts
     └── index.ts
 ```
 
@@ -6870,6 +6872,225 @@ import type {
 
 ---
 
+# prompts-contract-verifier.ts | TypeScript | 1609L | 26 symbols | 7 imports | 28 comments
+> Path: `src/core/prompts-contract-verifier.ts`
+- @brief Implements offline verification of `pi-prompts-contract.json` candidate bundles.
+- @details Validates contract schema version, semver compatibility, capability allowlist, regular non-symlink asset inventory and SHA-256 hashes, canonical workflow definitions, security allowlist intersections, and isolated in-memory dry-rendering without network calls or mutations to installed resources. Runtime is linear in candidate asset byte size. Side effects are limited to read-only filesystem inspection and CLI stdout/stderr reporting.
+- @satisfies DES-053, REQ-980, REQ-981, REQ-982, REQ-983, REQ-984, REQ-985, REQ-986
+
+## Imports
+```
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { getInstallationPackageMetadata } from "./path-context.js";
+import { PI_USEREQ_STARTUP_TOOL_SET } from "./pi-usereq-tools.js";
+import { PROMPT_COMMAND_NAMES } from "./prompt-command-catalog.js";
+import { applyReplacements } from "./prompts.js";
+```
+
+## Definitions
+
+- type `export type SupportedContractCapability = (typeof SUPPORTED_CONTRACT_CAPABILITIES)[number];` (L40)
+- @brief Represents one locally supported contract capability string.
+- @details Compile-time union derived from `SUPPORTED_CONTRACT_CAPABILITIES`. Introduces no runtime cost.
+- @satisfies REQ-981
+- type `export type ContractFileRole = "prompt" | "instruction" | "template";` (L47)
+- @brief Enumerates asset roles recognized in `pi-prompts-contract.json`.
+- @details Maps each top-level candidate asset directory to its canonical manifest role. Access complexity is O(1).
+- @satisfies REQ-982
+### iface `export interface ContractFileEntry` (L54-58)
+- @brief Represents one declared asset file entry inside `pi-prompts-contract.json`.
+- @details Captures the POSIX relative path, manifest role, and lowercase 64-hex SHA-256 digest. Compile-time only.
+- @satisfies REQ-982
+
+### iface `export interface ContractPlaceholderRule` (L65-69)
+- @brief Represents placeholder cardinality and section bounds for one workflow prompt.
+- @details Enforces inclusive `min`/`max` occurrence counts and optional `"terminal"` placement. Compile-time only.
+- @satisfies REQ-984
+
+### iface `export interface ContractWorkflowEntry` (L76-91)
+- @brief Represents one workflow declaration inside `pi-prompts-contract.json`.
+- @details Encodes workflow kind, prompt asset path, input mode, required docs, declared tools, placeholders, write class, result fields, and follow-up commands. Compile-time only.
+- @satisfies REQ-984
+
+### iface `export interface PromptsContractV1` (L98-105)
+- @brief Represents a validated `pi-prompts-contract.json` v1 manifest object.
+- @details Captures top-level metadata, capabilities, sorted asset file descriptors, and canonical workflow descriptors. Compile-time only.
+- @satisfies REQ-980, REQ-981, REQ-982, REQ-984
+
+### iface `export interface ContractVerificationIssue` (L112-116)
+- @brief Describes one structured verification error finding.
+- @details Binds a stable machine-readable code, human-readable diagnostic message, and optional subject path or workflow identifier. Compile-time only.
+- @satisfies REQ-980, REQ-986
+
+### iface `export interface VerifyPromptsContractOptions` (L123-127)
+- @brief Describes options accepted by `verifyPromptsContract`.
+- @details Selects candidate source directory, optional explicit manifest file path, and optional target `pi-usereq` semver override. Compile-time only.
+- @satisfies REQ-980, REQ-986
+
+### iface `export interface PromptsContractVerificationResult` (L134-148)
+- @brief Represents the structured result returned by `verifyPromptsContract`.
+- @details Summarizes verification pass/fail status, resolved metadata, detected layout, checked counts, and all recorded error findings. Compile-time only.
+- @satisfies DES-053, REQ-980, REQ-985, REQ-986
+
+### fn `function isPlainObject(value: unknown): value is Record<string, unknown>` (L229-231)
+- @brief Checks whether a runtime value is a non-null non-array plain object.
+- @param[in] value {unknown} Candidate value.
+- @return {value is Record<string, unknown>} `true` when `value` is a record object.
+
+### fn `export function parseStrictSemver(value: string): [number, number, number] | null` (L240-249)
+- @brief Parses a strict 3-component `X.Y.Z` semver string into integer components.
+- @details Rejects prerelease suffixes, `v` prefixes, extra segments, and non-numeric strings. Time complexity is O(1). Side effects: none.
+- @param[in] value {string} Candidate semver string.
+- @return {[number, number, number] | null} Parsed `[major, minor, patch]` tuple or `null` when invalid.
+- @satisfies REQ-980
+
+### fn `export function compareSemver(left: string, right: string): -1 | 0 | 1` (L260-275)
+- @brief Compares two strict 3-component `X.Y.Z` semver strings numerically.
+- @details Returns `-1` when `left < right`, `0` when equal, and `1` when `left > right`. Time complexity is O(1). Side effects: none.
+- @param[in] left {string} Left strict `X.Y.Z` semver string.
+- @param[in] right {string} Right strict `X.Y.Z` semver string.
+- @return {-1 | 0 | 1} Ordering comparison result.
+- @throws {Error} Throws when either input fails strict `X.Y.Z` validation.
+- @satisfies REQ-980
+
+### fn `function compareCodeUnitOrder(left: string, right: string): number` (L283-285)
+- @brief Compares two strings strictly by UTF-16 code-unit lexicographic order.
+- @param[in] left {string} Left string.
+- @param[in] right {string} Right string.
+- @return {number} Negative, zero, or positive ordering value.
+
+### fn `function sha256Hex(data: Buffer): string` (L293-295)
+- @brief Computes the lowercase hex SHA-256 digest of a raw byte buffer.
+- @param[in] data {Buffer} Raw file bytes.
+- @return {string} Lowercase 64-character hex digest.
+- @satisfies REQ-982
+
+### fn `function safeLstat(targetPath: string): fs.Stats | null` (L302-308)
+- @brief Safely invokes `fs.lstatSync` returning `null` on missing path.
+- @param[in] targetPath {string} Filesystem path to inspect.
+- @return {fs.Stats | null} Lstat metadata or `null` when missing/unreadable.
+
+### fn `function resolveAssetRootLayout(sourceDir: string, errors: ContractVerificationIssue[],): { assetRoot: string; layout: "src-tree" | "flat" | "unknown" }` (L318-355)
+- @brief Resolves whether a candidate source directory uses the `src/` layout or flat resource layout.
+- @details Inspects `<sourceDir>/src` first without following symlinks; if present as a directory containing any of `prompts`, `instructions`, or `templates`, selects `src-tree`; otherwise selects `flat`. Rejects symlinked `src` directories.
+- @param[in] sourceDir {string} Canonicalized candidate source root.
+- @param[in,out] errors {ContractVerificationIssue[]} Accumulator for verification errors.
+- @return {{ assetRoot: string; layout: "src-tree" | "flat" | "unknown" }} Resolved asset root and layout classification.
+- @satisfies REQ-982, REQ-983
+
+### fn `function scanCandidateAssetDirectories(assetRoot: string, errors: ContractVerificationIssue[],): Map<string, Buffer>` (L365-456)
+- @brief Scans candidate `prompts`, `instructions`, and `templates` directories without following symlinks.
+- @details Rejects missing asset directories, symlink directories, symlink files, nested subdirectories such as `partials` or `guidelines`, and non-regular filesystem entries.
+- @param[in] assetRoot {string} Resolved asset root containing `prompts`, `instructions`, and `templates`.
+- @param[in,out] errors {ContractVerificationIssue[]} Accumulator for verification errors.
+- @return {Map<string, Buffer>} Map from POSIX relative asset path to exact raw file bytes.
+- @satisfies REQ-982, REQ-983
+
+### fn `function validateManifestFiles(rawFiles: unknown, assetRoot: string, actualFiles: Map<string, Buffer>, errors: ContractVerificationIssue[],): { entries: ContractFileEntry[]; byPath: Map<string, ContractFileEntry> }` (L468-620)
+- @brief Validates manifest `files[]` entries against the scanned regular-file inventory and SHA-256 digests.
+- @details Enforces strict lexicographic ordering, POSIX non-traversal paths, role-directory alignment, exact SHA-256 match, and zero missing or undeclared files.
+- @param[in] rawFiles {unknown} Raw `files` field from parsed JSON manifest.
+- @param[in] assetRoot {string} Resolved asset root directory.
+- @param[in] actualFiles {Map<string, Buffer>} Scanned regular files from candidate asset directories.
+- @param[in,out] errors {ContractVerificationIssue[]} Accumulator for verification errors.
+- @return {{ entries: ContractFileEntry[]; byPath: Map<string, ContractFileEntry> }} Validated file entries and path index.
+- @satisfies REQ-982, REQ-983
+
+### fn `function validatePlaceholderRule(workflowName: string, placeholderKey: (typeof REQUIRED_PLACEHOLDER_KEYS)[number], rawRule: unknown, promptText: string | undefined, errors: ContractVerificationIssue[],): ContractPlaceholderRule | null` (L632-708)
+- @brief Validates one placeholder cardinality/section specification and verifies actual occurrences in prompt text.
+- @param[in] workflowName {string} Owning workflow identifier.
+- @param[in] placeholderKey {"ARGS" | "COMMIT" | "CONTEXT_FILES"} Placeholder token base name.
+- @param[in] rawRule {unknown} Raw placeholder rule object from manifest.
+- @param[in] promptText {string | undefined} Raw UTF-8 prompt file content when readable.
+- @param[in,out] errors {ContractVerificationIssue[]} Accumulator for verification errors.
+- @return {ContractPlaceholderRule | null} Validated rule or `null` on schema error.
+- @satisfies REQ-984
+
+### fn `function validateManifestWorkflows(rawWorkflows: unknown, capabilitySet: ReadonlySet<string>, fileByPath: ReadonlyMap<string, ContractFileEntry>, actualFiles: ReadonlyMap<string, Buffer>, errors: ContractVerificationIssue[],): ContractWorkflowEntry[]` (L720-1090)
+- @brief Validates manifest `workflows[]` catalog completeness, tool allowlists, result fields, placeholders, and `allowedNext` rules.
+- @param[in] rawWorkflows {unknown} Raw `workflows` field from parsed JSON manifest.
+- @param[in] capabilitySet {ReadonlySet<string>} Validated contract capability set.
+- @param[in] fileByPath {ReadonlyMap<string, ContractFileEntry>} Validated manifest file index.
+- @param[in] actualFiles {ReadonlyMap<string, Buffer>} Scanned candidate file contents.
+- @param[in,out] errors {ContractVerificationIssue[]} Accumulator for verification errors.
+- @return {ContractWorkflowEntry[]} Validated workflow entries.
+- @satisfies REQ-984
+
+### fn `function runIsolatedDryRenderChecks(workflows: readonly ContractWorkflowEntry[], fileByPath: ReadonlyMap<string, ContractFileEntry>, actualFiles: ReadonlyMap<string, Buffer>, targetVersion: string, errors: ContractVerificationIssue[],): number` (L1103-1220)
+- @brief Runs an isolated in-memory dry-render check over all 14 active prompts and both git instructions.
+- @details Uses dummy context paths and version substitutions against candidate files in memory without touching installed `src/resources/`, verifying zero leftover `%%...%%` placeholders and that every `%%TEMPLATE_PATH%%/<file>` reference exists in the candidate `templates/` inventory.
+- @param[in] workflows {readonly ContractWorkflowEntry[]} Validated workflow entries.
+- @param[in] fileByPath {ReadonlyMap<string, ContractFileEntry>} Validated manifest file index.
+- @param[in] actualFiles {ReadonlyMap<string, Buffer>} Scanned candidate file bytes.
+- @param[in] targetVersion {string} Effective target `pi-usereq` semver string.
+- @param[in,out] errors {ContractVerificationIssue[]} Accumulator for verification errors.
+- @return {number} Count of active prompts dry-rendered cleanly.
+- @satisfies REQ-985
+
+### fn `export function verifyPromptsContract(options: VerifyPromptsContractOptions,): PromptsContractVerificationResult` (L1229-1459)
+- @brief Verifies a candidate `pi-prompts-contract.json` bundle strictly offline.
+- @details Validates manifest JSON structure, schema version, semver compatibility against `targetVersion`, capability allowlist, non-symlink regular file inventory and SHA-256 digests, canonical 15-workflow metadata and security allowlists, and isolated in-memory dry-rendering of all 14 active prompts. Complexity is O(B) in total candidate asset bytes. Side effects: read-only filesystem inspection only.
+- @param[in] options {VerifyPromptsContractOptions} Verification source directory, optional manifest path, and optional target version.
+- @return {PromptsContractVerificationResult} Detailed pass/fail result with structured diagnostics.
+- @satisfies DES-053, REQ-980, REQ-981, REQ-982, REQ-983, REQ-984, REQ-985
+
+### fn `const baseResult = (overrides: Partial<PromptsContractVerificationResult> = {},` (L1239-1240)
+
+### iface `export interface VerifyPromptsContractCliArgs` (L1466-1473)
+- @brief Describes parsed CLI arguments for `scripts/verify-prompts-contract.mjs`.
+- @details Carries parsed option flags plus optional help or parse-error status. Compile-time only.
+- @satisfies REQ-986
+
+### fn `export function parseVerifyPromptsContractCliArgs(argv: readonly string[],): VerifyPromptsContractCliArgs` (L1482-1536)
+- @brief Parses CLI argv tokens for the offline prompt-contract verifier.
+- @details Supports `--source <DIR>`, `--manifest <FILE>`, `--target-version <X.Y.Z>`, `--json`, and `--help|-h` without mutating process state. Time complexity is O(k) in argv length.
+- @param[in] argv {readonly string[]} Raw argv tokens after script path.
+- @return {VerifyPromptsContractCliArgs} Parsed argument descriptor.
+- @satisfies REQ-986
+
+### fn `export function runVerifyPromptsContractCli(argv: readonly string[], io?: { writeStdout?: (text: string) => void; writeStderr?: (text: string) => void; },` (L1546-1551)
+- @brief Executes the standalone offline contract-verification CLI and writes formatted output.
+- @details Parses CLI arguments, runs `verifyPromptsContract`, writes JSON or human-readable output to injectable writers, and returns exit code `0` on pass or `1` on fail. Side effects are limited to stdout/stderr writes and read-only verification.
+- @param[in] argv {readonly string[]} Raw argv tokens after script path.
+- @param[in] io {{ writeStdout?: (text: string) => void; writeStderr?: (text: string) => void } | undefined} Optional output writers for testing.
+- @return {number} Process exit code (`0` on PASS or `--help`, `1` on FAIL).
+- @satisfies DES-053, REQ-986
+
+## Symbol Index
+|Symbol|Kind|Vis|Lines|Sig|
+|---|---|---|---|---|
+|`SupportedContractCapability`|type||40||
+|`ContractFileRole`|type||47||
+|`ContractFileEntry`|iface||54-58|export interface ContractFileEntry|
+|`ContractPlaceholderRule`|iface||65-69|export interface ContractPlaceholderRule|
+|`ContractWorkflowEntry`|iface||76-91|export interface ContractWorkflowEntry|
+|`PromptsContractV1`|iface||98-105|export interface PromptsContractV1|
+|`ContractVerificationIssue`|iface||112-116|export interface ContractVerificationIssue|
+|`VerifyPromptsContractOptions`|iface||123-127|export interface VerifyPromptsContractOptions|
+|`PromptsContractVerificationResult`|iface||134-148|export interface PromptsContractVerificationResult|
+|`isPlainObject`|fn||229-231|function isPlainObject(value: unknown): value is Record<s...|
+|`parseStrictSemver`|fn||240-249|export function parseStrictSemver(value: string): [number...|
+|`compareSemver`|fn||260-275|export function compareSemver(left: string, right: string...|
+|`compareCodeUnitOrder`|fn||283-285|function compareCodeUnitOrder(left: string, right: string...|
+|`sha256Hex`|fn||293-295|function sha256Hex(data: Buffer): string|
+|`safeLstat`|fn||302-308|function safeLstat(targetPath: string): fs.Stats | null|
+|`resolveAssetRootLayout`|fn||318-355|function resolveAssetRootLayout(sourceDir: string, errors...|
+|`scanCandidateAssetDirectories`|fn||365-456|function scanCandidateAssetDirectories(assetRoot: string,...|
+|`validateManifestFiles`|fn||468-620|function validateManifestFiles(rawFiles: unknown, assetRo...|
+|`validatePlaceholderRule`|fn||632-708|function validatePlaceholderRule(workflowName: string, pl...|
+|`validateManifestWorkflows`|fn||720-1090|function validateManifestWorkflows(rawWorkflows: unknown,...|
+|`runIsolatedDryRenderChecks`|fn||1103-1220|function runIsolatedDryRenderChecks(workflows: readonly C...|
+|`verifyPromptsContract`|fn||1229-1459|export function verifyPromptsContract(options: VerifyProm...|
+|`baseResult`|fn||1239-1240|const baseResult = (overrides: Partial<PromptsContractVer...|
+|`VerifyPromptsContractCliArgs`|iface||1466-1473|export interface VerifyPromptsContractCliArgs|
+|`parseVerifyPromptsContractCliArgs`|fn||1482-1536|export function parseVerifyPromptsContractCliArgs(argv: r...|
+|`runVerifyPromptsContractCli`|fn||1546-1551|export function runVerifyPromptsContractCli(argv: readonl...|
+
+
+---
+
 # prompts.ts | TypeScript | 558L | 17 symbols | 10 imports | 27 comments
 > Path: `src/core/prompts.ts`
 - @brief Renders bundled pi-usereq prompts for the current project context.
@@ -10129,6 +10350,303 @@ import path from "node:path";
 
 ---
 
+# verification-ledger.ts | TypeScript | 1279L | 37 symbols | 8 imports | 40 comments
+> Path: `src/core/verification-ledger.ts`
+- @brief Implements workspace content fingerprinting, automatic host tool-gate tracking, and the 2-action session-scoped `req-verification` ledger.
+- @details Provides deterministic workspace fingerprinting over SRS and Git/workspace files, host-executed tool-gate freshness tracking, atomic out-of-repo `0600` ledger persistence isolated by canonical project path and session identity, automatic staleness invalidation (SRS edits, cited-file edits/deletions, and newly added files invalidating absence proofs), and strict `status` / `record` action dispatch. Complexity is linear in active requirement count and modified workspace files. Side effects are strictly confined to atomic ledger file writes outside the target repository.
+- @satisfies DES-054, REQ-987, REQ-988, REQ-989, REQ-990, REQ-991, REQ-992, REQ-993, REQ-994
+
+## Imports
+```
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { loadConfig, type UseReqConfig } from "./config.js";
+import { ReqError } from "./errors.js";
+import { resolveRequirementsDocPath } from "./srs-tools.js";
+```
+
+## Definitions
+
+- type `export type ToolGateName = (typeof TRACKED_TOOL_GATE_NAMES)[number];` (L35)
+- @brief Represents one host-tracked verification tool gate identifier.
+- @details Compile-time union derived from `TRACKED_TOOL_GATE_NAMES`. Introduces no runtime cost.
+- @satisfies REQ-988
+- type `export type ToolGateStatus = "pass" | "fail" | "incomplete" | "na";` (L42)
+- @brief Represents one host-recorded verification tool gate outcome.
+- @details Captures pass, fail, incomplete, or explicitly non-applicable status. Compile-time only.
+- @satisfies REQ-988
+- type `export type VerificationWorkflowName = (typeof VERIFICATION_WORKFLOW_NAMES)[number];` (L64)
+- @brief Represents one workflow name supported by `req-verification`.
+- @details Compile-time union derived from `VERIFICATION_WORKFLOW_NAMES`. Introduces no runtime cost.
+- @satisfies REQ-990, REQ-993
+### iface `export interface ActiveSrsRequirement` (L71-77)
+- @brief Represents one active parsed SRS requirement entry with its normalized content hash.
+- @details Excludes tombstoned `[REMOVED]` entries and entries inside YAML front matter or fenced blocks. Compile-time only.
+- @satisfies REQ-987, REQ-990
+
+### iface `export interface WorkspaceFingerprintSnapshot` (L84-91)
+- @brief Represents the deterministic workspace content fingerprint snapshot.
+- @details Captures overall workspace SHA-256 fingerprint, SRS document hash, active per-requirement hashes, and active workspace file-set inventory hash. Compile-time only.
+- @satisfies REQ-987
+
+### iface `export interface VerificationSessionContext` (L98-107)
+- @brief Represents the session-scoped execution context for `req-verification`.
+- @details Binds every operation to a canonical project root, session identity, and workflow name without exposing manual `auditId` or `revision` tokens. Compile-time only.
+- @satisfies REQ-989, REQ-990, REQ-994
+
+### iface `export interface VerificationRecordItem` (L114-118)
+- @brief Represents one verdict item supplied to `action: "record"`.
+- @details Captures the active requirement ID, binary `OK` or `FAIL` verdict, and concrete evidence pointer or proof text. Compile-time only.
+- @satisfies REQ-992
+
+### iface `export interface VerificationToolGateView` (L125-129)
+- @brief Represents one tool gate status view emitted inside `VerificationStatusSummary`.
+- @details Reports current recorded status (or `"missing"`), freshness against the live workspace fingerprint, and optional short summary. Compile-time only.
+- @satisfies REQ-988
+
+### iface `export interface VerificationStatusSummary` (L136-147)
+- @brief Represents the structured summary emitted by both `status` and `record` actions.
+- @details Surfaces workflow identity, active scope, exact verdict counts, bounded pending IDs, invalidated stale IDs, tool-gate freshness, and delivery blockers. Compile-time only.
+- @satisfies DES-054, REQ-988, REQ-989, REQ-991, REQ-993
+
+### iface `export interface RecordHostToolGateInput` (L154-159)
+- @brief Represents one host-executed tool-gate update payload.
+- @details Supplies the executed tool name, normalized outcome status, optional short summary, and optional precomputed workspace fingerprint. Compile-time only.
+- @satisfies REQ-988
+
+- type `export type VerificationActionInput =` (L166)
+- @brief Represents the strict 2-action input union accepted by `executeVerificationAction`.
+- @details Restricts agent-facing commands strictly to `status` and `record`. Compile-time only.
+- @satisfies REQ-989
+### iface `interface StoredVerdictEntry` (L170-180)
+
+### iface `interface StoredToolGateEntry` (L182-188)
+
+### iface `interface PersistedVerificationLedger` (L190-199)
+
+### fn `function sha256Hex(input: string | Buffer): string` (L244-246)
+- @brief Computes lowercase hex SHA-256 for string or byte-buffer input.
+- @param[in] input {string | Buffer} Data to hash.
+- @return {string} Lowercase 64-character hex SHA-256 digest.
+
+### fn `function resolveCanonicalProjectRoot(projectRoot: string): string` (L253-260)
+- @brief Resolves the canonical real path of a project root directory.
+- @param[in] projectRoot {string} Candidate project root path.
+- @return {string} Canonical absolute path.
+
+### fn `function isPathInsideOrEqual(baseDir: string, candidatePath: string): boolean` (L268-275)
+- @brief Tests whether `candidatePath` is identical to or strictly inside `baseDir`.
+- @param[in] baseDir {string} Canonical parent directory path.
+- @param[in] candidatePath {string} Canonical candidate path.
+- @return {boolean} `true` when `candidatePath` lies within `baseDir`.
+
+### fn `export function parseActiveSrsRequirements(content: string): ActiveSrsRequirement[]` (L284-353)
+- @brief Parses active SRS requirement entries from `REQUIREMENTS.md` text.
+- @details Skips YAML front matter, fenced code blocks, and tombstoned `[REMOVED]` entries while supporting compound uppercase prefixes (e.g. `REQ-001`, `API-AUTH-001`) and computing a normalized content hash per ID. Complexity is O(n) in SRS lines. Side effects: none.
+- @param[in] content {string} Raw UTF-8 text of `REQUIREMENTS.md`.
+- @return {ActiveSrsRequirement[]} Ordered active requirements with normalized content hashes.
+- @satisfies REQ-987, REQ-990
+
+### fn `function collectNonGitWorkspaceFiles(projectRoot: string): string[]` (L360-386)
+- @brief Recursively collects sorted POSIX relative file paths for non-git workspace directories.
+- @param[in] projectRoot {string} Canonical project root directory.
+- @return {string[]} Sorted POSIX relative file paths.
+
+### fn `const walk = (absDir: string, relPrefix: string): void =>` (L362-383)
+
+### fn `export function computeWorkspaceFingerprint(projectRoot: string, config?: UseReqConfig,): WorkspaceFingerprintSnapshot` (L396-519)
+- @brief Computes a deterministic SHA-256 workspace content fingerprint over SRS and workspace file state.
+- @details Combines `REQUIREMENTS.md` raw and per-requirement hashes, Git `HEAD`, tracked modified/staged/unstaged/deleted files, untracked non-ignored files, and the complete active workspace file-set inventory hash so edits without `HEAD` changes and newly added files both alter the fingerprint. Falls back to a full deterministic directory walk for non-git workspaces. Complexity is O(N + M) in file inventory plus modified file bytes. Side effects: read-only filesystem and git inspection.
+- @param[in] projectRoot {string} Project root directory path.
+- @param[in] config {UseReqConfig | undefined} Optional preloaded configuration.
+- @return {WorkspaceFingerprintSnapshot} Computed workspace fingerprint snapshot and active requirement inventory.
+- @satisfies REQ-987
+
+### fn `function resolveLedgerStorageDir(canonicalProjectRoot: string, requestedStorageDir?: string,): string` (L530-544)
+- @brief Resolves and validates the out-of-repo storage directory for verification ledgers.
+- @details Rejects storage directories located inside the target project repository so ledger state never pollutes working trees or Git status.
+- @param[in] canonicalProjectRoot {string} Canonical target project root.
+- @param[in] requestedStorageDir {string | undefined} Optional caller-specified storage directory.
+- @return {string} Resolved out-of-repo storage directory path.
+- @throws {ReqError} Throws when `requestedStorageDir` resolves inside `canonicalProjectRoot`.
+- @satisfies REQ-994
+
+### fn `export function resolveVerificationLedgerPath(context: VerificationSessionContext): string` (L554-571)
+- @brief Resolves the deterministic out-of-repo ledger file path for one session context.
+- @details Keys the filename by SHA-256 of canonical project path, session ID, and workflow name to guarantee strict isolation across projects, sessions, and workflows. Time complexity is O(1). Side effects: none.
+- @param[in] context {VerificationSessionContext} Session verification context.
+- @return {string} Absolute ledger JSON file path outside the project repository.
+- @throws {ReqError} Throws when workflow, sessionId, or out-of-repo storage directory is invalid.
+- @satisfies REQ-989, REQ-994
+
+### fn `function persistLedgerAtomically(ledgerPath: string, ledger: PersistedVerificationLedger,): void` (L580-600)
+- @brief Persists a verification ledger atomically using `0700` directory and `0600` file modes.
+- @param[in] ledgerPath {string} Target out-of-repo ledger file path.
+- @param[in] ledger {PersistedVerificationLedger} Serialized ledger state (metadata and hashes only).
+- @return {void} No return value.
+- @satisfies REQ-994
+
+### fn `function loadPersistedLedger(ledgerPath: string, canonicalProjectRoot: string, sessionId: string, workflow: VerificationWorkflowName,): PersistedVerificationLedger | null` (L612-645)
+- @brief Loads an existing persisted ledger from disk if present and bound to the same context.
+- @param[in] ledgerPath {string} Target ledger file path.
+- @param[in] canonicalProjectRoot {string} Expected canonical project root.
+- @param[in] sessionId {string} Expected session identifier.
+- @param[in] workflow {VerificationWorkflowName} Expected workflow identifier.
+- @return {PersistedVerificationLedger | null} Loaded ledger or `null` when absent.
+- @throws {ReqError} Throws when the persisted file is unreadable or structurally corrupted.
+- @satisfies REQ-989, REQ-994
+
+### fn `function resolveEffectiveScope(workflow: VerificationWorkflowName, activeIds: readonly string[], activeIdSet: ReadonlySet<string>, existingScope: readonly string[] | undefined, explicitRequirementIds: readonly string[] | undefined,): string[]` (L658-689)
+- @brief Derives initial or synchronized requirement scope for a workflow against active SRS IDs.
+- @details Uses full active SRS IDs for `check`/`implement`, full SRS unless explicit subset for `cover`, and explicit impacted IDs (unioning any already-required scope IDs that remain active) for `new`/`change`/`fix`/`refactor`.
+- @param[in] workflow {VerificationWorkflowName} Active workflow name.
+- @param[in] activeIds {readonly string[]} Ordered active SRS requirement IDs.
+- @param[in] activeIdSet {ReadonlySet<string>} Active SRS ID membership set.
+- @param[in] existingScope {readonly string[] | undefined} Previously persisted scope IDs.
+- @param[in] explicitRequirementIds {readonly string[] | undefined} Caller-provided explicit scope IDs.
+- @return {string[]} Ordered active scope requirement IDs without duplicates.
+- @satisfies REQ-990
+
+### fn `function extractEvidenceFilePaths(evidence: string): string[]` (L698-729)
+- @brief Extracts candidate file path references from an evidence string.
+- @details Recognizes relative paths with directory separators, dot-relative paths, parent-traversal paths, and POSIX absolute paths while stripping `#symbol`, `:line`, `(Lstart-Lend)`, and surrounding punctuation.
+- @param[in] evidence {string} Raw evidence text supplied for a verdict.
+- @return {string[]} Deduplicated candidate path strings extracted from `evidence`.
+- @satisfies REQ-992
+
+### fn `function validateAndHashEvidencePaths(canonicalProjectRoot: string, evidence: string,): Record<string, string>` (L740-788)
+- @brief Validates all file paths cited in an evidence string against `projectRoot` and hashes their bytes.
+- @details Rejects path traversal (`..`), paths escaping `projectRoot`, symlinks resolving outside `projectRoot`, and non-existent cited files.
+- @param[in] canonicalProjectRoot {string} Canonical project root directory.
+- @param[in] evidence {string} Raw evidence text supplied by the caller.
+- @return {Record<string, string>} Map of POSIX project-relative file path to SHA-256 content hash.
+- @throws {ReqError} Throws when any cited path escapes `projectRoot` or does not exist on disk.
+- @satisfies REQ-992
+
+### fn `function isStoredVerdictStale(canonicalProjectRoot: string, verdict: StoredVerdictEntry, snapshot: WorkspaceFingerprintSnapshot,): boolean` (L799-833)
+- @brief Determines whether a stored verdict has become stale relative to live SRS and workspace state.
+- @details Invalidates verdicts when requirement text changed or disappeared, when any cited file changed or vanished, or when an absence proof was recorded before workspace files were added.
+- @param[in] canonicalProjectRoot {string} Canonical project root directory.
+- @param[in] verdict {StoredVerdictEntry} Persisted verdict entry to check.
+- @param[in] snapshot {WorkspaceFingerprintSnapshot} Live workspace fingerprint snapshot.
+- @return {boolean} `true` when the verdict is stale and must be re-verified.
+- @satisfies REQ-991
+
+### fn `function buildStatusSummary(canonicalProjectRoot: string, ledger: PersistedVerificationLedger, snapshot: WorkspaceFingerprintSnapshot, requiredToolGates: readonly ToolGateName[], nextPendingLimit: number,): VerificationStatusSummary` (L846-932)
+- @brief Computes the live `VerificationStatusSummary` from persisted ledger state and workspace snapshot.
+- @details Evaluates verdict staleness, counts fresh `OK`/`FAIL` verdicts vs `pending_count`, evaluates tool-gate freshness against `snapshot.workspaceFingerprint`, and constructs delivery blockers according to workflow semantics.
+- @param[in] canonicalProjectRoot {string} Canonical project root directory.
+- @param[in] ledger {PersistedVerificationLedger} Loaded or initialized verification ledger.
+- @param[in] snapshot {WorkspaceFingerprintSnapshot} Live workspace fingerprint snapshot.
+- @param[in] requiredToolGates {readonly ToolGateName[]} Tool gates required for the active workflow.
+- @param[in] nextPendingLimit {number} Maximum pending IDs emitted in `next_pending_ids`.
+- @return {VerificationStatusSummary} Computed structured status summary.
+- @satisfies REQ-988, REQ-991, REQ-993
+
+### fn `function loadOrInitLedger(context: VerificationSessionContext, snapshot: WorkspaceFingerprintSnapshot,):` (L941-1001)
+- @brief Loads or auto-initializes the persisted verification ledger for one session context.
+- @param[in] context {VerificationSessionContext} Session verification context.
+- @param[in] snapshot {WorkspaceFingerprintSnapshot} Live workspace fingerprint snapshot.
+- @return {{ canonicalProjectRoot: string; ledgerPath: string; ledger: PersistedVerificationLedger; changed: boolean }} Loaded or initialized ledger bundle.
+- @satisfies REQ-989, REQ-990, REQ-994
+
+### fn `export function getVerificationStatus(context: VerificationSessionContext,): VerificationStatusSummary` (L1011-1025)
+- @brief Executes `req-verification` `status` action, auto-initializing or resuming the session ledger and reporting freshness and blockers.
+- @details Recomputes the workspace fingerprint and per-SRS hashes, invalidates any stale verdicts or stale tool gates, and returns the compact status summary. Complexity is O(R + F) in active requirements and modified workspace files. Side effects: initializes or updates the out-of-repo ledger file when needed.
+- @param[in] context {VerificationSessionContext} Session verification context.
+- @return {VerificationStatusSummary} Current verification status summary.
+- @throws {ReqError} Throws when session context or persisted ledger state is invalid.
+- @satisfies DES-054, REQ-988, REQ-989, REQ-990, REQ-991, REQ-993, REQ-994
+
+### fn `export function recordVerificationVerdicts(context: VerificationSessionContext, items: readonly VerificationRecordItem[],): VerificationStatusSummary` (L1036-1128)
+- @brief Executes `req-verification` `record` action to upsert verified `OK` or `FAIL` verdicts atomically.
+- @details Validates non-empty items, active SRS ID membership, binary `OK`/`FAIL` status, non-empty evidence, and existence plus containment of every cited file path; extends scope cleanly for scoped workflows without dropping existing required IDs; persists atomically outside the project repository; and returns the updated `status` summary. Complexity is O(B + R) in batch size plus active scope. Side effects: atomic out-of-repo ledger write.
+- @param[in] context {VerificationSessionContext} Session verification context.
+- @param[in] items {readonly VerificationRecordItem[]} Batch of requirement verdict entries to record.
+- @return {VerificationStatusSummary} Updated verification status summary after atomic persistence.
+- @throws {ReqError} Throws on empty batch, unknown/inactive ID, invalid status, empty evidence, or non-existent/escaping cited file path.
+- @satisfies DES-054, REQ-989, REQ-991, REQ-992, REQ-993, REQ-994
+
+### fn `export function recordHostToolGate(context: VerificationSessionContext, gate: RecordHostToolGateInput,): VerificationStatusSummary` (L1139-1178)
+- @brief Records a host-executed tool gate outcome bound to the live workspace content fingerprint.
+- @details Validates tool-gate name and status, binds the gate to the current workspace fingerprint (or supplied snapshot hash), persists atomically outside the repository, and returns the updated verification status summary. Complexity is O(R + F). Side effects: atomic out-of-repo ledger write.
+- @param[in] context {VerificationSessionContext} Session verification context.
+- @param[in] gate {RecordHostToolGateInput} Host tool-gate outcome payload.
+- @return {VerificationStatusSummary} Updated status summary reflecting the recorded gate.
+- @throws {ReqError} Throws on unsupported tool-gate name or status.
+- @satisfies REQ-988, REQ-994
+
+### fn `export function executeVerificationAction(context: VerificationSessionContext, input: unknown,): VerificationStatusSummary` (L1189-1213)
+- @brief Dispatches the strict 2-action agent-facing `req-verification` contract (`status` | `record`).
+- @details Rejects unknown actions and forbidden manual `auditId` or `revision` parameters before delegating to `getVerificationStatus` or `recordVerificationVerdicts`. Complexity is delegated to the selected handler. Side effects: out-of-repo atomic ledger persistence.
+- @param[in] context {VerificationSessionContext} Session verification context.
+- @param[in] input {unknown} Raw tool invocation parameters.
+- @return {VerificationStatusSummary} Resulting verification status summary.
+- @throws {ReqError} Throws when `input` is malformed, uses an unsupported action, or supplies forbidden parameters.
+- @satisfies DES-054, REQ-989, REQ-992
+
+### fn `export function cleanupVerificationLedger(context: VerificationSessionContext): boolean` (L1222-1243)
+- @brief Deletes the persisted out-of-repo ledger file and stray temporary files for one session context.
+- @details Provides deterministic cleanup when a session or test concludes. Complexity is O(d) in storage directory entries. Side effects: unlinks matching ledger files outside the repository.
+- @param[in] context {VerificationSessionContext} Session verification context to clean up.
+- @return {boolean} `true` when the primary ledger file existed and was removed.
+- @satisfies REQ-994
+
+### fn `export function pruneExpiredVerificationLedgers(storageDir?: string, maxAgeMs = 24 * 60 * 60 * 1000,): number` (L1253-1279)
+- @brief Removes expired verification ledger files older than `maxAgeMs` from the out-of-repo storage directory.
+- @details Bounds long-term disk usage without touching active session ledgers. Complexity is O(d) in directory entries. Side effects: unlinks expired `ledger-*.json` files.
+- @param[in] storageDir {string | undefined} Optional storage directory override.
+- @param[in] maxAgeMs {number} Expiration threshold in milliseconds (defaults to 24 hours).
+- @return {number} Count of pruned expired ledger files.
+- @satisfies REQ-994
+
+## Symbol Index
+|Symbol|Kind|Vis|Lines|Sig|
+|---|---|---|---|---|
+|`ToolGateName`|type||35||
+|`ToolGateStatus`|type||42||
+|`VerificationWorkflowName`|type||64||
+|`ActiveSrsRequirement`|iface||71-77|export interface ActiveSrsRequirement|
+|`WorkspaceFingerprintSnapshot`|iface||84-91|export interface WorkspaceFingerprintSnapshot|
+|`VerificationSessionContext`|iface||98-107|export interface VerificationSessionContext|
+|`VerificationRecordItem`|iface||114-118|export interface VerificationRecordItem|
+|`VerificationToolGateView`|iface||125-129|export interface VerificationToolGateView|
+|`VerificationStatusSummary`|iface||136-147|export interface VerificationStatusSummary|
+|`RecordHostToolGateInput`|iface||154-159|export interface RecordHostToolGateInput|
+|`VerificationActionInput`|type||166||
+|`StoredVerdictEntry`|iface||170-180|interface StoredVerdictEntry|
+|`StoredToolGateEntry`|iface||182-188|interface StoredToolGateEntry|
+|`PersistedVerificationLedger`|iface||190-199|interface PersistedVerificationLedger|
+|`sha256Hex`|fn||244-246|function sha256Hex(input: string | Buffer): string|
+|`resolveCanonicalProjectRoot`|fn||253-260|function resolveCanonicalProjectRoot(projectRoot: string)...|
+|`isPathInsideOrEqual`|fn||268-275|function isPathInsideOrEqual(baseDir: string, candidatePa...|
+|`parseActiveSrsRequirements`|fn||284-353|export function parseActiveSrsRequirements(content: strin...|
+|`collectNonGitWorkspaceFiles`|fn||360-386|function collectNonGitWorkspaceFiles(projectRoot: string)...|
+|`walk`|fn||362-383|const walk = (absDir: string, relPrefix: string): void =>|
+|`computeWorkspaceFingerprint`|fn||396-519|export function computeWorkspaceFingerprint(projectRoot: ...|
+|`resolveLedgerStorageDir`|fn||530-544|function resolveLedgerStorageDir(canonicalProjectRoot: st...|
+|`resolveVerificationLedgerPath`|fn||554-571|export function resolveVerificationLedgerPath(context: Ve...|
+|`persistLedgerAtomically`|fn||580-600|function persistLedgerAtomically(ledgerPath: string, ledg...|
+|`loadPersistedLedger`|fn||612-645|function loadPersistedLedger(ledgerPath: string, canonica...|
+|`resolveEffectiveScope`|fn||658-689|function resolveEffectiveScope(workflow: VerificationWork...|
+|`extractEvidenceFilePaths`|fn||698-729|function extractEvidenceFilePaths(evidence: string): stri...|
+|`validateAndHashEvidencePaths`|fn||740-788|function validateAndHashEvidencePaths(canonicalProjectRoo...|
+|`isStoredVerdictStale`|fn||799-833|function isStoredVerdictStale(canonicalProjectRoot: strin...|
+|`buildStatusSummary`|fn||846-932|function buildStatusSummary(canonicalProjectRoot: string,...|
+|`loadOrInitLedger`|fn||941-1001|function loadOrInitLedger(context: VerificationSessionCon...|
+|`getVerificationStatus`|fn||1011-1025|export function getVerificationStatus(context: Verificati...|
+|`recordVerificationVerdicts`|fn||1036-1128|export function recordVerificationVerdicts(context: Verif...|
+|`recordHostToolGate`|fn||1139-1178|export function recordHostToolGate(context: VerificationS...|
+|`executeVerificationAction`|fn||1189-1213|export function executeVerificationAction(context: Verifi...|
+|`cleanupVerificationLedger`|fn||1222-1243|export function cleanupVerificationLedger(context: Verifi...|
+|`pruneExpiredVerificationLedgers`|fn||1253-1279|export function pruneExpiredVerificationLedgers(storageDi...|
+
+
+---
+
 # index.ts | TypeScript | 6651L | 172 symbols | 46 imports | 324 comments
 > Path: `src/index.ts`
 - @brief Registers the pi-usereq extension commands, tools, and configuration UI.
@@ -11515,6 +12033,8 @@ registration and status updates.
 | **DES-049** | `src/core/req-audit-command.ts (file)`, `src/index.ts:registerReqAuditCommand (L4445)` |
 | **DES-051** | `src/core/srs-tools.ts (file)` |
 | **DES-052** | `src/core/req-renumber-command.ts (file)`, `src/index.ts:registerReqRenumberCommand (L4382)` |
+| **DES-053** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:PromptsContractVerificationResult (L134)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1229)`, `src/core/prompts-contract-verifier.ts:runVerifyPromptsContractCli (L1546)` |
+| **DES-054** | `src/core/verification-ledger.ts (file)`, `src/core/verification-ledger.ts:VerificationStatusSummary (L136)` |
 | **PRJ-002** | `src/core/package-manager.ts (file)`, `src/core/package-manager.ts:PackageManagerHelpSection (L1393)` |
 | **PRJ-009** | `src/cli.ts:main (L260)` |
 | **PRJ-010** | `src/core/config-cli.ts (file)`, `src/core/package-manager.ts (file)`, `src/core/package-manager.ts:PackageManagerHelpSection (L1393)` |
@@ -12264,5 +12784,20 @@ registration and status updates.
 | **REQ-974** | `src/core/prompt-closure-decisions.ts (file)`, `src/core/prompt-closure-decisions.ts:buildJsonRepairFollowUpMessage (L303)`, `src/core/prompt-closure-decisions.ts:isPromptJsonRepairEligible (L318)`, `src/core/prompt-closure-decisions.ts:resolveAgentEndClosureAction (L356)`, `src/index.ts:buildPromptJsonRepairKey (L2091)`, `src/index.ts:clearPromptJsonRepairAttempt (L2101)`, `src/index.ts:maybeDispatchJsonRepairFollowUp (L2119)` |
 | **REQ-978** | `src/core/pi-usereq-tools.ts (file)`, `src/core/pi-usereq-tools.ts:normalizeEnabledPiUsereqTools (L234)` |
 | **REQ-979** | `src/core/pi-usereq-tools.ts:normalizeEnabledPiUsereqTools (L234)` |
+| **REQ-980** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:PromptsContractV1 (L98)`, `src/core/prompts-contract-verifier.ts:ContractVerificationIssue (L112)`, `src/core/prompts-contract-verifier.ts:VerifyPromptsContractOptions (L123)`, `src/core/prompts-contract-verifier.ts:PromptsContractVerificationResult (L134)`, `src/core/prompts-contract-verifier.ts:parseStrictSemver (L240)`, `src/core/prompts-contract-verifier.ts:compareSemver (L260)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1229)` |
+| **REQ-981** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:SupportedContractCapability (L40)`, `src/core/prompts-contract-verifier.ts:PromptsContractV1 (L98)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1229)` |
+| **REQ-982** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:ContractFileRole (L47)`, `src/core/prompts-contract-verifier.ts:ContractFileEntry (L54)`, `src/core/prompts-contract-verifier.ts:PromptsContractV1 (L98)`, `src/core/prompts-contract-verifier.ts:sha256Hex (L293)`, `src/core/prompts-contract-verifier.ts:resolveAssetRootLayout (L318)`, `src/core/prompts-contract-verifier.ts:scanCandidateAssetDirectories (L365)`, `src/core/prompts-contract-verifier.ts:validateManifestFiles (L468)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1229)` |
+| **REQ-983** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:resolveAssetRootLayout (L318)`, `src/core/prompts-contract-verifier.ts:scanCandidateAssetDirectories (L365)`, `src/core/prompts-contract-verifier.ts:validateManifestFiles (L468)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1229)` |
+| **REQ-984** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:ContractPlaceholderRule (L65)`, `src/core/prompts-contract-verifier.ts:ContractWorkflowEntry (L76)`, `src/core/prompts-contract-verifier.ts:PromptsContractV1 (L98)`, `src/core/prompts-contract-verifier.ts:validatePlaceholderRule (L632)`, `src/core/prompts-contract-verifier.ts:validateManifestWorkflows (L720)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1229)` |
+| **REQ-985** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:PromptsContractVerificationResult (L134)`, `src/core/prompts-contract-verifier.ts:runIsolatedDryRenderChecks (L1103)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1229)` |
+| **REQ-986** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:ContractVerificationIssue (L112)`, `src/core/prompts-contract-verifier.ts:VerifyPromptsContractOptions (L123)`, `src/core/prompts-contract-verifier.ts:PromptsContractVerificationResult (L134)`, `src/core/prompts-contract-verifier.ts:VerifyPromptsContractCliArgs (L1466)`, `src/core/prompts-contract-verifier.ts:parseVerifyPromptsContractCliArgs (L1482)`, `src/core/prompts-contract-verifier.ts:runVerifyPromptsContractCli (L1546)` |
+| **REQ-987** | `src/core/verification-ledger.ts (file)`, `src/core/verification-ledger.ts:ActiveSrsRequirement (L71)`, `src/core/verification-ledger.ts:WorkspaceFingerprintSnapshot (L84)`, `src/core/verification-ledger.ts:parseActiveSrsRequirements (L284)`, `src/core/verification-ledger.ts:computeWorkspaceFingerprint (L396)` |
+| **REQ-988** | `src/core/verification-ledger.ts (file)`, `src/core/verification-ledger.ts:ToolGateName (L35)`, `src/core/verification-ledger.ts:ToolGateStatus (L42)`, `src/core/verification-ledger.ts:VerificationToolGateView (L125)`, `src/core/verification-ledger.ts:VerificationStatusSummary (L136)`, `src/core/verification-ledger.ts:RecordHostToolGateInput (L154)` |
+| **REQ-989** | `src/core/verification-ledger.ts (file)`, `src/core/verification-ledger.ts:VerificationSessionContext (L98)`, `src/core/verification-ledger.ts:VerificationStatusSummary (L136)`, `src/core/verification-ledger.ts:VerificationActionInput (L166)`, `src/core/verification-ledger.ts:resolveVerificationLedgerPath (L554)`, `src/core/verification-ledger.ts:loadPersistedLedger (L612)` |
+| **REQ-990** | `src/core/verification-ledger.ts (file)`, `src/core/verification-ledger.ts:VerificationWorkflowName (L64)`, `src/core/verification-ledger.ts:ActiveSrsRequirement (L71)`, `src/core/verification-ledger.ts:VerificationSessionContext (L98)`, `src/core/verification-ledger.ts:parseActiveSrsRequirements (L284)`, `src/core/verification-ledger.ts:resolveEffectiveScope (L658)` |
+| **REQ-991** | `src/core/verification-ledger.ts (file)`, `src/core/verification-ledger.ts:VerificationStatusSummary (L136)` |
+| **REQ-992** | `src/core/verification-ledger.ts (file)`, `src/core/verification-ledger.ts:VerificationRecordItem (L114)`, `src/core/verification-ledger.ts:extractEvidenceFilePaths (L698)` |
+| **REQ-993** | `src/core/verification-ledger.ts (file)`, `src/core/verification-ledger.ts:VerificationWorkflowName (L64)`, `src/core/verification-ledger.ts:VerificationStatusSummary (L136)` |
+| **REQ-994** | `src/core/verification-ledger.ts (file)`, `src/core/verification-ledger.ts:VerificationSessionContext (L98)`, `src/core/verification-ledger.ts:resolveLedgerStorageDir (L530)`, `src/core/verification-ledger.ts:resolveVerificationLedgerPath (L554)`, `src/core/verification-ledger.ts:persistLedgerAtomically (L580)`, `src/core/verification-ledger.ts:loadPersistedLedger (L612)` |
 | **TST-272** | `src/core/extension-status.ts:formatToolStatusValue (L852)` |
 | **TST-278** | `src/core/extension-status.ts:formatCheckStatusValue (L863)` |
