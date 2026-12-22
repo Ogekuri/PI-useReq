@@ -26,6 +26,8 @@ test("installed bundled resources remain readable from the installation path", (
   assert.ok(fs.existsSync(path.join(resourceRoot, "templates", "Requirements_Template.md")));
   assert.ok(fs.existsSync(path.join(resourceRoot, "guidelines", "Google_Python_Style_Guide.md")));
   assert.ok(fs.existsSync(path.join(resourceRoot, "guidelines", "Google_Rust_Style_Guide.md")));
+  assert.ok(fs.existsSync(path.join(resourceRoot, "guidelines", "lowRISC_Verilog_Coding_Style_Guide.md")));
+  assert.ok(fs.existsSync(path.join(resourceRoot, "guidelines", "lowRISC_SystemVerilog_DV_Coding_Style_Guide.md")));
 });
 
 test("prompt guideline replacement filters guidelines to active source languages and falls back when empty", () => {
@@ -34,19 +36,39 @@ test("prompt guideline replacement filters guidelines to active source languages
   const config = getDefaultConfig(projectBase);
   const replacements = buildPromptReplacementPaths(projectBase, projectBase, config);
   const guidelinesFiles = replacements["%%GUIDELINES_FILES%%"] ?? "";
-  // Active TS repo includes RFC2119 + TypeScript guideline and omits unused Rust guideline (REQ-967).
+  // Active TS repo includes RFC2119 + TypeScript guideline and omits unused Rust and lowRISC guidelines (REQ-967).
   assert.match(guidelinesFiles, /RFC2119\.md/);
   assert.match(guidelinesFiles, /Google_TypeScript_Style_Guide\.md/);
   assert.doesNotMatch(guidelinesFiles, /Google_Rust_Style_Guide\.md/);
+  assert.doesNotMatch(guidelinesFiles, /lowRISC_Verilog_Coding_Style_Guide\.md/);
+  assert.doesNotMatch(guidelinesFiles, /lowRISC_SystemVerilog_DV_Coding_Style_Guide\.md/);
 
-  // Empty repo falls back to enabled language guidelines including Rust (TST-308 / TST-325).
+  // Empty repo falls back to enabled language guidelines including Rust and lowRISC guides (TST-308 / TST-325).
   const emptyRepo = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-empty-guidelines-"));
+  const verilogRepo = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-verilog-guidelines-"));
+  const svRepo = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-sv-guidelines-"));
   try {
     const emptyConfig = getDefaultConfig(emptyRepo);
     const emptyReplacements = buildPromptReplacementPaths(emptyRepo, emptyRepo, emptyConfig);
     assert.match(emptyReplacements["%%GUIDELINES_FILES%%"] ?? "", /Google_Rust_Style_Guide\.md/);
+    assert.match(emptyReplacements["%%GUIDELINES_FILES%%"] ?? "", /lowRISC_Verilog_Coding_Style_Guide\.md/);
+    assert.match(emptyReplacements["%%GUIDELINES_FILES%%"] ?? "", /lowRISC_SystemVerilog_DV_Coding_Style_Guide\.md/);
+
+    fs.mkdirSync(path.join(verilogRepo, "src"), { recursive: true });
+    fs.writeFileSync(path.join(verilogRepo, "src", "top.vh"), "`define WIDTH 8\n", "utf8");
+    const verilogGuidelines = buildPromptReplacementPaths(verilogRepo, verilogRepo, getDefaultConfig(verilogRepo))["%%GUIDELINES_FILES%%"] ?? "";
+    assert.match(verilogGuidelines, /lowRISC_Verilog_Coding_Style_Guide\.md/);
+    assert.doesNotMatch(verilogGuidelines, /lowRISC_SystemVerilog_DV_Coding_Style_Guide\.md/);
+
+    fs.mkdirSync(path.join(svRepo, "src"), { recursive: true });
+    fs.writeFileSync(path.join(svRepo, "src", "pkg.svh"), "parameter int Width = 8;\n", "utf8");
+    const svGuidelines = buildPromptReplacementPaths(svRepo, svRepo, getDefaultConfig(svRepo))["%%GUIDELINES_FILES%%"] ?? "";
+    assert.match(svGuidelines, /lowRISC_Verilog_Coding_Style_Guide\.md/);
+    assert.match(svGuidelines, /lowRISC_SystemVerilog_DV_Coding_Style_Guide\.md/);
   } finally {
     fs.rmSync(emptyRepo, { recursive: true, force: true });
+    fs.rmSync(verilogRepo, { recursive: true, force: true });
+    fs.rmSync(svRepo, { recursive: true, force: true });
   }
 });
 

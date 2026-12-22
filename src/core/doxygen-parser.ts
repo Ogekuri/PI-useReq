@@ -178,12 +178,16 @@ export function stripCommentDelimiters(text: string): string {
   const cleanedLines: string[] = [];
   for (const line of text.split("\n")) {
     let stripped = line.trim();
-    if (["/**", "/*", "*/", '"""', "'''", "/*!", "///", "//!"].includes(stripped)) {
+    if (["/**", "/**<", "/*", "*/", '"""', "'''", "/*!", "/*!<", "///", "///<", "//!", "//!<"].includes(stripped)) {
       continue;
     }
-    stripped = stripped.replace(/^[/*#]+\s*/, "");
+    const isPostfixBlockComment = /^\/\*+!?<\s*/.test(stripped);
+    stripped = stripped.replace(/^\/\*+!?<?\s*/, "");
+    if (isPostfixBlockComment) {
+      stripped = stripped.replace(/\s*\*\/$/, "");
+    }
+    stripped = stripped.replace(/^\/\/[/!]?<?\s*/, "");
     stripped = stripped.replace(/^\*\s*/, "");
-    stripped = stripped.replace(/^\/\/\/?!?\s*/, "");
     stripped = stripped.replace(/^#+\s*/, "");
     if (stripped) {
       cleanedLines.push(stripped);

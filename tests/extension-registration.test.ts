@@ -9678,7 +9678,7 @@ test("default configuration applies the documented static-check, debug, notify, 
   saveFixtureConfigs(cwd, config);
 
   assert.equal(config.AUTO_GIT_COMMIT, "enable");
-  assert.deepEqual(Object.keys(config["static-check"]).length, 20);
+  assert.deepEqual(Object.keys(config["static-check"]).length, 22);
   assert.deepEqual(config["static-check"].C, createStaticCheckLanguageConfig([
     {
       module: "Command",
@@ -11270,7 +11270,7 @@ test("session_start loads the active runtime sound from persisted boot config", 
 
 test("static-check exposes the supported programming languages", () => {
   const supported = getSupportedStaticCheckLanguageSupport();
-  assert.equal(supported.length, 20);
+  assert.equal(supported.length, 22);
   assert.deepEqual(supported.find((entry) => entry.language === "Python"), { language: "Python", extensions: [".py"] });
   assert.deepEqual(supported.find((entry) => entry.language === "JavaScript"), {
     language: "JavaScript",
@@ -11304,7 +11304,7 @@ test("configuration menu omits removed static-check raw-spec and reference actio
     "Reset static code checker",
   ]);
   assert.deepEqual(
-    staticCheckItems.slice(4, 24),
+    staticCheckItems.slice(4, 26),
     getSupportedStaticCheckLanguageSupport().map((entry) => entry.language),
   );
   assert.deepEqual(staticCheckItems.slice(-1), ["Reset defaults"]);

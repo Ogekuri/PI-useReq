@@ -77,6 +77,8 @@ export const SUPPORTED_EXTENSIONS = new Set([
   ".exs",
   ".bash",
   ".zsh",
+  ".vh",
+  ".svh",
 ]);
 
 /**

@@ -1,0 +1,5 @@
+{
+  "code": 1,
+  "stdout": "# Static-Check(Command[false]): false <ROOT>/tests/fixtures/fixture_verilog.v\nResult: ERROR\n\n",
+  "stderr": ""
+}

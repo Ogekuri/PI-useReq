@@ -46,6 +46,10 @@ const EXT_LANG_MAP: Record<string, string> = {
   ".ex": "elixir",
   ".exs": "elixir",
   ".cs": "csharp",
+  ".v": "verilog",
+  ".vh": "verilog",
+  ".sv": "systemverilog",
+  ".svh": "systemverilog",
 };
 
 /**

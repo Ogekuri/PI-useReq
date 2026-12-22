@@ -105,6 +105,17 @@ const C_LIKE_COMMENT_EXTENSIONS = new Set([
   ".css",
   ".scss",
   ".less",
+  ".v",
+  ".vh",
+  ".sv",
+  ".svh",
+]);
+
+const HDL_EXTENSIONS = new Set([
+  ".v",
+  ".vh",
+  ".sv",
+  ".svh",
 ]);
 
 const JS_TS_EXTENSIONS = new Set([
@@ -367,6 +378,7 @@ function extractCLikeCommentSpans(content: string, ext: string, filePath: string
   const isGo = ext === ".go";
   const isRust = ext === ".rs";
   const isCSharp = ext === ".cs";
+  const isHdl = HDL_EXTENSIONS.has(ext);
   const len = content.length;
   let i = 0;
   let lastTokenKind = "start";
@@ -541,8 +553,12 @@ function extractCLikeCommentSpans(content: string, ext: string, filePath: string
       continue;
     }
 
-    // Single-quoted string/char literal `'...'` (guard Rust lifetimes like `'a`)
+    // Single-quoted string/char literal `'...'` (guard Rust lifetimes like `'a` and HDL apostrophe literals like `8'hFF` / `'0`)
     if (ch === "'") {
+      if (isHdl) {
+        i += 1;
+        continue;
+      }
       if (isRust) {
         const charLiteralMatch = content.slice(i, i + 12).match(/^'(?:\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.)|[^'\\])'/);
         if (charLiteralMatch) {

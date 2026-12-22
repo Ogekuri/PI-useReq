@@ -376,7 +376,9 @@ function getIsolatedFailingStaticCheckConfig(): UseReqConfig["static-check"] {
     Scala: createStaticCheckLanguageConfig([], "disable"),
     Shell: createStaticCheckLanguageConfig([], "disable"),
     Swift: createStaticCheckLanguageConfig([], "disable"),
+    SystemVerilog: createStaticCheckLanguageConfig([], "disable"),
     TypeScript: createStaticCheckLanguageConfig([], "disable"),
+    Verilog: createStaticCheckLanguageConfig([], "disable"),
     Zig: createStaticCheckLanguageConfig([], "disable"),
   };
 }

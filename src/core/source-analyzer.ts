@@ -542,6 +542,45 @@ export function buildLanguageSpecs(): Record<string, LanguageSpec> {
   };
   specs.cs = specs.csharp;
 
+  specs.verilog = {
+    name: "Verilog",
+    singleComment: "//",
+    multiCommentStart: "/*",
+    multiCommentEnd: "*/",
+    stringDelimiters: ['"'],
+    patterns: [
+      [ElementType.MODULE, re(String.raw`^(\s*(?:macromodule|module)\s+(\w+))`)],
+      [ElementType.FUNCTION, re(String.raw`^(\s*(?:(?:static|automatic)\s+)*(?:function|task)\s+(?:(?:static|automatic|integer|real|realtime|time|reg|signed|unsigned)\s+)*(?:\[[^\]]*\]\s*)*(\w+)\s*[;(])`)],
+      [ElementType.CONSTANT, re(String.raw`^(\s*(?:parameter|localparam)\s+(?:(?:signed|integer|real|realtime|time|reg|wire)\s+)?(?:\[[^\]]*\]\s*)?(\w+)\s*=)`)],
+      [ElementType.MACRO, re(String.raw`^(\s*` + "`" + String.raw`define\s+(\w+))`)],
+      [ElementType.IMPORT, re(String.raw`^(\s*` + "`" + String.raw`include\s+(.+))`)],
+      [ElementType.SIGNAL, re(String.raw`^(\s*(?:input|output|inout)\s+(?:(?:wire|reg|signed)\s+)*(?:\[[^\]]*\]\s*)*(\w+)(?:\s*[,;)=]|\s*$|\s*\/[/*]))`)],
+    ],
+  };
+
+  specs.systemverilog = {
+    name: "SystemVerilog",
+    singleComment: "//",
+    multiCommentStart: "/*",
+    multiCommentEnd: "*/",
+    stringDelimiters: ['"'],
+    patterns: [
+      [ElementType.MODULE, re(String.raw`^(\s*(?:macromodule|module)\s+(?:(?:automatic|static)\s+)?(\w+))`)],
+      [ElementType.INTERFACE, re(String.raw`^(\s*interface\s+(?:(?:automatic|static)\s+)?(\w+))`)],
+      [ElementType.NAMESPACE, re(String.raw`^(\s*package\s+(?:(?:automatic|static)\s+)?(\w+))`)],
+      [ElementType.CLASS, re(String.raw`^(\s*(?:virtual\s+)?class\s+(?:(?:automatic|static)\s+)?(\w+))`)],
+      [ElementType.FUNCTION, re(String.raw`^(\s*(?:(?:virtual|static|automatic|local|protected)\s+)*(?:function|task)\s+(?:(?:static|automatic|void|int|integer|bit|logic|reg|byte|shortint|longint|real|realtime|time|string|signed|unsigned|\w+::\w+|\w+_t)\s+)*(?:\[[^\]]*\]\s*)*(\w+)\s*[;(])`)],
+      [ElementType.STRUCT, re(String.raw`^(\s*typedef\s+struct\b(?:.*\}\s*(\w+)\s*;|\s*(?:packed|unpacked)?\b))`)],
+      [ElementType.ENUM, re(String.raw`^(\s*typedef\s+enum\b(?:.*\}\s*(\w+)\s*;|\s*[^{;]*\{))`)],
+      [ElementType.TYPEDEF, re(String.raw`^(\s*typedef\s+(?!struct\b|enum\b|class\b).+?\b(\w+)\s*;)`)],
+      [ElementType.CONSTANT, re(String.raw`^(\s*(?:parameter|localparam)\s+(?:(?:type|int|integer|real|realtime|time|bit|logic|reg|wire|byte|shortint|longint|string|signed|unsigned|\w+::\w+|\w+_t)\s+)*(?:\[[^\]]*\]\s*)*(\w+)\s*=)`)],
+      [ElementType.MACRO, re(String.raw`^(\s*` + "`" + String.raw`define\s+(\w+))`)],
+      [ElementType.IMPORT, re(String.raw`^(\s*(?:` + "`" + String.raw`include\s+|import\s+)([^;]+))`)],
+      [ElementType.PROPERTY, re(String.raw`^(\s*(?:property\s+(\w+)|(\w+)\s*:\s*(?:assert|assume|cover)\s+property\b|(?:assert|assume|cover)\s+property\b))`)],
+      [ElementType.SIGNAL, re(String.raw`^(\s*(?:input|output|inout)\s+(?:(?:wire|reg|logic|var|signed|unsigned)\s+)*(?:\w+::\w+\s+|\w+_t\s+)?(?:\[[^\]]*\]\s*)*(\w+)(?:\s*[,;)=]|\s*$|\s*\/[/*]))`)],
+    ],
+  };
+
   specs.js = specs.javascript;
   specs.ts = specs.typescript;
   specs.rs = specs.rust;
@@ -556,6 +595,10 @@ export function buildLanguageSpecs(): Record<string, LanguageSpec> {
   specs.ex = specs.elixir;
   specs.exs = specs.elixir;
   specs.pl = specs.perl;
+  specs.v = specs.verilog;
+  specs.vh = specs.verilog;
+  specs.sv = specs.systemverilog;
+  specs.svh = specs.systemverilog;
 
   return specs;
 }
@@ -640,13 +683,27 @@ export class SourceAnalyzer {
             afterStart.includes(spec.multiCommentEnd) &&
             spec.multiCommentStart !== spec.multiCommentEnd
           ) {
-            elements.push(new SourceElement({
-              elementType: ElementType.COMMENT_MULTI,
-              lineStart: lineNum,
-              lineEnd: lineNum,
-              extract: stripped,
-            }));
-            return;
+            const beforeComment = stripped.slice(0, startIndex).trim();
+            const isHdl = ["verilog", "v", "vh", "systemverilog", "sv", "svh"].includes(normalizedLanguage);
+            if (isHdl && beforeComment) {
+              const closeOffset = afterStart.indexOf(spec.multiCommentEnd);
+              const endIndex = startIndex + spec.multiCommentStart.length + closeOffset + spec.multiCommentEnd.length;
+              elements.push(new SourceElement({
+                elementType: ElementType.COMMENT_MULTI,
+                lineStart: lineNum,
+                lineEnd: lineNum,
+                extract: stripped.slice(startIndex, endIndex),
+                name: "inline",
+              }));
+            } else {
+              elements.push(new SourceElement({
+                elementType: ElementType.COMMENT_MULTI,
+                lineStart: lineNum,
+                lineEnd: lineNum,
+                extract: stripped,
+              }));
+              return;
+            }
           }
           if (["\"\"\"", "'''"] .includes(spec.multiCommentStart)) {
             if (afterStart.includes(spec.multiCommentStart)) {
@@ -659,10 +716,12 @@ export class SourceAnalyzer {
               return;
             }
           }
-          inMultilineComment = true;
-          multilineCommentStartLine = lineNum;
-          multilineCommentLines = [stripped];
-          return;
+          if (!(["verilog", "v", "vh", "systemverilog", "sv", "svh"].includes(normalizedLanguage) && stripped.slice(0, startIndex).trim() && spec.multiCommentEnd && afterStart.includes(spec.multiCommentEnd))) {
+            inMultilineComment = true;
+            multilineCommentStartLine = lineNum;
+            multilineCommentLines = [stripped];
+            return;
+          }
         }
       }
 
@@ -695,7 +754,11 @@ export class SourceAnalyzer {
       for (const [elementType, pattern] of spec.patterns) {
         const match = pattern.exec(stripped);
         if (!match) continue;
-        const name = match.length >= 3 && match[2] ? match[2] : (match[1] || undefined);
+        const isHdl = ["verilog", "v", "vh", "systemverilog", "sv", "svh"].includes(normalizedLanguage);
+        let name = match.length >= 3 && match[2] ? match[2] : (match.length >= 4 && match[3] ? match[3] : (match[1] || undefined));
+        if (isHdl && elementType === ElementType.PROPERTY && !match[2] && !match[3]) {
+          name = "property";
+        }
         const singleLineTypes = new Set([
           ElementType.IMPORT,
           ElementType.CONSTANT,
@@ -705,10 +768,24 @@ export class SourceAnalyzer {
           ElementType.TYPE_ALIAS,
           ElementType.TYPEDEF,
           ElementType.PROPERTY,
+          ElementType.SIGNAL,
         ]);
-        let blockEnd = singleLineTypes.has(elementType)
+        const isHdlPropertyBlock = isHdl && elementType === ElementType.PROPERTY && /^\s*property\b/.test(stripped);
+        let blockEnd = singleLineTypes.has(elementType) && !isHdlPropertyBlock
           ? lineNum
           : this.findBlockEnd(lines, index, normalizedLanguage, stripped);
+        if (
+          isHdl
+          && (elementType === ElementType.STRUCT || elementType === ElementType.ENUM)
+          && blockEnd > lineNum
+          && !match[2]
+        ) {
+          const closingLine = lines[blockEnd - 1] ?? "";
+          const typedefNameMatch = /\}\s*(\w+)\s*;/.exec(closingLine);
+          if (typedefNameMatch?.[1]) {
+            name = typedefNameMatch[1];
+          }
+        }
         let extractText: string;
         if (
           elementType === ElementType.IMPORT
@@ -800,6 +877,13 @@ export class SourceAnalyzer {
         if (candidateType !== element.elementType) continue;
         const match = pattern.exec(firstLine);
         if (!match) continue;
+        if (
+          ["verilog", "v", "vh", "systemverilog", "sv", "svh"].includes(language)
+          && (element.elementType === ElementType.STRUCT || element.elementType === ElementType.ENUM)
+          && !match.slice(2).some((value) => value?.trim())
+        ) {
+          break;
+        }
         for (let i = match.length - 1; i >= 1; i -= 1) {
           const value = match[i];
           if (value?.trim()) {
@@ -1036,6 +1120,7 @@ export class SourceAnalyzer {
       ElementType.TYPE_ALIAS,
       ElementType.TYPEDEF,
       ElementType.PROPERTY,
+      ElementType.SIGNAL,
       ElementType.COMMENT_SINGLE,
       ElementType.COMMENT_MULTI,
     ]);
@@ -1346,6 +1431,13 @@ export class SourceAnalyzer {
       return this.scanBraceBlockEnd(lines, startIndex, this.specs[language], ["javascript", "js", "typescript", "ts"].includes(language), ["rust", "rs", "scala"].includes(language));
     }
 
+    if (["verilog", "v", "vh", "systemverilog", "sv", "svh"].includes(language)) {
+      if (/\b(?:struct|enum)\b/.test(firstLine) && !/\b(?:module|interface|package|class|function|task|program|checker|property|sequence|covergroup|generate|primitive|config)\b/.test(firstLine)) {
+        return this.scanBraceBlockEnd(lines, startIndex, this.specs[language], false, true);
+      }
+      return this.scanHdlBlockEnd(lines, startIndex, this.specs[language]);
+    }
+
     if (["ruby", "rb", "elixir", "ex", "exs", "lua"].includes(language)) {
       const indent = firstLine.length - firstLine.trimStart().length;
       let end = startIndex + 1;
@@ -1376,6 +1468,128 @@ export class SourceAnalyzer {
     }
 
     return startIndex + 1;
+  }
+
+  /**
+   * @brief Computes the inclusive end line of one Verilog/SystemVerilog keyword-pair block.
+   * @details Tracks nested HDL block keyword pairs (`module`/`endmodule`, `interface`/`endinterface`, `package`/`endpackage`, `class`/`endclass`, `function`/`endfunction`, `task`/`endtask`, `program`/`endprogram`, `checker`/`endchecker`, `property`/`endproperty`, `sequence`/`endsequence`, `covergroup`/`endgroup`, `generate`/`endgenerate`, `primitive`/`endprimitive`, `config`/`endconfig`) while ignoring comments and double-quoted strings and never treating apostrophes as string delimiters. Forward declarations (`extern`, `pure`, `import`, `export`, `typedef`) and assertion keywords (`assert`, `assume`, `cover`, `expect`, `restrict`) do not push nesting depth. Runtime is O(k * m) where k is scanned lines and m is mean line length.
+   * @param[in] lines {string[]} Full file lines normalized to physical line count.
+   * @param[in] startIndex {number} Zero-based starting line index.
+   * @param[in] spec {LanguageSpec | undefined} Active HDL language spec.
+   * @return {number} One-based inclusive end line.
+   * @satisfies REQ-012, REQ-013, REQ-965
+   */
+  private scanHdlBlockEnd(lines: string[], startIndex: number, spec: LanguageSpec | undefined): number {
+    if (!spec) return startIndex + 1;
+    const openKeywords = new Set([
+      "module",
+      "macromodule",
+      "interface",
+      "package",
+      "class",
+      "function",
+      "task",
+      "program",
+      "checker",
+      "property",
+      "sequence",
+      "covergroup",
+      "generate",
+      "primitive",
+      "config",
+    ]);
+    const closeKeywords = new Set([
+      "endmodule",
+      "endinterface",
+      "endpackage",
+      "endclass",
+      "endfunction",
+      "endtask",
+      "endprogram",
+      "endchecker",
+      "endproperty",
+      "endsequence",
+      "endgroup",
+      "endgenerate",
+      "endprimitive",
+      "endconfig",
+    ]);
+    const nonOpeningPrefixes = new Set(["extern", "pure", "typedef", "import", "export", "assert", "assume", "cover", "expect", "restrict", "context"]);
+    const modifierKeywords = new Set(["virtual", "static", "automatic", "local", "protected", "rand"]);
+    let depth = 0;
+    let foundOpen = false;
+    let inBlockComment = false;
+    let inString = false;
+
+    for (let index = startIndex; index < lines.length; index += 1) {
+      const line = lines[index] ?? "";
+      let codeOnly = "";
+      for (let pos = 0; pos < line.length; pos += 1) {
+        const ch = line[pos]!;
+        const next = pos + 1 < line.length ? line[pos + 1]! : "";
+        if (inBlockComment) {
+          if (ch === "*" && next === "/") {
+            inBlockComment = false;
+            pos += 1;
+          }
+          continue;
+        }
+        if (inString) {
+          if (ch === "\\") {
+            pos += 1;
+            continue;
+          }
+          if (ch === '"') {
+            inString = false;
+          }
+          continue;
+        }
+        if (ch === "/" && next === "/") {
+          break;
+        }
+        if (ch === "/" && next === "*") {
+          inBlockComment = true;
+          pos += 1;
+          continue;
+        }
+        if (ch === '"') {
+          inString = true;
+          codeOnly += " ";
+          continue;
+        }
+        codeOnly += ch;
+      }
+
+      const tokens = codeOnly.match(/\b[A-Za-z_]\w*\b/g) ?? [];
+      for (let t = 0; t < tokens.length; t += 1) {
+        const token = tokens[t]!;
+        if (openKeywords.has(token)) {
+          let back = t - 1;
+          while (back >= 0 && modifierKeywords.has(tokens[back]!)) {
+            back -= 1;
+          }
+          if (back >= 0 && nonOpeningPrefixes.has(tokens[back]!)) {
+            continue;
+          }
+          if (token === "module" && back >= 0 && tokens[back] === "end") {
+            continue;
+          }
+          depth += 1;
+          foundOpen = true;
+        } else if (closeKeywords.has(token)) {
+          if (foundOpen) {
+            depth -= 1;
+            if (depth <= 0) {
+              return index + 1;
+            }
+          }
+        }
+      }
+      if (!foundOpen && index === startIndex) {
+        return startIndex + 1;
+      }
+    }
+    return lines.length;
   }
 
   /**
@@ -1954,11 +2168,11 @@ function extractCompactImportTarget(importLine: string): string {
   if (fromMatch?.[1]) {
     return fromMatch[1];
   }
-  const bareMatch = importLine.match(/^\s*import\s+["']([^"']+)["']/);
+  const bareMatch = importLine.match(/^\s*(?:import|`include)\s+["']([^"']+)["']/);
   if (bareMatch?.[1]) {
     return bareMatch[1];
   }
-  const trimmed = importLine.replace(/^\s*(?:import|from|use|include|#include|require)\s+/i, "").replace(/;$/, "").trim();
+  const trimmed = importLine.replace(/^\s*(?:import|from|use|include|#include|`include|require)\s+/i, "").replace(/;$/, "").trim();
   return trimmed.length > 60 ? `${trimmed.slice(0, 57)}...` : trimmed;
 }
 

@@ -1,0 +1,5 @@
+{
+  "code": 0,
+  "stdout": "  📄 fixture_systemverilog.sv: 745 tokens, 2,614 chars\n\n📊 Pack Summary:\n────────────────\n  Total Files: 1 files\n Total Tokens: 745 tokens\n  Total Chars: 2,614 chars\n",
+  "stderr": ""
+}

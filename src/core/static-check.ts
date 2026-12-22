@@ -44,6 +44,10 @@ export const STATIC_CHECK_LANG_CANONICAL: Record<string, string> = {
   haskell: "Haskell",
   zig: "Zig",
   elixir: "Elixir",
+  verilog: "Verilog",
+  v: "Verilog",
+  systemverilog: "SystemVerilog",
+  sv: "SystemVerilog",
 };
 
 /**
@@ -72,6 +76,8 @@ export const STATIC_CHECK_EXT_TO_LANG: Record<string, string> = {
   ".hs": "Haskell",
   ".zig": "Zig",
   ".ex": "Elixir",
+  ".v": "Verilog",
+  ".sv": "SystemVerilog",
 };
 
 /**

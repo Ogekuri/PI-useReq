@@ -22,7 +22,7 @@ import { initFixtureRepo, writeExecutableScript } from "./helpers.js";
 
 /**
  * @brief Lists every canonical static-check language with its activation fixture extension.
- * @details Covers all twenty canonical static-check languages so every language row of the fixture triggers configured checker activation; the extension set matches `STATIC_CHECK_EXT_TO_LANG` one-to-one. Access complexity is O(1).
+ * @details Covers all twenty-two canonical static-check languages so every language row of the fixture triggers configured checker activation; the extension set matches `STATIC_CHECK_EXT_TO_LANG` one-to-one. Access complexity is O(1).
  * @satisfies TST-297
  */
 const ACTIVATION_LANGUAGES: ReadonlyArray<{ language: string; extension: string }> = [
@@ -46,16 +46,18 @@ const ACTIVATION_LANGUAGES: ReadonlyArray<{ language: string; extension: string 
   { language: "Haskell", extension: "hs" },
   { language: "Zig", extension: "zig" },
   { language: "Elixir", extension: "ex" },
+  { language: "Verilog", extension: "v" },
+  { language: "SystemVerilog", extension: "sv" },
 ];
 
 /** @brief Total configured checker entries: two per language plus the Rust crate-scan and TypeScript config-scan entries. */
-const EXPECTED_CONFIGURED_CHECKERS = 42;
+const EXPECTED_CONFIGURED_CHECKERS = 46;
 
-/** @brief Total executed external commands in the project scenario: 40 per-file, 20 scan-by-dir, 1 scan-by-crate, 1 scan-by-config. */
-const EXPECTED_PROJECT_INVOCATIONS = 62;
+/** @brief Total executed external commands in the project scenario: 44 per-file, 22 scan-by-dir, 1 scan-by-crate, 1 scan-by-config. */
+const EXPECTED_PROJECT_INVOCATIONS = 68;
 
 /** @brief Total executed external commands in the explicit-file scenario: one invocation per configured entry per targeted file language. */
-const EXPECTED_FILES_INVOCATIONS = 42;
+const EXPECTED_FILES_INVOCATIONS = 46;
 
 /** @brief Invocation-record label of the Rust crate-scan checker. */
 const CRATE_LABEL = "Rust/cargo";

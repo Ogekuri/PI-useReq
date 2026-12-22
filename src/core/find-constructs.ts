@@ -34,6 +34,8 @@ export const LANGUAGE_TAGS: Record<string, Set<string>> = {
   zig: new Set(["FUNCTION", "STRUCT", "ENUM", "UNION", "CONSTANT", "VARIABLE", "IMPORT"]),
   elixir: new Set(["MODULE", "FUNCTION", "PROTOCOL", "IMPL", "STRUCT", "IMPORT"]),
   csharp: new Set(["CLASS", "INTERFACE", "STRUCT", "ENUM", "NAMESPACE", "FUNCTION", "PROPERTY", "IMPORT", "DECORATOR", "CONSTANT"]),
+  verilog: new Set(["MODULE", "FUNCTION", "CONSTANT", "MACRO", "IMPORT", "SIGNAL"]),
+  systemverilog: new Set(["MODULE", "INTERFACE", "NAMESPACE", "CLASS", "FUNCTION", "CONSTANT", "TYPEDEF", "STRUCT", "ENUM", "MACRO", "IMPORT", "PROPERTY", "SIGNAL"]),
 };
 
 /**

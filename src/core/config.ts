@@ -849,6 +849,8 @@ const GUIDELINE_FILE_LANGUAGES: Record<string, readonly string[]> = {
   "Google_Python_Style_Guide.md": ["Python"],
   "Google_Rust_Style_Guide.md": ["Rust"],
   "Google_TypeScript_Style_Guide.md": ["TypeScript", "JavaScript"],
+  "lowRISC_Verilog_Coding_Style_Guide.md": ["Verilog", "SystemVerilog"],
+  "lowRISC_SystemVerilog_DV_Coding_Style_Guide.md": ["SystemVerilog"],
 };
 
 const SOURCE_EXT_TO_GUIDELINE_LANGUAGE: Record<string, string> = {
@@ -869,6 +871,10 @@ const SOURCE_EXT_TO_GUIDELINE_LANGUAGE: Record<string, string> = {
   ".jsx": "JavaScript",
   ".mjs": "JavaScript",
   ".cjs": "JavaScript",
+  ".v": "Verilog",
+  ".vh": "Verilog",
+  ".sv": "SystemVerilog",
+  ".svh": "SystemVerilog",
 };
 
 /**
