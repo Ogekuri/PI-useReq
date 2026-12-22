@@ -1,8 +1,16 @@
 # Changelog
 
-## [0.113.2](https://github.com/Ogekuri/PI-useReq/compare/v0.113.0..v0.113.2) - 2026-12-21
+## [0.114.0](https://github.com/Ogekuri/PI-useReq/compare/v0.113.0..v0.114.0) - 2026-12-22
 ### 🐛  Bug Fixes
 - Bind retained actions to original base session [useReq] *(req-continue)*
+
+### 🚜  Changes
+- add Verilog/SV analyzer, guidelines, and lint support [useReq] *(VERILOG)*
+- Bump min pi CLI version to 1.11.0 [useReq] *(pi-host-version)*
+- Update bundled read-only PI cli source code and docs from v1.10.0 to v1.11.0 [useReq] *(pi-cli-src-docs-update)*
+
+### 📚  Documentation
+- Bump pi CLI version to 1.11.0 and note @ autocomplete [useReq] *(readme)*
 
 ## [0.113.0](https://github.com/Ogekuri/PI-useReq/compare/v0.112.0..v0.113.0) - 2026-12-21
 ### ⛰️  Features
@@ -2301,7 +2309,7 @@
 - \[0.111.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.111.0
 - \[0.112.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.112.0
 - \[0.113.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.113.0
-- \[0.113.2\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.113.2
+- \[0.114.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.114.0
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2414,4 +2422,4 @@
 [0.111.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.110.0..v0.111.0
 [0.112.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.112.0
 [0.113.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.112.0..v0.113.0
-[0.113.2]: https://github.com/Ogekuri/PI-useReq/compare/v0.113.0..v0.113.2
+[0.114.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.113.0..v0.114.0
