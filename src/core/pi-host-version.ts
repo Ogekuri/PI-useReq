@@ -6,10 +6,10 @@
 
 /**
  * @brief Declares the minimum pi CLI host version supported by the extension.
- * @details Versions below this value keep the extension enabled while `session_start` surfaces one compatibility warning; versions at or above this value are fully supported without warning. Compare with `comparePiHostVersions(...)` using numeric triple semantics. The value tracks the bundled read-only `pi.dev-src/` release v1.11.0, whose key additive and behavioral changes include `ToolDefinition.directCallError`, `ProviderConfig.getDefaultModelId`, `ModelRuntime.dispose()`, and `AutocompleteItem.trigger "@"`, with unchanged `sendMessage(...)`/`sendUserMessage(...)`/`switchSession(...)`/`appendEntry(...)` contracts.
+ * @details Versions below this value keep the extension enabled while `session_start` surfaces one compatibility warning; versions at or above this value are fully supported without warning. Compare with `comparePiHostVersions(...)` using numeric triple semantics. The value tracks the bundled read-only `pi.dev-src/` release v1.12.0, whose changes stay outside the extension-facing surface: the `@earendil-works/pi-ai/providers/preferred` subpath export replacing `coding-agent/src/core/preferred-providers.ts`, the optional `AuthEvent.device_code.verificationUriComplete` login field, corrected `bash` tool timeout accounting counted from `spawn()` return, and the `semver` 7.8.6 ReDoS fix, with unchanged `sendMessage(...)`/`sendUserMessage(...)`/`switchSession(...)`/`appendEntry(...)` contracts.
  * @satisfies REQ-457, REQ-458
  */
-export const MINIMUM_SUPPORTED_PI_HOST_VERSION = "1.11.0";
+export const MINIMUM_SUPPORTED_PI_HOST_VERSION = "1.12.0";
 
 /**
  * @brief Describes the process-scoped pi CLI host version probe state.

@@ -38,37 +38,37 @@ async function withProbeState(state: PiHostVersionProbeState, fn: () => Promise<
 }
 
 /**
- * @brief Verifies MINIMUM_SUPPORTED_PI_HOST_VERSION tracks v1.11.0 with expected semantic ordering.
- * @details Asserts the exported minimum version literal equals `1.11.0` and checks numeric triple comparisons below, at, and above that boundary. Runtime is O(1). No external state is mutated.
+ * @brief Verifies MINIMUM_SUPPORTED_PI_HOST_VERSION tracks v1.12.0 with expected semantic ordering.
+ * @details Asserts the exported minimum version literal equals `1.12.0` and checks numeric triple comparisons below, at, and above that boundary. Runtime is O(1). No external state is mutated.
  * @return {void} No return value.
  * @satisfies REQ-457
  */
-test("MINIMUM_SUPPORTED_PI_HOST_VERSION equals 1.11.0 with expected version ordering", () => {
+test("MINIMUM_SUPPORTED_PI_HOST_VERSION equals 1.12.0 with expected version ordering", () => {
   // Arrange
-  const expectedMinimum = "1.11.0";
+  const expectedMinimum = "1.12.0";
 
   // Act & Assert
   assert.equal(MINIMUM_SUPPORTED_PI_HOST_VERSION, expectedMinimum);
-  assert.equal(comparePiHostVersions("1.10.0", MINIMUM_SUPPORTED_PI_HOST_VERSION), -1);
-  assert.equal(comparePiHostVersions("1.10.9", MINIMUM_SUPPORTED_PI_HOST_VERSION), -1);
-  assert.equal(comparePiHostVersions("1.11.0", MINIMUM_SUPPORTED_PI_HOST_VERSION), 0);
-  assert.equal(comparePiHostVersions("1.11.1", MINIMUM_SUPPORTED_PI_HOST_VERSION), 1);
-  assert.equal(comparePiHostVersions("1.12.0", MINIMUM_SUPPORTED_PI_HOST_VERSION), 1);
+  assert.equal(comparePiHostVersions("1.11.0", MINIMUM_SUPPORTED_PI_HOST_VERSION), -1);
+  assert.equal(comparePiHostVersions("1.11.9", MINIMUM_SUPPORTED_PI_HOST_VERSION), -1);
+  assert.equal(comparePiHostVersions("1.12.0", MINIMUM_SUPPORTED_PI_HOST_VERSION), 0);
+  assert.equal(comparePiHostVersions("1.12.1", MINIMUM_SUPPORTED_PI_HOST_VERSION), 1);
+  assert.equal(comparePiHostVersions("1.13.0", MINIMUM_SUPPORTED_PI_HOST_VERSION), 1);
 });
 
 /**
- * @brief Verifies session_start warns once for a resolvable pi CLI host version below 1.11.0.
- * @details Seeds the probe store with resolved version `1.10.0`, verifies the first `consumePiHostVersionWarningForSessionStart()` returns the deterministic warning naming `1.11.0` and `1.10.0`, and verifies a repeat call returns `undefined`. Runtime is O(1). Store mutation is isolated and restored.
+ * @brief Verifies session_start warns once for a resolvable pi CLI host version below 1.12.0.
+ * @details Seeds the probe store with resolved version `1.11.0`, verifies the first `consumePiHostVersionWarningForSessionStart()` returns the deterministic warning naming `1.12.0` and `1.11.0`, and verifies a repeat call returns `undefined`. Runtime is O(1). Store mutation is isolated and restored.
  * @return {Promise<void>} Resolves once assertions pass.
  * @satisfies REQ-457, REQ-458
  */
-test("consumePiHostVersionWarningForSessionStart warns once for version below 1.11.0", async () => {
+test("consumePiHostVersionWarningForSessionStart warns once for version below 1.12.0", async () => {
   // Arrange
   const seededState: PiHostVersionProbeState = {
     probeScheduled: true,
-    probePromise: Promise.resolve("1.10.0"),
+    probePromise: Promise.resolve("1.11.0"),
     resolved: true,
-    version: "1.10.0",
+    version: "1.11.0",
     warningDelivered: false,
   };
 
@@ -76,34 +76,34 @@ test("consumePiHostVersionWarningForSessionStart warns once for version below 1.
   await withProbeState(seededState, async () => {
     const first = await consumePiHostVersionWarningForSessionStart();
     const second = await consumePiHostVersionWarningForSessionStart();
-    assert.equal(first, buildPiHostVersionWarningMessage("1.10.0"));
+    assert.equal(first, buildPiHostVersionWarningMessage("1.11.0"));
+    assert.match(String(first), /v1\.12\.0/);
     assert.match(String(first), /v1\.11\.0/);
-    assert.match(String(first), /v1\.10\.0/);
     assert.equal(second, undefined);
   });
 });
 
 /**
- * @brief Verifies session_start suppresses warnings for supported (>=1.11.0) and unresolvable probes.
- * @details Checks that resolved versions `1.11.0` and `1.12.0` as well as an unresolvable probe (`resolved: false`) all return `undefined` without marking any warning as failed. Runtime is O(1). Store mutation is isolated and restored.
+ * @brief Verifies session_start suppresses warnings for supported (>=1.12.0) and unresolvable probes.
+ * @details Checks that resolved versions `1.12.0` and `1.13.0` as well as an unresolvable probe (`resolved: false`) all return `undefined` without marking any warning as failed. Runtime is O(1). Store mutation is isolated and restored.
  * @return {Promise<void>} Resolves once assertions pass.
  * @satisfies REQ-458
  */
-test("consumePiHostVersionWarningForSessionStart stays silent for >=1.11.0 and unresolvable probes", async () => {
+test("consumePiHostVersionWarningForSessionStart stays silent for >=1.12.0 and unresolvable probes", async () => {
   // Arrange
   const cases: PiHostVersionProbeState[] = [
-    {
-      probeScheduled: true,
-      probePromise: Promise.resolve("1.11.0"),
-      resolved: true,
-      version: "1.11.0",
-      warningDelivered: false,
-    },
     {
       probeScheduled: true,
       probePromise: Promise.resolve("1.12.0"),
       resolved: true,
       version: "1.12.0",
+      warningDelivered: false,
+    },
+    {
+      probeScheduled: true,
+      probePromise: Promise.resolve("1.13.0"),
+      resolved: true,
+      version: "1.13.0",
       warningDelivered: false,
     },
     {
@@ -124,14 +124,14 @@ test("consumePiHostVersionWarningForSessionStart stays silent for >=1.11.0 and u
 });
 
 /**
- * @brief Verifies package.json and package-lock.json root peerDependencies declare ^1.11.0.
- * @details Reads both manifests from the repository root and confirms `@earendil-works/pi-ai`, `@earendil-works/pi-coding-agent`, and `@earendil-works/pi-tui` all specify `^1.11.0`. Runtime is dominated by two file reads. No external state is mutated.
+ * @brief Verifies package.json and package-lock.json root peerDependencies declare ^1.12.0.
+ * @details Reads both manifests from the repository root and confirms `@earendil-works/pi-ai`, `@earendil-works/pi-coding-agent`, and `@earendil-works/pi-tui` all specify `^1.12.0`. Runtime is dominated by two file reads. No external state is mutated.
  * @return {void} No return value.
  * @satisfies REQ-460
  */
-test("package.json and package-lock.json declare ^1.11.0 pi peerDependencies", () => {
+test("package.json and package-lock.json declare ^1.12.0 pi peerDependencies", () => {
   // Arrange
-  const expectedRange = "^1.11.0";
+  const expectedRange = "^1.12.0";
   const expectedPackages = [
     "@earendil-works/pi-ai",
     "@earendil-works/pi-coding-agent",
