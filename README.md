@@ -25,7 +25,7 @@
 It turns a User Request into a living <em>Software Requirements Specification</em> (SRS), implements the corresponding
 source code, and keeps the project documentation (<code>WORKFLOW.md</code>, <code>REFERENCES.md</code>, <code>FLOWCHART.md</code>, <code>README.md</code>)
 in sync with the repository. All capabilities are exposed as slash commands and agent tools inside
-<a href="https://pi.dev"><strong>pi</strong></a> (<code>pi-coding-agent</code> 1.5.2+).
+<a href="https://pi.dev"><strong>pi</strong></a> (<code>pi-coding-agent</code> 1.12.0+).
 </p>
 
 <p align="center">
@@ -61,16 +61,16 @@ in sync with the repository. All capabilities are exposed as slash commands and 
 
 - **Node.js** - 24.0.0 or newer, per the `engines` constraint in `package.json`.
 - **pi CLI** (`pi.dev`) - the extension runs inside pi; requires `@earendil-works/pi-coding-agent` 1.12.0 or newer. A resolvable older host version surfaces one warning notification while the extension keeps working.
-- **Git repository** - every prompt-backed `req-*` slash command plus the non-agentic `/req-references` runs slash-command-owned git validation (`/req-print-result`, parameter-less `/req-continue`, and `/req-audit` do not; `/req-wtd` validates only repository discoverability): the project must be inside a git work tree, the tracked working tree must be clean, and `HEAD` must resolve (a detached `HEAD` is tolerated; a working branch is recommended because the branch name is embedded in generated worktree names).
+- **Git repository** - every prompt-backed `req-*` slash command plus the non-agentic `/req-references` and `/req-renumber` runs slash-command-owned git validation (`/req-print-result`, parameter-less `/req-continue`, and `/req-audit` do not; `/req-wtd` validates only repository discoverability): the project must be inside a git work tree, the tracked working tree must be clean, and `HEAD` must resolve (a detached `HEAD` is tolerated; a working branch is recommended because the branch name is embedded in generated worktree names).
 - **Requirements documentation** - the configured `docs-dir` (default `usereq/docs`) must contain the canonical documents required by the executed commands (`REQUIREMENTS.md`, `WORKFLOW.md`, `REFERENCES.md`); the command table below lists each command's requirement, and `/req-write`, `/req-create`, `/req-workflow`, and `/req-references` are the entry points that generate them.
-- **Static code checkers** - no checker is bundled or installed by pi-usereq: every configured checker must be installed on the system and reachable through `PATH`, for example from `~/.local/bin`, `~/.npm-global/bin`, or `~/bin` (see [Install](#install)). Unavailable checkers are skipped without failing the run. All 20 supported languages ship with default `Command` checkers (`C`, `C#`, `C++`, `Elixir`, `Go`, `Haskell`, `Java`, `JavaScript`, `Kotlin`, `Lua`, `Perl`, `PHP`, `Python`, `Ruby`, `Rust`, `Scala`, `Shell`, `Swift`, `TypeScript`, `Zig`).
+- **Static code checkers** - no checker is bundled or installed by pi-usereq: every configured checker must be installed on the system and reachable through `PATH`, for example from `~/.local/bin`, `~/.npm-global/bin`, or `~/bin` (see [Install](#install)). Unavailable checkers are skipped without failing the run. All 22 supported languages ship with default `Command` checkers (`C`, `C#`, `C++`, `Elixir`, `Go`, `Haskell`, `Java`, `JavaScript`, `Kotlin`, `Lua`, `Perl`, `PHP`, `Python`, `Ruby`, `Rust`, `Scala`, `Shell`, `Swift`, `SystemVerilog`, `TypeScript`, `Verilog`, `Zig`).
 - **Models** - model selection and model configuration are managed by the pi client, not by pi-usereq: the extension bundles no model files and exposes no model-related configuration or management surface (custom providers and models are configured in the pi client, e.g. `~/.pi/agent/models.json`, and selected through its model picker). The extension is model-agnostic: it captures the active provider, model id, and thinking level at command start and re-applies them after a worktree session switch and after `/req-wtd` restoration.
 
 
 ## Feature Highlights
 
-- **20 slash commands** - 15 prompt-backed `req-*` commands plus the dedicated `/req-references`, `/req-audit`, `/req-wtd`, `/req-continue`, and `/req-print-result` commands.
-- **16 built-in agent tools** - token counting, summarization, compression, construct search, static-check, final-output JSON validation, SRS lookup/trace/lint, and unit-test execution tools for explicit files or for the configured project surface.
+- **20 slash commands** - 14 prompt-backed `req-*` commands plus the dedicated `/req-references`, `/req-renumber`, `/req-audit`, `/req-wtd`, `/req-continue`, and `/req-print-result` commands.
+- **17 built-in agent tools** - token counting, summarization, compression, construct search, static-check, final-output JSON validation, SRS lookup/trace/lint, requirement verification, and unit-test execution tools for explicit files or for the configured project surface.
 - **Interactive configuration menu** - `/pi-usereq` manages project-local directory and static-check overrides in `<base-path>/.usereq.conf` (anchored to the live cwd) and cross-project settings in `~/.config/pi-usereq/config.json`, persisting the complete configuration payload on every save (values equal to their defaults stay persisted, and `.usereq.conf` is created on every local save).
 - **Standalone management and configuration CLI** - the `pi-usereq` bin exposes `--help`, `--ver`/`--version`, `--upgrade [--dev|--develop] [--force]`, `--uninstall`, plus `--get`/`--set`/`--unset`/`--print`/`--info`/`--print-raw`/`--write-config` over the `Local` (`.usereq.conf`) and `Global` (`~/.config/pi-usereq/config.json`) scopes (see [Standalone CLI](#standalone-cli-pi-usereq)).
 - **Worktree-isolated runs** - prompt-command executions run in an isolated git worktree (created with `<prefix><project>-<branch>-<YYYYMMDDHHMMSS>` names) and are merged back with a stash-assisted fast-forward only when the final agent output parses as a final-output JSON object with `result` `ok`; runs carrying `result` `error` or violating the final-output JSON contract retain the worktree in `error`, and the next `/req-*` command auto-recovers the errored state and continues on the retained worktree instead of creating a new one.
@@ -227,10 +227,10 @@ Static checkers are not bundled or installed by pi-usereq. `req-static-check`, `
 - Debian/Ubuntu: `sudo apt install cppcheck clang-format clang-tidy flawfinder bandit`
 - macOS: `brew install cppcheck clang-format`
 - Arch: `sudo pacman -S cppcheck clang`
-
-Every executed checker is printed as one block of the static-check report: the `# Static-Check(...)` header with the complete executed command line (checker, arguments, and the paths or files it runs on), captured output fenced in triple backticks when non-empty, `Result: OK` or `Result: ERROR`, and one empty line.
 - Windows: `choco install cppcheck llvm` or `scoop install cppcheck llvm`
 - Rust toolchain (provides `cargo` for the default `cargo clippy` and `cargo geiger` checkers): https://rustup.rs ; optional `cargo geiger` support: `cargo install cargo-geiger`
+
+Every executed checker is printed as one block of the static-check report: the `# Static-Check(...)` header with the complete executed command line (checker, arguments, and the paths or files it runs on), captured output fenced in triple backticks when non-empty, `Result: OK` or `Result: ERROR`, and one empty line.
 
 ### Uninstall
 
@@ -312,6 +312,9 @@ The extension registers the following agent tools (available to the LLM inside p
 - Execute the project unit tests (auto-detected or explicit command/pattern) with a finite timeout and bounded output, returning a structured `PASS`/`FAIL`/`TIMEOUT` verdict
   `req-test`
 
+- Inspect pending and stale requirement IDs and host tool gates (`action` `status`) or record `OK`/`FAIL` verdicts with evidence (`action` `record`, `items`) in the session-scoped verification ledger
+  `req-verification action [items]`
+
 The set of startup tools active for a project is configurable through `Enable tools` in the
 [settings menu](#settings-menu-pi-usereq).
 
@@ -337,6 +340,8 @@ The set of startup tools active for a project is configurable through `Enable to
 - **Haskell**: MODULE, TYPE_ALIAS, STRUCT, CLASS, FUNCTION, IMPORT
 - **Zig**: FUNCTION, STRUCT, ENUM, UNION, CONSTANT, VARIABLE, IMPORT
 - **Elixir**: MODULE, FUNCTION, PROTOCOL, IMPL, STRUCT, IMPORT
+- **Verilog**: MODULE, FUNCTION, CONSTANT, MACRO, IMPORT, SIGNAL
+- **SystemVerilog**: MODULE, INTERFACE, NAMESPACE, CLASS, FUNCTION, CONSTANT, TYPEDEF, STRUCT, ENUM, MACRO, IMPORT, PROPERTY, SIGNAL
 
 ### Standalone CLI (`pi-usereq`)
 
@@ -411,7 +416,7 @@ persisted automatically as the complete payload of the corresponding file, inclu
 - **Auto git commit** — `enable` (default) injects git commit instructions into every prompt; `disable` forces read-only git behavior (`git_read-only.md`) and turns worktree orchestration off.
 - **Git worktree** / **Worktree prefix** — enable/disable prompt-command worktree isolation and set the name prefix (default `PI-useReq-`).
 - **Language static code checkers** — project-local (`<base-path>/.usereq.conf`) per-language `enable`/`disable` flags and `Command`-module checker definitions (view/remove/reset with confirmation); the complete per-language configuration, including entries equal to shipped defaults, is persisted on every save.
-- **Enable tools** — the subset of configurable startup tools activated for the project: the 16 `req-*` custom tools plus the embedded pi tools (`read`, `bash`, `powershell`, `edit`, `write`, `grep`, `find`, `ls`, and `codemode` enabled by default; `tool_search` configurable and disabled by default). Every configurable `req-*` tool is enabled by default: the shipped defaults derive from the full configurable custom-tool inventory (`PI_USEREQ_CUSTOM_TOOL_NAMES`), so tools introduced by a new release come up enabled. After an upgrade, a persisted `enabled-tools` selection in `~/.config/pi-usereq/config.json` that exactly matches one of the previously shipped default selections is recognized as a stale default and resolves to the current defaults on the next load (and is re-persisted on the next save); every other persisted selection — including explicit per-tool disables and `Disable all` (empty selection) — is kept exactly as saved and never overwritten. Maintainers: when a release changes the shipped default selection, append the previous default selection to `PI_USEREQ_LEGACY_DEFAULT_ENABLED_TOOL_SELECTIONS` (`src/core/pi-usereq-tools.ts`) so upgrades keep adopting stale defaults.
+- **Enable tools** — the subset of configurable startup tools activated for the project: the 17 `req-*` custom tools plus the embedded pi tools (`read`, `bash`, `powershell`, `edit`, `write`, `grep`, `find`, `ls`, and `codemode` enabled by default; `tool_search` configurable and disabled by default). Every configurable `req-*` tool is enabled by default: the shipped defaults derive from the full configurable custom-tool inventory (`PI_USEREQ_CUSTOM_TOOL_NAMES`), so tools introduced by a new release come up enabled. After an upgrade, a persisted `enabled-tools` selection in `~/.config/pi-usereq/config.json` that exactly matches one of the previously shipped default selections is recognized as a stale default and resolves to the current defaults on the next load (and is re-persisted on the next save); every other persisted selection — including explicit per-tool disables and `Disable all` (empty selection) — is kept exactly as saved and never overwritten. Maintainers: when a release changes the shipped default selection, append the previous default selection to `PI_USEREQ_LEGACY_DEFAULT_ENABLED_TOOL_SELECTIONS` (`src/core/pi-usereq-tools.ts`) so upgrades keep adopting stale defaults.
 - **Notifications** — command-notify, sound, and Pushover settings with per-event routing (completed/interrupted/failed). Non-agentic `/req-references`, `/req-audit`, and `/req-wtd` runs never dispatch command-notify, sound, or Pushover effects.
 - **Debug** — debug logging: global enablement, prompt-content logging (`Enable debug prompts` plus `Log path for prompts`), `Generated log files` reference row, `Enable debug commands for tools`, `Log on status` workflow-state multi-select filter, status-change/workflow-event toggles, and enabled tools/prompts.
 - **Show local configuration** — persist pending changes, close the menu, and write the persisted `<base-path>/.usereq.conf` text into the editor.
@@ -484,9 +489,9 @@ The extension renders a status field in the pi status line showing: extension id
 
 ## Note on Git usage
 
-This section describes the Git behavior of the `req-*` commands. The commands own their git workflow: every prompt-backed `req-*` command plus `/req-references` validates the repository before dispatch (`/req-audit`, `/req-print-result`, and parameter-less `/req-continue` perform no git validation; a parameterized `/req-continue` inherits the validation of the delegated command), and finalization happens at the end of each worktree-backed run.
+This section describes the Git behavior of the `req-*` commands. The commands own their git workflow: every prompt-backed `req-*` command plus `/req-references` and `/req-renumber` validates the repository before dispatch (`/req-audit`, `/req-print-result`, and parameter-less `/req-continue` perform no git validation; a parameterized `/req-continue` inherits the validation of the delegated command), and finalization happens at the end of each worktree-backed run.
 
-- Required state before execution (every prompt-backed `req-*` command plus `/req-references`):
+- Required state before execution (every prompt-backed `req-*` command plus `/req-references` and `/req-renumber`):
   - The project must be inside a git work tree with a **clean tracked working tree** (`git status --porcelain` empty; the configured debug-log file is ignored by the validation).
   - `HEAD` must resolve. A working branch is recommended: the current branch name is embedded in the generated worktree names (it falls back to `unknown` on a detached `HEAD`).
   - All files must be saved and you must be in the correct project directory.
@@ -496,6 +501,7 @@ This section describes the Git behavior of the `req-*` commands. The commands ow
   - On success with a final-output JSON object carrying `result` `ok` in the final agent output, the extension restores the original `base-path` session, applies a stash-assisted fast-forward merge of the worktree branch, and deletes the worktree and branch.
   - A completed run whose final output carries `result` `error`, or that violates the final-output JSON contract (no parsable JSON object, or missing/invalid `result`, `summary`, or `next_commands`), parks the workflow in `error` with a diagnostic and **keeps** the worktree and branch so the produced artifacts can be inspected or recovered: the next `/req-*` command auto-recovers the errored state and continues on the retained worktree, or `/req-wtd` restores the original base path and force-removes the generated worktrees and branches. Interrupted, failed, aborted, or incomplete runs also retain the worktree execution session and park the workflow in `error`.
   - `/req-references` regenerates `<docs-dir>/REFERENCES.md`, stages only that file, and commits it with the fixed message `docs(references): Update REFERENCES.md document. [useReq]` whenever the regenerated content differs from `HEAD`; when the content already matches, the commit is skipped and the run still reports success. Completed runs notify whether the references file changed and whether the commit was created or skipped. When the configured `src-dir` inventory holds no supported source file, `/req-references` writes a documented no-source placeholder directive into `REFERENCES.md` instead of extracting references; `/req-workflow` behaves the same for `WORKFLOW.md` and completes without dispatching a prompt.
+  - `/req-renumber` renumbers the requirement IDs in `REQUIREMENTS.md` together with their internal cross-references, rewrites the comment-only `@satisfies` tags across the configured `src-dir` and `tests-dir`, refreshes `REFERENCES.md`, and never creates a worktree; when every ID is already sequentially numbered it writes nothing and creates no commit. With `Auto git commit = enable` it stages exactly those touched paths and commits them with the fixed message `docs(renumber): Renumber SRS requirement IDs and sync traceability. [useReq]`, and on any failure it rolls back only the files and index entries it touched.
   - With `Auto git commit = enable` (default), every prompt receives structured commit instructions and commits follow the message template `<TYPE>(<COMPONENT>)<BREAKING>: <DESCRIPTION> [useReq]`. With `Auto git commit = disable`, prompts receive a read-only git restriction and worktree orchestration is forced off.
   - The extension never rewrites git history; destructive cleanup is limited to generated worktrees and branches: successful closure and command-side rollback remove only the run's own worktree, while `/req-wtd` force-removes the resolved target worktree and branch (see above).
 
