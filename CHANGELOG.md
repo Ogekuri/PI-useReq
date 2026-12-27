@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.114.1](https://github.com/Ogekuri/PI-useReq/compare/v0.114.0..v0.114.1) - 2026-12-27
+### 🚜  Changes
+- Bump min pi CLI version to 1.12.0 [useReq] *(pi-host-version)*
+  Update REQ-457, REQ-458, and REQ-460 to the pi CLI v1.12.0 minimum after the bundled read-only pi.dev-src sync.
+  Raise the pi-ai, pi-coding-agent, and pi-tui peerDependencies ranges to ^1.12.0 in package.json and package-lock.json.
+  Set MINIMUM_SUPPORTED_PI_HOST_VERSION to 1.12.0, update tests, and regenerate REFERENCES.md.
+- Update bundled read-only PI cli source code and docs from v1.11.0 to v1.12.0 [useReq] *(pi-cli-src-docs-update)*
+  Untrack pi.dev-src/pi/apps/roam/src/api/v1/shared/providers.ts with git rm --cached: the v1.12.0 bundle copies pi's Google OAuth client identity into Pi Roam, so extend the REQ-957 .gitignore exclusion, REQ-957/REQ-958/TST-316 wording, and tests/pi-cli-reference-tracking.test.ts to cover it.
+
+### 📚  Documentation
+- Sync pi minimum, 17 tools, 22 languages, HDL tags, and req-renumber git notes [useReq] *(readme)*
+- Bump pi CLI minimum version to 1.12.0 [useReq] *(readme)*
+  Update the pi CLI minimum version requirement in README.md from 1.11.0 to 1.12.0.
+  Aligns README.md with MINIMUM_SUPPORTED_PI_HOST_VERSION=1.12.0 (src/core/pi-host-version.ts), the ^1.12.0 peerDependencies ranges in package.json and package-lock.json, and REQ-457, REQ-458, and REQ-460.
+
 ## [0.114.0](https://github.com/Ogekuri/PI-useReq/compare/v0.113.0..v0.114.0) - 2026-12-22
 ### 🐛  Bug Fixes
 - Bind retained actions to original base session [useReq] *(req-continue)*
@@ -2310,6 +2325,7 @@
 - \[0.112.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.112.0
 - \[0.113.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.113.0
 - \[0.114.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.114.0
+- \[0.114.1\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.114.1
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2423,3 +2439,4 @@
 [0.112.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.112.0
 [0.113.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.112.0..v0.113.0
 [0.114.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.113.0..v0.114.0
+[0.114.1]: https://github.com/Ogekuri/PI-useReq/compare/v0.114.0..v0.114.1
