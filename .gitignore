@@ -65,6 +65,9 @@
 # reference, but it is never tracked so GitHub push protection never rejects
 # pushes carrying it (REQ-957)
 pi.dev-src/pi/packages/coding-agent/src/core/client-identity.ts
+# Same upstream client identity, copied into Pi Roam's provider registry by the
+# pi CLI v1.12.0 bundle (REQ-957)
+pi.dev-src/pi/apps/roam/src/api/v1/shared/providers.ts
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

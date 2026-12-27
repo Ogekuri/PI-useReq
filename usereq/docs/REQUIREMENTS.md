@@ -1018,8 +1018,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-954**: MUST persist every configuration parameter of the saved scope into `<base-path>/.usereq.conf` and `~/.config/pi-usereq/config.json` on every save, materializing absent parameters from documented defaults and preserving pre-existing persisted values.
 - **REQ-955**: MUST persist `docs-dir`, `tests-dir`, `src-dir`, and `static-check` exclusively in `<base-path>/.usereq.conf` and MUST ignore those keys if present in `~/.config/pi-usereq/config.json`.
 - **REQ-956**: MUST create `<base-path>/.usereq.conf` whenever a local save stores default-only values and MUST NOT delete that file or any default-equal parameter.
-- **REQ-957**: MUST exclude `pi.dev-src/pi/packages/coding-agent/src/core/client-identity.ts` from git tracking through a `.gitignore` rule so the upstream Google OAuth client identity never enters repository history.
-- **REQ-958**: MUST keep synchronizing the REQ-957 excluded path into the working tree as an ignored local reference, preserving the REQ-390 file-set match, and MUST NOT force-add it when staging.
+- **REQ-957**: MUST exclude `pi.dev-src/pi/packages/coding-agent/src/core/client-identity.ts` and `pi.dev-src/pi/apps/roam/src/api/v1/shared/providers.ts` from git tracking through `.gitignore` rules so the upstream Google OAuth client identity never enters repository history.
+- **REQ-958**: MUST keep synchronizing the REQ-957 excluded paths into the working tree as ignored local references, preserving the REQ-390 file-set match, and MUST NOT force-add them when staging.
 - **REQ-837**: MUST mark the status controller disposed at `session_shutdown` and MUST NOT restart its live elapsed ticker from a later transition on that disposed controller.
 - **REQ-838**: MUST keep persisting workflow-state and elapsed-timer transitions driven on a disposed controller into the process-scoped store so the replacement controller adopts them.
 - **REQ-839**: MUST let the replacement-session controller own live elapsed ticking after a switch-triggered `session_shutdown`, so its terminal transitions are never overwritten by a disposed initiating controller ticker.
@@ -1354,7 +1354,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-313**: MUST verify that `scripts/prompts-update.sh` exists and that no tracked file under `src/`, `scripts/` except the updater itself, `.github/`, or `package.json` references the updater.
 - **TST-314**: MUST verify that `src/resources/prompts`, `src/resources/instructions`, and `src/resources/templates` exist as non-empty directory trees and that no `src/prompts`, `src/instructions`, or `src/templates` directory exists.
 - **TST-315**: MUST derive prompt-rendering and commit-instruction test expectations from the bundled resource files and the installation manifest at test runtime without asserting bundled front-matter key spellings, prompt versions, or instruction literals.
-- **TST-316**: MUST verify `.gitignore` excludes the REQ-957 path from git tracking, `git check-ignore` matches it, the path is untracked, and the updater stages without `--force`.
+- **TST-316**: MUST verify `.gitignore` excludes the REQ-957 paths from git tracking, `git check-ignore` matches them, the paths are untracked, and the updater stages without `--force`.
 - **TST-297**: MUST seed one supported source file for each of the 22 canonical static-check languages in `src` and `tests` of the activation fixture.
 - **TST-298**: MUST verify the static-check activation pre-flight audit resolves every configured multi-language checker executable (including Verilog and SystemVerilog) as installed before dispatch scenarios execute.
 - **TST-299**: MUST verify project static-check over the activation fixture activates every configured checker of every language across per-file, scan-by-dir, scan-by-crate, and scan-by-config dispatch modes with complete external-command coverage.
@@ -1939,7 +1939,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-949 | `src/index.ts` :: `handleExtensionStatusEvent` :: terminal runs without prompt ownership skip candidate recording, candidate consumption, prompt-end effects dispatch, and workflow-state transitions. |
 | REQ-950 | `src/index.ts` :: every `notifyContextRetentionReminder(...)` and `notifyAgentFinalOutputBlockedGate(...)` call site :: reachable only from `/req-*` prompt-orchestration terminal finalization or specialized `/req-*` command handlers. |
 | REQ-951 | `src/index.ts` :: `handleExtensionStatusEvent` :: runs without prompt ownership never reach `finalizePromptOrchestration(...)` or the retention emission, so plain sessions print no retention notification. |
-| REQ-957 | `.gitignore` :: exclusion rule `pi.dev-src/pi/packages/coding-agent/src/core/client-identity.ts` in the exclude-specific-files section :: the upstream Google OAuth client identity path is never tracked; `git ls-files` reports it absent from the index. |
+| REQ-957 | `.gitignore` :: exclusion rules `pi.dev-src/pi/packages/coding-agent/src/core/client-identity.ts` and `pi.dev-src/pi/apps/roam/src/api/v1/shared/providers.ts` in the exclude-specific-files section :: the upstream Google OAuth client identity paths are never tracked; `git ls-files` reports them absent from the index. |
 | REQ-958 | `scripts/pi-cli-update-src-docs.sh` :: `sync_directory(...)` keeps replacing `pi.dev-src/pi` with the upstream tree so the excluded path stays in the working tree; `commit_update(...)` stages through `git add --` without `--force`, so the ignored path is never staged. |
 
 ### 8.4 TST Evidence

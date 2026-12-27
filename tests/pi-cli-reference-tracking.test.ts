@@ -37,31 +37,41 @@ function collectGitAddLines(script: string): string[] {
 }
 
 /**
- * @brief Verifies the repository `.gitignore` excludes the upstream client identity path from git tracking.
- * @details Reads the committed `.gitignore`, asks `git check-ignore -v` which rule matches the credential-bearing path, and confirms `git ls-files` reports the path absent from the index, so GitHub push protection never sees that credential in a pushed commit. Runtime is dominated by two read-only git subprocesses. Side effects include process spawning.
+ * @brief Lists every bundled pi CLI path that embeds the upstream Google OAuth client identity.
+ * @details Enumerates the credential-bearing paths excluded by REQ-957 so every exclusion assertion iterates the same set instead of a single hard-coded path. Runtime is O(1). No external state is mutated.
+ */
+const EXCLUDED_CLIENT_IDENTITY_PATHS: readonly string[] = [
+  "pi.dev-src/pi/packages/coding-agent/src/core/client-identity.ts",
+  "pi.dev-src/pi/apps/roam/src/api/v1/shared/providers.ts",
+];
+
+/**
+ * @brief Verifies the repository `.gitignore` excludes every upstream client identity path from git tracking.
+ * @details Reads the committed `.gitignore`, asks `git check-ignore -v` which rule matches each credential-bearing path, and confirms `git ls-files` reports the path absent from the index, so GitHub push protection never sees that credential in a pushed commit. Runtime is dominated by two read-only git subprocesses per path. Side effects include process spawning.
  * @return {void} No return value.
  * @satisfies TST-316, REQ-957
  */
-test(".gitignore excludes the upstream client identity path from git tracking", () => {
-  // Arrange
-  const excludedPath = "pi.dev-src/pi/packages/coding-agent/src/core/client-identity.ts";
-  const gitignore = fs.readFileSync(repoPath(".gitignore"), "utf8");
+for (const excludedPath of EXCLUDED_CLIENT_IDENTITY_PATHS) {
+  test(`.gitignore excludes the upstream client identity path from git tracking: ${excludedPath}`, () => {
+    // Arrange
+    const gitignore = fs.readFileSync(repoPath(".gitignore"), "utf8");
 
-  // Act
-  const checkIgnore = runGit(process.cwd(), ["check-ignore", "-v", "--", excludedPath]);
-  const lsFiles = runGit(process.cwd(), ["ls-files", "--", excludedPath]);
+    // Act
+    const checkIgnore = runGit(process.cwd(), ["check-ignore", "-v", "--", excludedPath]);
+    const lsFiles = runGit(process.cwd(), ["ls-files", "--", excludedPath]);
 
-  // Assert
-  assert.equal(
-    gitignore.split("\n").filter((line) => line.trim() === excludedPath).length,
-    1,
-    ".gitignore must declare the exclusion rule exactly once as a whole line",
-  );
-  assert.equal(checkIgnore.status, 0, `git check-ignore must report the path ignored: ${checkIgnore.stderr}`);
-  assert.match(checkIgnore.stdout, /^\.gitignore:\d+:/u, "the exclusion must originate from the repository .gitignore");
-  assert.equal(lsFiles.status, 0, lsFiles.stderr);
-  assert.equal(lsFiles.stdout.trim(), "", "the excluded path must not be tracked");
-});
+    // Assert
+    assert.equal(
+      gitignore.split("\n").filter((line) => line.trim() === excludedPath).length,
+      1,
+      ".gitignore must declare the exclusion rule exactly once as a whole line",
+    );
+    assert.equal(checkIgnore.status, 0, `git check-ignore must report the path ignored: ${checkIgnore.stderr}`);
+    assert.match(checkIgnore.stdout, /^\.gitignore:\d+:/u, "the exclusion must originate from the repository .gitignore");
+    assert.equal(lsFiles.status, 0, lsFiles.stderr);
+    assert.equal(lsFiles.stdout.trim(), "", "the excluded path must not be tracked");
+  });
+}
 
 /**
  * @brief Verifies the pi CLI reference updater stages synchronized targets without force-adding ignored paths.
@@ -92,19 +102,18 @@ test("pi CLI reference updater stages synchronized targets without force-adding 
 });
 
 /**
- * @brief Verifies `git add` of the synchronized source target skips the ignored client identity path.
- * @details Materializes the repository `.gitignore` into a temporary git repository holding both a regular file and the excluded path below `pi.dev-src`, stages the whole `pi.dev-src` directory the way `commit_update(...)` does, and asserts the index contains the regular file but never the excluded path. Runtime is dominated by git subprocesses inside the temporary repository. Side effects include temporary-directory creation and removal.
+ * @brief Verifies `git add` of the synchronized source target skips every ignored client identity path.
+ * @details Materializes the repository `.gitignore` into a temporary git repository holding a regular file and every excluded path below `pi.dev-src`, stages the whole `pi.dev-src` directory the way `commit_update(...)` does, and asserts the index contains the regular file but never an excluded path. Runtime is dominated by git subprocesses inside the temporary repository. Side effects include temporary-directory creation and removal.
  * @return {void} No return value.
  * @satisfies TST-316, REQ-958, REQ-759
  */
-test("git add of the synchronized source target skips the ignored client identity path", () => {
+test("git add of the synchronized source target skips the ignored client identity paths", () => {
   // Arrange
   const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-client-identity-"));
-  const excludedRelativePath = "pi.dev-src/pi/packages/coding-agent/src/core/client-identity.ts";
   const trackedRelativePath = "pi.dev-src/pi/packages/coding-agent/src/core/VERSION.ts";
   try {
     fs.writeFileSync(path.join(sandbox, ".gitignore"), fs.readFileSync(repoPath(".gitignore"), "utf8"));
-    for (const relativePath of [excludedRelativePath, trackedRelativePath]) {
+    for (const relativePath of [...EXCLUDED_CLIENT_IDENTITY_PATHS, trackedRelativePath]) {
       const target = path.join(sandbox, relativePath);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       fs.writeFileSync(target, "export const SAMPLE = 1;\n");
