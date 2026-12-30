@@ -34,14 +34,12 @@ type FindToolScope = "explicit-files" | "configured-source-directories";
 import {
   DEFAULT_CONTEXT_FILES_FLAG,
   DEFAULT_GIT_WORKTREE_PREFIX,
-  DEFAULT_SRC_DIRS,
   createStaticCheckLanguageConfig,
   getDefaultConfig,
   getDefaultStaticCheckConfig,
   getGlobalConfigPath,
   getProjectConfigPath,
   loadConfig,
-  normalizeConfigPaths,
   resolveEffectiveGitWorktreeEnabled,
   saveConfig,
   type StaticCheckEntry,
@@ -446,7 +444,7 @@ function syncContextCwdMirror(ctx: { cwd?: string }, cwd: string): void {
  * @satisfies REQ-416, REQ-421
  */
 function loadPromptRunBaseConfig(projectBase: string): UseReqConfig {
-  return normalizeConfigPaths(projectBase, loadConfig(projectBase));
+  return loadConfig(projectBase);
 }
 
 /**
@@ -483,7 +481,7 @@ function buildPromptProviderReplayFacts(
  */
 function loadProjectConfig(cwd: string): UseReqConfig {
   const projectBase = getProjectBase(cwd);
-  return normalizeConfigPaths(projectBase, loadConfig(projectBase));
+  return loadConfig(projectBase);
 }
 
 /**
@@ -611,7 +609,7 @@ function registerDebugToolCommands(pi: ExtensionAPI): void {
  */
 function saveProjectConfig(cwd: string, config: UseReqConfig): void {
   const projectBase = getProjectBase(cwd);
-  saveConfig(projectBase, normalizeConfigPaths(projectBase, config));
+  saveConfig(projectBase, config);
 }
 
 /**
@@ -873,7 +871,7 @@ function buildSearchToolSupportedTagGuidelines(): string[] {
 function buildSearchToolSchemaDescription(scope: FindToolScope): string {
   const inputContract = scope === "explicit-files"
     ? "Input contract: tag + pattern + files[]."
-    : "Input contract: tag + pattern. Scope is the configured src-dir list resolved from the current project configuration.";
+    : "Input contract: tag + pattern. Scope is the hardcoded `src` directory.";
   return `${inputContract} Output contract: monolithic markdown in content[0].text plus details.execution diagnostics. Regex matches construct names only.`;
 }
 
@@ -886,7 +884,7 @@ function buildSearchToolSchemaDescription(scope: FindToolScope): string {
 function buildSearchToolPromptGuidelines(scope: FindToolScope): string[] {
   const scopeLine = scope === "explicit-files"
     ? "Scope: explicit source files selected by files[]; caller order is preserved; each item may be project-relative or absolute."
-    : "Scope: resolve src-dir from the current project configuration and scan the configured source surface from the current working directory.";
+    : "Scope: scan the hardcoded `src` directory from the current working directory.";
   return [
     scopeLine,
     "Output contract: monolithic markdown in content[0].text; details.execution preserves only exit code and residual diagnostics.",
@@ -5239,32 +5237,32 @@ function registerAgentTools(pi: ExtensionAPI, statusController: PiUsereqStatusCo
   const summarizeSchema = Type.Object(
     {},
     {
-      description: "Input contract: no params. Scope is the configured src-dir list resolved from the current project configuration. Output contract: monolithic markdown in content[0].text plus details.execution diagnostics.",
+      description: "Input contract: no params. Scope is the hardcoded `src` directory. Output contract: monolithic markdown in content[0].text plus details.execution diagnostics.",
     },
   );
   const referencesSchema = Type.Object(
     {},
     {
-      description: "Input contract: no params. Scope is the configured src-dir list plus configured docs-dir resolved from the current project configuration. Output contract: content[0].text returns only `success` or `error: <diagnostic>`; the tool overwrites `<docs-dir>/REFERENCES.md` and keeps details.execution diagnostics.",
+      description: "Input contract: no params. Scope is the hardcoded `src` directory plus `usereq/docs`. Output contract: content[0].text returns only `success` or `error: <diagnostic>`; the tool overwrites `usereq/docs/REFERENCES.md` and keeps details.execution diagnostics.",
     },
   );
   const tokensSchema = Type.Object(
     {},
     {
-      description: "Input contract: no params. Scope is the configured docs-dir plus canonical docs REQUIREMENTS.md, WORKFLOW.md, and REFERENCES.md. Output contract: monolithic pack-summary text in content[0].text plus details.execution diagnostics.",
+      description: "Input contract: no params. Scope is hardcoded `usereq/docs` plus canonical docs REQUIREMENTS.md, WORKFLOW.md, and REFERENCES.md. Output contract: monolithic pack-summary text in content[0].text plus details.execution diagnostics.",
     },
   );
 
   pi.registerTool({
     name: "req-summarize",
     label: "req-summarize",
-    description: "Scope: configured project source directories. Return the monolithic summary markdown report in content[0].text and keep only execution metadata in details.execution.",
-    promptSnippet: "Return the monolithic project summary markdown report from the configured source directories.",
+    description: "Scope: hardcoded `src` directory. Return the monolithic summary markdown report in content[0].text and keep only execution metadata in details.execution.",
+    promptSnippet: "Return the monolithic project summary markdown report from the hardcoded `src` directory.",
     promptGuidelines: [
-      "Scope: no params; resolve src-dir from the current project configuration and scan the configured source surface from the current working directory.",
+      "Scope: no params; scan the hardcoded `src` directory from the current working directory.",
       "Output contract: monolithic markdown in content[0].text; details.execution preserves only exit code and residual diagnostics.",
       "Formatting contract: content prepends the file-structure markdown block before the per-file markdown produced by `generate_markdown.py`.",
-      "Configuration contract: output changes with cwd-derived project config and src-dir values; the tool does not accept explicit file overrides.",
+      "Configuration contract: output scans hardcoded `src`; the tool does not accept explicit file overrides.",
     ],
     renderResult: buildStructuredToolRenderResult("req-summarize"),
     parameters: summarizeSchema,
@@ -5279,14 +5277,14 @@ function registerAgentTools(pi: ExtensionAPI, statusController: PiUsereqStatusCo
   pi.registerTool({
     name: "req-references",
     label: "req-references",
-    description: "Scope: configured project source directories and configured docs-dir. Overwrite REFERENCES.md and return only success or error in content[0].text while keeping execution metadata in details.execution.",
-    promptSnippet: "Generate REFERENCES.md from the configured source directories without returning the generated markdown.",
+    description: "Scope: hardcoded `src` directory and `usereq/docs`. Overwrite REFERENCES.md and return only success or error in content[0].text while keeping execution metadata in details.execution.",
+    promptSnippet: "Generate REFERENCES.md from hardcoded `src` without returning the generated markdown.",
     promptGuidelines: [
-      "Scope: no params; resolve src-dir and docs-dir from the current project configuration and current working directory.",
-      "Behavior contract: generate the same file-structure-plus-summary markdown as `req-summarize` and overwrite `<docs-dir>/REFERENCES.md`.",
+      "Scope: no params; scan hardcoded `src` and write `usereq/docs/REFERENCES.md` relative to the current working directory.",
+      "Behavior contract: generate the same file-structure-plus-summary markdown as `req-summarize` and overwrite `usereq/docs/REFERENCES.md`.",
       "Output contract: `content[0].text` is `success` on success or `error: <diagnostic>` on failure; generated markdown is never returned to the LLM.",
       "Failure contract: source discovery, markdown generation, and file-write errors surface through the status text plus details.execution diagnostics.",
-      "No-source contract: when the configured src-dir git inventory holds no supported source file, overwrite `<docs-dir>/REFERENCES.md` with the exact `NO_SOURCE_REFERENCES_PLACEHOLDER` payload from `src/core/source-presence.ts` and still return `success`, matching `/req-references`.",
+      "No-source contract: when the hardcoded `src` git inventory holds no supported source file, overwrite `usereq/docs/REFERENCES.md` with the exact `NO_SOURCE_REFERENCES_PLACEHOLDER` payload from `src/core/source-presence.ts` and still return `success`, matching `/req-references`.",
     ],
     renderResult: buildStructuredToolRenderResult("req-references"),
     parameters: referencesSchema,
@@ -5305,17 +5303,17 @@ function registerAgentTools(pi: ExtensionAPI, statusController: PiUsereqStatusCo
   const compressSchema = Type.Object(
     {},
     {
-      description: "Input contract: no params. Scope is the configured src-dir list resolved from the current project configuration. Output contract: monolithic markdown in content[0].text plus details.execution diagnostics.",
+      description: "Input contract: no params. Scope is the hardcoded `src` directory. Output contract: monolithic markdown in content[0].text plus details.execution diagnostics.",
     },
   );
 
   pi.registerTool({
     name: "req-compress",
     label: "req-compress",
-    description: "Scope: configured project source directories. Return the monolithic compression markdown report in content[0].text and keep only execution metadata in details.execution.",
-    promptSnippet: "Return the monolithic project compression markdown report from the configured source directories.",
+    description: "Scope: hardcoded `src` directory. Return the monolithic compression markdown report in content[0].text and keep only execution metadata in details.execution.",
+    promptSnippet: "Return the monolithic project compression markdown report from the hardcoded `src` directory.",
     promptGuidelines: [
-      "Scope: resolve src-dir from the current project configuration and scan the configured source surface from the current working directory.",
+      "Scope: scan the hardcoded `src` directory from the current working directory.",
       "Output contract: monolithic markdown in content[0].text; details.execution preserves only exit code and residual diagnostics.",
       "Formatting contract: output uses `@@@ <path> | <language>` headers, `> Lines:` metadata, and fenced code blocks matching `compress_files.py`.",
       "Line-number behavior: fenced code block lines always include original source line-number prefixes.",
@@ -5346,8 +5344,8 @@ function registerAgentTools(pi: ExtensionAPI, statusController: PiUsereqStatusCo
   pi.registerTool({
     name: "req-search",
     label: "req-search",
-    description: "Scope: configured project source directories. Return the monolithic construct-search markdown report in content[0].text and keep only execution metadata in details.execution.",
-    promptSnippet: "Return the monolithic construct-search markdown report from the configured source directories.",
+    description: "Scope: hardcoded `src` directory. Return the monolithic construct-search markdown report in content[0].text and keep only execution metadata in details.execution.",
+    promptSnippet: "Return the monolithic construct-search markdown report from the hardcoded `src` directory.",
     promptGuidelines: buildSearchToolPromptGuidelines("configured-source-directories"),
     renderResult: buildStructuredToolRenderResult("req-search"),
     parameters: searchSchema,
@@ -5367,10 +5365,10 @@ function registerAgentTools(pi: ExtensionAPI, statusController: PiUsereqStatusCo
   pi.registerTool({
     name: "req-tokens",
     label: "req-tokens",
-    description: "Scope: canonical docs from the configured docs-dir. Return the monolithic token pack summary in content[0].text and keep only execution metadata in details.execution.",
+    description: "Scope: canonical docs from hardcoded `usereq/docs`. Return the monolithic token pack summary in content[0].text and keep only execution metadata in details.execution.",
     promptSnippet: "Return the monolithic token summary for canonical documentation files.",
     promptGuidelines: [
-      "Scope: no params; resolve docs-dir from project config; target canonical docs REQUIREMENTS.md, WORKFLOW.md, and REFERENCES.md.",
+      "Scope: no params; target canonical docs REQUIREMENTS.md, WORKFLOW.md, and REFERENCES.md under hardcoded `usereq/docs`.",
       "Output contract: monolithic pack-summary text in content[0].text; details.execution preserves only exit code and residual diagnostics.",
       "Behavior contract: missing canonical docs surface through details.execution diagnostics; the tool fails when no processable canonical docs remain.",
     ],
@@ -5408,18 +5406,18 @@ function registerAgentTools(pi: ExtensionAPI, statusController: PiUsereqStatusCo
   const staticCheckSchema = Type.Object(
     {},
     {
-      description: "Input contract: no params. Scope is the configured src-dir plus tests-dir selection after fixture exclusion. Output contract: monolithic text in content[0].text plus details.execution diagnostics.",
+      description: "Input contract: no params. Scope is hardcoded `src` plus `tests` selection after fixture exclusion. Output contract: monolithic text in content[0].text plus details.execution diagnostics.",
     },
   );
   pi.registerTool({
     name: "req-static-check",
     label: "req-static-check",
-    description: "Scope: configured source and test directories. Return the monolithic static-check report in content[0].text and keep only execution metadata in details.execution.",
+    description: "Scope: hardcoded `src` and `tests` directories. Return the monolithic static-check report in content[0].text and keep only execution metadata in details.execution.",
     promptSnippet: "Return the monolithic project static-check report for the current configuration.",
     promptGuidelines: [
-      "Input contract: no params. Scope is src-dir plus tests-dir from the cwd-derived project configuration.",
+      "Input contract: no params. Scope is hardcoded `src` plus `tests`.",
       "Output contract: monolithic text in content[0].text; details.execution preserves only exit code and residual diagnostics.",
-      "Selection contract: tests/fixtures and <tests-dir>/fixtures are excluded before checker dispatch; entries with effective scan-by-config TRUE run one config-file invocation from the project base, or one deterministic missing-config warning plus one batched per-file fallback invocation when the command config file is absent; entries with scan-by-dir TRUE run one recursive invocation over src-dir plus tests-dir; remaining entries run per file.",
+      "Selection contract: `tests/fixtures` is excluded before checker dispatch; entries with effective scan-by-config TRUE run one config-file invocation from the project base, or one deterministic missing-config warning plus one batched per-file fallback invocation when the command config file is absent; entries with scan-by-dir TRUE run one recursive invocation over `src` plus `tests`; remaining entries run per file.",
       "Failure contract: execution diagnostics preserve failing checker output and skipped-selection warnings.",
     ],
     renderResult: buildStructuredToolRenderResult("req-static-check"),
@@ -5480,14 +5478,14 @@ function registerAgentTools(pi: ExtensionAPI, statusController: PiUsereqStatusCo
       limit: Type.Optional(Type.Integer({ minimum: 1, description: "Maximum requirements returned (defaults to 100)" })),
     },
     {
-      description: "Input contract: optional ids[], prefix, section, query, include_next_ids, and limit. Scope: `<docs-dir>/REQUIREMENTS.md`. Output contract: compact filtered markdown requirements plus next available IDs per prefix in content[0].text.",
+      description: "Input contract: optional ids[], prefix, section, query, include_next_ids, and limit. Scope: `usereq/docs/REQUIREMENTS.md`. Output contract: compact filtered markdown requirements plus next available IDs per prefix in content[0].text.",
     },
   );
 
   pi.registerTool({
     name: "req-srs-lookup",
     label: "req-srs-lookup",
-    description: "Scope: configured `<docs-dir>/REQUIREMENTS.md`. Query specific requirement IDs, ranges, prefixes, sections, or regex patterns and retrieve next available IDs per prefix without reading the entire SRS into context.",
+    description: "Scope: hardcoded `usereq/docs/REQUIREMENTS.md`. Query specific requirement IDs, ranges, prefixes, sections, or regex patterns and retrieve next available IDs per prefix without reading the entire SRS into context.",
     promptSnippet: "Query requirements from REQUIREMENTS.md by ID/range, prefix, section, or regex and report next available IDs.",
     promptGuidelines: [
       "Prefer `req-srs-lookup` over reading all of `REQUIREMENTS.md` whenever you only need specific requirement IDs, a prefix slice, a section, or the next available ID per prefix.",
@@ -5515,14 +5513,14 @@ function registerAgentTools(pi: ExtensionAPI, statusController: PiUsereqStatusCo
       ], { description: "Output detail mode (defaults to summary)" })),
     },
     {
-      description: "Input contract: optional ids[], file, and mode (summary|full|uncovered|orphans). Scope: live `<docs-dir>/REQUIREMENTS.md`, configured `src-dir`, and `tests-dir`. Output contract: bidirectional SRS-to-source-to-test traceability report in content[0].text.",
+      description: "Input contract: optional ids[], file, and mode (summary|full|uncovered|orphans). Scope: live `usereq/docs/REQUIREMENTS.md`, hardcoded `src`, and `tests`. Output contract: bidirectional SRS-to-source-to-test traceability report in content[0].text.",
     },
   );
 
   pi.registerTool({
     name: "req-trace",
     label: "req-trace",
-    description: "Scope: configured REQUIREMENTS.md, src-dir, and tests-dir. Build a live bidirectional traceability matrix mapping requirement IDs to `@satisfies` source symbols and test files, and detect uncovered or orphan requirement IDs.",
+    description: "Scope: hardcoded REQUIREMENTS.md, `src`, and `tests`. Build a live bidirectional traceability matrix mapping requirement IDs to `@satisfies` source symbols and test files, and detect uncovered or orphan requirement IDs.",
     promptSnippet: "Compute live bidirectional traceability between REQUIREMENTS.md, source `@satisfies` tags, and tests.",
     promptGuidelines: [
       "Use `req-trace` to verify requirement coverage, detect uncovered or untested requirements, find orphan `@satisfies` tags, or inspect which requirements map to a specific source file.",
@@ -5545,14 +5543,14 @@ function registerAgentTools(pi: ExtensionAPI, statusController: PiUsereqStatusCo
   const srsLintSchema = Type.Object(
     {},
     {
-      description: "Input contract: no params. Scope: configured `<docs-dir>/REQUIREMENTS.md`. Output contract: deterministic SRS lint report checking duplicate IDs, forbidden `shall`, missing RFC 2119 keywords, >35-word bullets, malformed IDs, and broken internal cross-references.",
+      description: "Input contract: no params. Scope: hardcoded `usereq/docs/REQUIREMENTS.md`. Output contract: deterministic SRS lint report checking duplicate IDs, forbidden `shall`, missing RFC 2119 keywords, >35-word bullets, malformed IDs, and broken internal cross-references.",
     },
   );
 
   pi.registerTool({
     name: "req-srs-lint",
     label: "req-srs-lint",
-    description: "Scope: configured `<docs-dir>/REQUIREMENTS.md`. Deterministically lint the SRS for duplicate IDs, forbidden `shall`, missing RFC 2119 keywords, >35-word bullets, malformed ID formats, and broken internal cross-references.",
+    description: "Scope: hardcoded `usereq/docs/REQUIREMENTS.md`. Deterministically lint the SRS for duplicate IDs, forbidden `shall`, missing RFC 2119 keywords, >35-word bullets, malformed ID formats, and broken internal cross-references.",
     promptSnippet: "Deterministically lint REQUIREMENTS.md for ID integrity, RFC 2119 keywords, and broken cross-references.",
     promptGuidelines: [
       "Run `req-srs-lint` immediately after modifying `REQUIREMENTS.md` to verify mechanical SRS hygiene before moving to implementation or commit.",
@@ -6528,24 +6526,6 @@ function buildPiUsereqMenuChoices(
   );
   return [
     {
-      id: "docs-dir",
-      label: "Document directory",
-      value: config["docs-dir"],
-      description: "Edit the repository-relative directory that stores REQUIREMENTS, WORKFLOW, and REFERENCES documents.",
-    },
-    {
-      id: "src-dir",
-      label: "Source-code directories",
-      value: config["src-dir"].join(", "),
-      description: "Manage the repository-relative source directories scanned by project-scope tools.",
-    },
-    {
-      id: "tests-dir",
-      label: "Unit tests directory",
-      value: config["tests-dir"],
-      description: "Edit the repository-relative directory used for project test assets and static-check selection.",
-    },
-    {
       id: "context-files",
       label: "Context Files",
       value: formatContextFilesSummary(config, measureContextFileSizes(cwd, config), maxContextTokens),
@@ -6625,61 +6605,13 @@ function buildPiUsereqMenuChoices(
 }
 
 /**
- * @brief Builds the shared settings-menu choices for source-directory management.
- * @details Exposes add and remove actions for `src-dir` entries through right-valued menu rows consumed by the shared settings-menu renderer. Runtime is O(s) in source-directory count. No external state is mutated.
- * @param[in] config {UseReqConfig} Effective project configuration.
- * @return {PiUsereqSettingsMenuChoice[]} Ordered source-directory management choices.
- * @satisfies REQ-006, REQ-151, REQ-152, REQ-153, REQ-154, REQ-193
- */
-function buildSrcDirMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[] {
-  return [
-    {
-      id: "add-src-dir-entry",
-      label: "Add source-code directory",
-      value: `${config["src-dir"].length} configured`,
-      description: "Append one repository-relative source directory to the current configuration.",
-    },
-    {
-      id: "remove-src-dir-entry",
-      label: "Remove source-code directory",
-      value: config["src-dir"].join(", "),
-      description: "Select one configured source directory to remove from the current configuration.",
-    },
-    ...buildTerminalSettingsMenuChoices({
-      resetDefaultsDescription: "Restore the documented default source-directory configuration.",
-    }),
-  ];
-}
-
-/**
- * @brief Builds the shared settings-menu choices for removing one source-directory entry.
- * @details Exposes every configured `src-dir` entry as one removable row and appends a value-less subtree-local `Reset defaults` row. Runtime is O(s) in source-directory count. No external state is mutated.
- * @param[in] config {UseReqConfig} Effective project configuration.
- * @return {PiUsereqSettingsMenuChoice[]} Ordered removable source-directory choices.
- * @satisfies REQ-006, REQ-151, REQ-152, REQ-153, REQ-154
- */
-function buildSrcDirRemovalChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[] {
-  return [
-    ...config["src-dir"].map((entry) => ({
-      id: entry,
-      label: entry,
-      value: "remove",
-      description: `Remove the source-directory entry ${entry} from the current configuration.`,
-    })),
-    ...buildTerminalSettingsMenuChoices({
-      resetDefaultsDescription: "Restore the documented default source-directory configuration.",
-    }),
-  ];
-}
-
-/**
  * @brief Runs the top-level pi-usereq configuration menu.
- * @details Anchors runtime path state to the live bootstrap cwd, loads the merged local (`.usereq.conf`) and global (`~/.config/pi-usereq/config.json`) config, performs one yielding async context-file measurement warm pass so menu renders resolve through stat-signed cache hits instead of first-measurement encodes, exposes docs/test/source/automatic-commit/worktree/static-check/startup-tool/notification/debug actions through the shared settings-menu renderer, forces worktree disablement when automatic git commit is disabled, prevents locked row edits, persists the complete local and global configuration on each edit and exit, closes immediately after `Show local configuration` or `Show global configuration`, and refreshes the single-line status bar. Runtime depends on user interaction count. Side effects include UI updates, local and global config writes, active-tool changes, and editor text updates.
+ * @details Anchors runtime path state to the live bootstrap cwd, loads the merged local (`.usereq.conf`) and global (`~/.config/pi-usereq/config.json`) config, performs one yielding async context-file measurement warm pass so menu renders resolve through stat-signed cache hits instead of first-measurement encodes, exposes context-files/automatic-commit/worktree/static-check/startup-tool/notification/debug actions through the shared settings-menu renderer, forces worktree disablement when automatic git commit is disabled, prevents locked row edits, persists the complete local and global configuration on each edit and exit, closes immediately after `Show local configuration` or `Show global configuration`, and refreshes the single-line status bar. Runtime depends on user interaction count. Side effects include UI updates, local and global config writes, active-tool changes, and editor text updates.
  * @param[in] pi {ExtensionAPI} Active extension API instance.
  * @param[in] ctx {ExtensionCommandContext} Active command context.
  * @param[in,out] statusController {PiUsereqStatusController} Mutable status controller.
  * @return {Promise<void>} Promise resolved when configuration is saved and the menu closes.
- * @satisfies REQ-006, REQ-137, REQ-150, REQ-151, REQ-152, REQ-153, REQ-154, REQ-190, REQ-191, REQ-192, REQ-194, REQ-195, REQ-204, REQ-205, REQ-212, REQ-215, REQ-216, REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-241, REQ-242, REQ-243, REQ-314, REQ-318, REQ-319, REQ-320, REQ-326, REQ-327, REQ-328, REQ-333, REQ-952, REQ-953, CTN-001
+ * @satisfies REQ-137, REQ-150, REQ-190, REQ-191, REQ-192, REQ-194, REQ-195, REQ-204, REQ-205, REQ-212, REQ-215, REQ-216, REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-241, REQ-242, REQ-243, REQ-314, REQ-318, REQ-319, REQ-320, REQ-326, REQ-327, REQ-328, REQ-333, REQ-952, REQ-953, CTN-001
  */
 async function configurePiUsereq(
   pi: ExtensionAPI,
@@ -6697,7 +6629,6 @@ async function configurePiUsereq(
   await measureContextFileSizesAsync(projectBase, config);
   const initialShortcut = config["notify-sound-toggle-shortcut"];
   const persistConfigChange = () => {
-    Object.assign(config, normalizeConfigPaths(projectBase, config));
     saveProjectConfig(commandCwd, config);
     setPiUsereqStatusConfig(statusController, config);
     renderPiUsereqStatus(statusController, ctx);
@@ -6747,22 +6678,6 @@ async function configurePiUsereq(
       return;
     }
     focusedChoiceId = choice;
-    if (choice === "docs-dir") {
-      const value = await ctx.ui.input("Document directory", config["docs-dir"]);
-      if (value?.trim()) {
-        config["docs-dir"] = value.trim();
-        persistConfigChange();
-      }
-      continue;
-    }
-    if (choice === "tests-dir") {
-      const value = await ctx.ui.input("Unit tests directory", config["tests-dir"]);
-      if (value?.trim()) {
-        config["tests-dir"] = value.trim();
-        persistConfigChange();
-      }
-      continue;
-    }
     if (choice === "context-files") {
       await configureContextFilesMenu(ctx, config, persistConfigChange, maxContextTokens);
       continue;
@@ -6810,80 +6725,6 @@ async function configurePiUsereq(
       }
       continue;
     }
-    if (choice === "src-dir") {
-      let srcFocusedChoiceId: string | undefined;
-      while (true) {
-        const srcAction = await showPiUsereqSettingsMenu(ctx, "Source-code directories", buildSrcDirMenuChoices(config), {
-          initialSelectedId: srcFocusedChoiceId,
-        });
-        if (!srcAction) {
-          break;
-        }
-        srcFocusedChoiceId = srcAction;
-        if (srcAction === "add-src-dir-entry") {
-          const value = await ctx.ui.input("New source-code directory", "src");
-          if (value?.trim()) {
-            config["src-dir"] = [...config["src-dir"], value.trim()];
-            persistConfigChange();
-          }
-          continue;
-        }
-        if (srcAction === "remove-src-dir-entry") {
-          const toRemove = await showPiUsereqSettingsMenu(ctx, "Remove source-code directory", buildSrcDirRemovalChoices(config));
-          if (!toRemove) {
-            continue;
-          }
-          if (toRemove === "reset-defaults") {
-            const approved = await confirmResetChanges(
-              ctx,
-              "Confirm source-directory reset",
-              [{
-                label: "Source-code directories",
-                previousValue: config["src-dir"].join(", "),
-                nextValue: DEFAULT_SRC_DIRS.join(", "),
-              }].filter((change) => change.previousValue !== change.nextValue),
-              "Approve restoring the documented default source-directory configuration.",
-              "Abort the source-directory reset and keep the current values.",
-            );
-            if (!approved) {
-              ctx.ui.notify("Aborted source-directory reset", "info");
-              continue;
-            }
-            config["src-dir"] = [...DEFAULT_SRC_DIRS];
-            persistConfigChange();
-            ctx.ui.notify("Restored default source-code directories", "info");
-            continue;
-          }
-          config["src-dir"] = config["src-dir"].filter((entry) => entry !== toRemove);
-          if (config["src-dir"].length === 0) {
-            config["src-dir"] = ["src"];
-          }
-          persistConfigChange();
-          continue;
-        }
-        if (srcAction === "reset-defaults") {
-          const approved = await confirmResetChanges(
-            ctx,
-            "Confirm source-directory reset",
-            [{
-              label: "Source-code directories",
-              previousValue: config["src-dir"].join(", "),
-              nextValue: DEFAULT_SRC_DIRS.join(", "),
-            }].filter((change) => change.previousValue !== change.nextValue),
-            "Approve restoring the documented default source-directory configuration.",
-            "Abort the source-directory reset and keep the current values.",
-          );
-          if (!approved) {
-            ctx.ui.notify("Aborted source-directory reset", "info");
-            continue;
-          }
-          config["src-dir"] = [...DEFAULT_SRC_DIRS];
-          persistConfigChange();
-          ctx.ui.notify("Restored default source-code directories", "info");
-        }
-      }
-      continue;
-    }
     if (choice === "static-check") {
       await configureStaticCheckMenu(ctx, config, persistConfigChange);
       continue;
@@ -6907,9 +6748,6 @@ async function configurePiUsereq(
         ctx,
         "Confirm pi-usereq reset",
         [
-          { label: "Document directory", previousValue: config["docs-dir"], nextValue: defaultConfig["docs-dir"] },
-          { label: "Source-code directories", previousValue: config["src-dir"].join(", "), nextValue: defaultConfig["src-dir"].join(", ") },
-          { label: "Unit tests directory", previousValue: config["tests-dir"], nextValue: defaultConfig["tests-dir"] },
           { label: "Context Files", previousValue: formatContextFilesSummary(config, resetContextFileSizes, maxContextTokens), nextValue: formatContextFilesSummary(defaultConfig, resetContextFileSizes, maxContextTokens) },
           { label: "Auto git commit", previousValue: config.AUTO_GIT_COMMIT, nextValue: defaultConfig.AUTO_GIT_COMMIT },
           { label: "Git worktree", previousValue: config.GIT_WORKTREE_ENABLED, nextValue: defaultConfig.GIT_WORKTREE_ENABLED },

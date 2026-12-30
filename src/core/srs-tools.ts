@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { loadConfig, type UseReqConfig } from "./config.js";
+import { DOCS_DIR, SRC_DIR, TESTS_DIR, loadConfig, type UseReqConfig } from "./config.js";
 import { ReqError } from "./errors.js";
 import { collectSourceSymbolTraceability } from "./generate-markdown.js";
 import { collectSourceFiles, type ToolResult } from "./tool-runner.js";
@@ -56,9 +56,8 @@ const DEFAULT_MAX_TEST_OUTPUT_CHARS = 16_000;
  * @param[in] config {UseReqConfig} Effective configuration.
  * @return {string} Absolute path to `REQUIREMENTS.md`.
  */
-export function resolveRequirementsDocPath(projectBase: string, config: UseReqConfig): string {
-  const docsDir = config["docs-dir"].replace(/[/\\]+$/, "");
-  return path.join(path.resolve(projectBase), docsDir, "REQUIREMENTS.md");
+export function resolveRequirementsDocPath(projectBase: string, _config?: UseReqConfig): string {
+  return path.join(path.resolve(projectBase), DOCS_DIR, "REQUIREMENTS.md");
 }
 
 /**
@@ -323,7 +322,7 @@ function collectTestFiles(rootDir: string): string[] {
     );
   }
   if (!rootStat.isDirectory()) {
-    throw new ReqError(`Error: configured tests-dir '${rootDir}' is not a directory.`, 1);
+    throw new ReqError(`Error: tests directory '${rootDir}' is not a directory.`, 1);
   }
   const results: string[] = [];
   const skipDirs = new Set(["fixtures", "fixtures_attended_results", "node_modules", ".git"]);
@@ -388,7 +387,7 @@ export function runSrsTrace(
   }
   const srsIdSet = new Set(parsed.activeRequirements.map((req) => req.id));
 
-  const srcFiles = collectSourceFiles(effectiveConfig["src-dir"], base);
+  const srcFiles = collectSourceFiles([SRC_DIR], base);
   const srcEntries = collectSourceSymbolTraceability(srcFiles, base, { failOnReadError: true });
 
   const reqToSrc = new Map<string, string[]>();
@@ -405,7 +404,7 @@ export function runSrsTrace(
     }
   }
 
-  const testsDir = path.join(base, effectiveConfig["tests-dir"].replace(/[/\\]+$/, ""));
+  const testsDir = path.join(base, TESTS_DIR);
   const testFiles = collectTestFiles(testsDir);
   const reqToTests = new Map<string, string[]>();
   for (const testFile of testFiles) {
@@ -832,17 +831,16 @@ function detectDefaultTestCommand(
     const args = pattern ? ["-k", pattern] : [];
     return { cmd, args, display: [cmd, ...args].join(" ") };
   }
-  const configuredTestsDir = (config?.["tests-dir"] ?? "tests").replace(/[/\\]+$/, "") || "tests";
-  const unittestFiles = detectPythonUnittestFiles(projectBase, configuredTestsDir);
+  const unittestFiles = detectPythonUnittestFiles(projectBase, TESTS_DIR);
   if (unittestFiles.hasTestPrefix || unittestFiles.hasTestSuffix) {
     const venvPython = path.join(projectBase, ".venv", "bin", "python");
     const cmd = fs.existsSync(venvPython) ? venvPython : "python3";
     const defaultGlob = unittestFiles.hasTestPrefix ? "test_*.py" : "*_test.py";
     const args = pattern
       ? (pattern.includes("*")
-        ? ["-m", "unittest", "discover", "-s", configuredTestsDir, "-p", pattern]
+        ? ["-m", "unittest", "discover", "-s", TESTS_DIR, "-p", pattern]
         : ["-m", "unittest", pattern])
-      : ["-m", "unittest", "discover", "-s", configuredTestsDir, "-p", defaultGlob];
+      : ["-m", "unittest", "discover", "-s", TESTS_DIR, "-p", defaultGlob];
     return { cmd, args, display: [cmd, ...args].join(" ") };
   }
   return undefined;

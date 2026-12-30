@@ -8,7 +8,7 @@
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import type { UseReqConfig } from "./config.js";
+import { DOCS_DIR, SRC_DIR, TESTS_DIR, type UseReqConfig } from "./config.js";
 import { ReqError } from "./errors.js";
 import { validatePromptGitState } from "./prompt-command-runtime.js";
 import { parseSrsDocument, resolveRequirementsDocPath } from "./srs-tools.js";
@@ -1003,7 +1003,7 @@ function collectRenumberTestFiles(rootDir: string): string[] {
     );
   }
   if (!rootStat.isDirectory()) {
-    throw new ReqError(`ERROR: Configured tests-dir ${rootDir} is not a directory.`, 1);
+    throw new ReqError(`ERROR: Tests directory ${rootDir} is not a directory.`, 1);
   }
   const results: string[] = [];
   const skipDirs = new Set(["fixtures", "fixtures_attended_results", "node_modules", ".git"]);
@@ -1047,9 +1047,8 @@ export function prepareReqRenumberCommandExecution(
   const basePath = path.resolve(projectBase);
   const gitPath = validatePromptGitState(basePath, config);
   const requirementsPath = resolveRequirementsDocPath(basePath, config);
-  const docsDir = config["docs-dir"].replace(/[/\\]+$/, "");
-  const workflowPath = path.join(basePath, docsDir, "WORKFLOW.md");
-  const referencesPath = path.join(basePath, docsDir, "REFERENCES.md");
+  const workflowPath = path.join(basePath, DOCS_DIR, "WORKFLOW.md");
+  const referencesPath = path.join(basePath, DOCS_DIR, "REFERENCES.md");
 
   const requiredDocs: Array<{ filePath: string; promptCommand: string }> = [
     { filePath: requirementsPath, promptCommand: "/req-write" },
@@ -1142,8 +1141,8 @@ export function executeReqRenumberCommandExecution(
   }
 
   // Phase 1: Full inventory and in-memory rewrite plan BEFORE writing any byte to disk.
-  const srcFiles = collectSourceFiles(config["src-dir"], plan.basePath);
-  const testsRoot = path.join(plan.basePath, config["tests-dir"].replace(/[/\\]+$/, ""));
+  const srcFiles = collectSourceFiles([SRC_DIR], plan.basePath);
+  const testsRoot = path.join(plan.basePath, TESTS_DIR);
   const testFiles = collectRenumberTestFiles(testsRoot);
   const candidateFiles = [...new Set([...srcFiles, ...testFiles])].sort();
 

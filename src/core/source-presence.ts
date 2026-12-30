@@ -6,7 +6,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import type { UseReqConfig } from "./config.js";
+import { DOCS_DIR, SRC_DIR, type UseReqConfig } from "./config.js";
 import { collectSourceFiles } from "./tool-runner.js";
 
 /**
@@ -75,8 +75,8 @@ export function resolveNoSourcePlaceholderContent(fileName: NoSourcePlaceholderF
  * @throws {ReqError} Throws when the git file inventory cannot be collected.
  * @satisfies REQ-620, REQ-621
  */
-export function hasAnalyzableSourceFiles(projectBase: string, config: UseReqConfig): boolean {
-  return collectSourceFiles(config["src-dir"], projectBase).length > 0;
+export function hasAnalyzableSourceFiles(projectBase: string, _config?: UseReqConfig): boolean {
+  return collectSourceFiles([SRC_DIR], projectBase).length > 0;
 }
 
 /**
@@ -91,11 +91,10 @@ export function hasAnalyzableSourceFiles(projectBase: string, config: UseReqConf
  */
 export function writeNoSourcePlaceholderDocument(
   projectBase: string,
-  config: UseReqConfig,
+  _config: UseReqConfig,
   fileName: NoSourcePlaceholderFileName,
 ): string {
-  const docsDir = config["docs-dir"].replace(/[/\\]+$/, "");
-  const documentPath = path.join(projectBase, docsDir, fileName);
+  const documentPath = path.join(projectBase, DOCS_DIR, fileName);
   fs.writeFileSync(documentPath, resolveNoSourcePlaceholderContent(fileName), "utf8");
   return documentPath;
 }

@@ -9,13 +9,14 @@ import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import {
+  findRemovedProjectConfigKeys,
+  formatRemovedProjectConfigKeysError,
   getDefaultConfig,
   getGlobalConfigPath,
   getPersistedGlobalConfigPayload,
   getPersistedLocalConfigPayload,
   getProjectConfigPath,
   loadConfig,
-  normalizeConfigPaths,
   readConfigPayload,
 } from "./config.js";
 import {
@@ -445,7 +446,7 @@ function buildRequestedRenderRoot(
  * @satisfies REQ-532, REQ-533, REQ-955
  */
 function loadConfigCliState(base: string): ConfigScopeState {
-  const effective = normalizeConfigPaths(base, loadConfig(base));
+  const effective = loadConfig(base);
   return {
     local: getPersistedLocalConfigPayload(effective),
     global: getPersistedGlobalConfigPayload(effective),
@@ -670,6 +671,12 @@ function persistScopeMutation(
   const writePath = resolveScopeWritePath(target.scope, base);
   const rawPayload = readConfigPayload(writePath);
   const writtenPayload = buildScopeMutationWritePayload(target.scope, projected, beforePayload, rawPayload);
+  if (target.scope === "local") {
+    const removed = findRemovedProjectConfigKeys(writtenPayload);
+    if (removed.length > 0) {
+      throw new ReqError(formatRemovedProjectConfigKeysError(removed, writePath), 11);
+    }
+  }
   if (rawPayload !== undefined && JSON.stringify(writtenPayload) === JSON.stringify(rawPayload)) {
     return;
   }
@@ -778,6 +785,12 @@ function runWriteConfigCommand(base: string): void {
     const writePath = resolveScopeWritePath(scope, base);
     const rawPayload = readConfigPayload(writePath);
     const mergedPayload = mergeScopeAbsentDefaults(scope, rawPayload, state[scope]);
+    if (scope === "local") {
+      const removed = findRemovedProjectConfigKeys(mergedPayload);
+      if (removed.length > 0) {
+        throw new ReqError(formatRemovedProjectConfigKeysError(removed, writePath), 11);
+      }
+    }
     if (rawPayload !== undefined && JSON.stringify(mergedPayload) === JSON.stringify(rawPayload)) {
       continue;
     }

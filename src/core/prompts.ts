@@ -8,7 +8,9 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   buildPromptReplacementPaths,
-  DEFAULT_DOCS_DIR,
+  DOCS_DIR,
+  SRC_DIR,
+  TESTS_DIR,
   DEFAULT_STATIC_CHECK_LANGUAGES,
   resolveEffectiveGitWorktreeEnabled,
   type UseReqConfig,
@@ -328,7 +330,7 @@ function buildContextFilesBlock(
   promptName = "",
   allowedDocNames?: readonly string[],
 ): string {
-  const normalizedDocsDir = normalizeRelativeDirContract(config["docs-dir"]) || DEFAULT_DOCS_DIR;
+  const normalizedDocsDir = DOCS_DIR;
   const allowedSet = allowedDocNames !== undefined ? new Set<string>(allowedDocNames) : undefined;
   const sections: string[] = [];
   for (const { flagKey, fileName } of CONTEXT_FILE_DESCRIPTORS) {
@@ -642,9 +644,9 @@ export function renderPromptCommandSummary(
     "",
     "Configuration:",
     `- agent context flow:  ${flowKind}`,
-    `- document dir:        ${config["docs-dir"]}`,
-    `- source-code dirs:    ${config["src-dir"].join(", ")}`,
-    `- unit tests dir:      ${config["tests-dir"]}`,
+    `- document dir:        ${DOCS_DIR}`,
+    `- source-code dir:     ${SRC_DIR}`,
+    `- unit tests dir:      ${TESTS_DIR}`,
     `- context injection:   ${effectiveInjectionPerformed ? "performed" : "skipped"}`,
     `- context files:       ${contextFiles}`,
     `- auto git commit:     ${config.AUTO_GIT_COMMIT}`,

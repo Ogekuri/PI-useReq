@@ -38,7 +38,7 @@ function createTempProject(options: {
 
   fs.writeFileSync(
     path.join(projectRoot, ".usereq.conf"),
-    `${JSON.stringify({ "docs-dir": "usereq/docs", "src-dir": ["src"], "tests-dir": "tests" }, null, 2)}\n`,
+    `${JSON.stringify({ "static-check": {} }, null, 2)}\n`,
     "utf8",
   );
   fs.mkdirSync(path.join(projectRoot, "usereq", "docs"), { recursive: true });

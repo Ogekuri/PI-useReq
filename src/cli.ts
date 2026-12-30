@@ -10,7 +10,6 @@ import { ReqError } from "./core/errors.js";
 import {
   createStaticCheckLanguageConfig,
   loadConfig,
-  normalizeConfigPaths,
   saveLocalConfig,
   type UseReqConfig,
 } from "./core/config.js";
@@ -211,7 +210,7 @@ function writeResult(result: { stdout: string; stderr: string; code: number }): 
  */
 function loadMutableProjectConfig(projectBase: string): { base: string; config: UseReqConfig } {
   const base = resolveProjectBase(projectBase);
-  const config = normalizeConfigPaths(base, loadConfig(base));
+  const config = loadConfig(base);
   return { base, config };
 }
 
@@ -305,7 +304,7 @@ export function main(argv = process.argv.slice(2)): number {
         loadAndRepairConfig(projectBase);
       }
       const resolvedBase = resolveProjectBase(projectBase);
-      config = normalizeConfigPaths(resolvedBase, loadConfig(resolvedBase));
+      config = loadConfig(resolvedBase);
     }
 
     if (args.filesTokens) return writeResult(runFilesTokens(args.filesTokens));

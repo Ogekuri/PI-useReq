@@ -7,7 +7,7 @@
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import type { UseReqConfig } from "./config.js";
+import { DOCS_DIR, type UseReqConfig } from "./config.js";
 import { ReqError } from "./errors.js";
 import { validatePromptGitState } from "./prompt-command-runtime.js";
 import { hasAnalyzableSourceFiles, writeNoSourcePlaceholderDocument } from "./source-presence.js";
@@ -193,11 +193,10 @@ export function prepareReqReferencesCommandExecution(
 ): ReqReferencesCommandPlan {
   const basePath = path.resolve(projectBase);
   const gitPath = validatePromptGitState(basePath, config);
-  const docsDir = config["docs-dir"].replace(/[/\\]+$/, "");
   return {
     basePath,
     gitPath,
-    referencesPath: path.join(basePath, docsDir, "REFERENCES.md"),
+    referencesPath: path.join(basePath, DOCS_DIR, "REFERENCES.md"),
     commitMessage: REQ_REFERENCES_COMMIT_MESSAGE,
   };
 }

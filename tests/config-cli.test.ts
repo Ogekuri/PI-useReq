@@ -382,9 +382,6 @@ test("configuration CLI bootstraps the global file and preserves raw bytes", () 
  */
 test("configuration CLI mutates typed values and rejects invalid operations without mutation", () => {
   const projectBase = createTempDir("pi-usereq-config-cli-mutate-");
-  assert.equal(runSuccessful(projectBase, ["--get", "Local:docs-dir"]), "\"usereq/docs\"\n");
-  runSuccessful(projectBase, ["--set", "Local:docs-dir", "documentation"]);
-  assert.equal(runSuccessful(projectBase, ["--get", "Local:docs-dir"]), "\"documentation\"\n");
   runSuccessful(projectBase, ["--set", "Global:context-files-requirements", "false"]);
   assert.equal(runSuccessful(projectBase, ["--get", "Global:context-files-requirements"]), "false\n");
   const rejectedType = runConfigCli(projectBase, ["--set", "Global:context-files-requirements", "nope"]);
@@ -396,15 +393,6 @@ test("configuration CLI mutates typed values and rejects invalid operations with
   const rejectedPriority = runConfigCli(projectBase, ["--set", "Global:notify-pushover-priority", "2"]);
   assert.equal(rejectedPriority.status, 1);
   assert.equal(runSuccessful(projectBase, ["--get", "Global:notify-pushover-priority"]), "1\n");
-  runSuccessful(projectBase, ["--set", "Local:src-dir", "[\"src\",\"lib\"]"]);
-  assert.equal(runSuccessful(projectBase, ["--get", "Local:src-dir"]), "[\"src\",\"lib\"]\n");
-  runSuccessful(projectBase, ["--set", "Local:src-dir:+", "app"]);
-  runSuccessful(projectBase, ["--set", "Local:src-dir:insert:0", "first"]);
-  assert.equal(runSuccessful(projectBase, ["--get", "Local:src-dir"]), "[\"first\",\"src\",\"lib\",\"app\"]\n");
-  runSuccessful(projectBase, ["--unset", "Local:src-dir:0"]);
-  assert.equal(runSuccessful(projectBase, ["--get", "Local:src-dir"]), "[\"src\",\"lib\",\"app\"]\n");
-  runSuccessful(projectBase, ["--unset", "Local:src-dir"]);
-  assert.equal(runSuccessful(projectBase, ["--get", "Local:src-dir"]), "[\"src\"]\n");
   runSuccessful(projectBase, ["--set", "Local:static-check:Go:checkers:+", "{\"module\":\"Command\",\"cmd\":\"gofmt\"}"]);
   assert.equal(
     runSuccessful(projectBase, ["--get", "Local:static-check:Go:checkers:1:cmd"]),
@@ -423,7 +411,7 @@ test("configuration CLI mutates typed values and rejects invalid operations with
   const rejectedRequiredReset = runConfigCli(projectBase, ["--unset", "Local:static-check:Go:checkers:1:module"]);
   assert.equal(rejectedRequiredReset.status, 1);
   assert.match(rejectedRequiredReset.stderr, /required field/);
-  const rejectedIndex = runConfigCli(projectBase, ["--set", "Local:src-dir:5", "x"]);
+  const rejectedIndex = runConfigCli(projectBase, ["--set", "Local:static-check:Go:checkers:99", "{\"module\":\"Command\"}"]);
   assert.equal(rejectedIndex.status, 1);
   assert.match(rejectedIndex.stderr, /valid range/);
   assert.match(rejectedIndex.stderr, /append/);
@@ -443,16 +431,15 @@ test("configuration CLI mutates typed values and rejects invalid operations with
 test("configuration CLI renders deterministic print and info trees", () => {
   const projectBase = createTempDir("pi-usereq-config-cli-render-");
   assert.equal(
-    runSuccessful(projectBase, ["--print", "Local:docs-dir"]),
-    "docs-dir = \"usereq/docs\" (default)\n",
-  );
-  assert.equal(
-    runSuccessful(projectBase, ["--info", "Local:docs-dir"]),
+    runSuccessful(projectBase, ["--print", "Local:static-check:C:enabled"]),
     [
-      "docs-dir - [String: non-empty] Documentation directory relative to the project root.",
-      "    Default : \"usereq/docs\" (restored via: --unset Local:docs-dir)",
-      "    Set cmd : --set Local:docs-dir documentation",
-      "    Reset cmd : --unset Local:docs-dir",
+      "enabled = \"enable\" (default)",
+      "    ╭─────┬───────────╮",
+      "    │ Sel │ Value     │",
+      "    ╞═════╪═══════════╡",
+      "    │ [*] │ \"enable\"  │",
+      "    │ [ ] │ \"disable\" │",
+      "    ╰─────┴───────────╯",
       "",
     ].join("\n"),
   );
@@ -501,7 +488,7 @@ test("configuration CLI schema exposes Global and Local (.usereq.conf) scopes", 
   const localChildren = schema[1]!.children;
   assert.deepEqual(
     localChildren.map((node) => node.token),
-    ["docs-dir", "tests-dir", "src-dir", "static-check"],
+    ["static-check"],
   );
   const globalChildren = schema[0]!.children;
   assert.equal(globalChildren.some((node) => ["docs-dir", "tests-dir", "src-dir", "static-check"].includes(node.token)), false);
@@ -510,19 +497,38 @@ test("configuration CLI schema exposes Global and Local (.usereq.conf) scopes", 
   const pythonSection = staticCheckSection.children.find((node) => node.token === "Python");
   assert.ok(pythonSection?.kind === "section");
   assert.deepEqual(pythonSection.children.map((node) => node.token), ["enabled", "checkers"]);
-  const rejectedGlobalLocalKey = runConfigCli(projectBase, ["--get", "Global:docs-dir"]);
-  assert.equal(rejectedGlobalLocalKey.status, 1);
-  assert.match(rejectedGlobalLocalKey.stderr, /Global:docs-dir/);
+  for (const [removedPath, token] of [
+    ["Local:docs-dir", "docs-dir"],
+    ["Local:tests-dir", "tests-dir"],
+    ["Local:src-dir", "src-dir"],
+    ["Global:docs-dir", "docs-dir"],
+    ["Local:static-check:src-dir", "src-dir"],
+  ] as const) {
+    const rejected = runConfigCli(projectBase, ["--get", removedPath]);
+    assert.equal(rejected.status, 1);
+    assert.equal(
+      rejected.stderr.trim(),
+      `Error: removed project configuration key '${token}' is not allowed in path '${removedPath}'; project directories are hardcoded to docs='usereq/docs', tests='tests', and src='src'.`,
+    );
+  }
+  const rejectedSectionSet = runConfigCli(projectBase, ["--set", "Local", "{\"docs-dir\":\"docs\"}"]);
+  assert.equal(rejectedSectionSet.status, 1);
+  assert.equal(
+    rejectedSectionSet.stderr.trim(),
+    "Error: removed project configuration key 'docs-dir' is not allowed in path 'Local:docs-dir'; project directories are hardcoded to docs='usereq/docs', tests='tests', and src='src'.",
+  );
   assert.equal(runSuccessful(projectBase, ["--get", "Local:static-check:Python:enabled"]), "\"enable\"\n");
   assert.equal(runSuccessful(projectBase, ["--get", "Local:static-check:Ruby:enabled"]), "\"enable\"\n");
   assert.equal(fs.existsSync(getProjectConfigPath(projectBase)), false);
-  runSuccessful(projectBase, ["--set", "Local:docs-dir", "documentation"]);
+  runSuccessful(projectBase, ["--set", "Local:static-check:Python:enabled", "disable"]);
   assert.equal(fs.existsSync(getProjectConfigPath(projectBase)), true);
+  const disabledConfig = getDefaultConfig(projectBase);
+  disabledConfig["static-check"].Python!.enabled = "disable";
   assert.deepEqual(
     JSON.parse(fs.readFileSync(getProjectConfigPath(projectBase), "utf8")),
-    getPersistedLocalConfigPayload({ ...getDefaultConfig(projectBase), "docs-dir": "documentation" }),
+    getPersistedLocalConfigPayload(disabledConfig),
   );
-  runSuccessful(projectBase, ["--set", "Local:docs-dir", "usereq/docs"]);
+  runSuccessful(projectBase, ["--set", "Local:static-check:Python:enabled", "enable"]);
   assert.equal(fs.existsSync(getProjectConfigPath(projectBase)), true);
   assert.deepEqual(
     JSON.parse(fs.readFileSync(getProjectConfigPath(projectBase), "utf8")),
@@ -531,13 +537,7 @@ test("configuration CLI schema exposes Global and Local (.usereq.conf) scopes", 
   assert.equal(fs.existsSync(path.join(projectBase, ".pi-usereq.json")), false);
 });
 
-/**
- * @brief Verifies project-local `.usereq.conf` ignores misplaced global keys and global config ignores misplaced local directory/static-check keys.
- * @details Writes misplaced `docs-dir`, `tests-dir`, `src-dir`, and `static-check` values into `~/.config/pi-usereq/config.json`, asserts `loadConfig(projectBase)` resolves shipped defaults instead of reading them from global config, and verifies `--set` mutations persist the complete `.usereq.conf` payload while keeping default-equal values instead of pruning them. Runtime is O(n) in config size. Side effects are limited to temporary configuration files.
- * @return {void} No return value.
- * @satisfies REQ-954, REQ-955, REQ-956, TST-312
- */
-test("local .usereq.conf and global config enforce strict scope isolation and complete persistence", () => {
+test("local .usereq.conf and global config enforce strict scope isolation and fail-closed removed keys", () => {
   const projectBase = createTempDir("pi-usereq-config-scope-isolation-");
   fs.writeFileSync(
     getGlobalConfigPath(),
@@ -552,30 +552,29 @@ test("local .usereq.conf and global config enforce strict scope isolation and co
     "utf8",
   );
 
-  // Global-placed local keys are ignored without backward compatibility.
-  assert.equal(runSuccessful(projectBase, ["--get", "Local:docs-dir"]), "\"usereq/docs\"\n");
-  assert.equal(runSuccessful(projectBase, ["--get", "Local:tests-dir"]), "\"tests\"\n");
-  assert.equal(runSuccessful(projectBase, ["--get", "Local:src-dir"]), "[\"src\"]\n");
+  // Global-placed static-check is ignored without backward compatibility.
   assert.equal(runSuccessful(projectBase, ["--get", "Local:static-check:Python:enabled"]), "\"enable\"\n");
 
-  // Mutating local keys writes the complete payload, including default-equal directory values and static-check entries.
-  runSuccessful(projectBase, ["--set", "Local:tests-dir", "spec"]);
-  runSuccessful(projectBase, ["--set", "Local:src-dir", "[\"app\",\"src\"]"]);
-  assert.deepEqual(
-    JSON.parse(fs.readFileSync(getProjectConfigPath(projectBase), "utf8")),
-    getPersistedLocalConfigPayload({ ...getDefaultConfig(projectBase), "tests-dir": "spec", "src-dir": ["app", "src"] }),
+  // Removed directory keys in .usereq.conf fail closed with exact CLI-useReq parity message.
+  const badLocalPath = getProjectConfigPath(projectBase);
+  fs.writeFileSync(
+    badLocalPath,
+    `${JSON.stringify({ "tests-dir": "spec", "docs-dir": "docs", "src-dir": ["app"] }, null, 2)}\n`,
+    "utf8",
+  );
+  const failedRead = runConfigCli(projectBase, ["--get", "Local:static-check:Python:enabled"]);
+  assert.notEqual(failedRead.status, 0);
+  assert.equal(
+    failedRead.stderr.trim(),
+    `Error: removed project configuration key(s) 'docs-dir', 'tests-dir', 'src-dir' are not allowed in .usereq.conf '${badLocalPath}'; project directories are hardcoded to docs='usereq/docs', tests='tests', and src='src'. Remove these keys from .usereq.conf.`,
   );
 
-  // Setting values equal to defaults keeps them persisted inside the complete .usereq.conf payload.
-  runSuccessful(projectBase, ["--set", "Local:tests-dir", "tests"]);
-  assert.deepEqual(
-    JSON.parse(fs.readFileSync(getProjectConfigPath(projectBase), "utf8")),
-    getPersistedLocalConfigPayload({ ...getDefaultConfig(projectBase), "src-dir": ["app", "src"] }),
-  );
-  runSuccessful(projectBase, ["--set", "Local:src-dir", "[\"src\"]"]);
-  assert.deepEqual(
-    JSON.parse(fs.readFileSync(getProjectConfigPath(projectBase), "utf8")),
-    getPersistedLocalConfigPayload(getDefaultConfig(projectBase)),
-  );
-  assert.equal(fs.existsSync(getProjectConfigPath(projectBase)), true);
+  // Clean .usereq.conf with unknown third-party key succeeds and preserves it.
+  fs.writeFileSync(badLocalPath, `${JSON.stringify({ "custom-ext": "keep" }, null, 2)}\n`, "utf8");
+  runSuccessful(projectBase, ["--set", "Local:static-check:Python:enabled", "disable"]);
+  const written = JSON.parse(fs.readFileSync(badLocalPath, "utf8")) as Record<string, unknown>;
+  assert.equal(written["custom-ext"], "keep");
+  assert.equal(Object.hasOwn(written, "docs-dir"), false);
+  assert.equal(Object.hasOwn(written, "tests-dir"), false);
+  assert.equal(Object.hasOwn(written, "src-dir"), false);
 });

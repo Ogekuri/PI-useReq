@@ -68,9 +68,9 @@ test("write-config materializes only absent defaults across global and local sco
 
   const localPayload = readProjectConfigJson(projectBase);
   assert.ok(localPayload, "expected --write-config to create .usereq.conf");
-  assert.equal(localPayload["docs-dir"], "usereq/docs");
-  assert.equal(localPayload["tests-dir"], "tests");
-  assert.deepEqual(localPayload["src-dir"], ["src"]);
+  assert.equal(Object.hasOwn(localPayload, "docs-dir"), false);
+  assert.equal(Object.hasOwn(localPayload, "tests-dir"), false);
+  assert.equal(Object.hasOwn(localPayload, "src-dir"), false);
   const staticCheck = localPayload["static-check"] as Record<string, Record<string, unknown>>;
   assert.equal(staticCheck.C.enabled, "enable");
   assert.equal(staticCheck.Lua.enabled, "enable");
@@ -119,13 +119,14 @@ test("set and unset persist complete payloads and keep restored defaults persist
   const projectBase = createTempDir("pi-usereq-write-config-set-complete-");
   writePartialGlobalConfig({ GIT_WORKTREE_PREFIX: "CUSTOM-" });
 
-  assert.equal(runSuccessful(projectBase, ["--set", "Local:docs-dir", "documentation"]), "");
+  assert.equal(runSuccessful(projectBase, ["--set", "Local:static-check:Python:enabled", "disable"]), "");
+  const expectedDisabled = getDefaultConfig(projectBase);
+  expectedDisabled["static-check"].Python!.enabled = "disable";
   assert.deepEqual(
     readProjectConfigJson(projectBase),
-    getPersistedLocalConfigPayload({ ...getDefaultConfig(projectBase), "docs-dir": "documentation" }),
+    getPersistedLocalConfigPayload(expectedDisabled),
   );
   assert.deepEqual(readGlobalConfigJson(), { GIT_WORKTREE_PREFIX: "CUSTOM-" });
-  assert.equal(runSuccessful(projectBase, ["--get", "Local:tests-dir"]), "\"tests\"\n");
 
   assert.equal(runSuccessful(projectBase, ["--set", "Global:context-files-workflow", "false"]), "");
   let globalPayload = readGlobalConfigJson();
@@ -137,9 +138,9 @@ test("set and unset persist complete payloads and keep restored defaults persist
   );
   assert.equal(Object.hasOwn(globalPayload, "DEBUG_LOG_FILE"), false);
 
-  assert.equal(runSuccessful(projectBase, ["--unset", "Local:docs-dir"]), "");
+  assert.equal(runSuccessful(projectBase, ["--unset", "Local:static-check:Python:enabled"]), "");
   assert.deepEqual(readProjectConfigJson(projectBase), getPersistedLocalConfigPayload(getDefaultConfig(projectBase)));
-  assert.equal(runSuccessful(projectBase, ["--get", "Local:docs-dir"]), "\"usereq/docs\"\n");
+  assert.equal(runSuccessful(projectBase, ["--get", "Local:static-check:Python:enabled"]), "\"enable\"\n");
 
   assert.equal(runSuccessful(projectBase, ["--unset", "Global:context-files-workflow"]), "");
   globalPayload = readGlobalConfigJson();
@@ -150,9 +151,33 @@ test("set and unset persist complete payloads and keep restored defaults persist
     getPersistedGlobalConfigPayload({ ...getDefaultConfig(projectBase), GIT_WORKTREE_PREFIX: "CUSTOM-" }),
   );
   assert.equal(runSuccessful(projectBase, ["--get", "Global:context-files-workflow"]), "true\n");
-
-  assert.equal(runSuccessful(projectBase, ["--unset", "Local:src-dir"]), "");
-  assert.deepEqual(readProjectConfigJson(projectBase), getPersistedLocalConfigPayload(getDefaultConfig(projectBase)));
-  assert.equal(runSuccessful(projectBase, ["--get", "Local:src-dir"]), "[\"src\"]\n");
   assert.equal(fs.existsSync(path.join(projectBase, ".pi-usereq.json")), false);
+});
+
+test("write-config preserves unknown third-party keys and rejects removed directory keys fail-closed", () => {
+  const cleanProject = createTempDir("pi-usereq-write-config-unknown-");
+  fs.writeFileSync(
+    getProjectConfigPath(cleanProject),
+    `${JSON.stringify({ "third-party-key": { enabled: true } }, null, 2)}\n`,
+    "utf8",
+  );
+  assert.equal(runSuccessful(cleanProject, ["--write-config"]), "");
+  const cleanLocal = readProjectConfigJson(cleanProject);
+  assert.ok(cleanLocal);
+  assert.deepEqual(cleanLocal["third-party-key"], { enabled: true });
+  assert.ok(cleanLocal["static-check"]);
+
+  const badProject = createTempDir("pi-usereq-write-config-removed-");
+  const badPath = getProjectConfigPath(badProject);
+  fs.writeFileSync(
+    badPath,
+    `${JSON.stringify({ "src-dir": ["src"], "docs-dir": "docs", "third-party-key": 1 }, null, 2)}\n`,
+    "utf8",
+  );
+  const res = runNodeCli(["--write-config"], badProject);
+  assert.notEqual(res.status, 0);
+  assert.equal(
+    res.stderr.trim(),
+    `Error: removed project configuration key(s) 'docs-dir', 'src-dir' are not allowed in .usereq.conf '${badPath}'; project directories are hardcoded to docs='usereq/docs', tests='tests', and src='src'. Remove these keys from .usereq.conf.`,
+  );
 });

@@ -15,7 +15,7 @@ import {
   formatRuntimePathForDisplay,
   getGlobalConfigPath as resolveGlobalConfigPath,
   getProjectConfigPath as resolveProjectConfigPath,
-  normalizeRelativeDirContract,
+  PROJECT_CONFIG_FILENAME,
 } from "./path-context.js";
 import {
   DEFAULT_PI_NOTIFY_CMD,
@@ -56,7 +56,7 @@ import {
 } from "./debug-runtime.js";
 import { normalizeEnabledPiUsereqTools } from "./pi-usereq-tools.js";
 import { supportsStaticCheckConfigScan, supportsStaticCheckCrateScan, supportsStaticCheckDirScan } from "./static-check.js";
-import { makeRelativeIfContainsProject } from "./utils.js";
+import { normalizeRelativeDirContract } from "./path-context.js";
 
 /**
  * @brief Describes one static-check module configuration entry.
@@ -93,19 +93,16 @@ export interface StaticCheckLanguageConfig {
 
 /**
  * @brief Defines the project-local persisted configuration subset.
- * @details Captures the project-scoped directory (`docs-dir`, `tests-dir`, `src-dir`) and `static-check` configuration persisted in `<base-path>/.usereq.conf`. The interface is compile-time only and introduces no runtime side effects.
+ * @details Captures the project-scoped `static-check` configuration persisted in `<base-path>/.usereq.conf`. Project directories are hardcoded to `DOCS_DIR = "usereq/docs"`, `TESTS_DIR = "tests"`, and `SRC_DIR = "src"`. The interface is compile-time only and introduces no runtime side effects.
  * @satisfies CTN-001, REQ-104, REQ-249, REQ-955
  */
 export interface UseReqLocalConfig {
-  "docs-dir": string;
-  "tests-dir": string;
-  "src-dir": string[];
   "static-check": Record<string, StaticCheckLanguageConfig>;
 }
 
 /**
  * @brief Defines the cross-project global persisted configuration subset.
- * @details Captures every non-project-local configuration key persisted in `~/.config/pi-usereq/config.json`, excluding `docs-dir`, `tests-dir`, `src-dir`, and `static-check`. The interface is compile-time only and introduces no runtime side effects.
+ * @details Captures every non-project-local configuration key persisted in `~/.config/pi-usereq/config.json`, excluding `static-check` and removed directory keys. The interface is compile-time only and introduces no runtime side effects.
  * @satisfies CTN-018, REQ-955
  */
 export interface UseReqGlobalConfig {
@@ -151,27 +148,90 @@ export interface UseReqGlobalConfig {
 
 /**
  * @brief Defines the effective merged pi-usereq configuration schema.
- * @details Combines the project-local `<base-path>/.usereq.conf` subset (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) and the cross-project global `~/.config/pi-usereq/config.json` subset while excluding runtime-derived path metadata. The interface is compile-time only and introduces no runtime side effects.
+ * @details Combines the project-local `<base-path>/.usereq.conf` subset (`static-check`) and the cross-project global `~/.config/pi-usereq/config.json` subset while excluding runtime-derived path metadata. The interface is compile-time only and introduces no runtime side effects.
  * @satisfies CTN-001, CTN-018, REQ-955
  */
 export interface UseReqConfig extends UseReqLocalConfig, UseReqGlobalConfig {}
 
 /**
- * @brief Defines the default documentation directory relative to the project root.
- * @details Used when no persisted `docs-dir` value exists or normalization yields an empty string. Lookup complexity is O(1).
+ * @brief Hardcoded documentation directory relative to the project root.
+ * @details Replaces removed `docs-dir` configuration key. Lookup complexity is O(1).
  * @satisfies CTN-001
  */
-export const DEFAULT_DOCS_DIR = "usereq/docs";
+export const DOCS_DIR = "usereq/docs";
 /**
- * @brief Defines the default tests directory relative to the project root.
- * @details Used when no persisted `tests-dir` value exists or normalization yields an empty string. Lookup complexity is O(1).
+ * @brief Hardcoded unit-test directory relative to the project root.
+ * @details Replaces removed `tests-dir` configuration key. Lookup complexity is O(1).
+ * @satisfies CTN-001
  */
-export const DEFAULT_TESTS_DIR = "tests";
+export const TESTS_DIR = "tests";
 /**
- * @brief Defines the default set of source directories relative to the project root.
- * @details The array seeds newly created configs and repairs invalid persisted source selections. Access complexity is O(1).
+ * @brief Hardcoded single source directory relative to the project root.
+ * @details Replaces removed `src-dir` configuration key. Lookup complexity is O(1).
+ * @satisfies CTN-001
  */
-export const DEFAULT_SRC_DIRS = ["src"];
+export const SRC_DIR = "src";
+/**
+ * @brief Canonical project configuration keys owned by `<base-path>/.usereq.conf`.
+ * @details Only `static-check` remains project-configurable; directory keys are hardcoded.
+ * @satisfies CTN-001, REQ-955
+ */
+export const PROJECT_CONFIG_KEYS = ["static-check"] as const;
+/**
+ * @brief Removed project configuration keys rejected fail-closed in `.usereq.conf` and CLI paths.
+ * @details Exact interoperability contract with `CLI-useReq`.
+ * @satisfies CTN-001, REQ-104, REQ-955
+ */
+export const REMOVED_PROJECT_CONFIG_KEYS = ["docs-dir", "tests-dir", "src-dir"] as const;
+
+/**
+ * @brief Returns removed directory keys present as own properties in a payload.
+ * @details Preserves canonical `REMOVED_PROJECT_CONFIG_KEYS` ordering for deterministic diagnostics. Runtime is O(1). No external state is mutated.
+ * @param[in] payload {Record<string, unknown>} Parsed JSON object payload.
+ * @return {string[]} Ordered list of removed keys present in `payload`.
+ * @satisfies CTN-001, REQ-104, REQ-955
+ */
+export function findRemovedProjectConfigKeys(payload: Record<string, unknown>): string[] {
+  return REMOVED_PROJECT_CONFIG_KEYS.filter((key) => Object.prototype.hasOwnProperty.call(payload, key));
+}
+
+/**
+ * @brief Builds the canonical file-level fail-closed error message for removed `.usereq.conf` keys.
+ * @details Matches `CLI-useReq` commit `7803d7e` error text verbatim. Runtime is O(1). No external state is mutated.
+ * @param[in] keys {readonly string[]} Removed keys detected in canonical order.
+ * @param[in] configPath {string | undefined} Optional offending `.usereq.conf` path.
+ * @return {string} Canonical fail-closed error message.
+ * @satisfies CTN-001, REQ-104, REQ-955
+ */
+export function formatRemovedProjectConfigKeysError(
+  keys: readonly string[],
+  configPath?: string,
+): string {
+  const found = keys.map((key) => `'${key}'`).join(", ");
+  const target = configPath !== undefined ? ` '${configPath}'` : "";
+  return (
+    `Error: removed project configuration key(s) ${found} are not allowed in `
+    + `.usereq.conf${target}; project directories are hardcoded to `
+    + `docs='${DOCS_DIR}', tests='${TESTS_DIR}', and src='${SRC_DIR}'. `
+    + "Remove these keys from .usereq.conf."
+  );
+}
+
+/**
+ * @brief Builds the canonical path-level fail-closed error message for removed directory keys.
+ * @details Matches `CLI-useReq` commit `7803d7e` error text verbatim. Runtime is O(1). No external state is mutated.
+ * @param[in] token {string} Removed key token (`docs-dir`, `tests-dir`, or `src-dir`).
+ * @param[in] configPath {string} Full canonical CLI path supplied by the user.
+ * @return {string} Canonical fail-closed error message.
+ * @satisfies CTN-001, REQ-104, REQ-955
+ */
+export function formatRemovedProjectConfigKeyPathError(token: string, configPath: string): string {
+  return (
+    `Error: removed project configuration key '${token}' is not allowed in `
+    + `path '${configPath}'; project directories are hardcoded to `
+    + `docs='${DOCS_DIR}', tests='${TESTS_DIR}', and src='${SRC_DIR}'.`
+  );
+}
 /**
  * @brief Defines the default value for every persisted context-file injection flag.
  * @details Each `%%CONTEXT_FILES%%` injection toggle defaults to enabled so the bundled canonical documents enter the prompt context on new projects unless the user explicitly disables one. Lookup complexity is O(1).
@@ -392,46 +452,19 @@ export function getGlobalConfigPath(): string {
 }
 
 /**
- * @brief Normalizes one persisted relative-directory string.
- * @details Returns the trailing-slash-free relative form for non-empty string input and the empty string otherwise so callers can substitute the documented default. Runtime is O(p) in path length. No external state is mutated.
- * @param[in] value {unknown} Candidate persisted directory value.
- * @return {string} Normalized relative directory, or the empty string.
- * @satisfies REQ-104, CTN-014
- */
-function normalizePersistedDir(value: unknown): string {
-  return typeof value === "string" ? normalizeRelativeDirContract(value) : "";
-}
-
-/**
- * @brief Normalizes one persisted string-array directory list.
- * @details Keeps only string entries, normalizes every entry into trailing-slash-free relative form, and drops empty results while preserving persisted order. Runtime is O(s * p) in entry count and path length. No external state is mutated.
- * @param[in] value {unknown} Candidate persisted directory array.
- * @return {string[]} Normalized relative directory list; empty for non-array payloads.
- * @satisfies REQ-104, CTN-014
- */
-function normalizePersistedDirArray(value: unknown): string[] {
-  if (!Array.isArray(value)) {
-    return [];
-  }
-  return value
-    .filter((item): item is string => typeof item === "string")
-    .map((item) => normalizeRelativeDirContract(item))
-    .filter((item) => item !== "");
-}
-
-/**
  * @brief Normalizes one raw persisted project-local configuration payload.
- * @details Normalizes `docs-dir`, `tests-dir`, `src-dir`, and `static-check` from the supplied `<base-path>/.usereq.conf` payload, defaulting absent or invalid fields to documented defaults and ignoring any non-local keys without migration. Runtime is O(l + c + p). No external state is mutated.
+ * @details Rejects removed directory keys (`docs-dir`, `tests-dir`, `src-dir`) fail-closed and normalizes `static-check` from `<base-path>/.usereq.conf`. Runtime is O(l + c + p). No external state is mutated.
  * @param[in] data {Record<string, unknown>} Raw persisted local configuration payload.
  * @return {UseReqLocalConfig} Normalized local configuration.
+ * @throws {ReqError} Throws with exit code `11` when removed directory keys are present.
  * @satisfies CTN-001, REQ-104, REQ-249, REQ-316, REQ-955
  */
 function normalizeLocalConfigPayload(data: Record<string, unknown>): UseReqLocalConfig {
-  const srcDir = normalizePersistedDirArray(data["src-dir"]);
+  const removed = findRemovedProjectConfigKeys(data);
+  if (removed.length > 0) {
+    throw new ReqError(formatRemovedProjectConfigKeysError(removed), 11);
+  }
   return {
-    "docs-dir": normalizePersistedDir(data["docs-dir"]) || DEFAULT_DOCS_DIR,
-    "tests-dir": normalizePersistedDir(data["tests-dir"]) || DEFAULT_TESTS_DIR,
-    "src-dir": srcDir.length > 0 ? srcDir : [...DEFAULT_SRC_DIRS],
     "static-check": normalizeStaticCheckConfig(data["static-check"]),
   };
 }
@@ -505,7 +538,7 @@ function normalizeGlobalConfigPayload(data: Record<string, unknown>): UseReqGlob
 
 /**
  * @brief Builds the default effective configuration.
- * @details Merges empty local and global payloads so every field resolves to its documented default including `docs-dir=usereq/docs`, `tests-dir=tests`, `src-dir=["src"]`, and the derived static-check enable flags. Time complexity is O(l + c). No filesystem side effects occur.
+ * @details Merges empty local and global payloads so every field resolves to its documented default including the derived static-check enable flags. Time complexity is O(l + c). No filesystem side effects occur.
  * @param[in] _projectBase {string} Unused project base path retained for call-site shape.
  * @return {UseReqConfig} Fresh default effective configuration object.
  * @satisfies CTN-001, CTN-012, CTN-013, CTN-018, CTN-019, REQ-066, REQ-137, REQ-146, REQ-163, REQ-174, REQ-178, REQ-184, REQ-185, REQ-196, REQ-204, REQ-205, REQ-212, REQ-236, REQ-237, REQ-238, REQ-239, REQ-249, REQ-250, REQ-251, REQ-277, REQ-315, REQ-316, REQ-328, REQ-413, REQ-414, REQ-853
@@ -585,7 +618,14 @@ export function readConfigPayload(configPath: string): Record<string, unknown> |
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     throw new ReqError(`Error: invalid ${configPath}`, 11);
   }
-  return payload as Record<string, unknown>;
+  const record = payload as Record<string, unknown>;
+  if (path.basename(configPath) === PROJECT_CONFIG_FILENAME) {
+    const removed = findRemovedProjectConfigKeys(record);
+    if (removed.length > 0) {
+      throw new ReqError(formatRemovedProjectConfigKeysError(removed, configPath), 11);
+    }
+  }
+  return record;
 }
 
 /**
@@ -656,19 +696,13 @@ export function loadConfig(projectBase: string): UseReqConfig {
 
 /**
  * @brief Builds the complete project-local configuration payload.
- * @details Copies only project-scoped directory (`docs-dir`, `tests-dir`, `src-dir`) and `static-check` fields in canonical persisted key order and normalizes directories into trailing-slash-free relative form. Runtime is O(n) in local config size. No external state is mutated.
+ * @details Copies only project-scoped `static-check` fields in canonical persisted key order. Runtime is O(n) in local config size. No external state is mutated.
  * @param[in] config {UseReqConfig} Effective configuration object.
  * @return {UseReqLocalConfig} Complete project-local configuration payload.
  * @satisfies CTN-001, REQ-104, REQ-249, REQ-955
  */
 function buildPersistedLocalConfig(config: UseReqConfig): UseReqLocalConfig {
-  const normalizedSrcDir = config["src-dir"]
-    .map((entry) => normalizeRelativeDirContract(entry))
-    .filter((entry) => entry !== "");
   return {
-    "docs-dir": normalizeRelativeDirContract(config["docs-dir"]) || DEFAULT_DOCS_DIR,
-    "tests-dir": normalizeRelativeDirContract(config["tests-dir"]) || DEFAULT_TESTS_DIR,
-    "src-dir": normalizedSrcDir.length > 0 ? normalizedSrcDir : [...DEFAULT_SRC_DIRS],
     "static-check": Object.fromEntries(
       Object.entries(config["static-check"]).map(([language, languageConfig]) => [
         language,
@@ -781,7 +815,12 @@ export function getPersistedGlobalConfigPayload(config: UseReqConfig): Record<st
  * @satisfies CTN-001, REQ-104, REQ-249, REQ-835, REQ-836, REQ-954, REQ-955, REQ-956
  */
 export function saveLocalConfig(projectBase: string, config: UseReqConfig): void {
-  writeConfigFile(getProjectConfigPath(projectBase), getPersistedLocalConfigPayload(config));
+  const configPath = getProjectConfigPath(projectBase);
+  const removed = findRemovedProjectConfigKeys(config as unknown as Record<string, unknown>);
+  if (removed.length > 0) {
+    throw new ReqError(formatRemovedProjectConfigKeysError(removed, configPath), 11);
+  }
+  writeConfigFile(configPath, getPersistedLocalConfigPayload(config));
 }
 
 /**
@@ -806,33 +845,6 @@ export function saveGlobalConfig(config: UseReqConfig): void {
 export function saveConfig(projectBase: string, config: UseReqConfig): void {
   saveLocalConfig(projectBase, config);
   saveGlobalConfig(config);
-}
-
-/**
- * @brief Normalizes persisted directory fields to project-relative forms.
- * @details Rewrites docs, tests, and source directories using project containment heuristics, strips trailing separators, and restores defaults for empty results. Runtime is O(n) in configured path count plus path-length processing. No filesystem writes occur.
- * @param[in] projectBase {string} Absolute project root path.
- * @param[in] config {UseReqConfig} Configuration object to normalize.
- * @return {UseReqConfig} Normalized configuration copy.
- */
-export function normalizeConfigPaths(projectBase: string, config: UseReqConfig): UseReqConfig {
-  const docsDir = normalizeRelativeDirContract(
-    makeRelativeIfContainsProject(config["docs-dir"], projectBase),
-  ) || DEFAULT_DOCS_DIR;
-  const testsDir = normalizeRelativeDirContract(
-    makeRelativeIfContainsProject(config["tests-dir"], projectBase),
-  ) || DEFAULT_TESTS_DIR;
-  const srcDirs = config["src-dir"]
-    .map((value) => normalizeRelativeDirContract(
-      makeRelativeIfContainsProject(value, projectBase),
-    ))
-    .filter((value) => value !== "");
-  return {
-    ...config,
-    "docs-dir": docsDir,
-    "tests-dir": testsDir,
-    "src-dir": srcDirs.length > 0 ? srcDirs : [...DEFAULT_SRC_DIRS],
-  };
 }
 
 /**
@@ -878,14 +890,14 @@ const SOURCE_EXT_TO_GUIDELINE_LANGUAGE: Record<string, string> = {
 };
 
 /**
- * @brief Detects which guideline-mapped languages are present under configured source directories.
+ * @brief Detects which guideline-mapped languages are present under hardcoded `src`.
  * @details Performs a bounded recursive directory scan skipping `.git` and `node_modules` so `%%GUIDELINES_FILES%%` can include only relevant language style guides without introducing circular dependencies on `tool-runner.ts`. Runtime is O(F) in scanned file count.
  * @param[in] basePath {string} Absolute project base directory.
- * @param[in] srcDirs {readonly string[]} Normalized source directory paths relative to `basePath`.
- * @return {Set<string>} Set of detected canonical language names (`C`, `C++`, `Go`, `Python`, `Rust`, `TypeScript`, `JavaScript`).
+ * @param[in] srcDir {string} Hardcoded source directory path relative to `basePath`.
+ * @return {Set<string>} Set of detected canonical language names.
  * @satisfies REQ-967
  */
-function detectSourceGuidelineLanguages(basePath: string, srcDirs: readonly string[]): Set<string> {
+function detectSourceGuidelineLanguages(basePath: string, srcDir: string): Set<string> {
   const detected = new Set<string>();
   const skipDirs = new Set([".git", "node_modules", "dist", "build", "target", ".venv"]);
   const walk = (dirPath: string): void => {
@@ -908,11 +920,9 @@ function detectSourceGuidelineLanguages(basePath: string, srcDirs: readonly stri
       }
     }
   };
-  for (const srcDir of srcDirs) {
-    const absDir = path.isAbsolute(srcDir) ? srcDir : path.join(basePath, srcDir);
-    if (fs.existsSync(absDir) && fs.statSync(absDir).isDirectory()) {
-      walk(absDir);
-    }
+  const absDir = path.isAbsolute(srcDir) ? srcDir : path.join(basePath, srcDir);
+  if (fs.existsSync(absDir) && fs.statSync(absDir).isDirectory()) {
+    walk(absDir);
   }
   return detected;
 }
@@ -924,17 +934,7 @@ export function buildPromptReplacementPaths(
 ): Record<string, string> {
   const runtimePathContext = buildRuntimePathContext(basePath, contextPath, config);
   const runtimePathFacts = buildRuntimePathFacts(runtimePathContext);
-  const normalizedDocsDir = normalizeRelativeDirContract(config["docs-dir"])
-    || DEFAULT_DOCS_DIR;
-  const normalizedTestsDir = normalizeRelativeDirContract(config["tests-dir"])
-    || DEFAULT_TESTS_DIR;
-  const normalizedSrcDir = config["src-dir"]
-    .map((value) => normalizeRelativeDirContract(value))
-    .filter((value) => value !== "");
-  const effectiveSrcDir = normalizedSrcDir.length > 0
-    ? normalizedSrcDir
-    : [...DEFAULT_SRC_DIRS];
-  const detectedLanguages = detectSourceGuidelineLanguages(basePath, effectiveSrcDir);
+  const detectedLanguages = detectSourceGuidelineLanguages(basePath, SRC_DIR);
   const guidelineEntries = fs.existsSync(runtimePathContext.guidelinesPath)
     ? fs.readdirSync(runtimePathContext.guidelinesPath)
         .filter((entry) => !entry.startsWith("."))
@@ -953,14 +953,14 @@ export function buildPromptReplacementPaths(
         .map((entry) => formatRuntimePathForDisplay(path.join(runtimePathContext.guidelinesPath, entry)))
         .sort((left, right) => left.localeCompare(right))
     : [];
-  const srcValue = effectiveSrcDir.map((value) => `\`${value}/\``).join(", ");
-  const testValue = `\`${normalizedTestsDir}/\``;
+  const srcValue = `\`${SRC_DIR}/\``;
+  const testValue = `\`${TESTS_DIR}/\``;
   const guidelinesValue = guidelineEntries.length > 0
     ? guidelineEntries.map((entry) => `\`${entry}\``).join(", ")
     : `\`${runtimePathFacts.guidelines_path}\``;
 
   return {
-    "%%DOC_PATH%%": normalizedDocsDir,
+    "%%DOC_PATH%%": DOCS_DIR,
     "%%GUIDELINES_FILES%%": guidelinesValue,
     "%%GUIDELINES_PATH%%": runtimePathFacts.guidelines_path,
     "%%TEMPLATE_PATH%%": runtimePathFacts.template_path,

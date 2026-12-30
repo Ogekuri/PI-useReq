@@ -9,6 +9,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { UseReqConfig } from "./config.js";
+const HARDCODED_DOCS_DIR = "usereq/docs";
+const HARDCODED_TESTS_DIR = "tests";
+const HARDCODED_SRC_DIR = "src";
 
 /**
  * @brief Defines the project-local configuration file name.
@@ -473,7 +476,7 @@ export function formatRuntimePathForDisplay(absolutePath: string): string {
 export function buildRuntimePathContext(
   basePath: string,
   contextPath: string,
-  config: Pick<UseReqConfig, "docs-dir" | "tests-dir" | "src-dir">,
+  _config?: Partial<UseReqConfig>,
   options: {
     installationPath?: string;
     gitPath?: string | undefined;
@@ -490,12 +493,9 @@ export function buildRuntimePathContext(
     normalizedBasePath,
     options.gitPath,
   );
-  const docsDir = normalizeRelativeDirContract(config["docs-dir"]) || "usereq/docs";
-  const testsDir = normalizeRelativeDirContract(config["tests-dir"]) || "tests";
-  const srcDir = config["src-dir"]
-    .map((entry) => normalizeRelativeDirContract(entry))
-    .filter((entry) => entry !== "");
-  const effectiveSrcDir = srcDir.length > 0 ? srcDir : ["src"];
+  const docsDir = HARDCODED_DOCS_DIR;
+  const testsDir = HARDCODED_TESTS_DIR;
+  const effectiveSrcDir = [HARDCODED_SRC_DIR];
   const resourceRootPath = path.join(normalizedInstallPath, RESOURCE_ROOT_DIRNAME);
   return {
     installPath: normalizedInstallPath,

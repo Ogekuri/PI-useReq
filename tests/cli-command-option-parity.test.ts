@@ -11,7 +11,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import {
   createStaticCheckLanguageConfig,
-  DEFAULT_DOCS_DIR,
+  DOCS_DIR,
   getDefaultConfig,
   type UseReqConfig,
 } from "../src/core/config.js";
@@ -337,21 +337,19 @@ const TARGET_CASES: TargetParityCase[] = [
       fs.writeFileSync(path.join(projectBase, "docs", "WORKFLOW.md"), "# Alt Workflow\n", "utf8");
       fs.writeFileSync(path.join(projectBase, "docs", "REFERENCES.md"), "# Alt References\n", "utf8");
       fs.writeFileSync(path.join(projectBase, "docs", "IGNORED.md"), "# Ignored\n", "utf8");
-      const updatedConfig: UseReqConfig = { ...config, "docs-dir": "docs" };
-      saveFixtureConfigs(projectBase, updatedConfig);
       const result = runNodeCli(["--tokens"], projectBase);
       assert.equal(result.status, 0, result.stderr);
       assert.equal(result.stderr, "");
       assert.equal(result.stdout, [
-        "  📄 REQUIREMENTS.md: 4 tokens, 19 chars",
-        "  📄 WORKFLOW.md: 4 tokens, 15 chars",
-        "  📄 REFERENCES.md: 4 tokens, 17 chars",
+        "  📄 REQUIREMENTS.md: 3 tokens, 15 chars",
+        "  📄 WORKFLOW.md: 3 tokens, 11 chars",
+        "  📄 REFERENCES.md: 3 tokens, 13 chars",
         "",
         "📊 Pack Summary:",
         "────────────────",
         "  Total Files: 3 files",
-        " Total Tokens: 12 tokens",
-        "  Total Chars: 51 chars",
+        " Total Tokens: 9 tokens",
+        "  Total Chars: 39 chars",
         "",
       ].join("\n"));
       const rejected = runNodeCli(["--base", projectBase, "--tokens"], projectBase);
@@ -589,7 +587,7 @@ const TARGET_CASES: TargetParityCase[] = [
       });
       fs.mkdirSync(path.join(projectBase, "src"), { recursive: true });
       fs.mkdirSync(path.join(projectBase, "tests"), { recursive: true });
-      fs.mkdirSync(path.join(projectBase, ...DEFAULT_DOCS_DIR.split("/")), { recursive: true });
+      fs.mkdirSync(path.join(projectBase, ...DOCS_DIR.split("/")), { recursive: true });
       const originalGlobalConfig = structuredClone(readGlobalConfigJson());
       const result = runNodeCli(
         ["--base", projectBase, "--enable-static-check", "C=Command,nonexistent_tool_xyz_12345"],

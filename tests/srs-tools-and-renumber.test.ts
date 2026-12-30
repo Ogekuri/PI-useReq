@@ -161,17 +161,16 @@ test("renderPrompt uses single-pass replacement, dynamic backtick fences, closin
   const wtRepo = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-prompt-safe-wt-"));
   try {
     for (const dir of [baseRepo, wtRepo]) {
-      fs.mkdirSync(path.join(dir, "req", "docs"), { recursive: true });
+      fs.mkdirSync(path.join(dir, "usereq", "docs"), { recursive: true });
       fs.mkdirSync(path.join(dir, "src"), { recursive: true });
     }
-    fs.writeFileSync(path.join(baseRepo, "req", "docs", "REQUIREMENTS.md"), "# Base SRS\n", "utf8");
+    fs.writeFileSync(path.join(baseRepo, "usereq", "docs", "REQUIREMENTS.md"), "# Base SRS\n", "utf8");
     fs.writeFileSync(
-      path.join(wtRepo, "req", "docs", "REQUIREMENTS.md"),
+      path.join(wtRepo, "usereq", "docs", "REQUIREMENTS.md"),
       "# Worktree SRS\n```md\nexample fence\n```\n",
       "utf8",
     );
     const config = getDefaultConfig(baseRepo);
-    config["docs-dir"] = "req/docs";
     config["context-files-requirements"] = true;
     config["context-files-references"] = false;
     config["context-files-workflow"] = false;
@@ -226,7 +225,7 @@ test("compact REFERENCES.md, TypeScript methods/constants/visibility, Doxygen pa
   const repo = createTempGitRepo("pi-usereq-compact-ref-");
   try {
     fs.mkdirSync(path.join(repo, "src"), { recursive: true });
-    fs.mkdirSync(path.join(repo, "req", "docs"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "usereq", "docs"), { recursive: true });
     const sampleTs = [
       "/**",
       " * @brief Public constant.",
@@ -263,11 +262,9 @@ test("compact REFERENCES.md, TypeScript methods/constants/visibility, Doxygen pa
     assert.equal(methodEl.visibility, "pub");
 
     const config = getDefaultConfig(repo);
-    config["docs-dir"] = "req/docs";
-    config["src-dir"] = ["src"];
     const refRes = runReferences(repo, config);
     assert.equal(refRes.code, 0);
-    const refMd = fs.readFileSync(path.join(repo, "req", "docs", "REFERENCES.md"), "utf8");
+    const refMd = fs.readFileSync(path.join(repo, "usereq", "docs", "REFERENCES.md"), "utf8");
     assert.ok(refMd.includes("## `src/service.ts`"), "compact file section heading missing");
     assert.ok(refMd.includes("| Symbol | Kind | Vis | Lines | Brief | Satisfies |"), "compact table missing");
     assert.ok(!refMd.includes("Long internal detail that compact REFERENCES omits."), "@details must be omitted from compact REFERENCES.md");
@@ -290,12 +287,12 @@ test("SRS-native tools (req-srs-lookup, req-trace, req-srs-lint, req-test) opera
 
   const repo = createTempGitRepo("pi-usereq-srs-tools-");
   try {
-    fs.mkdirSync(path.join(repo, "req", "docs"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "usereq", "docs"), { recursive: true });
     fs.mkdirSync(path.join(repo, "src"), { recursive: true });
     fs.mkdirSync(path.join(repo, "tests"), { recursive: true });
 
     fs.writeFileSync(
-      path.join(repo, "req", "docs", "REQUIREMENTS.md"),
+      path.join(repo, "usereq", "docs", "REQUIREMENTS.md"),
       [
         "# SRS",
         "## Core",
@@ -323,9 +320,6 @@ test("SRS-native tools (req-srs-lookup, req-trace, req-srs-lint, req-test) opera
     );
 
     const config = getDefaultConfig(repo);
-    config["docs-dir"] = "req/docs";
-    config["src-dir"] = ["src"];
-    config["tests-dir"] = "tests";
 
     // req-srs-lookup
     const lookup = runSrsLookup(repo, { ids: ["REQ-001..REQ-002"] }, config);
@@ -350,7 +344,7 @@ test("SRS-native tools (req-srs-lookup, req-trace, req-srs-lint, req-test) opera
 
     // req-srs-lint (dirty: duplicate, shall, broken ref)
     fs.writeFileSync(
-      path.join(repo, "req", "docs", "REQUIREMENTS.md"),
+      path.join(repo, "usereq", "docs", "REQUIREMENTS.md"),
       [
         "# SRS",
         "- **REQ-001**: System shall validate input.",
@@ -398,12 +392,12 @@ test("dedicated non-agentic /req-renumber renumbers prefixes, syncs @satisfies, 
   // End-to-end repo test with @satisfies sync + REFERENCES.md refresh + guarded commit
   const repo = createTempGitRepo("pi-usereq-renumber-");
   try {
-    fs.mkdirSync(path.join(repo, "req", "docs"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "usereq", "docs"), { recursive: true });
     fs.mkdirSync(path.join(repo, "src"), { recursive: true });
     fs.mkdirSync(path.join(repo, "tests"), { recursive: true });
 
     fs.writeFileSync(
-      path.join(repo, "req", "docs", "REQUIREMENTS.md"),
+      path.join(repo, "usereq", "docs", "REQUIREMENTS.md"),
       [
         "# SRS",
         "- **REQ-010**: System MUST start cleanly.",
@@ -411,8 +405,8 @@ test("dedicated non-agentic /req-renumber renumbers prefixes, syncs @satisfies, 
       ].join("\n") + "\n",
       "utf8",
     );
-    fs.writeFileSync(path.join(repo, "req", "docs", "WORKFLOW.md"), "# Workflow\n", "utf8");
-    fs.writeFileSync(path.join(repo, "req", "docs", "REFERENCES.md"), "# References\n", "utf8");
+    fs.writeFileSync(path.join(repo, "usereq", "docs", "WORKFLOW.md"), "# Workflow\n", "utf8");
+    fs.writeFileSync(path.join(repo, "usereq", "docs", "REFERENCES.md"), "# References\n", "utf8");
     fs.writeFileSync(
       path.join(repo, "src", "main.ts"),
       "/**\n * @brief Main entry.\n * @satisfies REQ-010, REQ-020\n */\nexport function main(): void {}\n",
@@ -426,9 +420,6 @@ test("dedicated non-agentic /req-renumber renumbers prefixes, syncs @satisfies, 
     commitAll(repo, "initial");
 
     const config = getDefaultConfig(repo);
-    config["docs-dir"] = "req/docs";
-    config["src-dir"] = ["src"];
-    config["tests-dir"] = "tests";
     config.AUTO_GIT_COMMIT = "enable";
 
     const plan = prepareReqRenumberCommandExecution(repo, config);
@@ -468,13 +459,12 @@ test("context-occupancy check accounts for extraTokens on new flows and skips ch
   // Continue flow skips occupancy check even if docs exceed tiny context window
   const repo = createTempGitRepo("pi-usereq-continue-occupancy-");
   try {
-    fs.mkdirSync(path.join(repo, "req", "docs"), { recursive: true });
-    fs.writeFileSync(path.join(repo, "req", "docs", "REQUIREMENTS.md"), "word ".repeat(500), "utf8");
-    fs.writeFileSync(path.join(repo, "req", "docs", "WORKFLOW.md"), "# Workflow\n", "utf8");
-    fs.writeFileSync(path.join(repo, "req", "docs", "REFERENCES.md"), "# References\n", "utf8");
+    fs.mkdirSync(path.join(repo, "usereq", "docs"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "usereq", "docs", "REQUIREMENTS.md"), "word ".repeat(500), "utf8");
+    fs.writeFileSync(path.join(repo, "usereq", "docs", "WORKFLOW.md"), "# Workflow\n", "utf8");
+    fs.writeFileSync(path.join(repo, "usereq", "docs", "REFERENCES.md"), "# References\n", "utf8");
     commitAll(repo, "init");
     const fullConfig = getDefaultConfig(repo);
-    fullConfig["docs-dir"] = "req/docs";
     fullConfig.AUTO_GIT_COMMIT = "disable";
     fullConfig.GIT_WORKTREE_ENABLED = "disable";
 
@@ -493,7 +483,7 @@ test("context-occupancy check accounts for extraTokens on new flows and skips ch
 /**
  * @satisfies TST-325, REQ-967
  */
-test("buildPromptReplacementPaths injects only active-language guidelines and falls back on empty src-dir", () => {
+test("buildPromptReplacementPaths injects only active-language guidelines and falls back when src has no source files", () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-guideline-filter-"));
   try {
     fs.mkdirSync(path.join(repo, "src"), { recursive: true });
@@ -565,13 +555,13 @@ test("extension dispatches at most one bounded JSON-repair followUp turn before 
   const repo = createTempGitRepo("pi-usereq-json-repair-");
   const previousCwd = process.cwd();
   try {
-    fs.mkdirSync(path.join(repo, "req", "docs"), { recursive: true });
-    fs.writeFileSync(path.join(repo, "req", "docs", "REQUIREMENTS.md"), "# SRS\n- **REQ-001**: System MUST work.\n", "utf8");
-    fs.writeFileSync(path.join(repo, "req", "docs", "WORKFLOW.md"), "# Workflow\n", "utf8");
-    fs.writeFileSync(path.join(repo, "req", "docs", "REFERENCES.md"), "# References\n", "utf8");
+    fs.mkdirSync(path.join(repo, "usereq", "docs"), { recursive: true });
+    fs.writeFileSync(path.join(repo, "usereq", "docs", "REQUIREMENTS.md"), "# SRS\n- **REQ-001**: System MUST work.\n", "utf8");
+    fs.writeFileSync(path.join(repo, "usereq", "docs", "WORKFLOW.md"), "# Workflow\n", "utf8");
+    fs.writeFileSync(path.join(repo, "usereq", "docs", "REFERENCES.md"), "# References\n", "utf8");
     fs.writeFileSync(
       path.join(repo, ".usereq.conf"),
-      JSON.stringify({ "docs-dir": "req/docs", AUTO_GIT_COMMIT: "disable", GIT_WORKTREE_ENABLED: "disable" }),
+      JSON.stringify({ AUTO_GIT_COMMIT: "disable", GIT_WORKTREE_ENABLED: "disable" }),
       "utf8",
     );
     commitAll(repo, "init");
@@ -748,11 +738,11 @@ test("PI-Prompts v0.16.0 compatibility: single %%COMMIT%% expansion, no double-b
   );
   const compoundRepo = createTempGitRepo("pi-usereq-compound-ids-");
   try {
-    fs.mkdirSync(path.join(compoundRepo, "req", "docs"), { recursive: true });
+    fs.mkdirSync(path.join(compoundRepo, "usereq", "docs"), { recursive: true });
     fs.mkdirSync(path.join(compoundRepo, "src"), { recursive: true });
     fs.mkdirSync(path.join(compoundRepo, "tests"), { recursive: true });
     fs.writeFileSync(
-      path.join(compoundRepo, "req", "docs", "REQUIREMENTS.md"),
+      path.join(compoundRepo, "usereq", "docs", "REQUIREMENTS.md"),
       [
         "# Compound SRS",
         "## Analyze",
@@ -791,9 +781,6 @@ test("PI-Prompts v0.16.0 compatibility: single %%COMMIT%% expansion, no double-b
     commitAll(compoundRepo, "init compound repo");
 
     const compoundConfig = getDefaultConfig(compoundRepo);
-    compoundConfig["docs-dir"] = "req/docs";
-    compoundConfig["src-dir"] = ["src"];
-    compoundConfig["tests-dir"] = "tests";
 
     const lintRes = runSrsLint(compoundRepo, compoundConfig);
     assert.match(lintRes.stdout, /# SRS Lint Verdict: OK/);
@@ -809,10 +796,10 @@ test("PI-Prompts v0.16.0 compatibility: single %%COMMIT%% expansion, no double-b
 
     const refRes = runReferences(compoundRepo, compoundConfig);
     assert.equal(refRes.code, 0);
-    const refMd = fs.readFileSync(path.join(compoundRepo, "req", "docs", "REFERENCES.md"), "utf8");
+    const refMd = fs.readFileSync(path.join(compoundRepo, "usereq", "docs", "REFERENCES.md"), "utf8");
     assert.ok(refMd.includes("`ANZ-CTX-005`"), "REFERENCES.md traceability must preserve compound IDs");
 
-    const renumbered = renumberSrsContent(fs.readFileSync(path.join(compoundRepo, "req", "docs", "REQUIREMENTS.md"), "utf8"));
+    const renumbered = renumberSrsContent(fs.readFileSync(path.join(compoundRepo, "usereq", "docs", "REQUIREMENTS.md"), "utf8"));
     assert.equal(renumbered.changedCount, 2);
     assert.match(renumbered.updatedContent, /\*\*ANZ-CTX-001\*\*: System MUST load context before ANZ-STP-001\./);
     assert.match(renumbered.updatedContent, /\*\*ANZ-STP-001\*\*/);
@@ -901,15 +888,14 @@ test("req-renumber enforces REQ-201 all three docs, preserves fences/frontmatter
   for (const missingDoc of ["REQUIREMENTS.md", "WORKFLOW.md", "REFERENCES.md"] as const) {
     const missingRepo = createTempGitRepo(`pi-usereq-renumber-missing-${missingDoc}-`);
     try {
-      fs.mkdirSync(path.join(missingRepo, "req", "docs"), { recursive: true });
+      fs.mkdirSync(path.join(missingRepo, "usereq", "docs"), { recursive: true });
       for (const docName of ["REQUIREMENTS.md", "WORKFLOW.md", "REFERENCES.md"] as const) {
         if (docName !== missingDoc) {
-          fs.writeFileSync(path.join(missingRepo, "req", "docs", docName), `# ${docName}\n`, "utf8");
+          fs.writeFileSync(path.join(missingRepo, "usereq", "docs", docName), `# ${docName}\n`, "utf8");
         }
       }
       commitAll(missingRepo, "init");
       const cfg = getDefaultConfig(missingRepo);
-      cfg["docs-dir"] = "req/docs";
       assert.throws(
         () => prepareReqRenumberCommandExecution(missingRepo, cfg),
         new RegExp(missingDoc.replace(".", "\\.")),
@@ -922,25 +908,22 @@ test("req-renumber enforces REQ-201 all three docs, preserves fences/frontmatter
   // 4. Transactional rollback on unreadable file, references write failure, and git commit failure + idempotency
   const repo = createTempGitRepo("pi-usereq-renumber-rollback-");
   try {
-    fs.mkdirSync(path.join(repo, "req", "docs"), { recursive: true });
+    fs.mkdirSync(path.join(repo, "usereq", "docs"), { recursive: true });
     fs.mkdirSync(path.join(repo, "src"), { recursive: true });
     fs.mkdirSync(path.join(repo, "tests"), { recursive: true });
     const srsInitial = "# SRS\n- **REQ-010**: System MUST start cleanly.\n- **REQ-020**: System MUST log per REQ-010.\n";
     const srcInitial = "/**\n * @brief Start.\n * @satisfies REQ-010\n */\nexport function start(): void {}\n";
     const testInitial = "/**\n * @satisfies REQ-020\n */\nconst fixture = \"@satisfies REQ-010\";\n";
     const refInitial = "# References\n";
-    fs.writeFileSync(path.join(repo, "req", "docs", "REQUIREMENTS.md"), srsInitial, "utf8");
-    fs.writeFileSync(path.join(repo, "req", "docs", "WORKFLOW.md"), "# Workflow\n", "utf8");
-    fs.writeFileSync(path.join(repo, "req", "docs", "REFERENCES.md"), refInitial, "utf8");
+    fs.writeFileSync(path.join(repo, "usereq", "docs", "REQUIREMENTS.md"), srsInitial, "utf8");
+    fs.writeFileSync(path.join(repo, "usereq", "docs", "WORKFLOW.md"), "# Workflow\n", "utf8");
+    fs.writeFileSync(path.join(repo, "usereq", "docs", "REFERENCES.md"), refInitial, "utf8");
     fs.writeFileSync(path.join(repo, "src", "app.ts"), srcInitial, "utf8");
     fs.writeFileSync(path.join(repo, "tests", "app.test.ts"), testInitial, "utf8");
     fs.writeFileSync(path.join(repo, "README.md"), "original readme\n", "utf8");
     commitAll(repo, "initial");
 
     const cfg = getDefaultConfig(repo);
-    cfg["docs-dir"] = "req/docs";
-    cfg["src-dir"] = ["src"];
-    cfg["tests-dir"] = "tests";
     cfg.AUTO_GIT_COMMIT = "enable";
 
     // 4a. Unreadable file fails BEFORE writing any byte to disk
@@ -949,7 +932,7 @@ test("req-renumber enforces REQ-201 all three docs, preserves fences/frontmatter
       fs.chmodSync(path.join(repo, "src", "app.ts"), 0o000);
       try {
         assert.throws(() => executeReqRenumberCommandExecution(plan, cfg), /Unable to read file/);
-        assert.equal(fs.readFileSync(path.join(repo, "req", "docs", "REQUIREMENTS.md"), "utf8"), srsInitial);
+        assert.equal(fs.readFileSync(path.join(repo, "usereq", "docs", "REQUIREMENTS.md"), "utf8"), srsInitial);
       } finally {
         fs.chmodSync(path.join(repo, "src", "app.ts"), 0o644);
       }
@@ -958,15 +941,15 @@ test("req-renumber enforces REQ-201 all three docs, preserves fences/frontmatter
     // 4b. REFERENCES.md write failure rolls back SRS and source/test files while preserving concurrent unrelated edits
     fs.writeFileSync(path.join(repo, "README.md"), "concurrent unrelated edit\n", "utf8");
     if (process.getuid?.() !== 0) {
-      fs.chmodSync(path.join(repo, "req", "docs", "REFERENCES.md"), 0o444);
+      fs.chmodSync(path.join(repo, "usereq", "docs", "REFERENCES.md"), 0o444);
       try {
         assert.throws(() => executeReqRenumberCommandExecution(plan, cfg));
-        assert.equal(fs.readFileSync(path.join(repo, "req", "docs", "REQUIREMENTS.md"), "utf8"), srsInitial);
+        assert.equal(fs.readFileSync(path.join(repo, "usereq", "docs", "REQUIREMENTS.md"), "utf8"), srsInitial);
         assert.equal(fs.readFileSync(path.join(repo, "src", "app.ts"), "utf8"), srcInitial);
         assert.equal(fs.readFileSync(path.join(repo, "tests", "app.test.ts"), "utf8"), testInitial);
         assert.equal(fs.readFileSync(path.join(repo, "README.md"), "utf8"), "concurrent unrelated edit\n");
       } finally {
-        fs.chmodSync(path.join(repo, "req", "docs", "REFERENCES.md"), 0o644);
+        fs.chmodSync(path.join(repo, "usereq", "docs", "REFERENCES.md"), 0o644);
       }
     }
 
@@ -975,10 +958,10 @@ test("req-renumber enforces REQ-201 all three docs, preserves fences/frontmatter
     fs.writeFileSync(hookPath, "#!/usr/bin/env bash\nexit 1\n", { mode: 0o755 });
     try {
       assert.throws(() => executeReqRenumberCommandExecution(plan, cfg), /git commit failed/);
-      assert.equal(fs.readFileSync(path.join(repo, "req", "docs", "REQUIREMENTS.md"), "utf8"), srsInitial);
+      assert.equal(fs.readFileSync(path.join(repo, "usereq", "docs", "REQUIREMENTS.md"), "utf8"), srsInitial);
       assert.equal(fs.readFileSync(path.join(repo, "src", "app.ts"), "utf8"), srcInitial);
       assert.equal(fs.readFileSync(path.join(repo, "tests", "app.test.ts"), "utf8"), testInitial);
-      assert.equal(fs.readFileSync(path.join(repo, "req", "docs", "REFERENCES.md"), "utf8"), refInitial);
+      assert.equal(fs.readFileSync(path.join(repo, "usereq", "docs", "REFERENCES.md"), "utf8"), refInitial);
       assert.equal(fs.readFileSync(path.join(repo, "README.md"), "utf8"), "concurrent unrelated edit\n");
       assert.equal(spawnSync("git", ["diff", "--cached", "--name-only"], { cwd: repo, encoding: "utf8" }).stdout.trim(), "");
     } finally {
@@ -1010,13 +993,10 @@ test("req-trace lists all untested IDs without 200-item truncation, surfaces sca
   {
     const emptyRepo = createTempGitRepo("pi-usereq-trace-count-0-");
     try {
-      fs.mkdirSync(path.join(emptyRepo, "req", "docs"), { recursive: true });
+      fs.mkdirSync(path.join(emptyRepo, "usereq", "docs"), { recursive: true });
       fs.mkdirSync(path.join(emptyRepo, "src"), { recursive: true });
-      fs.writeFileSync(path.join(emptyRepo, "req", "docs", "REQUIREMENTS.md"), "# SRS\n", "utf8");
+      fs.writeFileSync(path.join(emptyRepo, "usereq", "docs", "REQUIREMENTS.md"), "# SRS\n", "utf8");
       const cfg = getDefaultConfig(emptyRepo);
-      cfg["docs-dir"] = "req/docs";
-      cfg["src-dir"] = ["src"];
-      cfg["tests-dir"] = "tests";
       assert.throws(() => runSrsTrace(emptyRepo, { mode: "uncovered" }, cfg), /0 active requirements/);
       const lintEmpty = runSrsLint(emptyRepo, cfg);
       assert.match(lintEmpty.stdout, /# SRS Lint Verdict: FAIL/);
@@ -1028,17 +1008,14 @@ test("req-trace lists all untested IDs without 200-item truncation, surfaces sca
   for (const total of [200, 201, 250]) {
     const repo = createTempGitRepo(`pi-usereq-trace-count-${total}-`);
     try {
-      fs.mkdirSync(path.join(repo, "req", "docs"), { recursive: true });
+      fs.mkdirSync(path.join(repo, "usereq", "docs"), { recursive: true });
       fs.mkdirSync(path.join(repo, "src"), { recursive: true });
       const srsLines = ["# SRS"];
       for (let i = 1; i <= total; i += 1) {
         srsLines.push(`- **REQ-${String(i).padStart(3, "0")}**: System MUST satisfy item ${i}.`);
       }
-      fs.writeFileSync(path.join(repo, "req", "docs", "REQUIREMENTS.md"), `${srsLines.join("\n")}\n`, "utf8");
+      fs.writeFileSync(path.join(repo, "usereq", "docs", "REQUIREMENTS.md"), `${srsLines.join("\n")}\n`, "utf8");
       const cfg = getDefaultConfig(repo);
-      cfg["docs-dir"] = "req/docs";
-      cfg["src-dir"] = ["src"];
-      cfg["tests-dir"] = "tests"; // intentionally absent optional tests-dir
 
       const res = runSrsTrace(repo, { mode: "uncovered" }, cfg);
       assert.equal(res.code, 0);
@@ -1062,10 +1039,9 @@ test("req-trace lists all untested IDs without 200-item truncation, surfaces sca
   // 2. Non-git directory surfaces git ls-files error instead of empty array
   const nonGitDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-trace-nongit-"));
   try {
-    fs.mkdirSync(path.join(nonGitDir, "req", "docs"), { recursive: true });
-    fs.writeFileSync(path.join(nonGitDir, "req", "docs", "REQUIREMENTS.md"), "# SRS\n- **REQ-001**: System MUST work.\n", "utf8");
+    fs.mkdirSync(path.join(nonGitDir, "usereq", "docs"), { recursive: true });
+    fs.writeFileSync(path.join(nonGitDir, "usereq", "docs", "REQUIREMENTS.md"), "# SRS\n- **REQ-001**: System MUST work.\n", "utf8");
     const cfg = getDefaultConfig(nonGitDir);
-    cfg["docs-dir"] = "req/docs";
     assert.throws(() => runSrsTrace(nonGitDir, { mode: "summary" }, cfg), /git ls-files/);
   } finally {
     fs.rmSync(nonGitDir, { recursive: true, force: true });
@@ -1074,11 +1050,11 @@ test("req-trace lists all untested IDs without 200-item truncation, surfaces sca
   // 3. Spaces and Unicode filenames collected cleanly via git ls-files -z, and unreadable files surface errors
   const uniRepo = createTempGitRepo("pi-usereq-trace-unicode-");
   try {
-    fs.mkdirSync(path.join(uniRepo, "req", "docs"), { recursive: true });
+    fs.mkdirSync(path.join(uniRepo, "usereq", "docs"), { recursive: true });
     fs.mkdirSync(path.join(uniRepo, "src"), { recursive: true });
     fs.mkdirSync(path.join(uniRepo, "tests"), { recursive: true });
     fs.writeFileSync(
-      path.join(uniRepo, "req", "docs", "REQUIREMENTS.md"),
+      path.join(uniRepo, "usereq", "docs", "REQUIREMENTS.md"),
       "# SRS\n- **REQ-001**: System MUST handle spaces.\n- **REQ-002**: System MUST handle Unicode.\n",
       "utf8",
     );
@@ -1094,9 +1070,6 @@ test("req-trace lists all untested IDs without 200-item truncation, surfaces sca
     assert.ok(collected.includes(unicodeFile));
 
     const cfg = getDefaultConfig(uniRepo);
-    cfg["docs-dir"] = "req/docs";
-    cfg["src-dir"] = ["src"];
-    cfg["tests-dir"] = "tests";
 
     const traceRes = runSrsTrace(uniRepo, { mode: "summary" }, cfg);
     assert.match(traceRes.stdout, /Mapped in `src\/`: 2/);

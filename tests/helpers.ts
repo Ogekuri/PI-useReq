@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createRequire } from "node:module";
 import {
-  DEFAULT_DOCS_DIR,
+  DOCS_DIR,
   getDefaultConfig,
   getGlobalConfigPath,
   getProjectConfigPath,
@@ -122,7 +122,7 @@ export function initFixtureRepo(options: {
   fs.mkdirSync(path.join(projectBase, "src"), { recursive: true });
   fs.mkdirSync(path.join(projectBase, "tests"), { recursive: true });
   fs.mkdirSync(path.join(projectBase, "guidelines"), { recursive: true });
-  fs.mkdirSync(path.join(projectBase, ...DEFAULT_DOCS_DIR.split("/")), { recursive: true });
+  fs.mkdirSync(path.join(projectBase, ...DOCS_DIR.split("/")), { recursive: true });
 
   for (const fixture of options.fixtures ?? getFixtureFiles()) {
     const destination = path.join(projectBase, "src", path.basename(fixture));
@@ -135,7 +135,7 @@ export function initFixtureRepo(options: {
     "REFERENCES.md": "# References\n",
   };
   for (const [name, content] of Object.entries(docs)) {
-    fs.writeFileSync(path.join(projectBase, ...DEFAULT_DOCS_DIR.split("/"), name), content, "utf8");
+    fs.writeFileSync(path.join(projectBase, ...DOCS_DIR.split("/"), name), content, "utf8");
   }
 
   const gitInit = spawnSync("git", ["init"], { cwd: projectBase, encoding: "utf8" });
@@ -144,9 +144,6 @@ export function initFixtureRepo(options: {
   spawnSync("git", ["config", "user.email", "pi-usereq@example.com"], { cwd: projectBase, encoding: "utf8" });
   const config: UseReqConfig = {
     ...getDefaultConfig(projectBase),
-    "docs-dir": DEFAULT_DOCS_DIR,
-    "tests-dir": "tests",
-    "src-dir": ["src"],
     "static-check": options.staticCheck ?? {},
     "enabled-tools": normalizeEnabledPiUsereqTools(undefined),
   };

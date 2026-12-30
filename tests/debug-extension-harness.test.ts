@@ -177,7 +177,7 @@ test("inspectExtension surfaces agent-oriented req-search tool descriptions and 
     assert.match(filesSearch.description ?? "", /monolithic construct-search markdown report/);
     assert.ok(filesSearch.promptGuidelines?.some((line) => line.includes("Supported tags [Typescript]:")));
     assert.match(String((filesSearch.parameters as { description?: string } | undefined)?.description ?? ""), /monolithic markdown/);
-    assert.match(search.description ?? "", /configured project source directories/);
+    assert.match(search.description ?? "", /hardcoded `src` directory/);
     assert.ok(search.promptGuidelines?.some((line) => line.includes("Regex rule:")));
     assert.match(String((search.parameters as { description?: string } | undefined)?.description ?? ""), /monolithic markdown/);
   } finally {
@@ -197,7 +197,7 @@ test("inspectExtension surfaces agent-oriented compression tool descriptions and
     assert.match(filesCompress.description ?? "", /monolithic compression markdown report/);
     assert.ok(filesCompress.promptGuidelines?.some((line) => line.includes("Line-number behavior:")));
     assert.match(String((filesCompress.parameters as { description?: string } | undefined)?.description ?? ""), /monolithic markdown/);
-    assert.match(compress.description ?? "", /configured project source directories/);
+    assert.match(compress.description ?? "", /hardcoded `src` directory/);
     assert.ok(compress.promptGuidelines?.some((line) => line.includes("Formatting contract:")));
     assert.match(String((compress.parameters as { description?: string } | undefined)?.description ?? ""), /monolithic markdown/);
   } finally {
@@ -219,7 +219,7 @@ test("inspectExtension surfaces req-static-check tool descriptions and schema de
     assert.ok(filesStaticCheck.promptGuidelines?.some((line) => line.includes("Failure contract:")));
     assert.match(String((filesStaticCheck.parameters as { description?: string } | undefined)?.description ?? ""), /monolithic text/);
 
-    assert.match(staticCheck.description ?? "", /configured source and test directories/);
+    assert.match(staticCheck.description ?? "", /hardcoded `src` and `tests` directories/);
     assert.ok(staticCheck.promptGuidelines?.some((line) => line.includes("Selection contract:")));
     assert.match(String((staticCheck.parameters as { description?: string } | undefined)?.description ?? ""), /monolithic text/);
   } finally {

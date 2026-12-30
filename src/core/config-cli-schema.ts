@@ -7,9 +7,13 @@
 
 import {
   DEFAULT_STATIC_CHECK_LANGUAGES,
+  findRemovedProjectConfigKeys,
+  formatRemovedProjectConfigKeyPathError,
+  formatRemovedProjectConfigKeysError,
   getDefaultConfig,
   getPersistedGlobalConfigPayload,
   getPersistedLocalConfigPayload,
+  REMOVED_PROJECT_CONFIG_KEYS,
 } from "./config.js";
 import { DEBUG_PROMPT_NAMES, DEBUG_WORKFLOW_STATES } from "./debug-runtime.js";
 import { ReqError } from "./errors.js";
@@ -453,7 +457,7 @@ function createStaticCheckLanguageSections(): ConfigSchemaSection[] {
 
 /**
  * @brief Builds the complete canonical configuration schema tree.
- * @details Composes the `Global` (`~/.config/pi-usereq/config.json`) and `Local` (`<base-path>/.usereq.conf`) scopes in persisted-key order, placing `docs-dir`, `tests-dir`, `src-dir`, and the fixed-schema `static-check` dictionary branches under `Local`, and memoizes the result. Runtime is O(n) on the first call in schema size and O(1) afterwards. No external state is mutated beyond the module-local cache.
+ * @details Composes the `Global` (`~/.config/pi-usereq/config.json`) and `Local` (`<base-path>/.usereq.conf`) scopes in persisted-key order, placing only the fixed-schema `static-check` dictionary branch under `Local`, and memoizes the result. Runtime is O(n) on the first call in schema size and O(1) afterwards. No external state is mutated beyond the module-local cache.
  * @return {ConfigSchemaSection[]} Top-level schema sections.
  * @satisfies REQ-533, REQ-541, REQ-562, REQ-955
  */
@@ -462,39 +466,6 @@ export function getConfigSchema(): ConfigSchemaSection[] {
     return configSchemaCache;
   }
   const localChildren: ConfigSchemaNode[] = [
-    createParameter({
-      scope: "local",
-      token: "docs-dir",
-      access: ["docs-dir"],
-      description: "Documentation directory relative to the project root.",
-      valueKind: "string",
-      constraints: "String: non-empty",
-      fallbackDefault: "usereq/docs",
-      nonEmpty: true,
-      example: "documentation",
-    }),
-    createParameter({
-      scope: "local",
-      token: "tests-dir",
-      access: ["tests-dir"],
-      description: "Unit-test directory relative to the project root.",
-      valueKind: "string",
-      constraints: "String: non-empty",
-      fallbackDefault: "tests",
-      nonEmpty: true,
-      example: "spec",
-    }),
-    createParameter({
-      scope: "local",
-      token: "src-dir",
-      access: ["src-dir"],
-      description: "Source-code directories relative to the project root.",
-      valueKind: "string-array",
-      constraints: "Array[String]: non-empty items",
-      fallbackDefault: ["src"],
-      itemNonEmpty: true,
-      example: "lib",
-    }),
     {
       kind: "section",
       token: "static-check",
@@ -1043,6 +1014,9 @@ export function resolveConfigTarget(configPath: string): ConfigTarget {
     const token = tokens[index]!;
     const child = section.children.find((candidate) => candidate.token === token);
     if (!child) {
+      if ((REMOVED_PROJECT_CONFIG_KEYS as readonly string[]).includes(token)) {
+        throw new ReqError(formatRemovedProjectConfigKeyPathError(token, configPath), 1);
+      }
       throw new ReqError(`Error: unknown configuration path "${configPath}": token "${token}" is not defined under "${section.path}".`, 1);
     }
     if (child.kind === "section") {
@@ -1216,6 +1190,12 @@ export function mergeScopeAbsentDefaults(
   rawPayload: Record<string, unknown> | undefined,
   fallbackPayload: Record<string, unknown>,
 ): Record<string, unknown> {
+  if (scope === "local" && rawPayload !== undefined) {
+    const removed = findRemovedProjectConfigKeys(rawPayload);
+    if (removed.length > 0) {
+      throw new ReqError(formatRemovedProjectConfigKeysError(removed), 1);
+    }
+  }
   const merged = rawPayload === undefined ? {} : structuredClone(rawPayload);
   for (const parameter of collectScopeParameters(getScopeSection(scope))) {
     if (getAtPath(merged, parameter.access) !== undefined) {
@@ -1246,6 +1226,12 @@ export function buildScopeMutationWritePayload(
   rawPayload: Record<string, unknown> | undefined,
 ): Record<string, unknown> {
   const raw = rawPayload ?? {};
+  if (scope === "local") {
+    const removed = findRemovedProjectConfigKeys(raw);
+    if (removed.length > 0) {
+      throw new ReqError(formatRemovedProjectConfigKeysError(removed), 1);
+    }
+  }
   const written = structuredClone(raw);
   for (const parameter of collectScopeParameters(getScopeSection(scope))) {
     const afterValue = getAtPath(projectedPayload, parameter.access);
@@ -1579,6 +1565,9 @@ function completeSectionValue(
   const childTokens = new Set(section.children.map((child) => child.token));
   for (const key of Object.keys(provided)) {
     if (!childTokens.has(key)) {
+      if ((REMOVED_PROJECT_CONFIG_KEYS as readonly string[]).includes(key)) {
+        throw new ReqError(formatRemovedProjectConfigKeyPathError(key, `${pathLabel}:${key}`), 1);
+      }
       throw new ReqError(`Error: unknown token "${key}" for "${pathLabel}".`, 1);
     }
   }

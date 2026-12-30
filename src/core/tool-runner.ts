@@ -9,9 +9,11 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { ReqError } from "./errors.js";
 import {
+  DOCS_DIR,
+  SRC_DIR,
+  TESTS_DIR,
   getActiveStaticCheckEntries,
   loadConfig,
-  normalizeConfigPaths,
   saveConfig,
   type StaticCheckEntry,
   type UseReqConfig,
@@ -232,26 +234,21 @@ export function resolveProjectBase(projectBase?: string): string {
  * @return {[string, string[]]} Tuple of absolute project base and configured source directories.
  * @throws {ReqError} Throws when no source directories are configured.
  */
-export function resolveProjectSrcDirs(projectBase: string, config?: UseReqConfig): [string, string[]] {
+export function resolveProjectSrcDirs(projectBase: string, _config?: UseReqConfig): [string, string[]] {
   const base = resolveProjectBase(projectBase);
-  const effectiveConfig = config ?? loadConfig(base);
-  const srcDirs = effectiveConfig["src-dir"];
-  if (!Array.isArray(srcDirs) || srcDirs.length === 0) {
-    fail("Error: no source directories configured.", 1);
-  }
-  return [base, srcDirs];
+  return [base, [SRC_DIR]];
 }
 
 /**
  * @brief Loads the merged configuration and persists the complete normalized local and global payloads.
- * @details Resolves the base path, normalizes persisted docs/tests/source directories into project-relative form, writes the complete local payload to `<base-path>/.usereq.conf` plus the complete global payload to `~/.config/pi-usereq/config.json` so absent parameters materialize from documented defaults and default-equal values stay persisted, and returns the in-memory result without persisting runtime-derived path metadata. Runtime is dominated by config I/O. Side effects include complete config persistence.
+ * @details Resolves the base path, writes the complete local payload to `<base-path>/.usereq.conf` plus the complete global payload to `~/.config/pi-usereq/config.json` so absent parameters materialize from documented defaults and default-equal values stay persisted, and returns the in-memory result without persisting runtime-derived path metadata. Runtime is dominated by config I/O. Side effects include complete config persistence.
  * @param[in] projectBase {string} Candidate project root.
  * @return {UseReqConfig} Normalized effective configuration.
  * @satisfies CTN-001, CTN-012, REQ-146, REQ-954, REQ-955, REQ-956
  */
 export function loadAndRepairConfig(projectBase: string): UseReqConfig {
   const base = resolveProjectBase(projectBase);
-  const config = normalizeConfigPaths(base, loadConfig(base));
+  const config = loadConfig(base);
   saveConfig(base, config);
   return config;
 }
@@ -370,9 +367,8 @@ export function runReferences(projectBase: string, config?: UseReqConfig, verbos
     writeNoSourcePlaceholderDocument(base, effectiveConfig, "REFERENCES.md");
     return ok("success\n");
   }
-  const docsDir = effectiveConfig["docs-dir"].replace(/[/\\]+$/, "");
-  const referencesPath = path.join(base, docsDir, "REFERENCES.md");
-  const requirementsPath = path.join(base, docsDir, "REQUIREMENTS.md");
+  const referencesPath = path.join(base, DOCS_DIR, "REFERENCES.md");
+  const requirementsPath = path.join(base, DOCS_DIR, "REQUIREMENTS.md");
   try {
     const filesStructure = formatFilesStructureMarkdown(files, resolvedBase);
     const compactMarkdown = generateCompactReferencesMarkdown(files, verbose, resolvedBase, requirementsPath);
@@ -434,11 +430,10 @@ export function runSearch(projectBase: string, tagFilter: string, pattern: strin
 export function runTokens(projectBase: string, config?: UseReqConfig): ToolResult {
   const base = resolveProjectBase(projectBase);
   const effectiveConfig = config ?? loadConfig(base);
-  const docsDir = effectiveConfig["docs-dir"].replace(/[/\\]+$/, "");
-  const docsPath = path.join(base, docsDir);
+  const docsPath = path.join(base, DOCS_DIR);
   const canonicalNames = ["REQUIREMENTS.md", "WORKFLOW.md", "REFERENCES.md"];
   const files = canonicalNames.map((name) => path.join(docsPath, name)).filter((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
-  if (files.length === 0) fail("Error: no canonical docs files found in --docs-dir.", 1);
+  if (files.length === 0) fail(`Error: no canonical docs files found in ${DOCS_DIR}.`, 1);
   return runFilesTokens(files);
 }
 
@@ -605,10 +600,9 @@ function recordMissingConfigScanFallbackWarning(
 export function runProjectStaticCheck(projectBase: string, config?: UseReqConfig): ToolResult {
   const base = resolveProjectBase(projectBase);
   const effectiveConfig = config ?? loadConfig(base);
-  const selectionDirs = [...effectiveConfig["src-dir"], effectiveConfig["tests-dir"]];
+  const selectionDirs = [SRC_DIR, TESTS_DIR];
   let files = collectSourceFiles(selectionDirs, base);
-  const testsDirRel = makeRelativeIfContainsProject(effectiveConfig["tests-dir"], base).split(path.sep).join("/").replace(/^\.?\/?/, "").replace(/\/+$/, "");
-  const fixtureRoots = new Set(["tests/fixtures", testsDirRel ? `${testsDirRel}/fixtures` : "fixtures"]);
+  const fixtureRoots = new Set([`${TESTS_DIR}/fixtures`]);
   files = files.filter((filePath) => {
     const rel = path.relative(base, filePath).split(path.sep).join("/");
     return ![...fixtureRoots].some((fixtureRoot) => rel === fixtureRoot || rel.startsWith(`${fixtureRoot}/`));

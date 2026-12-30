@@ -76,8 +76,6 @@ test("prompt rendering replaces dynamic placeholders, expands commit instruction
   ensureBundledResourcesAccessible();
   const projectBase = process.cwd();
   const config = getDefaultConfig(projectBase);
-  config["src-dir"] = ["src", "scripts", ".github/workflows"];
-  config["tests-dir"] = "tests";
   config["context-files-requirements"] = false;
   config["context-files-references"] = false;
   config["context-files-workflow"] = false;
@@ -86,9 +84,9 @@ test("prompt rendering replaces dynamic placeholders, expands commit instruction
   );
   const rendered = renderPrompt("write", "Build a CLI parser", projectBase, config);
   assert.match(rendered, /Build a CLI parser/);
-  assert.match(rendered, /req\/docs/);
+  assert.match(rendered, /usereq\/docs/);
   assert.match(rendered, new RegExp(escapeRegExp(runtimePathFacts.template_path)));
-  assert.match(rendered, /`src\/`, `scripts\/`, `\.github\/workflows\/`/);
+  assert.match(rendered, /`src\/`/);
   const commitInstruction = readBundledInstruction("git_commit");
   const promptTokenLine = firstLineContaining(commitInstruction, "%%PROMPT%%");
   assert.notEqual(promptTokenLine, "", "bundled git_commit instruction lacks a %%PROMPT%% token");

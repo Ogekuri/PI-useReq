@@ -49,7 +49,7 @@ in sync with the repository. All capabilities are exposed as slash commands and 
 ## Quick Start
 
 1. **Install the extension** (see [Install](#install)) and restart pi.
-2. **Configure the project** (optional): run `/pi-usereq` to set the documentation directory, unit-tests directory, source directories, static code checkers, enabled tools, git automation, and notifications.
+2. **Configure the project** (optional): run `/pi-usereq` to configure static code checkers, enabled tools, git automation, and notifications. Project directories are hardcoded to `usereq/docs`, `tests`, and `src`.
 3. **Write the requirements**: run `/req-write <User Request>` to produce a first SRS draft, or `/req-create` to derive the SRS from the existing source code.
 4. **Implement the source code**: run `/req-implement` to build the source from the requirements, or `/req-cover` to make the minimal changes that cover uncovered requirements.
 5. **Update the documentation**: run `/req-workflow`, `/req-flowchart`, and/or `/req-references` to regenerate the project documentation from the source; `/req-readme` keeps this file aligned with the implementation.
@@ -62,7 +62,7 @@ in sync with the repository. All capabilities are exposed as slash commands and 
 - **Node.js** - 24.0.0 or newer, per the `engines` constraint in `package.json`.
 - **pi CLI** (`pi.dev`) - the extension runs inside pi; requires `@earendil-works/pi-coding-agent` 1.12.0 or newer. A resolvable older host version surfaces one warning notification while the extension keeps working.
 - **Git repository** - every prompt-backed `req-*` slash command plus the non-agentic `/req-references` and `/req-renumber` runs slash-command-owned git validation (`/req-print-result`, parameter-less `/req-continue`, and `/req-audit` do not; `/req-wtd` validates only repository discoverability): the project must be inside a git work tree, the tracked working tree must be clean, and `HEAD` must resolve (a detached `HEAD` is tolerated; a working branch is recommended because the branch name is embedded in generated worktree names).
-- **Requirements documentation** - the configured `docs-dir` (default `usereq/docs`) must contain the canonical documents required by the executed commands (`REQUIREMENTS.md`, `WORKFLOW.md`, `REFERENCES.md`); the command table below lists each command's requirement, and `/req-write`, `/req-create`, `/req-workflow`, and `/req-references` are the entry points that generate them.
+- **Requirements documentation** - the hardcoded `usereq/docs` directory must contain the canonical documents required by the executed commands (`REQUIREMENTS.md`, `WORKFLOW.md`, `REFERENCES.md`); the command table below lists each command's requirement, and `/req-write`, `/req-create`, `/req-workflow`, and `/req-references` are the entry points that generate them.
 - **Static code checkers** - no checker is bundled or installed by pi-usereq: every configured checker must be installed on the system and reachable through `PATH`, for example from `~/.local/bin`, `~/.npm-global/bin`, or `~/bin` (see [Install](#install)). Unavailable checkers are skipped without failing the run. All 22 supported languages ship with default `Command` checkers (`C`, `C#`, `C++`, `Elixir`, `Go`, `Haskell`, `Java`, `JavaScript`, `Kotlin`, `Lua`, `Perl`, `PHP`, `Python`, `Ruby`, `Rust`, `Scala`, `Shell`, `Swift`, `SystemVerilog`, `TypeScript`, `Verilog`, `Zig`).
 - **Models** - model selection and model configuration are managed by the pi client, not by pi-usereq: the extension bundles no model files and exposes no model-related configuration or management surface (custom providers and models are configured in the pi client, e.g. `~/.pi/agent/models.json`, and selected through its model picker). The extension is model-agnostic: it captures the active provider, model id, and thinking level at command start and re-applies them after a worktree session switch and after `/req-wtd` restoration.
 
@@ -146,7 +146,7 @@ command, which owns its own orchestration.
 | `/req-continue` | Continue the previous agentic workflow with a captured Next-Workflow command: with an integer ordinal, dispatch the captured command of that rank with its captured input text; without arguments, deliver the captured Next-Workflow command table via UI notification | depends on the delegated command |
 | `/req-print-result` | Re-print the retained final-output notification of the last completed agentic workflow exactly as it was emitted (non-agentic) | none |
 
-Bundled prompts substitute project-derived values through `%%` placeholders, including `%%SRC_PATHS%%` (configured source directories), `%%ARGS%%` (command arguments), `%%PROMPT%%` (command name), `%%COMMIT%%` (git commit or read-only instruction), and `%%CONTEXT_FILES%%` (the canonical docs, when the corresponding context-file toggles are enabled in the settings menu).
+Bundled prompts substitute project-derived values through `%%` placeholders, including `%%SRC_PATHS%%` (hardcoded `src/`), `%%ARGS%%` (command arguments), `%%PROMPT%%` (command name), `%%COMMIT%%` (git commit or read-only instruction), and `%%CONTEXT_FILES%%` (the canonical docs, when the corresponding context-file toggles are enabled in the settings menu).
 
 The prompt-backed commands `/req-analyze`, `/req-change`, `/req-check`, `/req-cover`, `/req-fix`, `/req-implement`, `/req-new`, `/req-readme`, `/req-refactor`, and `/req-write` resolve their User Request from the raw command input: empty (or whitespace-only) input substitutes a fixed placeholder stating that no specific request was given; input whose first non-whitespace character is `@` is treated as a file reference — the referenced text file's content becomes the request text (the path may be double-quoted, single-quoted, backslash-escaped, or plain; a leading `~` expands to the home directory; missing files, non-regular files, binary content, and empty files are rejected with deterministic errors naming the file path); any other input passes through verbatim. All other prompt-backed commands keep verbatim raw-input passthrough.
 
@@ -166,8 +166,8 @@ Click to zoom flowchart image.
 
 ```text
 .
-├── .usereq.conf               # project-local configuration (docs-dir, tests-dir, src-dir, static-check; created by every local save)
-├── usereq/                      # configured docs-dir (default)
+├── .usereq.conf               # project-local configuration (static-check only; created by every local save)
+├── usereq/                      # hardcoded docs directory (`usereq/docs`)
 │   └── docs/
 │       ├── REQUIREMENTS.md      # Software Requirements Specification (SRS)
 │       ├── WORKFLOW.md          # runtime/execution units and call traces
@@ -184,9 +184,9 @@ Click to zoom flowchart image.
 Configuration is split across two JSON files with complete persistence (every parameter is saved on each write, absent
 parameters materialize from the shipped defaults, and values equal to their defaults stay persisted):
 
-- **Project-local configuration (`<base-path>/.usereq.conf`)**, anchored to the live cwd, stores `docs-dir`
-  (default `"usereq/docs"`), `tests-dir` (default `"tests"`), `src-dir` (default `["src"]`), and `static-check`
-  (per-language `enabled` and `checkers`). Every local save persists the complete payload: values equal to their
+- **Project-local configuration (`<base-path>/.usereq.conf`)**, anchored to the live cwd, stores `static-check`
+  (per-language `enabled` and `checkers`) only. Project directories are hardcoded to `usereq/docs`, `tests`, and single `src`,
+  and removed keys (`docs-dir`, `tests-dir`, `src-dir`) are rejected fail-closed. Every local save persists the complete payload: values equal to their
   defaults stay persisted, and the file is created even when all settings match their defaults.
 - **Global configuration (`~/.config/pi-usereq/config.json`)** stores the complete payload of all remaining cross-project
   settings (`context-files-*`, `enabled-tools`, `AUTO_GIT_COMMIT`, `GIT_WORKTREE_*`, `DEBUG_*`, `notify-*`, and
@@ -279,22 +279,22 @@ The extension registers the following agent tools (available to the LLM inside p
 - Run static analysis on the given files using the checkers configured for their extensions
   `req-files-static-check FILE [FILE ...]`
 
-- Count tokens and chars for the canonical docs in the configured `docs-dir` (`REQUIREMENTS.md`, `WORKFLOW.md`, `REFERENCES.md`)
+- Count tokens and chars for the canonical docs in hardcoded `usereq/docs` (`REQUIREMENTS.md`, `WORKFLOW.md`, `REFERENCES.md`)
   `req-tokens`
 
-- Generate LLM summary markdown for the configured `src-dir` directories
+- Generate LLM summary markdown for hardcoded `src`
   `req-summarize`
 
-- Generate `REFERENCES.md` from the configured `src-dir` directories and overwrite `<docs-dir>/REFERENCES.md`
+- Generate `REFERENCES.md` from hardcoded `src` and overwrite `usereq/docs/REFERENCES.md`
   `req-references`
 
-- Generate compressed output for the configured `src-dir` directories
+- Generate compressed output for hardcoded `src`
   `req-compress`
 
-- Find and extract specific constructs from the configured `src-dir` directories
+- Find and extract specific constructs from hardcoded `src`
   `req-search TAG PATTERN`
 
-- Run static analysis on the configured `src-dir` plus `tests-dir` selections (excluding `fixtures/`)
+- Run static analysis on hardcoded `src` plus `tests` (excluding `tests/fixtures/`)
   `req-static-check`
 
 - Validate inline JSON text and/or JSON files against the final-output JSON contract (`result` must be `ok` or `error`, `summary` a string, `next_commands` an array) and return a monolithic markdown verdict
@@ -382,7 +382,7 @@ Management commands are dispatched before the analysis flags; an empty invocatio
 
 The additive configuration CLI reads and writes the same `Global` (`~/.config/pi-usereq/config.json`) and `Local`
 (`<base-path>/.usereq.conf`) scopes as the settings menu. Paths are case-sensitive, colon-separated, and rooted at `Global`
-or `Local` (`docs-dir`, `tests-dir`, `src-dir`, and `static-check` live under `Local`; all remaining parameters live under
+or `Local` (`static-check` only lives under `Local`; removed directory keys `docs-dir`, `tests-dir`, and `src-dir` are rejected fail-closed; all remaining parameters live under
 `Global`). Array tokens support `:append`, `:+`, `:insert:<Idx>`, `:<Idx>`, and `:<Idx>:<Field>`:
 
 ```text
@@ -396,9 +396,8 @@ or `Local` (`docs-dir`, `tests-dir`, `src-dir`, and `static-check` live under `L
 ```
 
 ```bash
-pi-usereq --get Local:docs-dir
-pi-usereq --set Local:docs-dir documentation
-pi-usereq --set Local:src-dir:+ lib
+pi-usereq --get Local:static-check:Python:enabled
+pi-usereq --set Local:static-check:Python:enabled disable
 pi-usereq --print Local
 pi-usereq --info Local:static-check:Python:checkers
 pi-usereq --print Global
@@ -409,9 +408,6 @@ pi-usereq --print Global
 The interactive configuration menu exposes every user-facing setting, anchored to the live cwd; every change is
 persisted automatically as the complete payload of the corresponding file, including values equal to their defaults:
 
-- **Document directory** — `docs-dir` (default `usereq/docs`, stored in `<base-path>/.usereq.conf`) used for the canonical documents.
-- **Source-code directories** — `src-dir` (default `["src"]`, stored in `<base-path>/.usereq.conf`) used by the analysis tools.
-- **Unit tests directory** — `tests-dir` (default `tests`, stored in `<base-path>/.usereq.conf`).
 - **Context Files** — toggles to inject `REQUIREMENTS.md`, `REFERENCES.md`, and `WORKFLOW.md` into the prompt context through `%%CONTEXT_FILES%%`. Each toggle shows the measured file size (`<chars>c/<tokens>t`) plus its occupancy share, and the summary row appends the overall `[<percent>% context]` suffix. It is recommended to keep all three toggles enabled (`requirements:on • references:on • workflow:on`) so the analysis commands receive the canonical documents in their context.
 - **Auto git commit** — `enable` (default) injects git commit instructions into every prompt; `disable` forces read-only git behavior (`git_read-only.md`) and turns worktree orchestration off.
 - **Git worktree** / **Worktree prefix** — enable/disable prompt-command worktree isolation and set the name prefix (default `PI-useReq-`).
@@ -500,8 +496,8 @@ This section describes the Git behavior of the `req-*` commands. The commands ow
   - Each `req-*` prompt command runs git validation and the required-document checks, then (when `Auto git commit` and `Git worktree` are enabled) creates an isolated **git worktree and branch** named `<GIT_WORKTREE_PREFIX><project>-<branch>-<YYYYMMDDHHMMSS>` (default prefix `PI-useReq-`), switches the session into it, and executes the prompt there. When the live session is already anchored inside a previously generated worktree — for example after a failed run — no new worktree is created and the command continues on the retained worktree and the current session, validating the main repository instead of the (possibly dirty) reused worktree.
   - On success with a final-output JSON object carrying `result` `ok` in the final agent output, the extension restores the original `base-path` session, applies a stash-assisted fast-forward merge of the worktree branch, and deletes the worktree and branch.
   - A completed run whose final output carries `result` `error`, or that violates the final-output JSON contract (no parsable JSON object, or missing/invalid `result`, `summary`, or `next_commands`), parks the workflow in `error` with a diagnostic and **keeps** the worktree and branch so the produced artifacts can be inspected or recovered: the next `/req-*` command auto-recovers the errored state and continues on the retained worktree, or `/req-wtd` restores the original base path and force-removes the generated worktrees and branches. Interrupted, failed, aborted, or incomplete runs also retain the worktree execution session and park the workflow in `error`.
-  - `/req-references` regenerates `<docs-dir>/REFERENCES.md`, stages only that file, and commits it with the fixed message `docs(references): Update REFERENCES.md document. [useReq]` whenever the regenerated content differs from `HEAD`; when the content already matches, the commit is skipped and the run still reports success. Completed runs notify whether the references file changed and whether the commit was created or skipped. When the configured `src-dir` inventory holds no supported source file, `/req-references` writes a documented no-source placeholder directive into `REFERENCES.md` instead of extracting references; `/req-workflow` behaves the same for `WORKFLOW.md` and completes without dispatching a prompt.
-  - `/req-renumber` renumbers the requirement IDs in `REQUIREMENTS.md` together with their internal cross-references, rewrites the comment-only `@satisfies` tags across the configured `src-dir` and `tests-dir`, refreshes `REFERENCES.md`, and never creates a worktree; when every ID is already sequentially numbered it writes nothing and creates no commit. With `Auto git commit = enable` it stages exactly those touched paths and commits them with the fixed message `docs(renumber): Renumber SRS requirement IDs and sync traceability. [useReq]`, and on any failure it rolls back only the files and index entries it touched.
+  - `/req-references` regenerates `usereq/docs/REFERENCES.md`, stages only that file, and commits it with the fixed message `docs(references): Update REFERENCES.md document. [useReq]` whenever the regenerated content differs from `HEAD`; when the content already matches, the commit is skipped and the run still reports success. Completed runs notify whether the references file changed and whether the commit was created or skipped. When the hardcoded `src` inventory holds no supported source file, `/req-references` writes a documented no-source placeholder directive into `REFERENCES.md` instead of extracting references; `/req-workflow` behaves the same for `WORKFLOW.md` and completes without dispatching a prompt.
+  - `/req-renumber` renumbers the requirement IDs in `REQUIREMENTS.md` together with their internal cross-references, rewrites the comment-only `@satisfies` tags across hardcoded `src` and `tests`, refreshes `REFERENCES.md`, and never creates a worktree; when every ID is already sequentially numbered it writes nothing and creates no commit. With `Auto git commit = enable` it stages exactly those touched paths and commits them with the fixed message `docs(renumber): Renumber SRS requirement IDs and sync traceability. [useReq]`, and on any failure it rolls back only the files and index entries it touched.
   - With `Auto git commit = enable` (default), every prompt receives structured commit instructions and commits follow the message template `<TYPE>(<COMPONENT>)<BREAKING>: <DESCRIPTION> [useReq]`. With `Auto git commit = disable`, prompts receive a read-only git restriction and worktree orchestration is forced off.
   - The extension never rewrites git history; destructive cleanup is limited to generated worktrees and branches: successful closure and command-side rollback remove only the run's own worktree, while `/req-wtd` force-removes the resolved target worktree and branch (see above).
 

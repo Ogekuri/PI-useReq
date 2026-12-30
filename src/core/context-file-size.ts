@@ -7,7 +7,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { DEFAULT_DOCS_DIR, type UseReqConfig } from "./config.js";
+import { DOCS_DIR, type UseReqConfig } from "./config.js";
 import { normalizeRelativeDirContract } from "./path-context.js";
 import { countTextTokensAndChars, prewarmTokenCounterEncoder } from "./token-counter.js";
 import { ANSI_INTENSE_RED, wrapAnsiStyle } from "./ansi-style.js";
@@ -95,11 +95,10 @@ function getProcessScopedContextFileSizeStore(): ProcessScopedContextFileSizeSto
  */
 export function resolveContextFilePath(
   projectBase: string,
-  config: UseReqConfig,
+  _config: UseReqConfig,
   fileName: ContextFileName,
 ): string {
-  const normalizedDocsDir = normalizeRelativeDirContract(config["docs-dir"]) || DEFAULT_DOCS_DIR;
-  return path.join(projectBase, normalizedDocsDir, fileName);
+  return path.join(projectBase, DOCS_DIR, fileName);
 }
 
 /**
@@ -464,12 +463,11 @@ export function enforceContextOccupancyLimit(
 export function computeContextDocsConfigKey(
   config: Pick<
     UseReqConfig,
-    "docs-dir" | "context-files-requirements" | "context-files-references" | "context-files-workflow"
+    "context-files-requirements" | "context-files-references" | "context-files-workflow"
   >,
 ): string {
-  const normalizedDocsDir = normalizeRelativeDirContract(config["docs-dir"]) || DEFAULT_DOCS_DIR;
   return [
-    normalizedDocsDir,
+    DOCS_DIR,
     config["context-files-requirements"] ? "req:1" : "req:0",
     config["context-files-references"] ? "ref:1" : "ref:0",
     config["context-files-workflow"] ? "wf:1" : "wf:0",

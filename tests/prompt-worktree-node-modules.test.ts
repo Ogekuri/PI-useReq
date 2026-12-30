@@ -284,7 +284,7 @@ test("preparePromptCommandExecution rolls back newly created worktree when sessi
     );
     fs.writeFileSync(path.join(reusedRoot, "retained.txt"), "keep\n", "utf8");
     // Delete REQUIREMENTS.md inside reused worktree to trigger preparation failure after reuse detection
-    const reusedReqPath = path.join(reusedRoot, config["docs-dir"], "REQUIREMENTS.md");
+    const reusedReqPath = path.join(reusedRoot, "usereq/docs", "REQUIREMENTS.md");
     if (fs.existsSync(reusedReqPath)) {
       fs.rmSync(reusedReqPath);
     }

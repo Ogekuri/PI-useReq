@@ -1417,7 +1417,7 @@ const PACKAGE_MANAGER_ANALYSIS_HELP_ROWS: readonly PackageManagerHelpSectionRow[
   },
   {
     token: "--summarize",
-    description: "Emit the monolithic summary markdown for the configured source directories of the current project base.",
+    description: "Emit the monolithic summary markdown for the hardcoded `src` directory of the current project base.",
   },
   {
     token: "--compress",
@@ -1425,7 +1425,7 @@ const PACKAGE_MANAGER_ANALYSIS_HELP_ROWS: readonly PackageManagerHelpSectionRow[
   },
   {
     token: "--find <tag> <pattern>",
-    description: "Search named constructs across the configured source directories of the current project base.",
+    description: "Search named constructs across the hardcoded `src` directory of the current project base.",
   },
   {
     token: "--tokens",

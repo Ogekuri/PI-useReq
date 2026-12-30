@@ -17,6 +17,7 @@ import {
 } from "./agent-final-output.js";
 import { classifyPiNotifyOutcome, type PiNotifyOutcome } from "./pi-notify.js";
 import {
+  DOCS_DIR,
   normalizeGitWorktreePrefix,
   resolveEffectiveGitWorktreeEnabled,
   type UseReqConfig,
@@ -1434,9 +1435,8 @@ export function setPromptCommandPostCreateHookForTests(
  * @param[in] config {UseReqConfig} Effective project configuration.
  * @return {string} Absolute canonical docs root path.
  */
-function resolvePromptDocsRoot(projectBase: string, config: UseReqConfig): string {
-  const docsDir = config["docs-dir"].replace(/[/\\]+$/, "");
-  return path.join(projectBase, docsDir);
+function resolvePromptDocsRoot(projectBase: string, _config?: UseReqConfig): string {
+  return path.join(projectBase, DOCS_DIR);
 }
 
 /**

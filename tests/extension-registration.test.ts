@@ -23,7 +23,7 @@ import {
 } from "../src/core/command-report-entry.js";
 import {
   createStaticCheckLanguageConfig,
-  DEFAULT_DOCS_DIR,
+  DOCS_DIR,
   DEFAULT_STATIC_CHECK_LANGUAGES,
   getDefaultConfig,
   getGlobalConfigPath,
@@ -1241,7 +1241,7 @@ test("summary tools register agent-oriented descriptions and schema details", ()
   assert.ok(filesSummarize.promptGuidelines?.some((line: string) => line.includes("Formatting contract:")));
   assert.match(String((filesSummarize.parameters as { description?: string } | undefined)?.description ?? ""), /monolithic markdown/);
 
-  assert.match(summarize.description ?? "", /configured project source directories/);
+  assert.match(summarize.description ?? "", /hardcoded `src` directory/);
   assert.ok(summarize.promptGuidelines?.some((line: string) => line.includes("file-structure markdown block")));
   assert.ok(summarize.promptGuidelines?.some((line: string) => line.includes("Configuration contract:")));
   assert.match(String((summarize.parameters as { description?: string } | undefined)?.description ?? ""), /monolithic markdown/);
@@ -1254,8 +1254,8 @@ test("req-references tool registers agent-oriented descriptions and schema detai
   const references = pi.tools.find((tool: RegisteredTool) => tool.name === "req-references");
   assert.ok(references, "missing references tool");
 
-  assert.match(references.description ?? "", /configured project source directories and configured docs-dir/);
-  assert.ok(references.promptGuidelines?.some((line: string) => line.includes("overwrite `<docs-dir>/REFERENCES.md`")));
+  assert.match(references.description ?? "", /hardcoded `src` directory and `usereq\/docs`/);
+  assert.ok(references.promptGuidelines?.some((line: string) => line.includes("overwrite `usereq/docs/REFERENCES.md`")));
   assert.ok(references.promptGuidelines?.some((line: string) => line.includes("generated markdown is never returned")));
   assert.match(String((references.parameters as { description?: string } | undefined)?.description ?? ""), /content\[0\]\.text returns only `success` or `error: <diagnostic>`/);
 });
@@ -1275,7 +1275,7 @@ test("req-search tools register agent-oriented descriptions and schema details",
   assert.ok(filesSearch.promptGuidelines?.some((line: string) => line.includes("Supported tags [Python]:")));
   assert.match(String((filesSearch.parameters as { description?: string } | undefined)?.description ?? ""), /monolithic markdown/);
 
-  assert.match(search.description ?? "", /configured project source directories/);
+  assert.match(search.description ?? "", /hardcoded `src` directory/);
   assert.ok(search.promptGuidelines?.some((line: string) => line.includes("monolithic markdown")));
   assert.ok(search.promptGuidelines?.some((line: string) => line.includes("Tag rule:")));
   assert.match(String((search.parameters as { description?: string } | undefined)?.description ?? ""), /monolithic markdown/);
@@ -1295,7 +1295,7 @@ test("compression tools register agent-oriented descriptions and schema details"
   assert.ok(filesCompress.promptGuidelines?.some((line: string) => line.includes("Formatting contract:")));
   assert.match(String((filesCompress.parameters as { description?: string } | undefined)?.description ?? ""), /monolithic markdown/);
 
-  assert.match(compress.description ?? "", /configured project source directories/);
+  assert.match(compress.description ?? "", /hardcoded `src` directory/);
   assert.ok(compress.promptGuidelines?.some((line: string) => line.includes("monolithic markdown")));
   assert.ok(compress.promptGuidelines?.some((line: string) => line.includes("Formatting contract:")));
   assert.match(String((compress.parameters as { description?: string } | undefined)?.description ?? ""), /monolithic markdown/);
@@ -1366,7 +1366,7 @@ test("req-files-tokens returns monolithic token summary text with execution diag
     const pi = createFakePi();
     piUsereqExtension(pi);
     const result = await executeRegisteredTool(pi, "req-files-tokens", projectBase, {
-      files: [`${DEFAULT_DOCS_DIR}/REQUIREMENTS.md`, `${DEFAULT_DOCS_DIR}/MISSING.md`],
+      files: [`${DOCS_DIR}/REQUIREMENTS.md`, `${DOCS_DIR}/MISSING.md`],
     }) as {
       content?: Array<{ type: string; text?: string }>;
       details?: { execution: { code: number; stderr_lines?: string[] } };
@@ -1392,7 +1392,7 @@ test("req-files-tokens defers js-tiktoken loading until execution and returns mo
     const pi = createFakePi();
     assert.doesNotThrow(() => piUsereqExtension(pi));
     const result = await executeRegisteredTool(pi, "req-files-tokens", projectBase, {
-      files: [`${DEFAULT_DOCS_DIR}/REQUIREMENTS.md`],
+      files: [`${DOCS_DIR}/REQUIREMENTS.md`],
     }) as {
       content?: Array<{ type: string; text?: string }>;
       details?: { execution: { code: number; stderr_lines?: string[] } };
@@ -1569,15 +1569,14 @@ test("req-summarize returns monolithic project summary markdown", async () => {
   }
 });
 
-test("req-references overwrites the configured REFERENCES.md and returns status-only success", async () => {
+test("req-references overwrites hardcoded usereq/docs/REFERENCES.md and returns status-only success", async () => {
   const { projectBase } = initFixtureRepo({ fixtures: [] });
   fs.writeFileSync(path.join(projectBase, "src", "alpha.ts"), "export const ALPHA = 1;\n", "utf8");
   fs.mkdirSync(path.join(projectBase, "src", "nested"), { recursive: true });
   fs.writeFileSync(path.join(projectBase, "src", "nested", "beta.ts"), "export function beta(): number {\n  return 2;\n}\n", "utf8");
-  const docsDir = path.join(projectBase, "docs", "custom");
+  const docsDir = path.join(projectBase, ...DOCS_DIR.split("/"));
   fs.mkdirSync(docsDir, { recursive: true });
   fs.writeFileSync(path.join(docsDir, "REFERENCES.md"), "stale\n", "utf8");
-  writeProjectConfigOverrides(projectBase, { "docs-dir": "docs/custom" });
 
   try {
     const pi = createFakePi();
@@ -1624,7 +1623,7 @@ test("req-references tool writes the no-source REFERENCES.md placeholder like re
       details?: { execution: { code: number; stderr_lines?: string[]; stdout_lines?: string[] } };
     };
 
-    const referencesPath = path.join(projectBase, DEFAULT_DOCS_DIR, "REFERENCES.md");
+    const referencesPath = path.join(projectBase, DOCS_DIR, "REFERENCES.md");
     assert.equal(result.content?.[0]?.text ?? "", "success");
     assert.equal(fs.readFileSync(referencesPath, "utf8"), NO_SOURCE_REFERENCES_PLACEHOLDER);
     assert.equal(result.details?.execution.code, 0);
@@ -1656,7 +1655,7 @@ test("req-references returns status-only errors for source-discovery and write f
 
   const writeFailure = initFixtureRepo({ fixtures: [] });
   fs.writeFileSync(path.join(writeFailure.projectBase, "src", "alpha.ts"), "export const ALPHA = 1;\n", "utf8");
-  writeProjectConfigOverrides(writeFailure.projectBase, { "docs-dir": "docs/missing/custom" });
+  fs.rmSync(path.join(writeFailure.projectBase, ...DOCS_DIR.split("/")), { recursive: true, force: true });
 
   try {
     const pi = createFakePi();
@@ -1956,9 +1955,6 @@ test("req-static-check tools return monolithic text payloads with minimal execut
 
     saveFixtureConfigs(projectBase, {
       ...getDefaultConfig(projectBase),
-      "docs-dir": DEFAULT_DOCS_DIR,
-      "tests-dir": "tests",
-      "src-dir": ["src"],
       "static-check": {
         TypeScript: createStaticCheckLanguageConfig([{ module: "Command", cmd: "node", params: ["-e", "process.exit(0)"] }], "disable"),
       },
@@ -2141,50 +2137,38 @@ test("configuration menu saves the complete project-local .usereq.conf including
   const command = pi.commands.get("pi-usereq");
   assert.ok(command);
 
-  await command!.handler("", createFakeCtx(cwd, { selects: ["docs-dir", "Save and close"], inputs: ["docs/custom"] }));
+  await command!.handler("", createFakeCtx(cwd, { selects: ["Auto git commit", "Save and close"] }));
   const localConfig = readProjectConfigJson(cwd);
-  assert.deepEqual(localConfig, expectedLocalConfig(cwd, { "docs-dir": "docs/custom" }));
+  assert.deepEqual(localConfig, expectedLocalConfig(cwd));
+  assert.equal(Object.hasOwn(localConfig ?? {}, "docs-dir"), false);
+  assert.equal(Object.hasOwn(localConfig ?? {}, "tests-dir"), false);
+  assert.equal(Object.hasOwn(localConfig ?? {}, "src-dir"), false);
   const globalConfig = readGlobalConfigJson();
-  assert.deepEqual(globalConfig, expectedGlobalConfig(cwd));
+  assert.equal(globalConfig.AUTO_GIT_COMMIT, "disable");
   assert.equal(Object.hasOwn(globalConfig, "docs-dir"), false);
   assert.equal(fs.existsSync(path.join(cwd, ".pi-usereq.json")), false);
-
-  // Restoring docs-dir to default keeps the complete default-equal payload persisted.
-  await command!.handler("", createFakeCtx(cwd, { selects: ["docs-dir", "Save and close"], inputs: [DEFAULT_DOCS_DIR] }));
-  assert.deepEqual(readProjectConfigJson(cwd), expectedLocalConfig(cwd));
-  assert.equal(loadConfig(cwd)["docs-dir"], DEFAULT_DOCS_DIR);
 });
 
-test("configuration menu persists trailing-slash-free relative directory values in .usereq.conf", async () => {
+test("configuration menu omits removed directory items and places Context Files first", async () => {
   const cwd = createTempDir("pi-usereq-menu-path-contracts-");
   const pi = createFakePi();
   piUsereqExtension(pi);
   const command = pi.commands.get("pi-usereq");
   assert.ok(command);
   const ctx = createFakeCtx(cwd, {
-    selects: [
-      "docs-dir",
-      "tests-dir",
-      "src-dir",
-      "add-src-dir-entry",
-      "Save and close",
-      "Save and close",
-    ],
-    inputs: ["docs/custom/", "tests/custom/", "src/custom/"],
+    selects: ["Save and close"],
   });
 
   await command!.handler("", ctx);
 
-  const localConfig = readProjectConfigJson(cwd);
-  assert.deepEqual(localConfig, expectedLocalConfig(cwd, {
-    "docs-dir": "docs/custom",
-    "tests-dir": "tests/custom",
-    "src-dir": ["src", "src/custom"],
-  }));
-  const globalConfig = readGlobalConfigJson();
-  assert.equal(Object.hasOwn(globalConfig, "docs-dir"), false);
-  assert.equal(Object.hasOwn(globalConfig, "tests-dir"), false);
-  assert.equal(Object.hasOwn(globalConfig, "src-dir"), false);
+  const topMenu = ctx.__state.selectCalls.find((call: { title: string }) => call.title === "pi-usereq");
+  assert.ok(topMenu);
+  const labels = topMenu.items as string[];
+  assert.equal(labels.some((item) => /Document directory|Source-code directories|Unit tests directory/.test(item)), false);
+  const contextIdx = labels.findIndex((item) => item.includes("Context Files"));
+  const autoCommitIdx = labels.findIndex((item) => item.includes("Auto git commit"));
+  assert.equal(contextIdx, 0);
+  assert.equal(autoCommitIdx, 1);
 });
 
 test("configuration menu forces worktree rows off and dim when auto git commit is disabled", async () => {
@@ -2244,9 +2228,6 @@ test("configuration menus expose the documented row ordering with Show local and
   const renderedMenu = (ctx.__state.customRenderLines[0] ?? []).join("\n");
   const renderedNotificationsMenu = (ctx.__state.customRenderLines[1] ?? []).join("\n");
   assert.deepEqual(ctx.__state.selectCalls[0]?.items ?? [], [
-    "Document directory",
-    "Source-code directories",
-    "Unit tests directory",
     "Context Files",
     "Auto git commit",
     "Git worktree",
@@ -2301,15 +2282,15 @@ test("show local and global configuration save pending config, close the menu, a
   const command = pi.commands.get("pi-usereq");
   assert.ok(command);
   const localCtx = createFakeCtx(cwd, {
-    selects: ["docs-dir", "show-local-config"],
-    inputs: ["docs/custom"],
+    selects: ["Language static code checkers", "Save and close", "show-local-config"],
   });
 
   await command!.handler("", localCtx);
 
   const persistedLocalText = fs.readFileSync(getProjectConfigPath(cwd), "utf8");
   assert.equal(localCtx.__state.editorText, persistedLocalText);
-  assert.match(localCtx.__state.editorText, /"docs-dir": "docs\/custom"/);
+  assert.match(localCtx.__state.editorText, /"static-check"/);
+  assert.equal(localCtx.__state.editorText.includes("docs-dir"), false);
   assert.equal(
     localCtx.__state.selectCalls.filter((call: { title: string; items: string[]; selectedChoiceId?: string }) => call.title === "pi-usereq").length,
     2,
@@ -2355,10 +2336,6 @@ test("descendant configuration menus end with Reset defaults only", async () => 
       "Remove static code checker",
       "Save and close",
       "Save and close",
-      "Source-code directories",
-      "Remove source-code directory",
-      "Save and close",
-      "Save and close",
       "Save and close",
     ],
   });
@@ -2387,12 +2364,10 @@ test("descendant configuration menus end with Reset defaults only", async () => 
   assert.deepEqual(getTerminalRows("Debug", "Log on status"), ["Reset defaults"]);
   assert.deepEqual(getTerminalRows("static-check language", "Python"), ["Reset defaults"]);
   assert.deepEqual(getTerminalRows("Remove static code checker"), ["Reset defaults"]);
-  assert.deepEqual(getTerminalRows("Remove source-code directory", "src"), ["Reset defaults"]);
   assert.doesNotMatch(getRenderedMenu("Enable sound (boot value)", "high"), /Reset defaults.*none/);
   assert.doesNotMatch(getRenderedMenu("Pushover priority", "High"), /Reset defaults.*Normal/);
   assert.doesNotMatch(getRenderedMenu("Enable tools", "req-static-check"), /Reset defaults.*defaults/);
   assert.doesNotMatch(getRenderedMenu("Debug", "Log on status"), /Reset defaults.*\ball\b/);
-  assert.doesNotMatch(getRenderedMenu("Remove source-code directory", "src"), /Reset defaults.*src/);
 });
 
 test("debug menu dims locked rows and persists debug settings with focus-preserving re-renders", async () => {
@@ -2770,7 +2745,7 @@ test("status-gated debug entries honor the log-on-status state array", async () 
 
 test("prompt debug logging captures failing and successful prompt orchestration entries", async () => {
   const failingFixture = initFixtureRepo();
-  fs.rmSync(path.join(failingFixture.projectBase, DEFAULT_DOCS_DIR, "WORKFLOW.md"), { force: true });
+  fs.rmSync(path.join(failingFixture.projectBase, DOCS_DIR, "WORKFLOW.md"), { force: true });
   assert.equal(spawnSync("git", ["add", "-A"], { cwd: failingFixture.projectBase, encoding: "utf8" }).status, 0);
   assert.equal(
     spawnSync("git", ["commit", "-m", "remove workflow"], { cwd: failingFixture.projectBase, encoding: "utf8" }).status,
@@ -3852,7 +3827,8 @@ test("notifications reset defaults preserves non-notification settings", async (
   assert.ok(command);
   const ctx = createFakeCtx(cwd, {
     selects: [
-      "docs-dir",
+      "Language static code checkers",
+      "Save and close",
       "notifications",
       "Enable notification",
       "Enable sound (boot value)",
@@ -3862,7 +3838,6 @@ test("notifications reset defaults preserves non-notification settings", async (
       "Save and close",
       "Save and close",
     ],
-    inputs: ["docs/custom"],
   });
 
   await command!.handler("", ctx);
@@ -3870,7 +3845,7 @@ test("notifications reset defaults preserves non-notification settings", async (
   const localConfig = readProjectConfigJson(cwd);
   const globalConfig = readGlobalConfigJson();
   const effectiveConfig = loadConfig(cwd);
-  assert.deepEqual(localConfig, expectedLocalConfig(cwd, { "docs-dir": "docs/custom" }));
+  assert.deepEqual(localConfig, expectedLocalConfig(cwd));
   assert.equal(Object.hasOwn(globalConfig, "docs-dir"), false);
   assert.equal(globalConfig["notify-enabled"], false);
   assert.equal(globalConfig["notify-sound"], "none");
@@ -3888,7 +3863,6 @@ test("top-level reset defaults restores all configuration values", async () => {
   assert.ok(command);
   const ctx = createFakeCtx(cwd, {
     selects: [
-      "docs-dir",
       "notifications",
       "Enable notification",
       "Save and close",
@@ -3896,7 +3870,6 @@ test("top-level reset defaults restores all configuration values", async () => {
       "Approve reset",
       "Save and close",
     ],
-    inputs: ["docs/custom"],
   });
 
   await command!.handler("", ctx);
@@ -3904,8 +3877,6 @@ test("top-level reset defaults restores all configuration values", async () => {
   assert.deepEqual(readProjectConfigJson(cwd), expectedLocalConfig(cwd));
   assert.deepEqual(readGlobalConfigJson(), expectedGlobalConfig(cwd));
   const effectiveConfig = loadConfig(cwd);
-  assert.equal(effectiveConfig["docs-dir"], DEFAULT_DOCS_DIR);
-  assert.deepEqual(effectiveConfig["src-dir"], ["src"]);
   assert.equal(effectiveConfig["notify-enabled"], false);
   assert.equal(effectiveConfig["notify-sound"], "none");
 });
@@ -3939,8 +3910,8 @@ test("configuration menus reuse CLI settings theme semantics", async () => {
   const renderedMenu = (ctx.__state.customRenderLines[0] ?? []).join("\n");
   assert.match(renderedMenu, /<accent><bold>pi-usereq<\/bold><\/accent>/);
   assert.match(renderedMenu, /<accent>→ <\/accent>/);
-  assert.match(renderedMenu, /<accent>usereq\/docs<\/accent>/);
-  assert.match(renderedMenu, /<muted>tests<\/muted>/);
+  assert.match(renderedMenu, /<accent>Context Files\s*<\/accent>/);
+  assert.match(renderedMenu, /<muted>enable<\/muted>/);
   assert.match(renderedMenu, /<dim>/);
   assert.deepEqual([...usedColors].sort(), ["accent", "dim", "muted"]);
 });
@@ -3980,11 +3951,10 @@ test("req-references updates REFERENCES.md with a direct commit workflow and no 
     fs.writeFileSync(path.join(projectBase, "src", "alpha.ts"), "export const ALPHA = 1;\n", "utf8");
     fs.mkdirSync(path.join(projectBase, "src", "nested"), { recursive: true });
     fs.writeFileSync(path.join(projectBase, "src", "nested", "beta.ts"), "export function beta(): number {\n  return 2;\n}\n", "utf8");
-    const docsDir = path.join(projectBase, "docs", "custom");
+    const docsDir = path.join(projectBase, ...DOCS_DIR.split("/"));
     fs.mkdirSync(docsDir, { recursive: true });
     fs.writeFileSync(path.join(docsDir, "REFERENCES.md"), "stale\n", "utf8");
-    writeProjectConfigOverrides(projectBase, { "docs-dir": "docs/custom" });
-    assert.equal(spawnSync("git", ["add", "src/alpha.ts", "src/nested/beta.ts", "docs/custom/REFERENCES.md"], {
+    assert.equal(spawnSync("git", ["add", "src/alpha.ts", "src/nested/beta.ts", `${DOCS_DIR}/REFERENCES.md`], {
       cwd: projectBase,
       encoding: "utf8",
     }).status, 0);
@@ -4044,7 +4014,7 @@ test("req-references updates REFERENCES.md with a direct commit workflow and no 
     assert.ok((summarizeResult.content?.[0]?.text ?? "").includes("alpha.ts"));
     assert.doesNotMatch(writtenText, /^stale$/m);
     assert.equal(lastCommitMessage, REQ_REFERENCES_COMMIT_MESSAGE);
-    assert.deepEqual(committedPaths, ["docs/custom/REFERENCES.md"]);
+    assert.deepEqual(committedPaths, [`${DOCS_DIR}/REFERENCES.md`]);
     assert.equal(
       spawnSync("git", ["status", "--porcelain"], { cwd: projectBase, encoding: "utf8" }).stdout.trim(),
       "",
@@ -4058,7 +4028,7 @@ test("req-references updates REFERENCES.md with a direct commit workflow and no 
         workflowState: "done",
         workflowRequest: "references",
         basePath: buildExpectedFakeBasePath(projectBase),
-        docsDir: "docs/custom",
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -4284,7 +4254,7 @@ test("req-references surfaces git-validation and reference-generation failures w
         workflowState: "error",
         workflowRequest: "references",
         basePath: buildExpectedFakeBasePath(gitFailure.projectBase),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -4305,7 +4275,7 @@ test("req-references surfaces git-validation and reference-generation failures w
 
   const sourceFailure = initFixtureRepo({ fixtures: [] });
   fs.writeFileSync(path.join(sourceFailure.projectBase, "src", "alpha.ts"), "export const ALPHA = 1;\n", "utf8");
-  const failingReferencesPath = path.join(sourceFailure.projectBase, DEFAULT_DOCS_DIR, "REFERENCES.md");
+  const failingReferencesPath = path.join(sourceFailure.projectBase, DOCS_DIR, "REFERENCES.md");
   fs.rmSync(failingReferencesPath, { force: true });
   fs.mkdirSync(failingReferencesPath, { recursive: true });
   spawnSync("git", ["add", "-A"], { cwd: sourceFailure.projectBase, encoding: "utf8" });
@@ -4348,7 +4318,7 @@ test("req-references surfaces git-validation and reference-generation failures w
         workflowState: "error",
         workflowRequest: "references",
         basePath: buildExpectedFakeBasePath(sourceFailure.projectBase),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -4379,7 +4349,7 @@ test("req-references writes the no-source REFERENCES.md placeholder without sour
   const { projectBase } = initFixtureRepo({ fixtures: [] });
   const previousCwd = process.cwd();
   try {
-    const referencesPath = path.join(projectBase, DEFAULT_DOCS_DIR, "REFERENCES.md");
+    const referencesPath = path.join(projectBase, DOCS_DIR, "REFERENCES.md");
     const worktreeParentPath = path.dirname(projectBase);
     const initialEntries = new Set(fs.readdirSync(worktreeParentPath));
     const pi = createFakePi();
@@ -4409,7 +4379,7 @@ test("req-references writes the no-source REFERENCES.md placeholder without sour
         cwd: projectBase,
         encoding: "utf8",
       }).stdout.trim().split(/\r?\n/).filter((line) => line !== ""),
-      [`${DEFAULT_DOCS_DIR}/REFERENCES.md`],
+      [`${DOCS_DIR}/REFERENCES.md`],
     );
     assert.equal(
       spawnSync("git", ["status", "--porcelain"], { cwd: projectBase, encoding: "utf8" }).stdout.trim(),
@@ -4434,7 +4404,7 @@ test("req-workflow writes the no-source WORKFLOW.md placeholder without dispatch
   const { projectBase } = initFixtureRepo({ fixtures: [] });
   const previousCwd = process.cwd();
   try {
-    const workflowPath = path.join(projectBase, DEFAULT_DOCS_DIR, "WORKFLOW.md");
+    const workflowPath = path.join(projectBase, DOCS_DIR, "WORKFLOW.md");
     const worktreeParentPath = path.dirname(projectBase);
     const initialEntries = new Set(fs.readdirSync(worktreeParentPath));
     const pi = createFakePi();
@@ -4951,7 +4921,7 @@ test("req-wtd surfaces restoration failures and transitions workflow state to er
         workflowState: "error",
         workflowRequest: "wtd",
         basePath: buildExpectedFakeBasePath(executionBasePath),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -5190,7 +5160,7 @@ test("req-wtd removes only the current worktree and keeps sibling generated work
         workflowState: "idle",
         workflowRequest: "wtd",
         basePath: buildExpectedFakeBasePath(projectBase),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -5258,7 +5228,7 @@ test("req-wtd removes the generated worktree when invoked from inside it", async
         workflowState: "idle",
         workflowRequest: "wtd",
         basePath: buildExpectedFakeBasePath(projectBase),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -5525,7 +5495,7 @@ test("prompt commands capture checking before handoff and running at prompt inje
         workflowState: "checking",
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(projectBase),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -5538,7 +5508,7 @@ test("prompt commands capture checking before handoff and running at prompt inje
         workflowState: "checking",
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(executionBasePath),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -5551,7 +5521,7 @@ test("prompt commands capture checking before handoff and running at prompt inje
         workflowState: "running",
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(executionBasePath),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -5595,7 +5565,7 @@ test("req commands reject in-flight workflow state and transition to error", asy
         workflowState: "running",
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(projectBase),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -5636,7 +5606,7 @@ test("req commands reject in-flight workflow state and transition to error", asy
         workflowState: "done",
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(projectBase),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -5672,7 +5642,7 @@ test("req commands reject in-flight workflow state and transition to error", asy
         workflowState: "done",
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(projectBase),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -5722,7 +5692,7 @@ test("worktree-backed prompt finalization still succeeds after a busy-command re
         workflowState: "running",
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(executionBasePath),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -5745,7 +5715,7 @@ test("worktree-backed prompt finalization still succeeds after a busy-command re
         workflowState: "running",
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(executionBasePath),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -5784,7 +5754,7 @@ test("worktree-backed prompt finalization still succeeds after a busy-command re
         workflowState: "done",
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(projectBase),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -5829,7 +5799,7 @@ test("workflow status renders request tokens and the done terminal default", asy
         workflowState: "running",
         workflowRequest: "analyze",
         basePath: buildExpectedFakeBasePath(projectBase),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -5847,7 +5817,7 @@ test("workflow status renders request tokens and the done terminal default", asy
         workflowState: "done",
         workflowRequest: "analyze",
         basePath: buildExpectedFakeBasePath(projectBase),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -5862,7 +5832,7 @@ test("workflow status renders request tokens and the done terminal default", asy
         workflowState: "running",
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(projectBase),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -5880,7 +5850,7 @@ test("workflow status renders request tokens and the done terminal default", asy
         workflowState: "done",
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(projectBase),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -5895,7 +5865,7 @@ test("workflow status renders request tokens and the done terminal default", asy
         workflowState: "done",
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(projectBase),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -5936,7 +5906,7 @@ test("prompt commands abort when git validation fails", async () => {
         workflowState: "error",
         workflowRequest: "analyze",
         basePath: buildExpectedFakeBasePath(projectBase),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -6592,7 +6562,7 @@ test("worktree-backed prompt failures keep the worktree session, retain worktree
         workflowState: "error",
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(executionBasePath),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -7893,7 +7863,7 @@ test("replacement-session prompt delivery persists running before async sendUser
         workflowState: "checking",
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(executionBasePath),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -7906,7 +7876,7 @@ test("replacement-session prompt delivery persists running before async sendUser
         workflowState: "running",
         workflowRequest: "change",
         basePath: buildExpectedFakeBasePath(executionBasePath),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -8698,7 +8668,6 @@ test("session_start applies configured pi-usereq startup tools", async () => {
   fs.mkdirSync(path.dirname(path.join(cwd, ".pi-usereq.json")), { recursive: true });
   saveFixtureConfigs(cwd, {
     ...getDefaultConfig(cwd),
-    "src-dir": ["src", "foobar"],
     "enabled-tools": ["req-files-tokens", "req-static-check"],
   });
 
@@ -8713,9 +8682,9 @@ test("session_start applies configured pi-usereq startup tools", async () => {
     ctx.__state.statuses.get("pi-usereq"),
     buildExpectedFakeStatusText({
       basePath: buildExpectedFakeBasePath(cwd),
-      docsDir: DEFAULT_DOCS_DIR,
+      docsDir: DOCS_DIR,
       testsDir: "tests",
-      srcDir: ["src", "foobar"],
+      srcDir: ["src"],
       contextFilledCells: 0,
       et: "⏱︎ 0:00 ⌚︎0:00 ⌛︎0:00",
     }),
@@ -8758,7 +8727,7 @@ test("session_start renders the 0-percent context icon when context usage is emp
     ctx.__state.statuses.get("pi-usereq"),
     buildExpectedFakeStatusText({
       basePath: buildExpectedFakeBasePath(cwd),
-      docsDir: DEFAULT_DOCS_DIR,
+      docsDir: DOCS_DIR,
       testsDir: "tests",
       srcDir: ["src"],
       contextFilledCells: 0,
@@ -8794,7 +8763,7 @@ test("direct status rerenders refresh the context gauge after context reset", ()
     ctx.__state.statuses.get("pi-usereq"),
     buildExpectedFakeStatusText({
       basePath: buildExpectedFakeBasePath(cwd),
-      docsDir: DEFAULT_DOCS_DIR,
+      docsDir: DOCS_DIR,
       testsDir: "tests",
       srcDir: ["src"],
       contextFilledCells: 10,
@@ -8810,7 +8779,7 @@ test("direct status rerenders refresh the context gauge after context reset", ()
     ctx.__state.statuses.get("pi-usereq"),
     buildExpectedFakeStatusText({
       basePath: buildExpectedFakeBasePath(cwd),
-      docsDir: DEFAULT_DOCS_DIR,
+      docsDir: DOCS_DIR,
       testsDir: "tests",
       srcDir: ["src"],
       contextFilledCells: 0,
@@ -8957,7 +8926,7 @@ test("context hook refreshes context usage and rounds progress cells upward", as
     ctx.__state.statuses.get("pi-usereq"),
     buildExpectedFakeStatusText({
       basePath: buildExpectedFakeBasePath(cwd),
-      docsDir: DEFAULT_DOCS_DIR,
+      docsDir: DOCS_DIR,
       testsDir: "tests",
       srcDir: ["src"],
       contextFilledCells: 2,
@@ -8995,7 +8964,7 @@ test("context hook applies warning-colored quarter-threshold gauge icons below t
       ctx.__state.statuses.get("pi-usereq"),
       buildExpectedFakeStatusText({
         basePath: buildExpectedFakeBasePath(cwd),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: Math.ceil(percent / 10),
@@ -9024,7 +8993,7 @@ test("context hook renders the error full context icon when usage exceeds ninety
     ctx.__state.statuses.get("pi-usereq"),
     buildExpectedFakeStatusText({
       basePath: buildExpectedFakeBasePath(cwd),
-      docsDir: DEFAULT_DOCS_DIR,
+      docsDir: DOCS_DIR,
       testsDir: "tests",
       srcDir: ["src"],
       contextFilledCells: 10,
@@ -9066,7 +9035,7 @@ test("status overflow-threshold context icon uses only CLI-supported theme token
     ctx.__state.statuses.get("pi-usereq"),
     buildExpectedFakeStatusText({
       basePath: buildExpectedFakeBasePath(cwd),
-      docsDir: DEFAULT_DOCS_DIR,
+      docsDir: DOCS_DIR,
       testsDir: "tests",
       srcDir: ["src"],
       contextFilledCells: 10,
@@ -9851,7 +9820,6 @@ test("default configuration applies the documented static-check, debug, notify, 
   assert.equal(config["static-check"].Rust.enabled, "enable");
   assert.equal(config["static-check"].Ruby.enabled, "enable");
   assert.equal(config.DEBUG_ENABLED, "disable");
-  assert.equal(config["docs-dir"], "usereq/docs");
   assert.equal(config.DEBUG_TOOL_COMMANDS_ENABLED, DEFAULT_DEBUG_TOOL_COMMANDS_ENABLED);
   assert.deepEqual(config["static-check"].Python.checkers, [
     { module: "Command", cmd: "pyright", params: ["--outputjson"] },
@@ -10008,7 +9976,6 @@ test("enable-all persists the full configurable tool selection and Enable tools 
 test("static-check reset persists restored-default per-language enabled flags and checker arrays in the local .usereq.conf", async () => {
   const cwd = createTempDir("pi-usereq-menu-static-prune-");
   const customizedConfig = getDefaultConfig(cwd);
-  customizedConfig["docs-dir"] = "docs/custom";
   customizedConfig["static-check"].Python.checkers.push({ module: "Command", cmd: "custom-checker" });
   customizedConfig["static-check"].Ruby.enabled = "disable";
   saveFixtureConfigs(cwd, customizedConfig);
@@ -10022,7 +9989,7 @@ test("static-check reset persists restored-default per-language enabled flags an
   }));
 
   const localConfig = readProjectConfigJson(cwd);
-  assert.deepEqual(localConfig, expectedLocalConfig(cwd, { "docs-dir": "docs/custom" }));
+  assert.deepEqual(localConfig, expectedLocalConfig(cwd));
   assert.deepEqual(localConfig["static-check"], expectedLocalConfig(cwd)["static-check"]);
   assert.equal((localConfig["static-check"] as Record<string, any>).Python.checkers.length, getDefaultConfig(cwd)["static-check"].Python.checkers.length);
   const globalConfig = readGlobalConfigJson();
@@ -10094,7 +10061,7 @@ test("configuration menu can persist notify and boot-sound settings without chan
     ctx.__state.statuses.get("pi-usereq"),
     buildExpectedFakeStatusText({
       basePath: buildExpectedFakeBasePath(cwd),
-      docsDir: DEFAULT_DOCS_DIR,
+      docsDir: DOCS_DIR,
       testsDir: "tests",
       srcDir: ["src"],
       contextFilledCells: 0,
@@ -10155,7 +10122,7 @@ test("configuration menu can persist pushover settings", async () => {
     ctx.__state.statuses.get("pi-usereq"),
     buildExpectedFakeStatusText({
       basePath: buildExpectedFakeBasePath(cwd),
-      docsDir: DEFAULT_DOCS_DIR,
+      docsDir: DOCS_DIR,
       testsDir: "tests",
       srcDir: ["src"],
       contextFilledCells: 0,
@@ -10946,7 +10913,7 @@ test("pushover global enable controls status and suppresses delivery when disabl
     ctx.__state.statuses.get("pi-usereq"),
     buildExpectedFakeStatusText({
       basePath: buildExpectedFakeBasePath(cwd),
-      docsDir: DEFAULT_DOCS_DIR,
+      docsDir: DOCS_DIR,
       testsDir: "tests",
       srcDir: ["src"],
       contextFilledCells: 0,
@@ -11225,7 +11192,7 @@ test("sound toggle shortcut cycles active runtime pi-notify sound levels without
       ctx.__state.statuses.get("pi-usereq"),
       buildExpectedFakeStatusText({
         basePath: buildExpectedFakeBasePath(cwd),
-        docsDir: DEFAULT_DOCS_DIR,
+        docsDir: DOCS_DIR,
         testsDir: "tests",
         srcDir: ["src"],
         contextFilledCells: 0,
@@ -11258,7 +11225,7 @@ test("session_start loads the active runtime sound from persisted boot config", 
     ctx.__state.statuses.get("pi-usereq"),
     buildExpectedFakeStatusText({
       basePath: buildExpectedFakeBasePath(cwd),
-      docsDir: DEFAULT_DOCS_DIR,
+      docsDir: DOCS_DIR,
       testsDir: "tests",
       srcDir: ["src"],
       contextFilledCells: 0,
@@ -13515,17 +13482,14 @@ test("nested packages/app project succeeds for new and reused worktrees and reje
   const nestedBase = path.join(repoRoot, "packages", "app");
   const previousCwd = process.cwd();
   try {
-    fs.mkdirSync(path.join(nestedBase, DEFAULT_DOCS_DIR), { recursive: true });
+    fs.mkdirSync(path.join(nestedBase, DOCS_DIR), { recursive: true });
     fs.mkdirSync(path.join(nestedBase, "src"), { recursive: true });
     fs.mkdirSync(path.join(nestedBase, "tests"), { recursive: true });
     fs.writeFileSync(path.join(nestedBase, "src", "index.ts"), "export const BASE = 0;\n", "utf8");
-    fs.writeFileSync(path.join(nestedBase, DEFAULT_DOCS_DIR, "REQUIREMENTS.md"), "# SRS\n- **REQ-001**: System MUST work.\n", "utf8");
-    fs.writeFileSync(path.join(nestedBase, DEFAULT_DOCS_DIR, "WORKFLOW.md"), "# Workflow\n", "utf8");
-    fs.writeFileSync(path.join(nestedBase, DEFAULT_DOCS_DIR, "REFERENCES.md"), "# References\n", "utf8");
+    fs.writeFileSync(path.join(nestedBase, DOCS_DIR, "REQUIREMENTS.md"), "# SRS\n- **REQ-001**: System MUST work.\n", "utf8");
+    fs.writeFileSync(path.join(nestedBase, DOCS_DIR, "WORKFLOW.md"), "# Workflow\n", "utf8");
+    fs.writeFileSync(path.join(nestedBase, DOCS_DIR, "REFERENCES.md"), "# References\n", "utf8");
     fs.writeFileSync(path.join(nestedBase, ".usereq.conf"), JSON.stringify({
-      "docs-dir": DEFAULT_DOCS_DIR,
-      "src-dir": ["src"],
-      "tests-dir": "tests",
       AUTO_GIT_COMMIT: "enable",
       GIT_WORKTREE_ENABLED: "enable",
     }), "utf8");
