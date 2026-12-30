@@ -22,6 +22,7 @@ This document MUST follow these authoring rules (LLM-first, normative SRS):
 
 ### 1.2 Project Scope
 <!-- The project (name/version), primary purpose, key capabilities, and boundaries. Keep brief and focus on the "what" and "why", not the "how". Avoid detailed requirements here. -->
+- Fixed repository layout (non-configurable, zero multi-folder source support): canonical documentation in `usereq/docs/`, all source code exclusively inside the single `src/` directory (organized in subfolders of `src/` as optimal or requested), and tests in `tests/`. Do NOT specify configurable or additional top-level source directories.
 
 ## 2. Project Requirements
 <!-- Background and context that shape the project's requirements. Avoid detailed requirements here. -->

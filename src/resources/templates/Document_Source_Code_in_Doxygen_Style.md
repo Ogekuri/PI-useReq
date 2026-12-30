@@ -7,7 +7,7 @@ All documentation and comments inside source code MUST:
 -   Follow the **Tiered Doxygen Policy** defined in Section 3.
 -   Strictly adhere to the **Tag Taxonomy** defined in Section 4.
 -   Use **Atomic Syntax** designed for machine logic inference.
--   Use the target language's idiomatic Doxygen-compatible comment syntax (`/** ... */` for C/C++/TypeScript/JavaScript/Java, `""" ... """` for Python, `///` for Rust, `//` for Go, `##` for Shell) leveraging Markdown within the comments.
+-   Use the target language's idiomatic Doxygen-compatible comment syntax (`/** ... */` for C/C++/TypeScript/JavaScript/Java, `""" ... """` for Python, `///` for Rust, `//` for Go, `##` for Shell, and `/** ... */`, `///` / `//!`, or postfix `/**< ... */` / `///<` / `//!<` for Verilog `.v`/`.vh` and SystemVerilog `.sv`/`.svh`) leveraging Markdown within the comments. Note that in Verilog/SystemVerilog the apostrophe `'` is a literal/cast syntax token (e.g., `8'h00`, `'0`), not a string delimiter.
 
 ## 2) Language & Format Constraints
 * **Format:** Standard Doxygen with Markdown support.
@@ -24,8 +24,8 @@ All documentation and comments inside source code MUST:
 Apply documentation depth proportionally to symbol visibility and complexity:
 1.  **Tier 1 — Exported symbols, public APIs, classes, and functions/methods with non-trivial logic:**
     * `@brief` (mandatory): single-line technical description (`<= 120` characters).
-    * `@param` (mandatory when parameters exist): input definition. In dynamically typed languages (Python, JS), include type constraints; in statically typed languages (TypeScript, Rust, Go, Java, C++), omit redundant type repetition already expressed in the signature unless refining a domain constraint.
-    * `@return` / `@retval` (mandatory only when returning a meaningful value): omit `@return` for `void` functions, constructors, classes, interfaces, enums, and type declarations.
+    * `@param` (mandatory when parameters exist): input definition. In dynamically typed languages (Python, JS), include type constraints; in statically typed languages (TypeScript, Rust, Go, Java, C++, Verilog, SystemVerilog), omit redundant type repetition already expressed in the signature unless refining a domain constraint.
+    * `@return` / `@retval` (mandatory only when returning a meaningful value): omit `@return` for `void` functions, constructors, classes, interfaces, enums, type declarations, and RTL `module`/`interface`/`package`/`task`/`property`/`checker` declarations.
     * `@throws` / `@exception` (mandatory only when the symbol can raise/throw an error state).
     * `@satisfies` (mandatory whenever the symbol implements or verifies one or more `REQ`/`DES`/`CTN`/`TST` IDs).
     * `@details` (conditional): include ONLY when non-obvious algorithms, invariants, complexity worse than `O(1)`, or non-obvious side effects exist; keep concise (at most 2–3 dense sentences).
@@ -35,6 +35,12 @@ Apply documentation depth proportionally to symbol visibility and complexity:
     * Do NOT add verbose `@details`, `@return`, or filler tags on Tier 2 symbols.
 3.  **Forbidden Mechanical Boilerplate:**
     * NEVER emit repetitive zero-signal phrases such as `"compile-time only and introduces no runtime cost"`, `"Runtime is O(1). No external state is mutated."`, `"Access complexity is O(1)."`, or `"No external state is mutated."` on trivial symbols or declarations.
+
+#### Verilog & SystemVerilog Construct Mapping
+| Tier | Constructs | Required / Allowed Tags |
+| :--- | :--- | :--- |
+| **Tier 1** | `module`, `interface`, `package`, `class`, non-trivial `function`/`task`, SVA `property`/`checker` | `@brief`, `@param[in]` / `@param[out]` / `@param[in,out]` (for parameters and ports), `@return`/`@retval` **ONLY** for non-void `function` (omit `@return` for `module`, `interface`, `package`, `task`, `class`, `property`, `checker`), `@satisfies`, conditional `@details` |
+| **Tier 2** | `parameter`/`localparam`, ports (`input`/`output`/`inout`), `typedef`/`struct`/`enum`, `` `define `` macros, trivial helpers | `@brief`, `@satisfies`, postfix `/**< ... */` or `///<` / `//!<` where appropriate |
 
 ## 4) Tag Taxonomy & Content Standards
 Strictly adhere to the following Doxygen tags. Never invent unlisted custom tags outside this taxonomy.
@@ -71,7 +77,7 @@ If you modify code, you MUST immediately verify and update the associated docume
 Every exportable symbol and non-trivial internal function MUST meet Tier 1 coverage; types, interfaces, enums, constants, and trivial private helpers MUST meet Tier 2 coverage. Missing required tags for the symbol's tier fails documentation verification and MUST be corrected before completion.
 
 ### Rule C: Content Heuristics (LLM-Optimized)
-1.  **Type Precision:** In dynamically typed languages (Python, JS), explicit types are mandatory in `@param` (e.g., `dict[str, Any]`). In statically typed languages (TS, Rust, Go, C++), rely on the declaration signature and document only semantic/domain constraints.
+1.  **Type Precision:** In dynamically typed languages (Python, JS), explicit types are mandatory in `@param` (e.g., `dict[str, Any]`). In statically typed languages (TS, Rust, Go, C++, Verilog, SystemVerilog), rely on the declaration signature and document only semantic/domain constraints.
 2.  **Complexity:** State Time/Space complexity in `@details` ONLY when worse than `O(1)` or algorithmically non-obvious (e.g., `O(n log n)`).
 3.  **Side Effects:** Explicitly state non-obvious mutations in `@details` or `@post` (e.g., `"Resets global timer"`).
 
@@ -179,9 +185,133 @@ func ParsePathList(raw string) []string {
 }
 ```
 
+### Example G: Verilog (GOOD - Tier 1 & Tier 2)
+```verilog
+/// @brief Maximum payload byte count supported by the framing buffer.
+/// @satisfies REQ-021
+`define MAX_PAYLOAD_BYTES 64
+
+/**
+ * @brief Synchronous FIFO occupancy counter with saturating push/pop.
+ * @details Reset forces `count_o` to zero; simultaneous push and pop keep occupancy unchanged.
+ * @param[in] DEPTH Slot capacity (positive integer).
+ * @param[in] clk_i Rising-edge clock.
+ * @param[in] rst_ni Active-low synchronous reset.
+ * @param[in] push_i Push strobe.
+ * @param[in] pop_i Pop strobe.
+ * @param[out] count_o Current occupancy in `[0, DEPTH]`.
+ * @param[out] full_o Asserted when `count_o == DEPTH`.
+ * @satisfies REQ-021, REQ-022
+ */
+module fifo_occupancy #(
+  parameter DEPTH = 16 ///< Positive slot capacity.
+) (
+  input  wire                   clk_i,   ///< Rising-edge clock.
+  input  wire                   rst_ni,  ///< Active-low synchronous reset.
+  input  wire                   push_i,  ///< Push strobe.
+  input  wire                   pop_i,   ///< Pop strobe.
+  output reg  [$clog2(DEPTH):0] count_o, ///< Occupancy count.
+  output wire                   full_o   ///< Asserted when full.
+);
+  /**
+   * @brief Computes next occupancy count clamped to `[0, DEPTH]`.
+   * @param[in] cur Current count.
+   * @param[in] push Push strobe.
+   * @param[in] pop Pop strobe.
+   * @return Updated occupancy count.
+   * @satisfies REQ-022
+   */
+  function [$clog2(DEPTH):0] next_count;
+    input [$clog2(DEPTH):0] cur;
+    input push;
+    input pop;
+    begin
+      if (push && !pop && cur < DEPTH)    next_count = cur + 1'b1;
+      else if (pop && !push && cur != 0)  next_count = cur - 1'b1;
+      else                                next_count = cur;
+    end
+  endfunction
+  // Implementation...
+endmodule
+```
+
+### Example H: SystemVerilog (GOOD - Tier 1 & Tier 2)
+```systemverilog
+/// @brief Bus transaction opcode encoding.
+/// @satisfies REQ-030
+typedef enum logic [1:0] {
+  OP_NOP   = 2'b00, ///< No operation.
+  OP_READ  = 2'b01, ///< Read request.
+  OP_WRITE = 2'b10  ///< Write request.
+} bus_op_e;
+
+/// @brief Packed request descriptor for the valid/ready interface.
+/// @satisfies REQ-030
+typedef struct packed {
+  bus_op_e    op;   ///< Transaction opcode.
+  logic [7:0] data; ///< Write payload byte (`8'h00` for reads).
+} bus_req_t;
+
+/**
+ * @brief Valid/ready request handshake interface.
+ * @param[in] clk_i Rising-edge clock.
+ * @satisfies REQ-030
+ */
+interface bus_if (input logic clk_i);
+  logic     valid; ///< Asserted when `req` holds a valid transfer.
+  logic     ready; ///< Asserted when sink can accept `req`.
+  bus_req_t req;   ///< Request payload.
+endinterface
+
+/**
+ * @brief Registers valid/ready requests with single-stage backpressure.
+ * @details Preserves `req_o` while `valid_o && !ready_i`.
+ * @param[in] clk_i Rising-edge clock.
+ * @param[in] rst_ni Active-low synchronous reset.
+ * @param[in] valid_i Upstream valid strobe.
+ * @param[in] req_i Upstream request payload.
+ * @param[out] ready_o Upstream ready strobe.
+ * @param[out] valid_o Downstream valid strobe.
+ * @param[in] ready_i Downstream ready strobe.
+ * @param[out] req_o Registered request payload.
+ * @satisfies REQ-031
+ */
+module req_reg (
+  input  logic     clk_i,
+  input  logic     rst_ni,
+  input  logic     valid_i,
+  input  bus_req_t req_i,
+  output logic     ready_o,
+  output logic     valid_o,
+  input  logic     ready_i,
+  output bus_req_t req_o
+);
+  /**
+   * @brief Checks whether the stage can accept a new upstream transfer.
+   * @param[in] v_out Current output valid flag.
+   * @param[in] r_in Downstream ready flag.
+   * @return True when empty or being drained this cycle.
+   * @satisfies REQ-031
+   */
+  function automatic logic can_accept(logic v_out, logic r_in);
+    return !v_out || r_in;
+  endfunction
+
+  /**
+   * @brief Asserts output payload remains stable during backpressure.
+   * @satisfies REQ-031
+   */
+  property p_req_stable;
+    @(posedge clk_i) disable iff (!rst_ni)
+      (valid_o && !ready_i) |=> (valid_o && $stable(req_o));
+  endproperty
+  // Implementation...
+endmodule
+```
+
 ## 7) Scope Exemption: Agentic Instruction & Harness/CLI System Markdown Documents
 
-**CRITICAL:** Doxygen-style documentation tags (`@brief`, `@details`, `@param`, `@return`, and any other **Tag Taxonomy** tag) are **NOT required** — and MUST NOT be mandated or inserted — inside LLM-facing instruction Markdown and harness/CLI system Markdown documents, even when tracked inside repository source directories (for example `src/prompts/` or `src/templates/`):
+**CRITICAL:** Doxygen-style documentation tags (`@brief`, `@details`, `@param`, `@return`, and any other **Tag Taxonomy** tag) are **NOT required** — and MUST NOT be mandated or inserted — inside LLM-facing instruction Markdown and harness/CLI system Markdown documents, even when tracked under `src/` (for example `src/prompts/` or `src/templates/`):
 -   **SKILL Markdown documents** (e.g., `SKILL.md`).
 -   **PROMPT and prompt-template Markdown documents** (bundled agent prompts, templates, and system prompt files).
 -   **Harness/CLI system documents**: `BOOTSTRAP.md`, `IDENTITY.md`, `SOUL.md`, `USER.md`, `AGENTS.md`, and any other system Markdown document belonging to the harness/CLI agentic flow.

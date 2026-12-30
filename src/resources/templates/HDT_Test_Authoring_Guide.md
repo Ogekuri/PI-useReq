@@ -78,6 +78,7 @@ Tests MUST NOT depend on:
 - Unordered collection iteration (normalize or compare as sets where appropriate)
 - Locale/timezone/environment (explicitly set or normalize)
 - Global mutable state shared across tests
+- Nondeterministic HDL simulation timing or seeds (for Verilog/SystemVerilog, use deterministic clock/reset sequences, fixed seeds for constrained randomization / `$urandom` / `cocotb`, and avoid delta-cycle or wall-clock races)
 
 ### 4.2 Isolation Requirements
 You MUST isolate tests from real external and user-owned resources:
@@ -86,6 +87,7 @@ You MUST isolate tests from real external and user-owned resources:
 - **Databases** (use in‑memory fakes or mocks; never real external DBs)
 - **External services** (always mock)
 - **OS / process** state (env vars, cwd, etc.) where relevant
+- **HDL simulation artifacts** (for Verilog/SystemVerilog, isolate build/simulation output directories such as `obj_dir` or per-test temp dirs, plus generated waveform/log files)
 
 No test may rely on state left behind by another test, and every test using temporary directories under `/tmp` MUST clean up or rely on framework-managed temp directories.
 
@@ -102,6 +104,7 @@ Use **Arrange – Act – Assert** in every test. Make the Act step obvious.
 Every test MUST declare either:
 - `expected_output`, OR
 - `expected_exception` (type; message only if stable and intentional)
+- For Verilog/SystemVerilog testbenches, fail explicitly via self-checking assertions (`$error`/`$fatal` in SystemVerilog, non-zero exit status in Verilator C++ harnesses, or failing assertions in `cocotb`/`pytest`) rather than silent log inspection.
 
 ---
 
@@ -129,7 +132,7 @@ Before writing or refactoring tests, you MUST produce:
 
 ## 6) Repo Layout and Naming Conventions
 ### 6.1 Recommended Layout
-- **Existing repositories:** Preserve the existing directory layout and naming conventions under `%%TEST_PATH%%`; place new or updated tests alongside the existing suite layout rather than reorganizing existing test trees.
+- **Existing repositories:** Preserve the existing directory layout and naming conventions under hardcoded `tests/`; place new or updated tests alongside the existing suite layout rather than reorganizing existing test trees.
 - **Greenfield test suites:** When no test suite exists yet, organize tests by dependency level:
 ```
 tests/
@@ -143,6 +146,7 @@ tests/
 Use clear test names:
 - `test_<scenario>_<expected_behavior>`
 - Prefer descriptive scenario labels (happy/boundary/error).
+- **Verilog/SystemVerilog:** support self-checking SystemVerilog testbenches (`tb_*.sv` using `$error`/`$fatal` and clear pass/fail exit status), Verilator C++ test harnesses, and `cocotb`/`pytest` suites; place `@satisfies <REQ-ID>` inside valid comment syntax (`// @satisfies ...` or `/** ... */`).
 
 ---
 
