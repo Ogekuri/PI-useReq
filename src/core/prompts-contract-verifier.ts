@@ -1128,12 +1128,9 @@ function runIsolatedDryRenderChecks(
   }
 
   const baseDummyPaths: Record<string, string> = {
-    "%%DOC_PATH%%": "usereq/docs",
     "%%GUIDELINES_FILES%%": "`/dry-run/guidelines/RFC2119.md`",
     "%%GUIDELINES_PATH%%": "/dry-run/guidelines",
     "%%TEMPLATE_PATH%%": "/dry-run/templates",
-    "%%SRC_PATHS%%": "`src/`",
-    "%%TEST_PATH%%": "`tests/`",
     "%%PIUSEREQVERSION%%": targetVersion,
   };
 
@@ -1180,9 +1177,7 @@ function runIsolatedDryRenderChecks(
     let promptClean = true;
     const normalizedPrompt = rawPrompt
       .replace(/`%%COMMIT%%`/g, "the commit step")
-      .replaceAll("`%%GUIDELINES_FILES%%`", "%%GUIDELINES_FILES%%")
-      .replaceAll("`%%SRC_PATHS%%`", "%%SRC_PATHS%%")
-      .replaceAll("`%%TEST_PATH%%`", "%%TEST_PATH%%");
+      .replaceAll("`%%GUIDELINES_FILES%%`", "%%GUIDELINES_FILES%%");
 
     for (const instrPath of requiredInstructions) {
       const rawInstr = instructionTexts.get(instrPath) ?? "";

@@ -27,6 +27,7 @@ import { PROMPT_COMMAND_FILE_REQUEST_NAMES } from "../src/core/prompt-command-ar
 import { PROMPT_COMMAND_NAMES } from "../src/core/prompt-command-catalog.js";
 import { preparePromptCommandExecution, resolvePromptCommandMergeGate } from "../src/core/prompt-command-runtime.js";
 import { renderPrompt } from "../src/core/prompts.js";
+import { readBundledInstruction } from "../src/core/resources.js";
 import {
   executeReqRenumberCommandExecution,
   prepareReqRenumberCommandExecution,
@@ -175,7 +176,7 @@ test("renderPrompt uses single-pass replacement, dynamic backtick fences, closin
     config["context-files-references"] = false;
     config["context-files-workflow"] = false;
 
-    const userArgsWithPlaceholder = "Explain %%COMMIT%% and %%DOC_PATH%% literally";
+    const userArgsWithPlaceholder = "Explain %%COMMIT%% and %%TEMPLATE_PATH%% literally";
     const rendered = renderPrompt(
       "analyze",
       userArgsWithPlaceholder,
@@ -185,7 +186,7 @@ test("renderPrompt uses single-pass replacement, dynamic backtick fences, closin
       "new",
     );
 
-    assert.ok(rendered.includes("Explain %%COMMIT%% and %%DOC_PATH%% literally"), "user %%ARGS%% must not be re-expanded");
+    assert.ok(rendered.includes("Explain %%COMMIT%% and %%TEMPLATE_PATH%% literally"), "user %%ARGS%% must not be re-expanded");
     assert.ok(rendered.includes("# Worktree SRS"), "context files must be read from executionPlan.contextPath");
     assert.ok(!rendered.includes("# Base SRS"), "stale basePath docs must not be read when contextPath differs");
     assert.ok(rendered.includes("````markdown\n# Worktree SRS"), "outer fence must expand past inner triple backticks");
@@ -694,7 +695,7 @@ test("contract fixes cover implement file-request, Continue command header, %%PR
 });
 
 /**
- * @satisfies REQ-002, REQ-213, REQ-214, REQ-622, REQ-964, REQ-966, REQ-968, REQ-969, REQ-970, REQ-971, REQ-972
+ * @satisfies REQ-002, REQ-213, REQ-214, REQ-622, REQ-964, REQ-966, REQ-968, REQ-969, REQ-970, REQ-971, REQ-972, TST-315
  */
 test("PI-Prompts v0.16.0 compatibility: single %%COMMIT%% expansion, no double-backticks, plain-markdown workflow placeholder, compound SRS IDs, and plain node --test pattern", () => {
   const projectBase = process.cwd();
@@ -705,16 +706,25 @@ test("PI-Prompts v0.16.0 compatibility: single %%COMMIT%% expansion, no double-b
   cfgEnable.AUTO_GIT_COMMIT = "enable";
   const cfgDisable = { ...cfgEnable, AUTO_GIT_COMMIT: "disable" as const };
 
+  const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const commitMarker = (readBundledInstruction("git_commit").split("\n").find((line) => line.trim() !== "") ?? "").trim();
+  const readOnlyMarker = (readBundledInstruction("git_read-only").split("\n").find((line) => line.trim() !== "") ?? "").trim();
+  assert.notEqual(commitMarker, "", "bundled git_commit instruction is empty");
+  assert.notEqual(readOnlyMarker, "", "bundled git_read-only instruction is empty");
+  assert.notEqual(commitMarker, readOnlyMarker, "bundled git instructions must have distinct first lines");
+  const commitMarkerPattern = new RegExp(escapeRegExp(commitMarker), "g");
+  const readOnlyMarkerPattern = new RegExp(escapeRegExp(readOnlyMarker), "g");
+
   for (const promptName of ["change", "cover", "create", "fix", "implement", "new", "recreate", "refactor", "write"] as const) {
     const renderedEnable = renderPrompt(promptName, "Check `%%COMMIT%%` verbatim", projectBase, cfgEnable);
     const renderedDisable = renderPrompt(promptName, "Check `%%COMMIT%%` verbatim", projectBase, cfgDisable);
     assert.equal(
-      (renderedEnable.match(/\*\*CRITICAL\*\*: Stage & commit/g) ?? []).length,
+      (renderedEnable.match(commitMarkerPattern) ?? []).length,
       1,
       `${promptName} must expand git_commit instruction exactly once`,
     );
     assert.equal(
-      (renderedDisable.match(/\*\*CRITICAL\*\*: Git Read-Only Restriction/g) ?? []).length,
+      (renderedDisable.match(readOnlyMarkerPattern) ?? []).length,
       1,
       `${promptName} must expand git_read-only instruction exactly once`,
     );

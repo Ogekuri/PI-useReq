@@ -1915,7 +1915,7 @@ import { ReqError } from "./errors.js";
 
 ---
 
-# config.ts | TypeScript | 974L | 41 symbols | 10 imports | 55 comments
+# config.ts | TypeScript | 970L | 41 symbols | 10 imports | 55 comments
 > Path: `src/core/config.ts`
 - @brief Loads, normalizes, merges, and persists split local and global pi-usereq configuration.
 - @details Defines the effective configuration schema, split project-local (`<base-path>/.usereq.conf`) and global (`~/.config/pi-usereq/config.json`) persistence contracts that persist every parameter on each save (materializing absent parameters from documented defaults and never pruning default-equal values), JSON serialization helpers, and prompt placeholder expansion paths. Runtime is dominated by filesystem reads and writes plus linear normalization over configured entries. Side effects include complete config-file persistence under `<base-path>/.usereq.conf` and `~/.config/pi-usereq/config.json`.
@@ -2195,7 +2195,7 @@ import { normalizeRelativeDirContract } from "./path-context.js";
 - @return {void} No return value.
 - @satisfies CTN-001, CTN-018, REQ-104, REQ-249, REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836, REQ-954, REQ-955, REQ-956
 
-### fn `function detectSourceGuidelineLanguages(basePath: string, srcDir: string): Set<string>` (L900-928)
+### fn `function detectSourceGuidelineLanguages(basePath: string, srcDir: string): Set<string>` (L892-920)
 - @brief Detects which guideline-mapped languages are present under hardcoded `src`.
 - @details Performs a bounded recursive directory scan skipping `.git` and `node_modules` so `%%GUIDELINES_FILES%%` can include only relevant language style guides without introducing circular dependencies on `tool-runner.ts`. Runtime is O(F) in scanned file count.
 - @param[in] basePath {string} Absolute project base directory.
@@ -2203,9 +2203,16 @@ import { normalizeRelativeDirContract } from "./path-context.js";
 - @return {Set<string>} Set of detected canonical language names.
 - @satisfies REQ-967
 
-### fn `const walk = (dirPath: string): void =>` (L903-922)
+### fn `const walk = (dirPath: string): void =>` (L895-914)
 
-### fn `export function buildPromptReplacementPaths(basePath: string, contextPath: string, config: UseReqConfig,): Record<string, string>` (L930-974)
+### fn `export function buildPromptReplacementPaths(basePath: string, contextPath: string, config: UseReqConfig,): Record<string, string>` (L931-970)
+- @brief Builds placeholder replacements for bundled prompt rendering.
+- @details Computes runtime path context from the execution path, derives installation-owned template and guideline paths, enumerates visible guideline files from the installed resource tree, and returns the active runtime token map consumed by prompt templates (omitting removed directory placeholders). Runtime is O(g log g + s) where g is guideline count and s is scanned source-file count. Side effects are limited to filesystem reads.
+- @param[in] basePath {string} Absolute project root path.
+- @param[in] contextPath {string} Absolute execution context path.
+- @param[in] config {UseReqConfig} Effective project configuration.
+- @return {Record<string, string>} Placeholder-to-string replacement map including active runtime path tokens.
+- @satisfies REQ-002, REQ-103, REQ-106, REQ-107, CTN-011
 
 ## Symbol Index
 |Symbol|Kind|Vis|Lines|Sig|
@@ -2248,9 +2255,9 @@ import { normalizeRelativeDirContract } from "./path-context.js";
 |`saveLocalConfig`|fn||817-824|export function saveLocalConfig(projectBase: string, conf...|
 |`saveGlobalConfig`|fn||833-835|export function saveGlobalConfig(config: UseReqConfig): void|
 |`saveConfig`|fn||845-848|export function saveConfig(projectBase: string, config: U...|
-|`detectSourceGuidelineLanguages`|fn||900-928|function detectSourceGuidelineLanguages(basePath: string,...|
-|`walk`|fn||903-922|const walk = (dirPath: string): void =>|
-|`buildPromptReplacementPaths`|fn||930-974|export function buildPromptReplacementPaths(basePath: str...|
+|`detectSourceGuidelineLanguages`|fn||892-920|function detectSourceGuidelineLanguages(basePath: string,...|
+|`walk`|fn||895-914|const walk = (dirPath: string): void =>|
+|`buildPromptReplacementPaths`|fn||931-970|export function buildPromptReplacementPaths(basePath: str...|
 
 
 ---
@@ -7114,7 +7121,7 @@ import type {
 
 ---
 
-# prompts-contract-verifier.ts | TypeScript | 1609L | 26 symbols | 7 imports | 28 comments
+# prompts-contract-verifier.ts | TypeScript | 1604L | 26 symbols | 7 imports | 28 comments
 > Path: `src/core/prompts-contract-verifier.ts`
 - @brief Implements offline verification of `pi-prompts-contract.json` candidate bundles.
 - @details Validates contract schema version, semver compatibility, capability allowlist, regular non-symlink asset inventory and SHA-256 hashes, canonical workflow definitions, security allowlist intersections, and isolated in-memory dry-rendering without network calls or mutations to installed resources. Runtime is linear in candidate asset byte size. Side effects are limited to read-only filesystem inspection and CLI stdout/stderr reporting.
@@ -7260,7 +7267,7 @@ import { applyReplacements } from "./prompts.js";
 - @return {ContractWorkflowEntry[]} Validated workflow entries.
 - @satisfies REQ-984
 
-### fn `function runIsolatedDryRenderChecks(workflows: readonly ContractWorkflowEntry[], fileByPath: ReadonlyMap<string, ContractFileEntry>, actualFiles: ReadonlyMap<string, Buffer>, targetVersion: string, errors: ContractVerificationIssue[],): number` (L1103-1220)
+### fn `function runIsolatedDryRenderChecks(workflows: readonly ContractWorkflowEntry[], fileByPath: ReadonlyMap<string, ContractFileEntry>, actualFiles: ReadonlyMap<string, Buffer>, targetVersion: string, errors: ContractVerificationIssue[],): number` (L1103-1215)
 - @brief Runs an isolated in-memory dry-render check over all 14 active prompts and both git instructions.
 - @details Uses dummy context paths and version substitutions against candidate files in memory without touching installed `src/resources/`, verifying zero leftover `%%...%%` placeholders and that every `%%TEMPLATE_PATH%%/<file>` reference exists in the candidate `templates/` inventory.
 - @param[in] workflows {readonly ContractWorkflowEntry[]} Validated workflow entries.
@@ -7271,28 +7278,28 @@ import { applyReplacements } from "./prompts.js";
 - @return {number} Count of active prompts dry-rendered cleanly.
 - @satisfies REQ-985
 
-### fn `export function verifyPromptsContract(options: VerifyPromptsContractOptions,): PromptsContractVerificationResult` (L1229-1459)
+### fn `export function verifyPromptsContract(options: VerifyPromptsContractOptions,): PromptsContractVerificationResult` (L1224-1454)
 - @brief Verifies a candidate `pi-prompts-contract.json` bundle strictly offline.
 - @details Validates manifest JSON structure, schema version, semver compatibility against `targetVersion`, capability allowlist, non-symlink regular file inventory and SHA-256 digests, canonical 15-workflow metadata and security allowlists, and isolated in-memory dry-rendering of all 14 active prompts. Complexity is O(B) in total candidate asset bytes. Side effects: read-only filesystem inspection only.
 - @param[in] options {VerifyPromptsContractOptions} Verification source directory, optional manifest path, and optional target version.
 - @return {PromptsContractVerificationResult} Detailed pass/fail result with structured diagnostics.
 - @satisfies DES-053, REQ-980, REQ-981, REQ-982, REQ-983, REQ-984, REQ-985
 
-### fn `const baseResult = (overrides: Partial<PromptsContractVerificationResult> = {},` (L1239-1240)
+### fn `const baseResult = (overrides: Partial<PromptsContractVerificationResult> = {},` (L1234-1235)
 
-### iface `export interface VerifyPromptsContractCliArgs` (L1466-1473)
+### iface `export interface VerifyPromptsContractCliArgs` (L1461-1468)
 - @brief Describes parsed CLI arguments for `scripts/verify-prompts-contract.mjs`.
 - @details Carries parsed option flags plus optional help or parse-error status. Compile-time only.
 - @satisfies REQ-986
 
-### fn `export function parseVerifyPromptsContractCliArgs(argv: readonly string[],): VerifyPromptsContractCliArgs` (L1482-1536)
+### fn `export function parseVerifyPromptsContractCliArgs(argv: readonly string[],): VerifyPromptsContractCliArgs` (L1477-1531)
 - @brief Parses CLI argv tokens for the offline prompt-contract verifier.
 - @details Supports `--source <DIR>`, `--manifest <FILE>`, `--target-version <X.Y.Z>`, `--json`, and `--help|-h` without mutating process state. Time complexity is O(k) in argv length.
 - @param[in] argv {readonly string[]} Raw argv tokens after script path.
 - @return {VerifyPromptsContractCliArgs} Parsed argument descriptor.
 - @satisfies REQ-986
 
-### fn `export function runVerifyPromptsContractCli(argv: readonly string[], io?: { writeStdout?: (text: string) => void; writeStderr?: (text: string) => void; },` (L1546-1551)
+### fn `export function runVerifyPromptsContractCli(argv: readonly string[], io?: { writeStdout?: (text: string) => void; writeStderr?: (text: string) => void; },` (L1541-1546)
 - @brief Executes the standalone offline contract-verification CLI and writes formatted output.
 - @details Parses CLI arguments, runs `verifyPromptsContract`, writes JSON or human-readable output to injectable writers, and returns exit code `0` on pass or `1` on fail. Side effects are limited to stdout/stderr writes and read-only verification.
 - @param[in] argv {readonly string[]} Raw argv tokens after script path.
@@ -7323,12 +7330,12 @@ import { applyReplacements } from "./prompts.js";
 |`validateManifestFiles`|fn||468-620|function validateManifestFiles(rawFiles: unknown, assetRo...|
 |`validatePlaceholderRule`|fn||632-708|function validatePlaceholderRule(workflowName: string, pl...|
 |`validateManifestWorkflows`|fn||720-1090|function validateManifestWorkflows(rawWorkflows: unknown,...|
-|`runIsolatedDryRenderChecks`|fn||1103-1220|function runIsolatedDryRenderChecks(workflows: readonly C...|
-|`verifyPromptsContract`|fn||1229-1459|export function verifyPromptsContract(options: VerifyProm...|
-|`baseResult`|fn||1239-1240|const baseResult = (overrides: Partial<PromptsContractVer...|
-|`VerifyPromptsContractCliArgs`|iface||1466-1473|export interface VerifyPromptsContractCliArgs|
-|`parseVerifyPromptsContractCliArgs`|fn||1482-1536|export function parseVerifyPromptsContractCliArgs(argv: r...|
-|`runVerifyPromptsContractCli`|fn||1546-1551|export function runVerifyPromptsContractCli(argv: readonl...|
+|`runIsolatedDryRenderChecks`|fn||1103-1215|function runIsolatedDryRenderChecks(workflows: readonly C...|
+|`verifyPromptsContract`|fn||1224-1454|export function verifyPromptsContract(options: VerifyProm...|
+|`baseResult`|fn||1234-1235|const baseResult = (overrides: Partial<PromptsContractVer...|
+|`VerifyPromptsContractCliArgs`|iface||1461-1468|export interface VerifyPromptsContractCliArgs|
+|`parseVerifyPromptsContractCliArgs`|fn||1477-1531|export function parseVerifyPromptsContractCliArgs(argv: r...|
+|`runVerifyPromptsContractCli`|fn||1541-1546|export function runVerifyPromptsContractCli(argv: readonl...|
 
 
 ---
@@ -7476,9 +7483,9 @@ import type { PiUsereqWorkflowState } from "./extension-status.js";
 - @return {string} Rendered bundled git instruction selected for the current automatic-commit mode.
 - @satisfies REQ-211, REQ-213, REQ-214, REQ-945
 
-### fn `function normalizeInlinePromptPlaceholders(template: string, replacements: Record<string, string>,): string` (L512-524)
+### fn `export function normalizeInlinePromptPlaceholders(template: string, replacements: Record<string, string>,): string` (L512-524)
 - @brief Normalizes inline backticked placeholder references in bundled prompt templates.
-- @details Rewrites inline backticked `` `%%COMMIT%%` `` prose references to `the commit step` so multi-line git instructions expand only at standalone commit-step placeholders, and unwraps redundant outer backticks around path-list placeholders whose rendered values already start and end with backticks. Runtime is O(n) in template length. No external state is mutated.
+- @details Rewrites inline backticked `` `%%COMMIT%%` `` prose references to `the commit step` so multi-line git instructions expand only at standalone commit-step placeholders, and unwraps redundant outer backticks around `%%GUIDELINES_FILES%%` when its rendered value already starts and ends with backticks. Runtime is O(n) in template length. No external state is mutated.
 - @param[in] template {string} Raw bundled prompt markdown before placeholder expansion.
 - @param[in] replacements {Record<string, string>} Template placeholder-to-value map.
 - @return {string} Normalized prompt template ready for single-pass replacement.
@@ -7527,7 +7534,7 @@ import type { PiUsereqWorkflowState } from "./extension-status.js";
 |`injectPromptExecutionBlock`|fn||439-450|function injectPromptExecutionBlock(text: string, promptN...|
 |`buildPromptReplacements`|fn||463-476|function buildPromptReplacements(promptName: string, args...|
 |`renderBundledCommitInstruction`|fn||488-502|function renderBundledCommitInstruction(promptName: strin...|
-|`normalizeInlinePromptPlaceholders`|fn||512-524|function normalizeInlinePromptPlaceholders(template: stri...|
+|`normalizeInlinePromptPlaceholders`|fn||512-524|export function normalizeInlinePromptPlaceholders(templat...|
 |`renderPrompt`|fn||538-584|export function renderPrompt(promptName: string, args: st...|
 |`renderPromptCommandSummary`|fn||605-662|export function renderPromptCommandSummary(promptName: st...|
 
@@ -12325,7 +12332,7 @@ registration and status updates.
 | Requirement ID | Symbols |
 |---|---|
 | **CTN-001** | `src/cli.ts:applyEnableStaticCheckSpecs (L226)`, `src/core/config.ts (file)`, `src/core/config.ts:UseReqLocalConfig (L99)`, `src/core/config.ts:UseReqConfig (L154)`, `src/core/config.ts:findRemovedProjectConfigKeys (L194)`, `src/core/config.ts:formatRemovedProjectConfigKeysError (L206)`, `src/core/config.ts:formatRemovedProjectConfigKeyPathError (L228)`, `src/core/config.ts:getProjectConfigPath (L440)`, `src/core/config.ts:normalizeLocalConfigPayload (L462)`, `src/core/config.ts:getDefaultConfig (L546)`, `src/core/config.ts:loadLocalConfig (L667)`, `src/core/config.ts:loadConfig (L690)`, `src/core/config.ts:buildPersistedLocalConfig (L704)`, `src/core/config.ts:getPersistedLocalConfigPayload (L794)`, `src/core/config.ts:saveLocalConfig (L817)`, `src/core/config.ts:saveConfig (L845)`, `src/core/path-context.ts (file)`, `src/core/path-context.ts:getProjectConfigPath (L252)`, `src/core/path-context.ts:buildRuntimePathContext (L476)`, `src/core/tool-runner.ts:loadAndRepairConfig (L249)`, `src/index.ts:saveProjectConfig (L610)`, `src/index.ts:buildPiUsereqMenuChoices (L6517)`, `src/index.ts:configurePiUsereq (L6616)` |
-| **CTN-011** | `src/core/config.ts (file)` |
+| **CTN-011** | `src/core/config.ts:buildPromptReplacementPaths (L931)` |
 | **CTN-012** | `src/core/config.ts:getDefaultConfig (L546)`, `src/core/config.ts:loadConfig (L690)`, `src/core/config.ts:buildPersistedGlobalConfig (L728)`, `src/core/config.ts:saveGlobalConfig (L833)`, `src/core/tool-runner.ts:loadAndRepairConfig (L249)` |
 | **CTN-013** | `src/core/config.ts:normalizeGlobalConfigPayload (L479)`, `src/core/config.ts:getDefaultConfig (L546)`, `src/core/config.ts:loadGlobalConfig (L678)`, `src/core/config.ts:loadConfig (L690)`, `src/core/config.ts:buildPersistedGlobalConfig (L728)`, `src/core/debug-runtime.ts (file)` |
 | **CTN-014** | `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:normalizeDebugPromptsLogPath (L351)` |
@@ -12361,12 +12368,12 @@ registration and status updates.
 | **DES-049** | `src/core/req-audit-command.ts (file)`, `src/index.ts:registerReqAuditCommand (L4575)` |
 | **DES-051** | `src/core/srs-tools.ts (file)` |
 | **DES-052** | `src/core/req-renumber-command.ts (file)`, `src/index.ts:registerReqRenumberCommand (L4512)` |
-| **DES-053** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:PromptsContractVerificationResult (L134)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1229)`, `src/core/prompts-contract-verifier.ts:runVerifyPromptsContractCli (L1546)` |
+| **DES-053** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:PromptsContractVerificationResult (L134)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1224)`, `src/core/prompts-contract-verifier.ts:runVerifyPromptsContractCli (L1541)` |
 | **DES-054** | `src/core/verification-ledger.ts (file)`, `src/core/verification-ledger.ts:VerificationStatusSummary (L136)` |
 | **PRJ-002** | `src/core/package-manager.ts (file)`, `src/core/package-manager.ts:PackageManagerHelpSection (L1393)` |
 | **PRJ-009** | `src/cli.ts:main (L259)` |
 | **PRJ-010** | `src/core/config-cli.ts (file)`, `src/core/package-manager.ts (file)`, `src/core/package-manager.ts:PackageManagerHelpSection (L1393)` |
-| **REQ-002** | `src/core/config.ts (file)`, `src/core/prompts.ts:applyReplacements (L382)`, `src/core/prompts.ts:buildPromptReplacements (L463)`, `src/core/prompts.ts:normalizeInlinePromptPlaceholders (L512)`, `src/core/prompts.ts:renderPrompt (L538)` |
+| **REQ-002** | `src/core/config.ts:buildPromptReplacementPaths (L931)`, `src/core/prompts.ts:applyReplacements (L382)`, `src/core/prompts.ts:buildPromptReplacements (L463)`, `src/core/prompts.ts:normalizeInlinePromptPlaceholders (L512)`, `src/core/prompts.ts:renderPrompt (L538)` |
 | **REQ-003** | `src/core/prompts.ts:adaptPromptForInternalTools (L366)`, `src/core/prompts.ts:renderPrompt (L538)` |
 | **REQ-004** | `src/core/extension-instance-guard.ts:claimPiUsereqExtensionActivation (L69)`, `src/core/prompt-front-matter.ts:resolvePromptDescription (L157)`, `src/index.ts:deliverPromptCommand (L1128)`, `src/index.ts:resolvePromptCommandDescription (L1320)`, `src/index.ts:registerPromptCommands (L4752)`, `src/index.ts:activatePiUsereqExtension (L6814)`, `src/index.ts:piUsereqExtension (L6853)` |
 | **REQ-005** | `src/index.ts:resolveActiveVerificationSessionContext (L5043)`, `src/index.ts:activatePiUsereqExtension (L6814)`, `src/index.ts:piUsereqExtension (L6853)` |
@@ -12424,11 +12431,11 @@ registration and status updates.
 | **REQ-100** | `src/index.ts:resolveActiveVerificationSessionContext (L5043)` |
 | **REQ-101** | `src/index.ts:resolveActiveVerificationSessionContext (L5043)` |
 | **REQ-102** | `src/index.ts:resolveActiveVerificationSessionContext (L5043)` |
-| **REQ-103** | `src/core/config.ts (file)` |
+| **REQ-103** | `src/core/config.ts:buildPromptReplacementPaths (L931)` |
 | **REQ-104** | `src/core/config.ts (file)`, `src/core/config.ts:UseReqLocalConfig (L99)`, `src/core/config.ts:findRemovedProjectConfigKeys (L194)`, `src/core/config.ts:formatRemovedProjectConfigKeysError (L206)`, `src/core/config.ts:formatRemovedProjectConfigKeyPathError (L228)`, `src/core/config.ts:normalizeLocalConfigPayload (L462)`, `src/core/config.ts:loadLocalConfig (L667)`, `src/core/config.ts:buildPersistedLocalConfig (L704)`, `src/core/config.ts:saveLocalConfig (L817)`, `src/core/config.ts:saveConfig (L845)`, `src/index.ts:saveProjectConfig (L610)` |
 | **REQ-105** | `src/core/runtime-project-paths.ts:resolveRuntimeGitPath (L61)` |
-| **REQ-106** | `src/core/config.ts (file)` |
-| **REQ-107** | `src/core/config.ts (file)` |
+| **REQ-106** | `src/core/config.ts:buildPromptReplacementPaths (L931)` |
+| **REQ-107** | `src/core/config.ts:buildPromptReplacementPaths (L931)` |
 | **REQ-108** | `src/core/prompts.ts:formatPiDevConformanceBlock (L128)`, `src/core/prompts.ts:buildPiDevConformanceBlock (L168)`, `src/core/prompts.ts:injectPiDevConformanceBlock (L188)`, `src/core/prompts.ts:renderPrompt (L538)` |
 | **REQ-109** | `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/index.ts:activatePiUsereqExtension (L6814)` |
 | **REQ-111** | `src/index.ts:activatePiUsereqExtension (L6814)` |
@@ -13102,7 +13109,7 @@ registration and status updates.
 | **REQ-964** | `src/core/doxygen-parser.ts:extractSatisfiedRequirementIds (L344)` |
 | **REQ-965** | `src/core/doxygen-parser.ts:findInlineBacktickRanges (L65)`, `src/core/source-analyzer.ts:scanHdlBlockEnd (L1482)` |
 | **REQ-966** | `src/core/generate-markdown.ts:collectSourceSymbolTraceability (L154)`, `src/core/generate-markdown.ts:generateCompactReferencesMarkdown (L214)`, `src/core/source-analyzer.ts:SourceSymbolTraceEntry (L2143)`, `src/core/source-analyzer.ts:extractFileTraceEntries (L2187)`, `src/core/source-analyzer.ts:buildRequirementTraceabilityIndex (L2296)` |
-| **REQ-967** | `src/core/config.ts:detectSourceGuidelineLanguages (L900)` |
+| **REQ-967** | `src/core/config.ts:detectSourceGuidelineLanguages (L892)` |
 | **REQ-968** | `src/core/srs-tools.ts (file)`, `src/core/srs-tools.ts:ParsedSrsRequirement (L20)`, `src/core/srs-tools.ts:ParsedSrsDocument (L36)`, `src/core/srs-tools.ts:parseSrsDocument (L69)`, `src/core/srs-tools.ts:SrsLookupParams (L208)`, `src/core/srs-tools.ts:runSrsLookup (L227)` |
 | **REQ-969** | `src/core/generate-markdown.ts:collectSourceSymbolTraceability (L154)`, `src/core/source-analyzer.ts:extractFileTraceEntries (L2187)`, `src/core/srs-tools.ts (file)`, `src/core/srs-tools.ts:SrsTraceParams (L357)`, `src/core/srs-tools.ts:runSrsTrace (L373)` |
 | **REQ-970** | `src/core/srs-tools.ts (file)`, `src/core/srs-tools.ts:ParsedSrsRequirement (L20)`, `src/core/srs-tools.ts:ParsedSrsDocument (L36)`, `src/core/srs-tools.ts:parseSrsDocument (L69)`, `src/core/srs-tools.ts:runSrsLint (L538)` |
@@ -13112,13 +13119,13 @@ registration and status updates.
 | **REQ-974** | `src/core/prompt-closure-decisions.ts (file)`, `src/core/prompt-closure-decisions.ts:buildJsonRepairFollowUpMessage (L305)`, `src/core/prompt-closure-decisions.ts:isPromptJsonRepairEligible (L320)`, `src/core/prompt-closure-decisions.ts:resolveAgentEndClosureAction (L358)`, `src/core/prompt-command-state.ts:readPromptJsonRepairAttempts (L409)`, `src/core/prompt-command-state.ts:incrementPromptJsonRepairAttempts (L420)`, `src/core/prompt-command-state.ts:clearPromptJsonRepairAttempts (L433)`, `src/index.ts:buildPromptJsonRepairKey (L2199)`, `src/index.ts:clearPromptJsonRepairAttempt (L2209)`, `src/index.ts:maybeDispatchJsonRepairFollowUp (L2228)` |
 | **REQ-978** | `src/core/pi-usereq-tools.ts (file)`, `src/core/pi-usereq-tools.ts:normalizeEnabledPiUsereqTools (L243)` |
 | **REQ-979** | `src/core/pi-usereq-tools.ts:normalizeEnabledPiUsereqTools (L243)` |
-| **REQ-980** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:PromptsContractV1 (L98)`, `src/core/prompts-contract-verifier.ts:ContractVerificationIssue (L112)`, `src/core/prompts-contract-verifier.ts:VerifyPromptsContractOptions (L123)`, `src/core/prompts-contract-verifier.ts:PromptsContractVerificationResult (L134)`, `src/core/prompts-contract-verifier.ts:parseStrictSemver (L240)`, `src/core/prompts-contract-verifier.ts:compareSemver (L260)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1229)` |
-| **REQ-981** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:SupportedContractCapability (L40)`, `src/core/prompts-contract-verifier.ts:PromptsContractV1 (L98)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1229)`, `src/core/resources.ts:InstalledPromptsContractSummary (L95)`, `src/core/resources.ts:readInstalledPromptsContractManifest (L115)`, `src/core/resources.ts:hasInstalledPromptCapability (L152)` |
-| **REQ-982** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:ContractFileRole (L47)`, `src/core/prompts-contract-verifier.ts:ContractFileEntry (L54)`, `src/core/prompts-contract-verifier.ts:PromptsContractV1 (L98)`, `src/core/prompts-contract-verifier.ts:sha256Hex (L293)`, `src/core/prompts-contract-verifier.ts:resolveAssetRootLayout (L318)`, `src/core/prompts-contract-verifier.ts:scanCandidateAssetDirectories (L365)`, `src/core/prompts-contract-verifier.ts:validateManifestFiles (L468)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1229)` |
-| **REQ-983** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:resolveAssetRootLayout (L318)`, `src/core/prompts-contract-verifier.ts:scanCandidateAssetDirectories (L365)`, `src/core/prompts-contract-verifier.ts:validateManifestFiles (L468)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1229)` |
-| **REQ-984** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:ContractPlaceholderRule (L65)`, `src/core/prompts-contract-verifier.ts:ContractWorkflowEntry (L76)`, `src/core/prompts-contract-verifier.ts:PromptsContractV1 (L98)`, `src/core/prompts-contract-verifier.ts:validatePlaceholderRule (L632)`, `src/core/prompts-contract-verifier.ts:validateManifestWorkflows (L720)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1229)` |
-| **REQ-985** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:PromptsContractVerificationResult (L134)`, `src/core/prompts-contract-verifier.ts:runIsolatedDryRenderChecks (L1103)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1229)` |
-| **REQ-986** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:ContractVerificationIssue (L112)`, `src/core/prompts-contract-verifier.ts:VerifyPromptsContractOptions (L123)`, `src/core/prompts-contract-verifier.ts:PromptsContractVerificationResult (L134)`, `src/core/prompts-contract-verifier.ts:VerifyPromptsContractCliArgs (L1466)`, `src/core/prompts-contract-verifier.ts:parseVerifyPromptsContractCliArgs (L1482)`, `src/core/prompts-contract-verifier.ts:runVerifyPromptsContractCli (L1546)` |
+| **REQ-980** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:PromptsContractV1 (L98)`, `src/core/prompts-contract-verifier.ts:ContractVerificationIssue (L112)`, `src/core/prompts-contract-verifier.ts:VerifyPromptsContractOptions (L123)`, `src/core/prompts-contract-verifier.ts:PromptsContractVerificationResult (L134)`, `src/core/prompts-contract-verifier.ts:parseStrictSemver (L240)`, `src/core/prompts-contract-verifier.ts:compareSemver (L260)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1224)` |
+| **REQ-981** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:SupportedContractCapability (L40)`, `src/core/prompts-contract-verifier.ts:PromptsContractV1 (L98)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1224)`, `src/core/resources.ts:InstalledPromptsContractSummary (L95)`, `src/core/resources.ts:readInstalledPromptsContractManifest (L115)`, `src/core/resources.ts:hasInstalledPromptCapability (L152)` |
+| **REQ-982** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:ContractFileRole (L47)`, `src/core/prompts-contract-verifier.ts:ContractFileEntry (L54)`, `src/core/prompts-contract-verifier.ts:PromptsContractV1 (L98)`, `src/core/prompts-contract-verifier.ts:sha256Hex (L293)`, `src/core/prompts-contract-verifier.ts:resolveAssetRootLayout (L318)`, `src/core/prompts-contract-verifier.ts:scanCandidateAssetDirectories (L365)`, `src/core/prompts-contract-verifier.ts:validateManifestFiles (L468)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1224)` |
+| **REQ-983** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:resolveAssetRootLayout (L318)`, `src/core/prompts-contract-verifier.ts:scanCandidateAssetDirectories (L365)`, `src/core/prompts-contract-verifier.ts:validateManifestFiles (L468)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1224)` |
+| **REQ-984** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:ContractPlaceholderRule (L65)`, `src/core/prompts-contract-verifier.ts:ContractWorkflowEntry (L76)`, `src/core/prompts-contract-verifier.ts:PromptsContractV1 (L98)`, `src/core/prompts-contract-verifier.ts:validatePlaceholderRule (L632)`, `src/core/prompts-contract-verifier.ts:validateManifestWorkflows (L720)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1224)` |
+| **REQ-985** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:PromptsContractVerificationResult (L134)`, `src/core/prompts-contract-verifier.ts:runIsolatedDryRenderChecks (L1103)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1224)` |
+| **REQ-986** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:ContractVerificationIssue (L112)`, `src/core/prompts-contract-verifier.ts:VerifyPromptsContractOptions (L123)`, `src/core/prompts-contract-verifier.ts:PromptsContractVerificationResult (L134)`, `src/core/prompts-contract-verifier.ts:VerifyPromptsContractCliArgs (L1461)`, `src/core/prompts-contract-verifier.ts:parseVerifyPromptsContractCliArgs (L1477)`, `src/core/prompts-contract-verifier.ts:runVerifyPromptsContractCli (L1541)` |
 | **REQ-987** | `src/core/verification-ledger.ts (file)`, `src/core/verification-ledger.ts:ActiveSrsRequirement (L71)`, `src/core/verification-ledger.ts:WorkspaceFingerprintSnapshot (L84)`, `src/core/verification-ledger.ts:parseActiveSrsRequirements (L284)`, `src/core/verification-ledger.ts:computeWorkspaceFingerprint (L396)` |
 | **REQ-988** | `src/core/verification-ledger.ts (file)`, `src/core/verification-ledger.ts:ToolGateName (L35)`, `src/core/verification-ledger.ts:ToolGateStatus (L42)`, `src/core/verification-ledger.ts:VerificationToolGateView (L125)`, `src/core/verification-ledger.ts:VerificationStatusSummary (L136)`, `src/core/verification-ledger.ts:RecordHostToolGateInput (L154)` |
 | **REQ-989** | `src/core/verification-ledger.ts (file)`, `src/core/verification-ledger.ts:VerificationSessionContext (L98)`, `src/core/verification-ledger.ts:VerificationStatusSummary (L136)`, `src/core/verification-ledger.ts:VerificationActionInput (L166)`, `src/core/verification-ledger.ts:resolveVerificationLedgerPath (L554)`, `src/core/verification-ledger.ts:loadPersistedLedger (L612)` |

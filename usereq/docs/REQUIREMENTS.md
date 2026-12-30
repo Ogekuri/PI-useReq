@@ -144,7 +144,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 
 ### 3.2 Functions
 - **REQ-001**: MUST access bundled prompts, git execution instructions, templates, and guidelines from `<installation-path>/resources` without requiring user-home resource copies before prompt or tool execution.
-- **REQ-002**: MUST replace `%%DOC_PATH%%`, `%%GUIDELINES_*%%`, `%%TEMPLATE_PATH%%`, `%%SRC_PATHS%%`, and `%%TEST_PATH%%` via single-pass substitution before splicing `%%ARGS%%` so substituted arguments are never re-expanded or rewritten.
+- **REQ-002**: MUST replace `%%GUIDELINES_*%%` and `%%TEMPLATE_PATH%%` via single-pass substitution before splicing `%%ARGS%%`, omitting removed directory placeholders (`%%DOC_PATH%%`, `%%TEST_PATH%%`, `%%SRC_PATHS%%`), so substituted arguments are never re-expanded or rewritten.
 - **REQ-266**: MUST replace `%%PROJECT_BASE%%`, `%%CONTEXT_PATH%%`, `%%INSTALLATION_PATH%%`, `%%CONFIG_PATH%%`, and `%%ARGS%%` when rendering prompts.
 - **REQ-003**: MUST rewrite legacy `req --...` prompt text references to surviving internal tool names and slash-command-owned runtime behaviors.
 - **REQ-004**: MUST register bundled prompt-backed `req-<prompt>` commands using the YAML front-matter `description` scalar as command description, run prompt preflight/worktree orchestration, and send rendered prompt content as a user message.
@@ -1050,7 +1050,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-982**: MUST verify sorted `files` entries match regular non-symlink `.md` files under candidate `prompts`, `instructions`, and `templates` directories with exact SHA-256 digests, no traversal, and no extra or missing files.
 - **REQ-983**: MUST reject symlink manifests, symlink asset directories, symlink asset files, subdirectories such as `partials` or `guidelines`, and self-inclusion of `pi-prompts-contract.json` inside `files`.
 - **REQ-984**: MUST verify `workflows` matches the 14 active `prompt` workflows plus `legacy` `renumber`, rejecting `native` kinds, unknown tools, unpermitted `req-verification`, invalid placeholders, or forbidden `allowedNext` entries.
-- **REQ-985**: MUST execute an isolated in-memory dry-render of all 14 active prompts and git instructions against candidate files, verifying zero leftover `%%...%%` placeholders and existing template filenames without mutating installed resources.
+- **REQ-985**: MUST execute an isolated in-memory dry-render of all 14 active prompts and git instructions against candidate files, rejecting unresolved `%%...%%` placeholders (including removed `%%DOC_PATH%%`, `%%TEST_PATH%%`, `%%SRC_PATHS%%`) and missing templates without mutating installed resources.
 - **REQ-986**: MUST provide executable offline CLI `scripts/verify-prompts-contract.mjs` supporting `--source`, `--manifest`, `--target-version`, and `--json`, exiting `0` on pass and `1` on fail without network calls or resource mutation.
 - **REQ-987**: MUST compute a deterministic workspace content fingerprint covering `REQUIREMENTS.md`, per-requirement normalized hashes, modified tracked files, untracked non-ignored files, and the workspace file-set inventory hash.
 - **REQ-988**: MUST track host-executed outcomes for `req-srs-lint`, `req-trace`, `req-static-check`, `req-test`, and `req-references` bound to workspace fingerprints, automatically invalidating stale gates after workspace mutations and reporting blockers.
@@ -1575,7 +1575,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | ID | Evidence |
 | --- | --- |
 | REQ-001 | `src/core/resources.ts` :: `copyDirectoryContents` :: skips dotfiles, recurses into directories, and uses `fs.copyFileSync(sourcePath, destinationPath)`. |
-| REQ-002 | `src/core/config.ts` :: `buildPromptReplacementPaths` :: emits `%%TEMPLATE_PATH%%` plus docs/guideline/source/test tokens; `src/core/prompts.ts` :: `renderPrompt` merges them with `"%%ARGS%%": args`. |
+| REQ-002 | `src/core/config.ts` :: `buildPromptReplacementPaths` :: emits `%%TEMPLATE_PATH%%` and guideline tokens (omitting removed directory tokens); `src/core/prompts.ts` :: `renderPrompt` merges them with `"%%ARGS%%": args`. |
 | REQ-003 | `src/core/prompts.ts` :: `TOOL_REFERENCE_REPLACEMENTS` and `adaptPromptForInternalTools` :: replaces ``req --find`` style text with `search tool` style text. |
 | REQ-004 | `src/index.ts` :: `registerPromptCommands` and `resolvePromptCommandDescription` :: registers each `req-<prompt>` command with the description resolved by `resolvePromptDescription(readBundledPrompt(promptName), promptName)`; each handler renders the bundled prompt and dispatches it through `deliverPromptCommand(...)`. |
 | REQ-298 | `src/core/prompt-command-catalog.ts` :: `PROMPT_COMMAND_NAMES` omits `references`; `src/index.ts` :: `registerReqReferencesCommand` registers `req-references` with `REQ_REFERENCES_COMMAND_DESCRIPTION`. |

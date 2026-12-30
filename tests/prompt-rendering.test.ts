@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { buildPromptReplacementPaths, getDefaultConfig } from "../src/core/config.js";
 import { buildRuntimePathContext, buildRuntimePathFacts } from "../src/core/path-context.js";
-import { renderPrompt } from "../src/core/prompts.js";
+import { applyReplacements, normalizeInlinePromptPlaceholders, renderPrompt } from "../src/core/prompts.js";
 import { ensureBundledResourcesAccessible, listBundledPromptNames, readBundledInstruction, readBundledPrompt } from "../src/core/resources.js";
 
 /**
@@ -70,6 +70,53 @@ test("prompt guideline replacement filters guidelines to active source languages
     fs.rmSync(verilogRepo, { recursive: true, force: true });
     fs.rmSync(svRepo, { recursive: true, force: true });
   }
+});
+
+/**
+ * @satisfies REQ-002
+ */
+test("removed directory placeholders are absent from replacement paths, left unexpanded, and not unwrapped", () => {
+  ensureBundledResourcesAccessible();
+  const projectBase = process.cwd();
+  const config = getDefaultConfig(projectBase);
+  const replacements = buildPromptReplacementPaths(projectBase, projectBase, config);
+
+  for (const removedToken of ["%%DOC_PATH%%", "%%TEST_PATH%%", "%%SRC_PATHS%%", "%%SRC_PATH%%"] as const) {
+    assert.equal(Object.hasOwn(replacements, removedToken), false, `${removedToken} must not be emitted by buildPromptReplacementPaths`);
+  }
+  for (const activeToken of [
+    "%%GUIDELINES_FILES%%",
+    "%%GUIDELINES_PATH%%",
+    "%%TEMPLATE_PATH%%",
+    "%%PROJECT_BASE%%",
+    "%%CONTEXT_PATH%%",
+    "%%INSTALLATION_PATH%%",
+    "%%CONFIG_PATH%%",
+  ] as const) {
+    assert.equal(Object.hasOwn(replacements, activeToken), true, `${activeToken} must remain in buildPromptReplacementPaths`);
+  }
+
+  const probe = "Removed: %%DOC_PATH%% %%TEST_PATH%% %%SRC_PATHS%% %%SRC_PATH%% | Active: %%TEMPLATE_PATH%%";
+  const expanded = applyReplacements(probe, replacements);
+  assert.ok(expanded.includes("%%DOC_PATH%%"), "%%DOC_PATH%% must remain unexpanded");
+  assert.ok(expanded.includes("%%TEST_PATH%%"), "%%TEST_PATH%% must remain unexpanded");
+  assert.ok(expanded.includes("%%SRC_PATHS%%"), "%%SRC_PATHS%% must remain unexpanded");
+  assert.ok(expanded.includes("%%SRC_PATH%%"), "%%SRC_PATH%% must remain unexpanded");
+  assert.ok(!expanded.includes("%%TEMPLATE_PATH%%"), "active %%TEMPLATE_PATH%% must still expand");
+
+  const inlineTemplate = "Guides: `%%GUIDELINES_FILES%%`, Src: `%%SRC_PATHS%%`, Tests: `%%TEST_PATH%%`, Docs: `%%DOC_PATH%%`, Single: `%%SRC_PATH%%`.";
+  const normalized = normalizeInlinePromptPlaceholders(inlineTemplate, {
+    ...replacements,
+    "%%SRC_PATHS%%": "`src/`",
+    "%%TEST_PATH%%": "`tests/`",
+    "%%DOC_PATH%%": "`usereq/docs`",
+    "%%SRC_PATH%%": "`src/`",
+  });
+  assert.ok(normalized.includes("Guides: %%GUIDELINES_FILES%%,"), "active backticked %%GUIDELINES_FILES%% must be unwrapped");
+  assert.ok(normalized.includes("Src: `%%SRC_PATHS%%`,"), "removed `%%SRC_PATHS%%` must retain enclosing backticks");
+  assert.ok(normalized.includes("Tests: `%%TEST_PATH%%`,"), "removed `%%TEST_PATH%%` must retain enclosing backticks");
+  assert.ok(normalized.includes("Docs: `%%DOC_PATH%%`,"), "removed `%%DOC_PATH%%` must retain enclosing backticks");
+  assert.ok(normalized.includes("Single: `%%SRC_PATH%%`."), "removed `%%SRC_PATH%%` must retain enclosing backticks");
 });
 
 test("prompt rendering replaces dynamic placeholders, expands commit instructions, and adapts req tool references", () => {

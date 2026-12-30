@@ -847,14 +847,6 @@ export function saveConfig(projectBase: string, config: UseReqConfig): void {
   saveGlobalConfig(config);
 }
 
-/**
- * @brief Builds placeholder replacements for bundled prompt rendering.
- * @details Computes runtime path context from the execution path, derives installation-owned template and guideline paths, enumerates visible guideline files from the installed resource tree, and returns the token map consumed by prompt templates. Runtime is O(g log g + s) where g is guideline count and s is source-directory count. Side effects are limited to filesystem reads.
- * @param[in] projectBase {string} Absolute project root path.
- * @param[in] config {UseReqConfig} Effective project configuration.
- * @return {Record<string, string>} Placeholder-to-string replacement map including runtime path tokens.
- * @satisfies REQ-002, REQ-103, REQ-106, REQ-107, CTN-011
- */
 const GUIDELINE_FILE_LANGUAGES: Record<string, readonly string[]> = {
   "Google_C++_Style_Guide.md": ["C", "C++"],
   "Google_Go_Style_Guide.md": ["Go"],
@@ -927,6 +919,15 @@ function detectSourceGuidelineLanguages(basePath: string, srcDir: string): Set<s
   return detected;
 }
 
+/**
+ * @brief Builds placeholder replacements for bundled prompt rendering.
+ * @details Computes runtime path context from the execution path, derives installation-owned template and guideline paths, enumerates visible guideline files from the installed resource tree, and returns the active runtime token map consumed by prompt templates (omitting removed directory placeholders). Runtime is O(g log g + s) where g is guideline count and s is scanned source-file count. Side effects are limited to filesystem reads.
+ * @param[in] basePath {string} Absolute project root path.
+ * @param[in] contextPath {string} Absolute execution context path.
+ * @param[in] config {UseReqConfig} Effective project configuration.
+ * @return {Record<string, string>} Placeholder-to-string replacement map including active runtime path tokens.
+ * @satisfies REQ-002, REQ-103, REQ-106, REQ-107, CTN-011
+ */
 export function buildPromptReplacementPaths(
   basePath: string,
   contextPath: string,
@@ -953,19 +954,14 @@ export function buildPromptReplacementPaths(
         .map((entry) => formatRuntimePathForDisplay(path.join(runtimePathContext.guidelinesPath, entry)))
         .sort((left, right) => left.localeCompare(right))
     : [];
-  const srcValue = `\`${SRC_DIR}/\``;
-  const testValue = `\`${TESTS_DIR}/\``;
   const guidelinesValue = guidelineEntries.length > 0
     ? guidelineEntries.map((entry) => `\`${entry}\``).join(", ")
     : `\`${runtimePathFacts.guidelines_path}\``;
 
   return {
-    "%%DOC_PATH%%": DOCS_DIR,
     "%%GUIDELINES_FILES%%": guidelinesValue,
     "%%GUIDELINES_PATH%%": runtimePathFacts.guidelines_path,
     "%%TEMPLATE_PATH%%": runtimePathFacts.template_path,
-    "%%SRC_PATHS%%": srcValue,
-    "%%TEST_PATH%%": testValue,
     "%%PROJECT_BASE%%": runtimePathFacts.base_path,
     "%%CONTEXT_PATH%%": runtimePathFacts.context_path,
     "%%INSTALLATION_PATH%%": runtimePathFacts.installation_path,

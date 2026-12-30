@@ -503,18 +503,18 @@ function renderBundledCommitInstruction(
 
 /**
  * @brief Normalizes inline backticked placeholder references in bundled prompt templates.
- * @details Rewrites inline backticked `` `%%COMMIT%%` `` prose references to `the commit step` so multi-line git instructions expand only at standalone commit-step placeholders, and unwraps redundant outer backticks around path-list placeholders whose rendered values already start and end with backticks. Runtime is O(n) in template length. No external state is mutated.
+ * @details Rewrites inline backticked `` `%%COMMIT%%` `` prose references to `the commit step` so multi-line git instructions expand only at standalone commit-step placeholders, and unwraps redundant outer backticks around `%%GUIDELINES_FILES%%` when its rendered value already starts and ends with backticks. Runtime is O(n) in template length. No external state is mutated.
  * @param[in] template {string} Raw bundled prompt markdown before placeholder expansion.
  * @param[in] replacements {Record<string, string>} Template placeholder-to-value map.
  * @return {string} Normalized prompt template ready for single-pass replacement.
  * @satisfies REQ-002, REQ-213, REQ-214
  */
-function normalizeInlinePromptPlaceholders(
+export function normalizeInlinePromptPlaceholders(
   template: string,
   replacements: Record<string, string>,
 ): string {
   let normalized = template.replace(/`%%COMMIT%%`/g, "the commit step");
-  for (const token of ["%%GUIDELINES_FILES%%", "%%SRC_PATHS%%", "%%TEST_PATH%%"] as const) {
+  for (const token of ["%%GUIDELINES_FILES%%"] as const) {
     const value = replacements[token];
     if (typeof value === "string" && value.startsWith("`") && value.endsWith("`")) {
       normalized = normalized.replaceAll(`\`${token}\``, token);

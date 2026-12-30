@@ -48,7 +48,7 @@ function createPromptContent(name: string): string {
     "",
     `# Fixture ${name}`,
     "",
-    "Docs: `%%DOC_PATH%%/REQUIREMENTS.md`, Source: %%SRC_PATHS%%, Tests: %%TEST_PATH%%.",
+    "Docs: `usereq/docs/REQUIREMENTS.md`, Source: `src/`, Tests: `tests/`.",
     "Template: `%%TEMPLATE_PATH%%/Requirements_Template.md`, Guidelines: %%GUIDELINES_FILES%%.",
   ];
   if (hasCommit) {
@@ -81,11 +81,11 @@ function createCandidateFixture(
   const fileMap = new Map<string, { role: "instruction" | "prompt" | "template"; content: string }>();
   fileMap.set("instructions/git_commit.md", {
     role: "instruction",
-    content: "Host commit for %%PROMPT%% under %%DOC_PATH%%.\n",
+    content: "Host commit for %%PROMPT%% under usereq/docs.\n",
   });
   fileMap.set("instructions/git_read-only.md", {
     role: "instruction",
-    content: "Read-only git guidance for %%DOC_PATH%%.\n",
+    content: "Read-only git guidance for usereq/docs.\n",
   });
   for (const tpl of [
     "Agentic_Text_Authoring_Guidance.md",
@@ -403,6 +403,63 @@ test("verifyPromptsContract detects catalog drift, missing template references, 
     assert.ok(codes.has("DRY_RENDER_TEMPLATE_MISSING"));
   } finally {
     fs.rmSync(driftFixture.rootDir, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @satisfies REQ-985, TST-330
+ */
+test("verifyPromptsContract rejects removed directory placeholders in prompts and instructions with DRY_RENDER_UNRESOLVED_PLACEHOLDER", () => {
+  for (const removedToken of ["%%DOC_PATH%%", "%%TEST_PATH%%", "%%SRC_PATHS%%", "%%SRC_PATH%%"] as const) {
+    const promptFixture = createCandidateFixture("flat", (manifest, { assetRoot }) => {
+      const analyzePath = path.join(assetRoot, "prompts", "analyze.md");
+      const raw = fs.readFileSync(analyzePath, "utf8");
+      const patched = raw.replace(
+        "Docs: `usereq/docs/REQUIREMENTS.md`, Source: `src/`, Tests: `tests/`.",
+        `Removed placeholder probe: \`${removedToken}\`.`,
+      );
+      fs.writeFileSync(analyzePath, patched, "utf8");
+      const files = manifest.files as Array<{ path: string; sha256: string }>;
+      files.find((f) => f.path === "prompts/analyze.md")!.sha256 = sha256(patched);
+    });
+    try {
+      const result = verifyPromptsContract({
+        sourceDir: promptFixture.rootDir,
+        targetVersion: "0.113.0",
+      });
+      assert.equal(result.ok, false, `prompt containing ${removedToken} must fail verification`);
+      assert.ok(
+        result.errors.some(
+          (e) => e.code === "DRY_RENDER_UNRESOLVED_PLACEHOLDER" && e.subject === "prompts/analyze.md" && e.message.includes(removedToken),
+        ),
+        `expected DRY_RENDER_UNRESOLVED_PLACEHOLDER for prompt token ${removedToken}, got ${JSON.stringify(result.errors)}`,
+      );
+    } finally {
+      fs.rmSync(promptFixture.rootDir, { recursive: true, force: true });
+    }
+
+    const instrFixture = createCandidateFixture("flat", (manifest, { assetRoot }) => {
+      const commitPath = path.join(assetRoot, "instructions", "git_commit.md");
+      const patched = `Host commit for %%PROMPT%% under ${removedToken}.\n`;
+      fs.writeFileSync(commitPath, patched, "utf8");
+      const files = manifest.files as Array<{ path: string; sha256: string }>;
+      files.find((f) => f.path === "instructions/git_commit.md")!.sha256 = sha256(patched);
+    });
+    try {
+      const result = verifyPromptsContract({
+        sourceDir: instrFixture.rootDir,
+        targetVersion: "0.113.0",
+      });
+      assert.equal(result.ok, false, `instruction containing ${removedToken} must fail verification`);
+      assert.ok(
+        result.errors.some(
+          (e) => e.code === "DRY_RENDER_UNRESOLVED_PLACEHOLDER" && e.subject === "instructions/git_commit.md" && e.message.includes(removedToken),
+        ),
+        `expected DRY_RENDER_UNRESOLVED_PLACEHOLDER for instruction token ${removedToken}, got ${JSON.stringify(result.errors)}`,
+      );
+    } finally {
+      fs.rmSync(instrFixture.rootDir, { recursive: true, force: true });
+    }
   }
 });
 
