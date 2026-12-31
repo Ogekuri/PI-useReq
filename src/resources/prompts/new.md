@@ -1,9 +1,9 @@
 ---
 description: "Add new requirements and implement and verify the corresponding capability."
 argument-hint: "Describe the new capability and its constraints."
-version: "0.18.1"
+version: "0.114.1"
 compatibility:
-  pi-usereq: "%%PIUSEREQVERSION%%"
+  pi-usereq: "0.114.1"
 usage: >
   Provide the new capability and relevant acceptance criteria.
   Adds requirements, implements and verifies traced changes, and commits the result.

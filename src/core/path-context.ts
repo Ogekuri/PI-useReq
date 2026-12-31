@@ -136,8 +136,9 @@ export function getInstallationPath(): string {
 
 /**
  * @brief Resolves the installation-owned extension package metadata.
- * @details Reads `<installation-path>/../package.json` once per process, caches the parsed `name` and `version`, trims surrounding whitespace, and falls back to deterministic defaults when the manifest is missing, malformed, or incomplete. Runtime is O(n) on the first call in manifest size and O(1) on later calls. Side effects are limited to one filesystem read and module-local cache mutation.
+ * @details Reads `<installation-path>/../package.json` once per process, caches the parsed `name` and `version`, trims surrounding whitespace, and falls back to deterministic defaults when the manifest is missing, malformed, or incomplete. Never derives the version from the pi host or another installation. Runtime is O(n) on the first call in manifest size and O(1) on later calls. Side effects are limited to one filesystem read and module-local cache mutation.
  * @return {InstallationPackageMetadata} Cached package name and version used by runtime status rendering.
+ * @satisfies REQ-946
  */
 export function getInstallationPackageMetadata(): InstallationPackageMetadata {
   if (installationPackageMetadataCache === undefined) {
@@ -150,6 +151,7 @@ export function getInstallationPackageMetadata(): InstallationPackageMetadata {
  * @brief Reads the installation-owned package manifest from disk.
  * @details Resolves `<installation-path>/../package.json`, parses the `name` plus `version` fields with surrounding-whitespace trimming, and falls back to `DEFAULT_INSTALLATION_PACKAGE_METADATA` when the manifest is missing, malformed, or incomplete. Runtime is O(n) in manifest size. Side effects are limited to one filesystem read.
  * @return {InstallationPackageMetadata} Freshly read package name and version.
+ * @satisfies REQ-946
  */
 function readInstallationPackageMetadataFromDisk(): InstallationPackageMetadata {
   const packageJsonPath = path.resolve(

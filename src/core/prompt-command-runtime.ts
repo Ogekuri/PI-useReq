@@ -1186,12 +1186,12 @@ export function verifyReadOnlyWorkflowIntegrity(
 
 /**
  * @brief Executes host-owned staging and single commit under `host-commit@1` when active.
- * @details Respects `AUTO_GIT_COMMIT=disable` (leaves changes unstaged and index clean), handles zero-diff `ok` runs cleanly without empty commits, and creates one verified commit using `report.commit_message` (enforcing `[useReq]` suffix) when dirty changes exist.
+ * @details Respects `AUTO_GIT_COMMIT=disable` (leaves changes unstaged and index clean), skips host commit when `report.commit_message` is empty or absent so `verifyPromptCommandClosureArtifacts` enforces worktree cleanliness (`REQ-959`), handles zero-diff `ok` runs cleanly without empty commits, isolates nested subproject dirty paths (deferring atomic failure to closure verification when a worktree has out-of-project dirty paths, or scoping non-worktree staging strictly to in-project paths), and creates one verified commit using `report.commit_message` (enforcing `[useReq]` suffix) when dirty in-project changes exist.
  * @param[in] plan {PromptCommandExecutionPlan} Active execution plan.
  * @param[in] report {AgentFinalOutputReport | undefined} Validated final-output JSON report.
  * @param[in] config {UseReqConfig} Effective configuration.
  * @return {{ ok: boolean; committed: boolean; errorMessage?: string }} Commit execution outcome.
- * @satisfies REQ-213, REQ-357
+ * @satisfies REQ-213, REQ-357, REQ-959
  */
 export function executeHostCommitForClosure(
   plan: PromptCommandExecutionPlan,
@@ -1204,7 +1204,11 @@ export function executeHostCommitForClosure(
   if (config.AUTO_GIT_COMMIT === "disable") {
     return { ok: true, committed: false };
   }
-  const targetDir = plan.worktreeRootPath ?? plan.basePath;
+  const rawMessage = report?.commit_message?.trim() ?? "";
+  if (rawMessage === "") {
+    return { ok: true, committed: false };
+  }
+  const targetDir = plan.worktreeRootPath ?? plan.gitPath ?? plan.basePath;
   const statusResult = runCapture(["git", "status", "--porcelain"], targetDir);
   if (statusResult.error || statusResult.status !== 0) {
     return { ok: false, committed: false, errorMessage: "ERROR: Unable to inspect git status before host commit." };
@@ -1232,11 +1236,34 @@ export function executeHostCommitForClosure(
     return { ok: true, committed: false };
   }
 
-  const rawMessage = report?.commit_message?.trim()
-    || `${plan.promptName}(workspace): Apply ${plan.promptName} workflow changes [useReq]`;
+  let pathsToStage = dirtyPaths;
+  const effectiveProjectDir = plan.worktreePath ?? plan.basePath;
+  const relProjectPrefix = path.relative(targetDir, effectiveProjectDir).split(path.sep).join("/");
+  const isNestedProject =
+    relProjectPrefix !== ""
+    && !relProjectPrefix.startsWith("..")
+    && !path.isAbsolute(relProjectPrefix);
+  if (isNestedProject) {
+    const inProjectDirtyPaths = dirtyPaths.filter(
+      (filePath) => filePath === relProjectPrefix || filePath.startsWith(`${relProjectPrefix}/`),
+    );
+    const outOfProjectDirtyPaths = dirtyPaths.filter(
+      (filePath) => filePath !== relProjectPrefix && !filePath.startsWith(`${relProjectPrefix}/`),
+    );
+    if (plan.worktreeRootPath !== undefined && outOfProjectDirtyPaths.length > 0) {
+      return { ok: true, committed: false };
+    }
+    if (plan.worktreeRootPath === undefined) {
+      if (inProjectDirtyPaths.length === 0) {
+        return { ok: true, committed: false };
+      }
+      pathsToStage = inProjectDirtyPaths;
+    }
+  }
+
   const commitMessage = rawMessage.endsWith("[useReq]") ? rawMessage : `${rawMessage} [useReq]`;
 
-  const addResult = runCapture(["git", "add", "--", ...dirtyPaths], targetDir);
+  const addResult = runCapture(["git", "add", "--", ...pathsToStage], targetDir);
   if (addResult.error || addResult.status !== 0) {
     return {
       ok: false,
@@ -1250,7 +1277,7 @@ export function executeHostCommitForClosure(
   }
   const commitResult = runCapture(["git", "commit", "-m", commitMessage], targetDir);
   if (commitResult.error || commitResult.status !== 0) {
-    runCapture(["git", "reset", "--quiet", "--", ...dirtyPaths], targetDir);
+    runCapture(["git", "reset", "--quiet", "--", ...pathsToStage], targetDir);
     return {
       ok: false,
       committed: false,

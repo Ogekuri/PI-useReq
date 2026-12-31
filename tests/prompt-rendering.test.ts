@@ -174,7 +174,11 @@ function firstLineContaining(text: string, needle: string): string {
   return (text.split("\n").find((line) => line.includes(needle) && line.trim() !== "") ?? "").trim();
 }
 
-test("prompt rendering preserves the YAML front matter and substitutes the running installation version", () => {
+/**
+ * @brief Verifies rendered prompts preserve YAML front matter matching package.json dynamically with zero unresolved version tokens.
+ * @satisfies TST-309, REQ-947
+ */
+test("prompt rendering preserves the YAML front matter matching the running installation version", () => {
   ensureBundledResourcesAccessible();
   const projectBase = process.cwd();
   const packageJson = JSON.parse(fs.readFileSync(path.join(projectBase, "package.json"), "utf8")) as { version?: unknown };
@@ -190,12 +194,13 @@ test("prompt rendering preserves the YAML front matter and substitutes the runni
     const rawTemplate = readBundledPrompt(promptName);
     const rawHeader = rawTemplate.match(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/)?.[0] ?? "";
     assert.notEqual(rawHeader, "", `bundled prompt ${promptName} lacks a YAML front-matter block`);
-    assert.ok(rawHeader.includes("%%PIUSEREQVERSION%%"), `bundled prompt ${promptName} lacks the version token`);
+    assert.equal(rawHeader.includes("%%PIUSEREQVERSION%%"), false, `bundled prompt ${promptName} must not contain removed version token`);
+    assert.ok(rawHeader.includes(packageVersion), `bundled prompt ${promptName} front matter must carry the running installation version`);
 
     const rendered = renderPrompt(promptName, "Sample request", projectBase, config);
     const renderedHeader = rendered.match(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/)?.[0] ?? "";
 
-    assert.ok(rendered.startsWith(rawHeader.split("%%PIUSEREQVERSION%%").join(packageVersion)), `rendered ${promptName} does not preserve its front matter`);
+    assert.ok(rendered.startsWith(rawHeader), `rendered ${promptName} does not preserve its front matter`);
     assert.notEqual(renderedHeader, "", `rendered ${promptName} lost its YAML front-matter block`);
     assert.ok(renderedHeader.includes(packageVersion), `rendered ${promptName} does not carry the running installation version`);
     assert.doesNotMatch(rendered, /%%PIUSEREQVERSION%%/);

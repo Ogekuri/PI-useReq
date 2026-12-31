@@ -92,6 +92,7 @@ import {
   abortPromptCommandExecution,
   activatePromptCommandExecution,
   establishPromptRunIdentity,
+  executeHostCommitForClosure,
   preparePromptCommandExecution,
   PROMPT_COMMAND_MERGE_FAILURE_ERROR_MESSAGE,
   restorePromptCommandExecution,
@@ -1448,7 +1449,8 @@ test("req-result-json-validator registers as a default-enabled agent tool outsid
   assert.ok(tool?.promptGuidelines?.some((line: string) => line.includes("Do NOT use it for generic JSON validation")));
   assert.ok((PI_USEREQ_DEFAULT_ENABLED_TOOL_NAMES as readonly string[]).includes("req-result-json-validator"));
   const sortedCustomTools = [...PI_USEREQ_CUSTOM_TOOL_NAMES].sort(comparePiUsereqStartupToolNames);
-  assert.equal(sortedCustomTools.indexOf("req-result-json-validator"), sortedCustomTools.indexOf("req-references") + 1);
+  assert.equal(sortedCustomTools.indexOf("req-release"), sortedCustomTools.indexOf("req-references") + 1);
+  assert.equal(sortedCustomTools.indexOf("req-result-json-validator"), sortedCustomTools.indexOf("req-release") + 1);
 });
 
 /**
@@ -8577,20 +8579,55 @@ test("worktree-backed prompt commands abort before prompt dispatch when post-cre
   }
 });
 
-test("prompt commands remain functional when custom tool registrations are removed from the runtime inventory", async () => {
+/**
+ * @brief Verifies req-<prompt> commands keep working when non-required custom tools are removed and fail closed when workflow-required tools are unregistered or disabled.
+ * @satisfies TST-066, REQ-220, REQ-1071, REQ-1072
+ */
+test("prompt commands remain functional when non-required custom tools are removed and reject fail-closed when workflow-required tools are missing", async () => {
   clearPersistedPromptCommandRuntimeState();
   const { projectBase } = initFixtureRepo({ fixtures: [] });
   try {
     writeProjectConfigOverrides(projectBase, { GIT_WORKTREE_ENABLED: "disable" });
+    const requiredAnalyzeTools = new Set([
+      "req-search",
+      "req-files-search",
+      "req-srs-lookup",
+      "req-trace",
+      "req-srs-lint",
+      "req-result-json-validator",
+    ]);
+
+    // (a) Removing all non-required custom tools keeps req-analyze working
     const pi = createFakePi();
     piUsereqExtension(pi);
-    pi.tools.splice(0, pi.tools.length);
+    for (let i = pi.tools.length - 1; i >= 0; i -= 1) {
+      if (!requiredAnalyzeTools.has(pi.tools[i]!.name)) {
+        pi.tools.splice(i, 1);
+      }
+    }
     const ctx = createFakeCtx(projectBase);
 
     await pi.commands.get("req-analyze")!.handler("Inspect src/index.ts", ctx);
 
     assert.equal(pi.sentUserMessages.length, 1);
     assert.match(String(pi.sentUserMessages[0]?.content ?? ""), /Inspect src\/index\.ts/);
+
+    // (b) Removing a workflow-required custom tool rejects fail-closed with ReqError
+    clearPersistedPromptCommandRuntimeState();
+    const piMissingRequired = createFakePi();
+    piUsereqExtension(piMissingRequired);
+    const validatorIdx = piMissingRequired.tools.findIndex((tool: { name: string }) => tool.name === "req-result-json-validator");
+    assert.ok(validatorIdx >= 0, "expected req-result-json-validator in registered tools");
+    piMissingRequired.tools.splice(validatorIdx, 1);
+    const ctxMissing = createFakeCtx(projectBase);
+
+    await assert.rejects(
+      async () => {
+        await piMissingRequired.commands.get("req-analyze")!.handler("Inspect src/index.ts", ctxMissing);
+      },
+      /ERROR: Required tools are not registered or accessible! Missing or disabled: .*req-result-json-validator/,
+    );
+    assert.equal(piMissingRequired.sentUserMessages.length, 0);
   } finally {
     fs.rmSync(projectBase, { recursive: true, force: true });
   }
@@ -9883,6 +9920,7 @@ test("configuration menu orders tool toggles and can disable embedded builtin to
   assert.deepEqual(ctx.__state.selectCalls[2]?.items ?? [], [
     "req-compress",
     "req-references",
+    "req-release",
     "req-result-json-validator",
     "req-search",
     "req-srs-lint",
@@ -13800,5 +13838,113 @@ test("Wave 4 U-C5/U-C6: req-verification tool, AUTO_GIT_COMMIT=disable on /req-r
     resetNextWorkflowStateForTests();
     process.chdir(previousCwd);
     fs.rmSync(projectBase, { recursive: true, force: true });
+  }
+});
+
+/**
+ * @brief Verifies executeHostCommitForClosure requires commit_message, respects AUTO_GIT_COMMIT=disable, and isolates nested subproject dirty paths.
+ * @satisfies REQ-213, REQ-357, REQ-959, TST-318
+ */
+test("executeHostCommitForClosure honors commit_message requirement, AUTO_GIT_COMMIT=disable, and nested subproject isolation", () => {
+  const { projectBase: repoRoot } = initFixtureRepo({ fixtures: [] });
+  try {
+    const nestedBase = path.join(repoRoot, "packages", "app");
+    fs.mkdirSync(path.join(nestedBase, "src"), { recursive: true });
+    fs.writeFileSync(path.join(nestedBase, "src", "app.ts"), "export const V = 1;\n", "utf8");
+    assert.equal(spawnSync("git", ["add", "-A"], { cwd: repoRoot, encoding: "utf8" }).status, 0);
+    assert.equal(spawnSync("git", ["commit", "-m", "init nested app"], { cwd: repoRoot, encoding: "utf8" }).status, 0);
+
+    const makePlan = (overrides: Partial<PromptCommandExecutionPlan> = {}): PromptCommandExecutionPlan => ({
+      promptName: "change",
+      promptArgs: "Update app",
+      gitPath: repoRoot,
+      branchName: "main",
+      basePath: repoRoot,
+      contextPath: repoRoot,
+      parentPath: path.dirname(repoRoot),
+      baseDir: path.basename(repoRoot),
+      originalSessionFile: path.join(repoRoot, ".session-orig.jsonl"),
+      executionSessionFile: path.join(repoRoot, ".session-exec.jsonl"),
+      hostCommitEnabled: true,
+      ...overrides,
+    });
+
+    const config = getDefaultConfig(repoRoot);
+    config.AUTO_GIT_COMMIT = "enable";
+
+    // 1. Missing/empty commit_message skips commit without fabricating a synthetic fallback message
+    fs.writeFileSync(path.join(repoRoot, "dirty-no-msg.txt"), "dirty\n", "utf8");
+    const headBeforeNoMsg = spawnSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" }).stdout.trim();
+    const noMsgResult = executeHostCommitForClosure(makePlan(), undefined, config);
+    assert.deepEqual(noMsgResult, { ok: true, committed: false });
+    const blankMsgResult = executeHostCommitForClosure(
+      makePlan(),
+      { result: "ok", summary: "ok", outcome: "ok", evidence: "ok", assumptions: "none", next_workflow: "none", next_commands: [], commit_message: "   " },
+      config,
+    );
+    assert.deepEqual(blankMsgResult, { ok: true, committed: false });
+    assert.equal(spawnSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" }).stdout.trim(), headBeforeNoMsg);
+
+    // 2. AUTO_GIT_COMMIT=disable skips commit even when commit_message is provided
+    const disabledConfig = { ...config, AUTO_GIT_COMMIT: "disable" as const };
+    const disabledResult = executeHostCommitForClosure(
+      makePlan(),
+      { result: "ok", summary: "ok", outcome: "ok", evidence: "ok", assumptions: "none", next_workflow: "none", next_commands: [], commit_message: "change(core): test" },
+      disabledConfig,
+    );
+    assert.deepEqual(disabledResult, { ok: true, committed: false });
+    assert.equal(spawnSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" }).stdout.trim(), headBeforeNoMsg);
+
+    // 3. Explicit commit_message commits dirty files and appends [useReq] suffix
+    const commitResult = executeHostCommitForClosure(
+      makePlan(),
+      { result: "ok", summary: "ok", outcome: "ok", evidence: "ok", assumptions: "none", next_workflow: "none", next_commands: [], commit_message: "change(core): add file" },
+      config,
+    );
+    assert.deepEqual(commitResult, { ok: true, committed: true });
+    assert.equal(
+      spawnSync("git", ["log", "-1", "--pretty=%s"], { cwd: repoRoot, encoding: "utf8" }).stdout.trim(),
+      "change(core): add file [useReq]",
+    );
+
+    // 4. Nested subproject with worktreeRootPath + out-of-project dirty path skips partial commit (defers to REQ-959 closure check)
+    fs.writeFileSync(path.join(repoRoot, "outside-dirty.txt"), "outside\n", "utf8");
+    fs.writeFileSync(path.join(nestedBase, "src", "inside-dirty.ts"), "export const IN = 1;\n", "utf8");
+    const headBeforeNestedWt = spawnSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" }).stdout.trim();
+    const nestedWtResult = executeHostCommitForClosure(
+      makePlan({
+        basePath: nestedBase,
+        contextPath: nestedBase,
+        worktreeRootPath: repoRoot,
+        worktreePath: nestedBase,
+      }),
+      { result: "ok", summary: "ok", outcome: "ok", evidence: "ok", assumptions: "none", next_workflow: "none", next_commands: [], commit_message: "change(app): nested wt" },
+      config,
+    );
+    assert.deepEqual(nestedWtResult, { ok: true, committed: false });
+    assert.equal(spawnSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" }).stdout.trim(), headBeforeNestedWt);
+
+    // 5. Nested subproject without worktree stages/commits ONLY in-project dirty files and leaves out-of-project dirty files untouched
+    const nestedDirectResult = executeHostCommitForClosure(
+      makePlan({
+        basePath: nestedBase,
+        contextPath: nestedBase,
+        worktreeRootPath: undefined,
+        worktreePath: undefined,
+      }),
+      { result: "ok", summary: "ok", outcome: "ok", evidence: "ok", assumptions: "none", next_workflow: "none", next_commands: [], commit_message: "change(app): nested direct [useReq]" },
+      config,
+    );
+    assert.deepEqual(nestedDirectResult, { ok: true, committed: true });
+    assert.equal(
+      spawnSync("git", ["log", "-1", "--pretty=%s"], { cwd: repoRoot, encoding: "utf8" }).stdout.trim(),
+      "change(app): nested direct [useReq]",
+    );
+    const committedFiles = spawnSync("git", ["show", "--name-only", "--pretty="], { cwd: repoRoot, encoding: "utf8" }).stdout.trim();
+    assert.equal(committedFiles, "packages/app/src/inside-dirty.ts");
+    const remainingStatus = spawnSync("git", ["status", "--porcelain"], { cwd: repoRoot, encoding: "utf8" }).stdout.trim();
+    assert.equal(remainingStatus, "?? outside-dirty.txt");
+  } finally {
+    fs.rmSync(repoRoot, { recursive: true, force: true });
   }
 });

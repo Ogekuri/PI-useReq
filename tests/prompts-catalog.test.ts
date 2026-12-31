@@ -54,7 +54,7 @@ const ACTIVE_PROMPT_NAMES = [
 ] as const;
 
 const PROMPT_HEADER_RE =
-  /^---\ndescription: (?<description>"(?:[^"\\\n]|\\.)*")\nargument-hint: (?<hint>"(?:[^"\\\n]|\\.)*")\nversion: "(?:[^"\\\n]|\\.)*"\ncompatibility:\n  pi-usereq: "%%PIUSEREQVERSION%%"\nusage: >\n(?<usage>(?:  [^\n]+\n){2,})---\n\n# [^\n]+\n/;
+  /^---\ndescription: (?<description>"(?:[^"\\\n]|\\.)*")\nargument-hint: (?<hint>"(?:[^"\\\n]|\\.)*")\nversion: "(?<version>\d+\.\d+\.\d+)"\ncompatibility:\n  pi-usereq: "(?<piUsereqVersion>\d+\.\d+\.\d+)"\nusage: >\n(?<usage>(?:  [^\n]+\n){2,})---\n\n# [^\n]+\n/;
 
 const STEP_COUNT_RE = /Maintain an internal checklist of `(\d+)` Steps/;
 const JSON_FENCE_RE = /```json\n(\{[\s\S]*?\})\n```/g;
@@ -130,6 +130,7 @@ test("prompts-builder atomic validator accepts valid prompt and rejects malforme
     ["tab", "# Title\n\tindented\n"],
     ["unresolved_var", "# Title\n{{LEFTOVER}}\n"],
     ["unknown_placeholder", "# Title\n%%BOGUS_TOKEN%%\n"],
+    ["removed_version_placeholder", "# Title\n%%PIUSEREQVERSION%%\n"],
     ["duplicate_args", "# Title\n%%ARGS%%\n%%ARGS%%\n"],
     ["duplicate_commit", "# Title\n%%COMMIT%%\n%%COMMIT%%\n"],
     ["backticked_commit", "# Title\nDo NOT run `%%COMMIT%%`.\n"],
@@ -350,6 +351,10 @@ test("bundled templates omit front matter and all 15 prompts satisfy front-matte
     assert.equal(content.startsWith("# "), true, `${name} must start with level-1 title`);
   }
 
+  const packageJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")) as { version?: unknown };
+  assert.equal(typeof packageJson.version, "string");
+  const packageVersion = packageJson.version as string;
+
   const prompts = readAllBundledPrompts();
   assert.equal(prompts.length, 15);
   for (const [name, content] of prompts) {
@@ -362,6 +367,8 @@ test("bundled templates omit front matter and all 15 prompts satisfy front-matte
       .map((line) => line.trim())
       .filter(Boolean)
       .join(" ");
+    assert.equal(match.groups.version, packageVersion, `${name} front-matter version must match package.json`);
+    assert.equal(match.groups.piUsereqVersion, packageVersion, `${name} compatibility.pi-usereq must match package.json`);
     assert.ok(description.trim().length > 0, `${name} description must be non-empty`);
     assert.ok(hint.trim().length > 0, `${name} argument-hint must be non-empty`);
     assert.ok(usage.length > 0 && usage.length <= 1024, `${name} usage length out of bounds`);

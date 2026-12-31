@@ -41,9 +41,9 @@ function createPromptContent(name: string): string {
   const lines = [
     "---",
     `description: "Fixture prompt for ${name}"`,
-    'version: "0.16.1"',
+    'version: "0.113.0"',
     "compatibility:",
-    '  pi-usereq: "%%PIUSEREQVERSION%%"',
+    '  pi-usereq: "0.113.0"',
     "---",
     "",
     `# Fixture ${name}`,
@@ -409,8 +409,8 @@ test("verifyPromptsContract detects catalog drift, missing template references, 
 /**
  * @satisfies REQ-985, TST-330
  */
-test("verifyPromptsContract rejects removed directory placeholders in prompts and instructions with DRY_RENDER_UNRESOLVED_PLACEHOLDER", () => {
-  for (const removedToken of ["%%DOC_PATH%%", "%%TEST_PATH%%", "%%SRC_PATHS%%", "%%SRC_PATH%%"] as const) {
+test("verifyPromptsContract rejects removed placeholders in prompts and instructions with DRY_RENDER_UNRESOLVED_PLACEHOLDER", () => {
+  for (const removedToken of ["%%DOC_PATH%%", "%%TEST_PATH%%", "%%SRC_PATHS%%", "%%SRC_PATH%%", "%%PIUSEREQVERSION%%"] as const) {
     const promptFixture = createCandidateFixture("flat", (manifest, { assetRoot }) => {
       const analyzePath = path.join(assetRoot, "prompts", "analyze.md");
       const raw = fs.readFileSync(analyzePath, "utf8");

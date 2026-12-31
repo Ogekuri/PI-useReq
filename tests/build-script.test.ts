@@ -14,6 +14,7 @@ interface BuildScriptSandbox {
   readonly scriptPath: string;
   readonly fakeBinDir: string;
   readonly callerCwd: string;
+  readonly commandLogPath: string;
 }
 
 /**
@@ -59,8 +60,11 @@ function writeExecutable(absolutePath: string, content: string): void {
  */
 function createBuildScriptSandbox(testContext: test.TestContext): BuildScriptSandbox {
   const sandboxRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-build-script-"));
+  const logDir = fs.mkdtempSync(path.join(os.tmpdir(), "pi-usereq-build-log-"));
+  const commandLogPath = path.join(logDir, "commands.log");
   testContext.after(() => {
     fs.rmSync(sandboxRoot, { recursive: true, force: true });
+    fs.rmSync(logDir, { recursive: true, force: true });
   });
   const scriptsDir = path.join(sandboxRoot, "scripts");
   fs.mkdirSync(scriptsDir, { recursive: true });
@@ -98,6 +102,9 @@ function createBuildScriptSandbox(testContext: test.TestContext): BuildScriptSan
       "  esac",
       "  exit 0",
       "fi",
+      'if [[ -n "${PI_USEREQ_FAKE_CMD_LOG:-}" ]]; then',
+      '  printf "node %s\\n" "$*" >> "${PI_USEREQ_FAKE_CMD_LOG}"',
+      "fi",
       "exit 0",
       "",
     ].join("\n"),
@@ -107,6 +114,9 @@ function createBuildScriptSandbox(testContext: test.TestContext): BuildScriptSan
     [
       "#!/usr/bin/env bash",
       "set -euo pipefail",
+      'if [[ -n "${PI_USEREQ_FAKE_CMD_LOG:-}" ]]; then',
+      '  printf "npm %s\\n" "$*" >> "${PI_USEREQ_FAKE_CMD_LOG}"',
+      "fi",
       'if [[ "${1:-}" == "ci" ]]; then',
       "  mkdir -p node_modules/.bin node_modules/fixture-package",
       "  printf '#!/usr/bin/env bash\\nexit 0\\n' > node_modules/.bin/tsc",
@@ -128,7 +138,7 @@ function createBuildScriptSandbox(testContext: test.TestContext): BuildScriptSan
     ].join("\n"),
   );
 
-  return { sandboxRoot, scriptPath, fakeBinDir, callerCwd: os.tmpdir() };
+  return { sandboxRoot, scriptPath, fakeBinDir, callerCwd: os.tmpdir(), commandLogPath };
 }
 
 /**
@@ -146,6 +156,7 @@ function runBuildScript(sandbox: BuildScriptSandbox, envOverrides?: NodeJS.Proce
     env: {
       ...process.env,
       PATH: `${sandbox.fakeBinDir}${path.delimiter}${process.env.PATH ?? ""}`,
+      PI_USEREQ_FAKE_CMD_LOG: sandbox.commandLogPath,
       ...envOverrides,
     },
   });
@@ -224,6 +235,11 @@ test("build script cleans previous versioned tarballs and leaves only the verifi
     result.stdout.includes("build: removed intermediate artifact: intermediate.tmp"),
     "stdout must report the run-created intermediate artifact removal",
   );
+  const loggedCommands = fs.readFileSync(sandbox.commandLogPath, "utf8").trim().split("\n");
+  const rebuildIdx = loggedCommands.indexOf("node scripts/build-prompts.mjs --build --contract");
+  const packIdx = loggedCommands.findIndex((line) => line.startsWith("npm pack "));
+  assert.ok(rebuildIdx >= 0, `expected build-prompts rebuild invocation in log: ${loggedCommands.join(" | ")}`);
+  assert.ok(packIdx > rebuildIdx, `expected npm pack after build-prompts rebuild: ${loggedCommands.join(" | ")}`);
 });
 
 /**

@@ -1094,11 +1094,10 @@ function validateManifestWorkflows(
 
 /**
  * @brief Runs an isolated in-memory dry-render check over all 14 active prompts and both git instructions.
- * @details Uses dummy context paths and version substitutions against candidate files in memory without touching installed `src/resources/`, verifying zero leftover `%%...%%` placeholders and that every `%%TEMPLATE_PATH%%/<file>` reference exists in the candidate `templates/` inventory.
+ * @details Uses dummy context path substitutions against candidate files in memory without touching installed `src/resources/`, verifying zero leftover `%%...%%` placeholders (including removed tokens) and that every `%%TEMPLATE_PATH%%/<file>` reference exists in the candidate `templates/` inventory.
  * @param[in] workflows {readonly ContractWorkflowEntry[]} Validated workflow entries.
  * @param[in] fileByPath {ReadonlyMap<string, ContractFileEntry>} Validated manifest file index.
  * @param[in] actualFiles {ReadonlyMap<string, Buffer>} Scanned candidate file bytes.
- * @param[in] targetVersion {string} Effective target `pi-usereq` semver string.
  * @param[in,out] errors {ContractVerificationIssue[]} Accumulator for verification errors.
  * @return {number} Count of active prompts dry-rendered cleanly.
  * @satisfies REQ-985
@@ -1107,7 +1106,6 @@ function runIsolatedDryRenderChecks(
   workflows: readonly ContractWorkflowEntry[],
   fileByPath: ReadonlyMap<string, ContractFileEntry>,
   actualFiles: ReadonlyMap<string, Buffer>,
-  targetVersion: string,
   errors: ContractVerificationIssue[],
 ): number {
   const requiredInstructions = [
@@ -1134,7 +1132,6 @@ function runIsolatedDryRenderChecks(
     "%%GUIDELINES_FILES%%": "`/dry-run/guidelines/RFC2119.md`",
     "%%GUIDELINES_PATH%%": "/dry-run/guidelines",
     "%%TEMPLATE_PATH%%": "/dry-run/templates",
-    "%%PIUSEREQVERSION%%": targetVersion,
   };
 
   for (const [instrPath, rawInstr] of instructionTexts.entries()) {
@@ -1428,7 +1425,6 @@ export function verifyPromptsContract(
     validatedWorkflows,
     fileByPath,
     actualFiles,
-    targetVersion,
     errors,
   );
 

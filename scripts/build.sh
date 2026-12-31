@@ -2,7 +2,7 @@
 ##
 # @file scripts/build.sh
 # @brief Generates the pi-usereq release distribution artifact into dist/ from a clean previous-build state.
-# @details Resolves the repository root from this script's own location and runs the release packaging stages in fixed order: toolchain validation (`git`, `npm`, and Node major `>= 24`), pre-run repository inventory capture, previous-build artifact cleanup (every root-level `dist/*.tgz` entry of every present version plus the emptied `dist/` directory) followed by a fail-fast verification that no stale `dist/*.tgz` entry survived that cleanup, dependency preparation (`npm ci` only when `node_modules` is absent), the strict `node_modules/.bin/tsc --noEmit` compilation gate, npm tarball packing through `npm pack --pack-destination dist`, artifact verification plus one artifact summary, and post-build repository cleanup that removes every temporary or intermediate repository entry created by the run while preserving `node_modules/`, every pre-existing entry, and the verified release tarball. The script stops at the first failing stage, exits non-zero on failure, and never presents a failed build as successful. Cleanup runs through `EXIT`, `INT`, and `TERM` traps so successful, failed, and signal-induced exits all leave the repository free of intermediate artifacts while preserving the first failing stage exit code. Runtime is dominated by `npm ci`, the TypeScript compiler, and `npm pack`. Side effects include previous-build artifact deletion, dependency installation, npm lifecycle scripts, child process spawning, `dist/` tarball replacement, and deletion of run-created intermediate repository entries.
+# @details Resolves the repository root from this script's own location and runs the release packaging stages in fixed order: toolchain validation (`git`, `npm`, and Node major `>= 24`), pre-run repository inventory capture, previous-build artifact cleanup (every root-level `dist/*.tgz` entry of every present version plus the emptied `dist/` directory) followed by a fail-fast verification that no stale `dist/*.tgz` entry survived that cleanup, dependency preparation (`npm ci` only when `node_modules` is absent), the strict `node_modules/.bin/tsc --noEmit` compilation gate, bundled prompt and contract manifest rebuild (`node scripts/build-prompts.mjs --build --contract`), npm tarball packing through `npm pack --pack-destination dist`, artifact verification plus one artifact summary, and post-build repository cleanup that removes every temporary or intermediate repository entry created by the run while preserving `node_modules/`, every pre-existing entry, and the verified release tarball. The script stops at the first failing stage, exits non-zero on failure, and never presents a failed build as successful. Cleanup runs through `EXIT`, `INT`, and `TERM` traps so successful, failed, and signal-induced exits all leave the repository free of intermediate artifacts while preserving the first failing stage exit code. Runtime is dominated by `npm ci`, the TypeScript compiler, and `npm pack`. Side effects include previous-build artifact deletion, dependency installation, npm lifecycle scripts, prompt/contract synchronization, child process spawning, `dist/` tarball replacement, and deletion of run-created intermediate repository entries.
 # @satisfies DES-035, DES-036, REQ-564, REQ-565, REQ-566, REQ-567, REQ-568, REQ-569, REQ-570, REQ-571, REQ-597, REQ-598, REQ-599, REQ-600, REQ-601, REQ-607, REQ-608
 ##
 
@@ -68,9 +68,10 @@ Generates the pi-usereq release distribution artifact from a clean state:
      when emptied, and fails when any dist/*.tgz entry survives
   3. Dependency preparation: npm ci (only when node_modules is absent)
   4. Strict compilation gate: node_modules/.bin/tsc --noEmit
-  5. Release packaging: npm pack --pack-destination dist
-  6. Artifact verification: expected dist/pi-usereq-<version>.tgz exists non-empty
-  7. Repository cleanup: removes temporary and intermediate entries created
+  5. Prompt and contract rebuild: node scripts/build-prompts.mjs --build --contract
+  6. Release packaging: npm pack --pack-destination dist
+  7. Artifact verification: expected dist/pi-usereq-<version>.tgz exists non-empty
+  8. Repository cleanup: removes temporary and intermediate entries created
      by this run while preserving node_modules/, pre-existing entries, and
      the verified release tarball
 
@@ -258,6 +259,17 @@ run_compile_gate() {
     die "tsc not executable at ${tsc_bin}; remove node_modules so npm ci installs devDependencies"
   fi
   "${tsc_bin}" --noEmit
+}
+
+##
+# @brief Rebuilds bundled prompts and synchronizes `pi-prompts-contract.json` SHA-256 hashes.
+# @details Runs `node scripts/build-prompts.mjs --build --contract` before packaging so version bumps or prompt/template edits always produce a drift-free contract manifest inside the packed tarball. Runtime is O(B) in bundled asset bytes. Side effects include updating `src/resources/prompts/*.md` and `src/resources/pi-prompts-contract.json`.
+# @return {void} No return value on success.
+# @retval {never} Exits through `run_build_stage(...)` with `1` when prompt/contract rebuild fails.
+# @satisfies REQ-569
+##
+rebuild_prompts_and_contract() {
+  node scripts/build-prompts.mjs --build --contract
 }
 
 ##
@@ -455,17 +467,18 @@ main() {
   done
   cd "${REPO_ROOT}"
   printf 'pi-usereq release build\nrepository root: %s\nartifact destination: %s\n' "${REPO_ROOT}" "${DIST_DIR}"
-  run_build_stage 'stage 1/7: toolchain validation (git, npm, node >= 24)' check_build_tools
+  run_build_stage 'stage 1/8: toolchain validation (git, npm, node >= 24)' check_build_tools
   capture_pre_run_inventory
   if [[ -d "${DIST_DIR}" ]]; then
     DIST_EXISTED=1
   fi
-  run_build_stage 'stage 2/7: previous-build cleanup (dist/*.tgz of every version, then verify)' clean_previous_build_artifacts
-  run_build_stage 'stage 3/7: dependency preparation (npm ci when node_modules absent)' ensure_dependencies
-  run_build_stage 'stage 4/7: strict compilation gate (tsc --noEmit)' run_compile_gate
-  run_build_stage 'stage 5/7: release packaging (npm pack --pack-destination dist)' pack_release_tarball
-  run_build_stage 'stage 6/7: artifact verification' verify_built_artifact
-  run_build_stage 'stage 7/7: repository cleanup (temporary and intermediate artifacts)' cleanup_build_artifacts 0
+  run_build_stage 'stage 2/8: previous-build cleanup (dist/*.tgz of every version, then verify)' clean_previous_build_artifacts
+  run_build_stage 'stage 3/8: dependency preparation (npm ci when node_modules absent)' ensure_dependencies
+  run_build_stage 'stage 4/8: strict compilation gate (tsc --noEmit)' run_compile_gate
+  run_build_stage 'stage 5/8: prompt and contract rebuild (node scripts/build-prompts.mjs --build --contract)' rebuild_prompts_and_contract
+  run_build_stage 'stage 6/8: release packaging (npm pack --pack-destination dist)' pack_release_tarball
+  run_build_stage 'stage 7/8: artifact verification' verify_built_artifact
+  run_build_stage 'stage 8/8: repository cleanup (temporary and intermediate artifacts)' cleanup_build_artifacts 0
   printf '\nbuild: all stages passed.\n'
 }
 

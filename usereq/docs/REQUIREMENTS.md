@@ -1,7 +1,7 @@
 ---
 title: "PI-useReq Requirements"
 description: Software requirements specification
-version: "0.0.218"
+version: "0.0.219"
 date: "2026-12-31"
 author: "OpenAI Codex"
 scope:
@@ -49,7 +49,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - When editing bundled prompts, instructions, templates, or shared partials, act as a Senior AI Prompt Engineer and Senior LLM-Ops Engineer.
 - When validating bundled prompts, instructions, templates, or shared partials, act as a Senior AI Prompt Engineer, Senior LLM-Ops Engineer, and static analyst.
 - Bundled prompt authoring invariants:
-  - Preserve placeholder tokens `%%ARGS%%`, `%%COMMIT%%`, `%%CONTEXT_FILES%%`, `%%GUIDELINES_FILES%%`, `%%PIUSEREQVERSION%%`, `%%PROMPT%%`, and `%%TEMPLATE_PATH%%` verbatim.
+  - Preserve placeholder tokens `%%ARGS%%`, `%%COMMIT%%`, `%%CONTEXT_FILES%%`, `%%GUIDELINES_FILES%%`, `%%PROMPT%%`, and `%%TEMPLATE_PATH%%` verbatim.
   - Keep all prompt, instruction, and template text free of typographical and grammatical errors with uniform terminology and canonical instruction phrasing.
   - Optimize prompts and templates for LLM-agent parsing, context efficiency, and token economy rather than human-only reading, without adding hallucination-risk or unauthorized chain-interrupt directives.
   - Keep `src/resources/prompts/`, `src/resources/templates/`, and `src/resources/instructions/` free of meta-governance instructions about maintaining or editing prompts/templates.
@@ -200,7 +200,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **DES-060**: MUST author bundled template documents under `src/resources/templates/` as standalone Markdown starting with a level-1 title and omitting YAML front matter.
 - **DES-061**: MUST begin every Markdown prompt under `src/resources/prompts/` with YAML front matter followed by its level-1 title.
 - **DES-062**: MUST include nonempty `description` and `argument-hint` strings derived from each prompt's behavior in its YAML front matter.
-- **DES-063**: MUST set each prompt's YAML `compatibility.pi-usereq` to `"%%PIUSEREQVERSION%%"`.
+- **DES-063**: MUST set each prompt's YAML `compatibility.pi-usereq` to the package `X.Y.Z` SemVer managed via `ver_rules` and aligned to `package.json`.
 - **DES-064**: MUST express each prompt's YAML `usage` as a multiline folded scalar describing its invocation and scope.
 - **DES-065**: MUST verify that every bundled prompt begins with YAML front matter containing the required metadata and a following level-1 title.
 - **DES-066**: MUST verify prompt metadata values against DES-062, DES-063, DES-064, and REQ-1021.
@@ -212,7 +212,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **DES-072**: MUST forbid repetitive boilerplate and keep every `Document_Source_Code_in_Doxygen_Style.md` example limited to Section 4 tags across C++, Python, TypeScript, Rust, Go, Verilog, and SystemVerilog with RTL Tier 1/2 syntax and guidance.
 - **DES-073**: MUST unify the Markdown Doxygen-exemption rules in `Document_Source_Code_in_Doxygen_Style.md` into one canonical section and scope the guide strictly to source-code documentation.
 - **DES-074**: MUST align `Requirements_Template.md` examples to RFC 2119 single-sentence syntax, name `/req-renumber` as the sole renumbering workflow, permit depth-3 subsystem subsections, and forbid manual `Evidence Matrix` sections.
-- **DES-075**: MUST align `HDT_Test_Authoring_Guide.md` with direct-edit JSON workflows without Section 12 templates, permitting isolated `/tmp` dirs, preserving layouts, and covering Verilog/SystemVerilog testbench determinism, isolation, self-checking exits, and `@satisfies`.
+- **DES-075**: MUST align `HDT_Test_Authoring_Guide.md` with direct-edit JSON workflows, isolated `/tmp` dirs, `ver_rules`-managed SemVer `**Version:**`, and Verilog/SystemVerilog testbench determinism, isolation, self-checking exits, and `@satisfies`.
 - **DES-076**: MUST maintain shared prompt sections under `scripts/prompts_partials/` (`iteration_economy.md`, `analysis_toolkit.md`, `json_output_contract.md`, `execution_directives.md`, `workflow_dag_update.md`, `conflict_table.md`, `static_check_and_test_loop.md`) outside `src/`.
 - **DES-077**: MUST provide a deterministic prompt composer (`scripts/build-prompts.mjs` backed by `src/core/prompts-builder.ts`) to build and verify self-contained `src/resources/prompts/*.md` files from `scripts/prompts_partials/` and `scripts/prompts_src/` with zero drift.
 - **DES-078**: MUST keep each individual rendered prompt at most 40,000 characters with an upfront Workflow Contract Table, atomic steps, and compact decision tables optimized for small-parameter LLMs in 1M context windows.
@@ -230,8 +230,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-944**: MUST resolve the command description from the first Markdown `# ` heading when the front-matter `description` scalar is missing or empty, and from `Run pi-usereq prompt <prompt>` when both are absent.
 - **REQ-298**: MUST register `req-references` as a dedicated extension command with description `Write a REFERENCES.md using the project's source code` and MUST NOT depend on a bundled prompt Markdown file.
 - **REQ-211**: MUST replace `%%PROMPT%%` with the current prompt name without the `req-` prefix when rendering bundled prompts and bundled commit instructions.
-- **REQ-945**: MUST replace every `%%PIUSEREQVERSION%%` occurrence with the `version` of the running installation `package.json` when rendering bundled prompts and bundled commit instructions.
-- **REQ-946**: MUST resolve the `%%PIUSEREQVERSION%%` value from `<installation-path>/../package.json` and MUST NOT derive it from the pi host version or another installation.
+- **REQ-945**: [REMOVED] MUST replace every `%%PIUSEREQVERSION%%` occurrence with the `version` of the running installation `package.json` when rendering bundled prompts and bundled commit instructions.
+- **REQ-946**: MUST resolve the running installation package version from `<installation-path>/../package.json` and MUST NOT derive it from the pi host version or another installation.
 - **REQ-947**: MUST preserve the YAML front-matter block of each bundled prompt in the rendered prompt payload.
 - **REQ-213**: MUST replace `%%COMMIT%%` per `AUTO_GIT_COMMIT` policy and, when `host-commit@1` is active, execute targeted staging and commit in host closure while respecting `AUTO_GIT_COMMIT=disable` and zero-diff `ok` runs.
 - **REQ-214**: MUST preprocess bundled `git_commit.md` and `git_read-only.md` with the same runtime token-replacement rules used for prompts before injecting them through `%%COMMIT%%`.
@@ -870,7 +870,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-566**: MUST make `scripts/build.sh` run `npm ci` when `node_modules` is absent and reuse the existing dependency tree otherwise.
 - **REQ-567**: MUST make `scripts/build.sh` run the strict `node_modules/.bin/tsc --noEmit` compilation gate before packaging.
 - **REQ-568**: MUST make `scripts/build.sh` remove every root-level `dist/*.tgz` release entry of every present version, including symbolic links, before packaging while preserving every other `dist/` entry.
-- **REQ-569**: MUST make `scripts/build.sh` generate the npm release tarball through `npm pack --pack-destination dist`.
+- **REQ-569**: MUST make `scripts/build.sh` rebuild bundled prompts and `pi-prompts-contract.json` via `node scripts/build-prompts.mjs --build --contract` before generating the npm release tarball through `npm pack --pack-destination dist`.
 - **REQ-570**: MUST make `scripts/build.sh` verify the expected `dist/pi-usereq-<version>.tgz` artifact exists non-empty and print one artifact summary with name and size.
 - **REQ-571**: MUST make `scripts/build.sh` stop at the first failing stage and exit non-zero without presenting a failed build as successful.
 - **REQ-572**: MUST make `scripts/pre-release-check.sh` validate the temporary-directory tarball for existence, non-zero size, and required package entries before cleanup.
@@ -1128,7 +1128,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-982**: MUST verify sorted `files` entries match regular non-symlink `.md` files under candidate `prompts`, `instructions`, and `templates` directories with exact SHA-256 digests, no traversal, and no extra or missing files.
 - **REQ-983**: MUST reject symlink manifests, symlink asset directories, symlink asset files, subdirectories such as `partials` or `guidelines`, and self-inclusion of `pi-prompts-contract.json` inside `files`.
 - **REQ-984**: MUST verify `workflows` matches the 14 active `prompt` workflows plus `legacy` `renumber`, rejecting `native` kinds, unknown tools, unpermitted `req-verification`, invalid placeholders, or forbidden `allowedNext` entries.
-- **REQ-985**: MUST execute an isolated in-memory dry-render of all 14 active prompts and git instructions against candidate files, rejecting unresolved `%%...%%` placeholders (including removed `%%DOC_PATH%%`, `%%TEST_PATH%%`, `%%SRC_PATHS%%`) and missing templates without mutating installed resources.
+- **REQ-985**: MUST execute an isolated in-memory dry-render of all 14 active prompts and git instructions, rejecting unresolved `%%...%%` placeholders (including removed `%%DOC_PATH%%`, `%%TEST_PATH%%`, `%%SRC_PATHS%%`, `%%PIUSEREQVERSION%%`) and missing templates without mutating installed resources.
 - **REQ-986**: MUST provide executable offline CLI `scripts/verify-prompts-contract.mjs` supporting `--source`, `--manifest`, `--target-version`, and `--json`, exiting `0` on pass and `1` on fail without network calls or resource mutation.
 - **REQ-987**: MUST compute a deterministic workspace content fingerprint covering `REQUIREMENTS.md`, per-requirement normalized hashes, modified tracked files, untracked non-ignored files, and the workspace file-set inventory hash.
 - **REQ-988**: MUST track host-executed outcomes for `req-srs-lint`, `req-trace`, `req-static-check`, `req-test`, and `req-references` bound to workspace fingerprints, automatically invalidating stale gates after workspace mutations and reporting blockers.
@@ -1156,7 +1156,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-1008**: MUST define `write.md` to generate an SRS from user-request text without relying on source-code evidence.
 - **REQ-1009**: MUST define `readme.md` to update root `README.md` from user-visible implementation evidence only.
 - **REQ-1010**: MUST define `flowchart.md` to generate `FLOWCHART.md` as a Mermaid flowchart of primary program flow from source-code evidence only.
-- **REQ-1011**: MUST validate placeholder tokens by allowing only `%%ARGS%%`, `%%COMMIT%%`, `%%CONTEXT_FILES%%`, `%%GUIDELINES_FILES%%`, `%%PIUSEREQVERSION%%`, `%%PROMPT%%`, and `%%TEMPLATE_PATH%%`, except artifacts that intentionally contain no placeholder tokens.
+- **REQ-1011**: MUST validate placeholder tokens by allowing only `%%ARGS%%`, `%%COMMIT%%`, `%%CONTEXT_FILES%%`, `%%GUIDELINES_FILES%%`, `%%PROMPT%%`, and `%%TEMPLATE_PATH%%`, except artifacts that intentionally contain no placeholder tokens.
 - **REQ-1012**: MUST NOT contain typo and grammar errors, except fenced code blocks, inline-code spans, literal error strings, placeholders, and command snippets.
 - **REQ-1013**: MUST enforce canonical phrasing for shared operational instructions across prompts using built-in tools (`req-static-check`, `req-references`, `req-search`, `req-files-search`, `req-srs-lookup`, `req-trace`, `req-srs-lint`, `req-test`) and `%%COMMIT%%` injection, allowing workflow-name specialization only.
 - **REQ-1014**: MUST require prompt instructions that generate shell commands to emit only linear commands compatible with restrictive filtering systems.
@@ -1714,7 +1714,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-076**: MUST verify Debug submenu tool and prompt rows derive from `PI_USEREQ_CUSTOM_TOOL_NAMES`, `PI_USEREQ_EMBEDDED_TOOL_NAMES`, and `PROMPT_COMMAND_NAMES`.
 - **TST-085**: MUST verify the `Debug` submenu orders `Log on status` before `Status changes` and preserves the documented immediate-save plus focus-preserving re-render behavior.
 - **TST-080**: MUST verify each bundled prompt-backed `req-*` command description is loaded at runtime from the bundled prompt YAML front-matter `description` scalar.
-- **TST-309**: MUST verify prompt rendering replaces every `%%PIUSEREQVERSION%%` with the running installation `package.json` version, preserves the YAML front-matter block, and leaves no version token unresolved.
+- **TST-309**: MUST verify prompt rendering preserves the YAML front-matter block matching the running installation `package.json` version dynamically and leaves no `%%PIUSEREQVERSION%%` or other version token unresolved.
 - **TST-310**: MUST verify front-matter parsing extracts top-level scalars with surrounding quotes stripped and ignores nested mappings plus block scalars.
 - **TST-311**: MUST verify command-description resolution falls back from the front-matter `description` scalar to the first `# ` heading, then to `Run pi-usereq prompt <prompt>`.
 - **TST-081**: MUST verify worktree-backed prompt execution verifies worktree registration and branch presence, switches active-session cwd, `ctx.cwd`, and `process.cwd()` to `worktree-path` before agent start, and restores them to `base-path` before session-closure handling returns.
@@ -1749,7 +1749,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-071**: MUST verify matched successful cleanup transitions workflow state through `merging` to `done` and transitions to `error` on merge or deletion failure.
 - **TST-065**: MUST verify default startup-tool enablement matches the documented enabled and disabled tool matrix.
 - **TST-110**: MUST verify `Enable tools` toggles, enable-all, disable-all, and reset-defaults persist only in global configuration.
-- **TST-066**: MUST verify `req-<prompt>` commands keep working when extension custom-tool registrations are removed from the runtime inventory.
+- **TST-066**: MUST verify `req-<prompt>` commands keep working when non-required custom-tool registrations are removed, and reject fail-closed when any workflow-required tool in `pi-prompts-contract.json` is unregistered or disabled.
 - **TST-121**: MUST verify bundled prompt-backed `req-<prompt>` commands deliver the full rendered prompt content through the fallback `sendUserMessage` channel when the runtime does not expose `sendMessage`.
 - **TST-059**: MUST verify every agent-tool registration defines custom `renderResult` and that compact rendering shows essential invocation parameters while expanded rendering avoids fallback raw-content display.
 - **TST-086**: MUST verify bundled prompt-backed `req-<prompt>` commands abort before prompt dispatch when the persisted execution-session header cwd or `process.cwd()` differs from the expected execution path, and abort before merge when persisted execution-session header metadata or verified worktree artifacts diverge, while stale pre-switch context probes alone do not abort.
@@ -1964,7 +1964,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - `scripts/debug-extension.ts`, `scripts/pi-usereq-debug.sh`, and `scripts/lib/*.ts` provide the standalone extension debug harness, bash wrapper, recording adapters, offline replay, SDK parity probing, and usage-manual rendering.
 - `src/core/prompts-builder.ts` and `scripts/build-prompts.mjs` compose and verify `src/resources/prompts/*.md` from `scripts/prompts_src/*.md` and `scripts/prompts_partials/*.md` and generate/validate `src/resources/pi-prompts-contract.json` offline without Python.
 - `scripts/pi-cli-update-src-docs.sh` provides the pi CLI reference updater that synchronizes read-only `pi.dev-src/pi` sources and `docs/pi.dev/` documentation from the latest pi CLI release, applies the automatic version-sorted update gate without user confirmation, and stages the synchronized targets plus both version markers into exactly one commit on the current branch; the upstream Google OAuth client identity file `pi.dev-src/pi/packages/coding-agent/src/core/client-identity.ts` stays synchronized into the working tree as a git-ignored local reference and is never staged, so GitHub push protection never rejects repository pushes for that credential.
-- `scripts/build.sh` provides the reproducible release packaging process that validates the toolchain, removes every previous-build `dist/*.tgz` entry plus the emptied `dist/` directory, verifies that no stale `dist/*.tgz` entry survived that cleanup before preparing the dependency tree, runs the strict compilation gate, packs the npm distribution tarball into `dist/`, verifies plus summarizes the produced artifact, and removes every temporary or intermediate repository entry created by the run.
+- `scripts/build.sh` provides the reproducible release packaging process that validates the toolchain, removes every previous-build `dist/*.tgz` entry plus the emptied `dist/` directory, verifies that no stale `dist/*.tgz` entry survived that cleanup before preparing the dependency tree, runs the strict compilation gate, rebuilds bundled prompts and `src/resources/pi-prompts-contract.json` via `node scripts/build-prompts.mjs --build --contract`, packs the npm distribution tarball into `dist/`, verifies plus summarizes the produced artifact, and removes every temporary or intermediate repository entry created by the run.
 - `scripts/pre-release-check.sh` provides the official pre-release verification gate executing environment preflight, clean dependency install, strict type-check, the full test suite, and release packaging plus validation inside one `TMPDIR` temporary build directory from the repository root, then removes repository entries its stages created, including intermediate files, while keeping `node_modules`, every `dist/` entry, and every pre-existing entry; it performs no `dist/` operation, verifies no `dist/` content, and removes its temporary build directory on every exit path.
 
 ### 6.2 Libraries and Runtime Dependencies
@@ -2074,7 +2074,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 
 ### 8.1 Covered Behaviors
 - `tests/extension-registration.test.ts` covers extension registration, config-menu persistence, startup-tool enablement, static-check menu mutation flows, bundled prompt-command worktree orchestration, and specialized `req-references` direct commit orchestration.
-- `tests/prompt-rendering.test.ts` covers installation-owned bundled-resource accessibility, placeholder replacement in rendered prompts, YAML front-matter preservation with running-installation `%%PIUSEREQVERSION%%` substitution, and flow-gated `%%CONTEXT_FILES%%` injection.
+- `tests/prompt-rendering.test.ts` covers installation-owned bundled-resource accessibility, placeholder replacement in rendered prompts, YAML front-matter preservation carrying the running installation `package.json` version without `%%PIUSEREQVERSION%%` substitution, and flow-gated `%%CONTEXT_FILES%%` injection.
 - `tests/prompts-catalog.test.ts` covers first-party prompt composition drift (`scripts/build-prompts.mjs` / `src/core/prompts-builder.ts`), front-matter/tool/placeholder/size/partial-isolation invariants, and offline `src/resources/pi-prompts-contract.json` validation with zero Python dependency.
 - `tests/prompt-front-matter.test.ts` covers pure front-matter block parsing, top-level scalar extraction with quote stripping, nested-mapping and block-scalar exclusion, body-heading extraction, and the command-description fallback chain.
 - `tests/attended-results.test.ts` owns the exact standalone and project output contracts, including token counts and static-check results, using committed archives without executing a reference application.
@@ -2281,7 +2281,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-566 | `scripts/build.sh` :: `ensure_dependencies(...)` :: runs `npm ci` only when `node_modules` is absent. |
 | REQ-567 | `scripts/build.sh` :: `run_compile_gate(...)` :: executes `node_modules/.bin/tsc --noEmit` before packaging. |
 | REQ-568 | `scripts/build.sh` :: `clean_previous_build_artifacts(...)` :: deletes every root-level `dist/*.tgz` entry, including symbolic links, of every present version while preserving other `dist/` entries. |
-| REQ-569 | `scripts/build.sh` :: `pack_release_tarball(...)` :: invokes `npm pack --pack-destination dist`. |
+| REQ-569 | `scripts/build.sh` :: `rebuild_prompts_and_contract(...)` and `pack_release_tarball(...)` :: invoke `node scripts/build-prompts.mjs --build --contract` before `npm pack --pack-destination dist`. |
 | REQ-570 | `scripts/build.sh` :: `verify_built_artifact(...)` :: verifies the expected tarball exists non-empty and prints the artifact summary. |
 | REQ-571 | `scripts/build.sh` :: `run_build_stage(...)` :: stops at the first failing stage with a non-zero exit. |
 | REQ-572 | `scripts/pre-release-check.sh` :: `validate_release_artifacts(...)` :: verifies temporary-directory tarball existence, size, and required entries before cleanup. |
@@ -2509,7 +2509,6 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | REQ-941 | `src/core/req-wtd-command.ts` :: `allocateReqWtdBaseSessionFile` and `ensureReqWtdBaseSessionFile` :: allocation and materialization return `undefined`/`false` unless the session directory already exists. |
 | REQ-943 | `src/core/prompt-front-matter.ts` :: `parsePromptFrontMatter` and `parseFrontMatterScalarLine` :: extract the leading `---` block into top-level scalar keys with one surrounding quote pair stripped per value. |
 | REQ-944 | `src/core/prompt-front-matter.ts` :: `resolvePromptDescription`, `readPromptFrontMatterScalar`, and `readPromptBodyHeading` :: front-matter `description`, then first body `# ` heading, then `Run pi-usereq prompt <prompt>` fallback chain. |
-| REQ-945 | `src/core/prompts.ts` :: `buildPromptReplacements` :: merges `"%%PIUSEREQVERSION%%": getInstallationPackageMetadata().version` into the shared token map consumed by `renderPrompt` and `renderBundledCommitInstruction`. |
 | REQ-946 | `src/core/path-context.ts` :: `getInstallationPackageMetadata` and `readInstallationPackageMetadataFromDisk` :: resolve `<installation-path>/../package.json` of the running module image through `getInstallationPath()`; pi host markers are not read on this path. |
 | REQ-947 | `src/core/prompts.ts` :: `renderPrompt` :: applies token replacement to the complete `readBundledPrompt(...)` payload and never strips the leading front-matter block. |
 | REQ-948 | `src/index.ts` :: `handleExtensionStatusEvent` :: `agent_end` and `agent_settled` blocks gate terminal candidate recording plus `finalizePromptOrchestration(...)` on `statusController.state.activeRunBelongsToPrompt` reconciled by `updateExtensionStatus(...)` with process-scoped ownership recovery. |
@@ -2658,7 +2657,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 | TST-300 | `tests/static-check-activation.test.ts` :: explicit-file static-check activation assertions :: every configured checker entry of each targeted file language executes once per targeted file. |
 | TST-304 | `tests/extension-registration.test.ts` :: `no req-* or debug-* command writes the editor text` :: parameter-less `req-continue`, `req-print-result`, `req-audit`, and `debug-tokens` emit notification-channel output while the editor text stays empty. |
 | TST-080 | `tests/extension-registration.test.ts` :: `extension registers prompt and config commands while exposing tool capabilities only as tools` :: asserts the `req-analyze` description equals the bundled front-matter `description` scalar and differs from the `# ` heading. |
-| TST-309 | `tests/prompt-rendering.test.ts` :: `prompt rendering preserves the YAML front matter and substitutes the running installation version` :: asserts rendered front-matter retention carrying the `package.json` version and absence of `%%PIUSEREQVERSION%%` and the pi host version. |
+| TST-309 | `tests/prompt-rendering.test.ts` :: `prompt rendering preserves the YAML front matter matching the running installation version` :: asserts rendered front-matter retention carrying the running `package.json` version and absence of `%%PIUSEREQVERSION%%` and the pi host version. |
 | TST-315 | `tests/prompt-rendering.test.ts` :: prompt-rendering and commit-instruction assertions derive comparison literals from bundled prompts, instructions, and the installation manifest at test runtime with no bundled front-matter key-spelling, prompt-version, or instruction-literal coupling. |
 | TST-310 | `tests/prompt-front-matter.test.ts` :: `parsePromptFrontMatter extracts top-level scalars, strips surrounding quotes, and ignores nested mappings and block scalars` plus `parsePromptFrontMatter handles CRLF delimiters and reports absent blocks without mutation` :: top-level scalar extraction, quote stripping, nested-mapping and block-scalar exclusion, CRLF input, and absent-block cases. |
 | TST-311 | `tests/prompt-front-matter.test.ts` :: `readPromptBodyHeading ignores front-matter comment lines and returns the first body heading`, `resolvePromptDescription applies the front-matter, heading, and generated-label fallback chain`, and `bundled prompt description resolution prefers the front-matter description scalar over the body heading` :: description precedence, body-heading fallback, comment-line immunity, and generated-label fallback. |

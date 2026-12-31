@@ -21,7 +21,7 @@ function buildFrontMatterFixture(): string {
     "argument-hint: 'Describe the question'",
     "version: 0.13.0 # inline comment",
     "compatibility:",
-    "  cli-usereq: \"%%PIUSEREQVERSION%%\"",
+    "  pi-usereq: \"0.113.0\"",
     "usage: >",
     "  Folded usage line.",
     "duplicate: first",

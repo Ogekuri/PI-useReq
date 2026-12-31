@@ -63,7 +63,6 @@ export const ALLOWED_PLACEHOLDERS: ReadonlySet<string> = new Set([
   "%%COMMIT%%",
   "%%CONTEXT_FILES%%",
   "%%GUIDELINES_FILES%%",
-  "%%PIUSEREQVERSION%%",
   "%%PROMPT%%",
   "%%TEMPLATE_PATH%%",
 ]);
