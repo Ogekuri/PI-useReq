@@ -78,6 +78,7 @@ in sync with the repository. All capabilities are exposed as slash commands and 
 - **Notifications** - desktop notify command, sound effects (levels `none`/`low`/`mid`/`high`, default `alt+s` toggle) and Pushover push messages on prompt completion, interruption, or failure.
 - **Runtime status bar** - the extension renders its identity, workflow state, current branch, context usage, active tool and static-check counts, elapsed time, and sound level in the pi status line.
 - **Context-occupancy guardrails** - the `Context Files` settings row and every command invocation summary show the measured `[<percent>% context]` occupancy of the enabled context files against the selected model's max input context (or the documented 1,000,000-token fallback); prompt dispatch is aborted before worktree creation when the enabled context files exceed that limit.
+- **First-party bundled prompt catalog** - prompts, git instructions, templates, and `src/resources/pi-prompts-contract.json` are maintained directly in this repository; authoring blueprints (`scripts/prompts_src/`) and reusable partials (`scripts/prompts_partials/`) compose deterministically via `scripts/build-prompts.mjs` and verify offline via `scripts/verify-prompts-contract.mjs`.
 - **Debug surface** - config-gated `debug-*` slash commands and a standalone debug harness (`scripts/debug-extension.ts`, `scripts/pi-usereq-debug.sh`) for offline inspection and replay.
 
 
@@ -152,6 +153,46 @@ The prompt-backed commands `/req-analyze`, `/req-change`, `/req-check`, `/req-co
 
 > **Note on `pi` CLI >= 1.11.0 `@` file autocomplete** — on `pi` CLI 1.11.0 or newer, selecting an entry from `@` file autocomplete strips the leading `@` prefix in the editor. Because the 10 covered `/req-*` commands above (`analyze`, `change`, `check`, `cover`, `fix`, `implement`, `new`, `readme`, `refactor`, `write`) currently require a leading `@` to load a file's contents as the User Request, type or restore the leading `@` prefix manually when passing `@<path>`.
 
+### Bundled Prompt Catalog and Contract Verification
+
+All runtime prompt assets are first-party resources maintained directly inside this repository under `src/resources/`:
+
+- `src/resources/prompts/` — 15 composed workflow prompt files (`analyze.md` through `write.md`).
+- `src/resources/instructions/` — git instruction fragments (`git_commit.md`, `git_read-only.md`).
+- `src/resources/templates/` — canonical authoring and documentation templates (`Agentic_Text_Authoring_Guidance.md`, `Document_Source_Code_in_Doxygen_Style.md`, `HDT_Test_Authoring_Guide.md`, `Requirements_Template.md`).
+- `src/resources/pi-prompts-contract.json` — deterministic v1 contract manifest recording supported capabilities, SHA-256 asset digests, and canonical workflow profiles.
+
+The bundled prompt files under `src/resources/prompts/` are composed deterministically from first-party authoring sources kept under `scripts/` (excluded from the published npm package):
+
+- `scripts/prompts_src/` — 15 workflow prompt blueprints.
+- `scripts/prompts_partials/` — 7 reusable shared partial blocks.
+
+Use the local prompt composer (`scripts/build-prompts.mjs`) to rebuild prompts, regenerate the contract manifest, or check for drift offline:
+
+```text
+node scripts/build-prompts.mjs [--build | --check] [--contract | --check-contract]
+```
+
+- `--build` *(default when no mode flag is given)* — compose all 15 blueprints and partials into `src/resources/prompts/*.md` while validating placeholders, formatting, size limits, and tool allowlists.
+- `--check` — verify zero drift between `scripts/prompts_src/` + `scripts/prompts_partials/` and `src/resources/prompts/*.md` without writing files (cannot be combined with `--build`).
+- `--contract` — deterministically regenerate `src/resources/pi-prompts-contract.json` from `src/resources/`.
+- `--check-contract` — verify `src/resources/pi-prompts-contract.json` offline against disk assets and canonical workflow profiles (cannot be combined with `--contract`).
+
+```bash
+# Compose bundled prompts and regenerate the contract manifest
+node scripts/build-prompts.mjs --build --contract
+
+# Verify zero prompt drift and contract parity offline
+node scripts/build-prompts.mjs --check --check-contract
+```
+
+For standalone offline verification of `src/resources/pi-prompts-contract.json` (schema version, `minPiUseReq` SemVer compatibility, supported capabilities, regular non-symlink asset inventory and SHA-256 digests, canonical workflow profiles, tool/placeholder allowlists, and in-memory dry-rendering with zero network calls or mutations), run:
+
+```bash
+node scripts/verify-prompts-contract.mjs --source src/resources
+# Optional flags: [--manifest <FILE>] [--target-version <X.Y.Z>] [--json]
+```
+
 
 ## Default Workflow
 
@@ -173,9 +214,13 @@ Click to zoom flowchart image.
 │       ├── WORKFLOW.md          # runtime/execution units and call traces
 │       ├── REFERENCES.md        # symbol index generated from the source
 │       └── FLOWCHART.md         # workflow flowchart (generated on demand)
-├── src/                         # source code
+├── src/                         # source code and first-party bundled resources (`src/resources/`)
 ├── tests/                       # unit tests suite
-├── scripts/                     # release/build gate, debug harness, launcher, prompt updater
+├── scripts/                     # release/build gate, debug harness, launcher, prompt composer/verifier
+│   ├── prompts_src/             # first-party prompt authoring blueprints (15 workflows)
+│   ├── prompts_partials/        # reusable prompt partials (7 shared blocks)
+│   ├── build-prompts.mjs        # deterministic prompt composer and contract generator/checker
+│   └── verify-prompts-contract.mjs # offline verifier for `src/resources/pi-prompts-contract.json`
 ├── images/                      # project assets (flowchart, logo)
 └── ~/.config/pi-usereq/         # cross-project global configuration (outside the repo)
     └── config.json              # global overrides (context-files, tools, git, debug, notifications)
