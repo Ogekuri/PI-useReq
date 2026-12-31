@@ -200,11 +200,10 @@ test(
       [
         "CHANGELOG.md",
         "src",
-        "!src/resources/pi-prompts-version.txt",
         "scripts/pi-usereq.js",
         "scripts/pi-usereq.sh",
       ],
-      "npm files allowlist must ship the boot changelog and exclude maintainer-only scripts and the updater version record",
+      "npm files allowlist must ship the boot changelog and exclude maintainer-only scripts",
     );
   },
 );

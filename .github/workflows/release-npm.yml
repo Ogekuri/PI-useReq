@@ -96,10 +96,6 @@ jobs:
                 process.exit(1);
               }
             }
-            if (fs.existsSync(path.join(pkgRoot, "src/resources/pi-prompts-version.txt"))) {
-              console.error("Tarball must exclude package/src/resources/pi-prompts-version.txt");
-              process.exit(1);
-            }
             const sha256Buf = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
             const walk = (dir, rel = "") => {
               for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {

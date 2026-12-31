@@ -155,7 +155,7 @@ function readOptionalMarker(projectBase: string, relativePath: string): string {
 
 /**
  * @brief Extracts the first non-empty line of one bundled instruction as its distinctive marker.
- * @details Derives the comparison literal from the bundled resource itself so upstream instruction rewording never invalidates selection assertions per TST-315. Runtime is O(n) in instruction length. No external state is mutated.
+ * @details Derives the comparison literal from the bundled resource itself so instruction rewording never invalidates selection assertions per TST-315. Runtime is O(n) in instruction length. No external state is mutated.
  * @param[in] instructionText {string} Raw bundled instruction content.
  * @return {string} Trimmed first non-empty line, or the empty string when the instruction is blank.
  */
@@ -165,7 +165,7 @@ function firstNonEmptyLine(instructionText: string): string {
 
 /**
  * @brief Extracts the first non-empty line of one text payload carrying the requested literal.
- * @details Derives the expected substitution line from the bundled resource itself so the `%%PROMPT%%` expansion assertion stays independent from upstream instruction wording per TST-315. Runtime is O(n) in text length. No external state is mutated.
+ * @details Derives the expected substitution line from the bundled resource itself so the `%%PROMPT%%` expansion assertion stays independent from brittle instruction prose per TST-315. Runtime is O(n) in text length. No external state is mutated.
  * @param[in] text {string} Raw payload scanned line by line.
  * @param[in] needle {string} Literal the selected line must contain.
  * @return {string} Trimmed first matching non-empty line, or the empty string when no line matches.
@@ -180,7 +180,6 @@ test("prompt rendering preserves the YAML front matter and substitutes the runni
   const packageJson = JSON.parse(fs.readFileSync(path.join(projectBase, "package.json"), "utf8")) as { version?: unknown };
   assert.equal(typeof packageJson.version, "string");
   const packageVersion = packageJson.version as string;
-  const promptsMarkerVersion = readOptionalMarker(projectBase, "src/resources/pi-prompts-version.txt");
   const piHostVersion = readOptionalMarker(projectBase, "docs/pi.dev/pi-cli-version.txt");
   const config = getDefaultConfig(projectBase);
   config["context-files-requirements"] = false;
@@ -200,9 +199,6 @@ test("prompt rendering preserves the YAML front matter and substitutes the runni
     assert.notEqual(renderedHeader, "", `rendered ${promptName} lost its YAML front-matter block`);
     assert.ok(renderedHeader.includes(packageVersion), `rendered ${promptName} does not carry the running installation version`);
     assert.doesNotMatch(rendered, /%%PIUSEREQVERSION%%/);
-    if (promptsMarkerVersion !== "" && promptsMarkerVersion !== packageVersion) {
-      assert.equal(renderedHeader.includes(promptsMarkerVersion), false);
-    }
     if (piHostVersion !== "" && piHostVersion !== packageVersion) {
       assert.equal(renderedHeader.includes(piHostVersion), false);
     }

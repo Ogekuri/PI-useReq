@@ -306,10 +306,6 @@ verify_built_artifact() {
         console.error(`Tarball package.json version (${packedPkg.version}) != repository version (${expectedVersion})`);
         process.exit(1);
       }
-      if (fs.existsSync(path.join(pkgRoot, "src/resources/pi-prompts-version.txt"))) {
-        console.error("Tarball must exclude src/resources/pi-prompts-version.txt");
-        process.exit(1);
-      }
       const sha256 = (filePath) => crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
       const walk = (dir, rel = "") => {
         for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {

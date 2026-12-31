@@ -21,6 +21,13 @@
     - `runVerifyPromptsContractCli(...)` [`src/core/prompts-contract-verifier.ts`]
   - Parent Process: none
   - Threads: no explicit threads detected
+- ID: `PROC:build-prompts`
+  - Type: Process
+  - Role: Standalone deterministic bundled-prompt composer, drift verifier, and v1 contract manifest generator CLI (`scripts/build-prompts.mjs` external launcher dispatching into `src/core/prompts-builder.ts`).
+  - Entrypoints:
+    - `runBuildPromptsCli(...)` [`src/core/prompts-builder.ts`]
+  - Parent Process: none
+  - Threads: no explicit threads detected
 
 ## Execution Units
 ### `PROC:main`
@@ -1631,7 +1638,31 @@
 - External Boundaries:
   - External launcher `scripts/verify-prompts-contract.mjs` (outside `src/`), Node `fs`/`crypto` read-only filesystem probes, and `process.stdout`/`process.stderr`.
 
+### `PROC:build-prompts`
+- Entrypoints:
+  - `runBuildPromptsCli(...)`: standalone deterministic prompt composer and contract generator CLI entry invoked by external launcher `scripts/build-prompts.mjs` [`src/core/prompts-builder.ts`]
+- Lifecycle/trigger:
+  - Start trigger: Node executes `scripts/build-prompts.mjs` (external launcher boundary) which registers `tsx/esm/api` and invokes `runBuildPromptsCli(...)`.
+  - Stop trigger: returns numeric exit code (`0` on success, `1` on flag conflict, composition drift, or contract validation error).
+  - Looping model: single-pass flag parse followed by requested build/check/contract stages across all 15 blueprints and published asset directories.
+  - Threads: no explicit threads detected.
+- Internal Call-Trace Tree:
+  - `runBuildPromptsCli(...)`: parse `--build`, `--check`, `--contract`, and `--check-contract` flags, execute requested stages, emit status or diagnostics, and return exit code [`src/core/prompts-builder.ts`]
+    - `buildAllPrompts(...)`: validate registry and canonical 15-prompt inventory, render blueprints against partials, and write UTF-8 LF prompts under `src/resources/prompts/` [`src/core/prompts-builder.ts`]
+      - `validateProfileRegistry(...)`: verify internal consistency of the 15 declarative workflow profiles [`src/core/prompts-builder.ts`]
+      - `collectBlueprints(...)`: list blueprint `.md` files in deterministic lexicographic order [`src/core/prompts-builder.ts`]
+      - `renderBlueprint(...)`: expand `{{INCLUDE: ...}}` directives from `scripts/prompts_partials/` and validate rendered output [`src/core/prompts-builder.ts`]
+        - `validateRenderedPrompt(...)`: enforce LF endings, 40,000-char budget, placeholder/tool whitelists, and declarative profile constraints [`src/core/prompts-builder.ts`]
+    - `checkAllPrompts(...)`: compare rendered blueprints against disk prompts byte-for-byte without writing [`src/core/prompts-builder.ts`]
+    - `writeContractManifest(...)`: generate and write formatted v1 `src/resources/pi-prompts-contract.json` [`src/core/prompts-builder.ts`]
+      - `buildContractManifest(...)`: derive uniform front-matter version, hash published assets without symlinks, and serialize all 15 workflow profiles [`src/core/prompts-builder.ts`]
+        - `buildProfilePlaceholders(...)`: emit canonical `ARGS`, `COMMIT`, and terminal `CONTEXT_FILES` cardinality rules [`src/core/prompts-builder.ts`]
+    - `validateContract(...)`: validate v1 contract manifest offline by delegating to `verifyPromptsContract(...)` and verifying exact profile parity [`src/core/prompts-builder.ts`]
+      - `verifyPromptsContract(...)`: offline schema, semver, capability, non-symlink inventory, allowlist, and dry-render verification [`src/core/prompts-contract-verifier.ts`]
+- External Boundaries:
+  - External launcher `scripts/build-prompts.mjs` (outside `src/`), authoring inputs under `scripts/prompts_src/` and `scripts/prompts_partials/`, bundled assets under `src/resources/`, Node `fs`/`crypto`, and `process.stdout`/`process.stderr`.
+
 ## Communication Edges
-- Internal process communication edges: none. `PROC:main`, `PROC:pi-host`, and `PROC:verify-prompts-contract` are distinct runtime entry modes; `PROC:pi-host` executes inside the external pi CLI host process and never exchanges data with `PROC:main` or `PROC:verify-prompts-contract`.
+- Internal process communication edges: none. `PROC:main`, `PROC:pi-host`, `PROC:verify-prompts-contract`, and `PROC:build-prompts` are distinct runtime entry modes; `PROC:pi-host` executes inside the external pi CLI host process and never exchanges data with `PROC:main`, `PROC:verify-prompts-contract`, or `PROC:build-prompts`.
 - Internal thread communication edges: none.
-- Relationship note: `PROC:main` and `PROC:pi-host` share `src/core/tool-runner.ts`, `src/core/config.ts`, `src/core/static-check.ts`, and their dependencies in separate processes; `PROC:verify-prompts-contract` reuses `src/core/prompts.ts`, `src/core/prompt-command-catalog.ts`, `src/core/pi-usereq-tools.ts`, and `src/core/path-context.ts` read-only. `PROC:pi-host` wires `src/core/verification-ledger.ts` directly through the registered `req-verification` tool and host tool-gate hooks (`req-references`, `req-static-check`, `req-trace`, `req-srs-lint`, `req-test`).
+- Relationship note: `PROC:main` and `PROC:pi-host` share `src/core/tool-runner.ts`, `src/core/config.ts`, `src/core/static-check.ts`, and their dependencies in separate processes; `PROC:verify-prompts-contract` reuses `src/core/prompts.ts`, `src/core/prompt-command-catalog.ts`, `src/core/pi-usereq-tools.ts`, and `src/core/path-context.ts` read-only; `PROC:build-prompts` reuses `src/core/prompts-contract-verifier.ts` read-only for offline contract verification. `PROC:pi-host` wires `src/core/verification-ledger.ts` directly through the registered `req-verification` tool and host tool-gate hooks (`req-references`, `req-static-check`, `req-trace`, `req-srs-lint`, `req-test`).

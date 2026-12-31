@@ -36,6 +36,7 @@
     │   ├── prompt-command-runtime.ts
     │   ├── prompt-command-state.ts
     │   ├── prompt-front-matter.ts
+    │   ├── prompts-builder.ts
     │   ├── prompts-contract-verifier.ts
     │   ├── prompts.ts
     │   ├── req-audit-command.ts
@@ -7121,6 +7122,225 @@ import type {
 
 ---
 
+# prompts-builder.ts | TypeScript | 1617L | 25 symbols | 5 imports | 32 comments
+> Path: `src/core/prompts-builder.ts`
+- @brief Deterministic prompt composer, drift verifier, and v1 contract manifest generator.
+- @details Composes self-contained bundled prompts under `src/resources/prompts/*.md` from blueprints under `scripts/prompts_src/*.md` and reusable partials under `scripts/prompts_partials/*.md`, validates formatting, placeholder, and tool-whitelist invariants, generates deterministic `src/resources/pi-prompts-contract.json` manifests, and verifies contract compliance offline by reusing `src/core/prompts-contract-verifier.ts`. Runtime is O(N * M) over N blueprints and M partial directives. Side effects are limited to filesystem reads and optional writes under `--build` / `--contract` modes.
+- @satisfies DES-076, DES-077, DES-078, DES-079, REQ-1011, REQ-1112, REQ-1113, REQ-1115, REQ-1121, REQ-1122, REQ-1123, REQ-1124, REQ-1125
+
+## Imports
+```
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+```
+
+## Definitions
+
+### iface `export interface WorkflowProfile` (L188-206)
+- @brief Declarative workflow specification for one bundled prompt.
+- @details Centralizes workflow metadata, declared tools, placeholder cardinality, write scope, JSON schema fields, and follow-up commands so composition, drift checks, and manifest generation share one source of truth. Compile-time interface only.
+- @satisfies DES-077, DES-079, REQ-1115, REQ-1124
+
+### iface `export interface PromptsBuilderPaths` (L213-219)
+- @brief Options controlling filesystem paths for prompt composition and contract generation.
+- @details Defaults to repository-relative paths under `scripts/prompts_src`, `scripts/prompts_partials`, and `src/resources`. Compile-time interface only.
+- @satisfies DES-076, DES-077, DES-079, REQ-1121
+
+### fn `function compareCodeUnits(left: string, right: string): number` (L758-760)
+- @brief Compares two strings strictly by UTF-16 code-unit order.
+- @param[in] left {string} Left string.
+- @param[in] right {string} Right string.
+- @return {number} Negative, zero, or positive ordering result.
+
+### fn `function resolveBuilderPaths(options: PromptsBuilderPaths = {}):` (L767-782)
+- @brief Resolves builder directory and file paths with defaults anchored to the repository root.
+- @param[in] options {PromptsBuilderPaths} Optional path overrides.
+- @return {{ blueprintsDir: string; partialsDir: string; resourcesDir: string; promptsDir: string; contractPath: string }} Complete resolved path set.
+
+### fn `export function buildProfilePlaceholders(profile: WorkflowProfile):` (L790-800)
+- @brief Builds the canonical placeholder-rule object for one workflow profile.
+- @param[in] profile {WorkflowProfile} Workflow profile entry.
+- @return {{ ARGS: ContractPlaceholderRule; COMMIT: ContractPlaceholderRule; CONTEXT_FILES: ContractPlaceholderRule }} Placeholder cardinality specification.
+- @satisfies REQ-1124
+
+### fn `export function validateProfileRegistry(profiles: ReadonlyMap<string, WorkflowProfile> = WORKFLOW_PROFILES,): void` (L810-834)
+- @brief Validates internal self-consistency of the declarative workflow profile registry.
+- @details Ensures every profile uses verified tools, deduplicated tool lists, valid kinds, and valid `allowedNext` slash commands. Runtime is O(W * T). Side effects: none.
+- @param[in] profiles {ReadonlyMap<string, WorkflowProfile>} Profile map keyed by `<name>.md`.
+- @return {void} No return value.
+- @throws {Error} Throws when any profile violates registry invariants.
+- @satisfies DES-077, REQ-1113, REQ-1115
+
+### fn `function splitDirectiveTokens(rawArgs: string): string[]` (L843-901)
+- @brief Splits a shell-style argument tail supporting single quotes, double quotes, and backslash escapes.
+- @details Mirrors `shlex.split` without invoking any shell process. Runtime is O(N) in input length. Side effects: none.
+- @param[in] rawArgs {string} Raw argument tail after the partial name.
+- @return {string[]} Parsed argument tokens.
+- @throws {Error} Throws on unterminated quotes or trailing escapes.
+
+### fn `function parseDirectiveArgs(rawArgs: string): Map<string, string>` (L909-933)
+- @brief Parses `KEY="VALUE"` tokens from an include directive and expands named presets.
+- @param[in] rawArgs {string} Raw argument tail after the partial name.
+- @return {Map<string, string>} Uppercase variable names mapped to substituted values.
+- @throws {Error} Throws on malformed tokens or unknown preset values.
+
+### fn `function isForbiddenConfigProhibitionLine(line: string): boolean` (L940-946)
+- @brief Checks whether a line is the canonical `REQ-1088`/`REQ-1089` configuration-protection prohibition clause.
+- @param[in] line {string} Single rendered prompt line.
+- @return {boolean} `true` when the line is the canonical prohibition clause.
+
+### fn `function validateProfileConstraints(profile: WorkflowProfile, content: string): void` (L956-1022)
+- @brief Validates declarative workflow-profile constraints against rendered Markdown content.
+- @param[in] profile {WorkflowProfile} Canonical workflow profile.
+- @param[in] content {string} Rendered Markdown prompt content.
+- @return {void} No return value.
+- @throws {Error} Throws when placeholder cardinality, terminal section, or tool declarations mismatch.
+- @satisfies DES-077, REQ-1011, REQ-1028, REQ-1029, REQ-1033, REQ-1115
+
+### fn `export function validateRenderedPrompt(promptName: string, content: string): void` (L1033-1096)
+- @brief Validates formatting, placeholder, placement, and tool invariants on rendered prompt Markdown.
+- @details Enforces LF line endings, 40,000-character budget, zero leftover `{{...}}` directives, zero TABs, placeholder allowlist and cardinality, unbackticked `%%COMMIT%%`/`%%GUIDELINES_FILES%%`, verified tool allowlist, and full `WORKFLOW_PROFILES` constraints for canonical filenames. Runtime is O(N) in content length. Side effects: none.
+- @param[in] promptName {string} Prompt filename used in diagnostics and profile lookup.
+- @param[in] content {string} Rendered UTF-8 Markdown content.
+- @return {void} No return value.
+- @throws {Error} Throws on any formatting, placeholder, budget, or tool-whitelist violation.
+- @satisfies DES-058, DES-078, REQ-1011, REQ-1026, REQ-1028, REQ-1029, REQ-1033, REQ-1112, REQ-1113, REQ-1115
+
+### fn `export function renderBlueprint(blueprintPath: string, partialsDir: string = path.join(DEFAULT_REPO_ROOT, "scripts", "prompts_partials"),): string` (L1107-1148)
+- @brief Renders one prompt blueprint into a self-contained validated Markdown string.
+- @details Expands `{{INCLUDE: <partial> ...}}` lines from `partialsDir`, substitutes directive parameters, normalizes the single trailing LF, and validates the rendered output. Runtime is O(L + P) over blueprint and included partial lengths. Side effects are limited to filesystem reads.
+- @param[in] blueprintPath {string} Absolute or relative path to the blueprint Markdown file.
+- @param[in] partialsDir {string} Directory containing reusable partial Markdown files.
+- @return {string} Deterministic rendered prompt Markdown text.
+- @throws {Error} Throws on missing partial, unresolved variable, or validation failure.
+- @satisfies DES-076, DES-077, REQ-1011, REQ-1112, REQ-1113
+
+### fn `export function collectBlueprints(blueprintsDir: string = path.join(DEFAULT_REPO_ROOT, "scripts", "prompts_src"),): string[]` (L1156-1168)
+- @brief Lists all `.md` prompt blueprint files in deterministic lexicographic order.
+- @param[in] blueprintsDir {string} Blueprint source directory.
+- @return {string[]} Sorted absolute file paths to blueprint `.md` files.
+- @satisfies DES-077
+
+### fn `function resolveExpectedPrompts(blueprintsDir: string, expectedPrompts?: ReadonlySet<string>,): ReadonlySet<string> | null` (L1176-1188)
+- @brief Resolves whether canonical 15-prompt inventory enforcement applies for the target blueprint directory.
+- @param[in] blueprintsDir {string} Blueprint directory under inspection.
+- @param[in] expectedPrompts {ReadonlySet<string> | undefined} Explicit override inventory.
+- @return {ReadonlySet<string> | null} Inventory set when enforced, or `null` for isolated custom fixtures.
+
+### fn `export function buildAllPrompts(options: PromptsBuilderPaths & { expectedPrompts?: ReadonlySet<string> } = {},` (L1198-1199)
+- @brief Renders and writes every bundled prompt file deterministically to disk.
+- @details Validates the profile registry, enforces canonical inventory parity when applicable, renders every blueprint against `partialsDir`, and writes UTF-8 LF files into `promptsDir`. Runtime is O(N * M). Side effects: creates `promptsDir` if absent and writes `.md` files.
+- @param[in] options {PromptsBuilderPaths & { expectedPrompts?: ReadonlySet<string> }} Optional path and inventory overrides.
+- @return {string[]} Absolute paths of written prompt files.
+- @throws {Error} Throws when no blueprints exist, inventory mismatches, or validation fails.
+- @satisfies DES-077, REQ-1121
+
+### fn `export function checkAllPrompts(options: PromptsBuilderPaths & { expectedPrompts?: ReadonlySet<string> } = {},` (L1238-1239)
+- @brief Verifies every generated prompt matches its blueprint and partials byte-for-byte.
+- @details Detects missing blueprints, unexpected blueprints, orphan prompts without blueprints, missing generated prompts, CRLF drift, and content drift without modifying any file. Runtime is O(N * M). Side effects are limited to filesystem reads.
+- @param[in] options {PromptsBuilderPaths & { expectedPrompts?: ReadonlySet<string> }} Optional path and inventory overrides.
+- @return {string[]} List of drift diagnostic messages (empty when clean).
+- @satisfies DES-077, REQ-1121
+
+### fn `function extractUniformPromptVersion(promptsDir: string): string` (L1301-1319)
+- @brief Extracts and verifies the single uniform SemVer declared in all bundled prompt front-matter blocks.
+- @param[in] promptsDir {string} Directory containing bundled `*.md` prompt files.
+- @return {string} Uniform stable `X.Y.Z` SemVer string.
+- @throws {Error} Throws when no prompt files exist, a version header is missing, or versions diverge.
+- @satisfies DES-079, REQ-1122
+
+### fn `function sha256FileHex(filePath: string): string` (L1327-1329)
+- @brief Computes lowercase 64-character hex SHA-256 digest of a file's raw bytes.
+- @param[in] filePath {string} Regular file path.
+- @return {string} Lowercase SHA-256 hex digest.
+- @satisfies REQ-1123
+
+### fn `function collectPublishedAssets(resourcesDir: string): ContractFileEntry[]` (L1338-1389)
+- @brief Scans published `instructions/`, `prompts/`, and `templates/` directories under `resourcesDir` without following symlinks.
+- @param[in] resourcesDir {string} Directory containing `instructions/`, `prompts/`, and `templates/`.
+- @return {ContractFileEntry[]} Lexicographically sorted asset entries with POSIX relative paths and SHA-256 digests.
+- @throws {Error} Throws on missing asset directories, symlinks, non-regular entries, or path escapes.
+- @satisfies DES-079, REQ-1123, REQ-1125
+
+### fn `const visit = (currentDir: string): void =>` (L1357-1383)
+
+### fn `export function buildContractManifest(resourcesDir: string = path.join(DEFAULT_REPO_ROOT, "src", "resources"), minPiUseReq: string = CONTRACT_MIN_PI_USEREQ, capabilities: readonly SupportedContractCapability[] = SUPPORTED_CONTRACT_CAPABILITIES,): PromptsContractV1` (L1401-1435)
+- @brief Builds the deterministic v1 `pi-prompts-contract.json` manifest object.
+- @details Derives `promptVersion` from bundled prompt front matter, hashes all published `prompts/`, `instructions/`, and `templates/` regular files, and serializes all 15 centralized `WORKFLOW_PROFILES` in deterministic lexicographic order. Runtime is O(B) in total asset byte size. Side effects are limited to filesystem reads.
+- @param[in] resourcesDir {string} Directory containing `prompts/`, `instructions/`, and `templates/`.
+- @param[in] minPiUseReq {string} Minimum compatible `pi-usereq` SemVer (`X.Y.Z`).
+- @param[in] capabilities {readonly SupportedContractCapability[]} Declared capability tokens.
+- @return {PromptsContractV1} Complete deterministic v1 contract manifest object.
+- @throws {Error} Throws when registry, SemVer, or asset invariants fail.
+- @satisfies DES-079, REQ-1121, REQ-1122, REQ-1123, REQ-1124
+
+### fn `export function writeContractManifest(manifestPath: string = path.join(DEFAULT_REPO_ROOT, "src", "resources", "pi-prompts-contract.json"), resourcesDir: string = path.join(DEFAULT_REPO_ROOT, "src", "resources"), minPiUseReq: string = CONTRACT_MIN_PI_USEREQ, capabilities: readonly SupportedContractCapability[] = SUPPORTED_CONTRACT_CAPABILITIES,): string` (L1447-1457)
+- @brief Writes the deterministic formatted `pi-prompts-contract.json` manifest to disk.
+- @details Serializes `buildContractManifest(...)` with 2-space indentation and a single trailing LF. Runtime is O(B) in asset byte size. Side effects: writes `manifestPath`.
+- @param[in] manifestPath {string} Target output path for `pi-prompts-contract.json`.
+- @param[in] resourcesDir {string} Directory containing published `prompts/`, `instructions/`, and `templates/`.
+- @param[in] minPiUseReq {string} Minimum compatible `pi-usereq` SemVer.
+- @param[in] capabilities {readonly SupportedContractCapability[]} Declared capability tokens.
+- @return {string} Written manifest file path.
+- @satisfies DES-079, REQ-1121, REQ-1122
+
+### fn `function stringArraysEqual(actual: readonly string[], expected: readonly string[]): boolean` (L1465-1467)
+- @brief Checks array equality for ordered string lists.
+- @param[in] actual {readonly string[]} Observed string array.
+- @param[in] expected {readonly string[]} Expected string array.
+- @return {boolean} `true` when lengths and every element match in order.
+
+### fn `export function validateContract(manifestPath: string = path.join(DEFAULT_REPO_ROOT, "src", "resources", "pi-prompts-contract.json"), resourcesDir: string = path.join(DEFAULT_REPO_ROOT, "src", "resources"),): string[]` (L1477-1529)
+- @brief Validates a `pi-prompts-contract.json` manifest offline against disk assets and canonical workflow profiles.
+- @details Delegates core schema, SemVer, capability, symlink, traversal, regular-file SHA-256, tool allowlist, and dry-render validation to `verifyPromptsContract` from `src/core/prompts-contract-verifier.ts`, then additionally verifies exact profile parity (`kind`, `input`, `requiredDocs`, `tools`, `placeholders`, `writes`, `resultFields`, `allowedNext`) and lexicographic workflow ordering without performing static version alignment checks, network calls, or disk writes. Runtime is O(B) in asset byte size. Side effects are limited to read-only filesystem inspection.
+- @param[in] manifestPath {string} Path to `pi-prompts-contract.json`.
+- @param[in] resourcesDir {string} Path to directory containing `prompts/`, `instructions/`, and `templates/`.
+- @return {string[]} List of validation diagnostic strings (empty when valid).
+- @satisfies DES-053, DES-079, REQ-1121, REQ-1122, REQ-1123, REQ-1124, REQ-1125
+
+### fn `export function runBuildPromptsCli(argv: readonly string[], options: PromptsBuilderPaths = {},` (L1539-1541)
+- @brief Executes the `scripts/build-prompts.mjs` CLI supporting `--build`, `--check`, `--contract`, and `--check-contract`.
+- @details Parses flags, rejects mutually exclusive flag combinations (`--build` + `--check`, `--contract` + `--check-contract`), runs the requested build/check/contract operations, and prints status lines to `stdout` or diagnostics to `stderr`. Runtime is O(N * M + B). Side effects: writes to stdout/stderr and, under `--build` / `--contract`, updates target files.
+- @param[in] argv {readonly string[]} CLI arguments excluding `node` and script path.
+- @param[in] options {PromptsBuilderPaths} Optional path overrides for testing.
+- @return {number} Exit code `0` on success, `1` on drift, flag error, or validation failure.
+- @satisfies DES-077, DES-079, REQ-1121
+
+## Symbol Index
+|Symbol|Kind|Vis|Lines|Sig|
+|---|---|---|---|---|
+|`WorkflowProfile`|iface||188-206|export interface WorkflowProfile|
+|`PromptsBuilderPaths`|iface||213-219|export interface PromptsBuilderPaths|
+|`compareCodeUnits`|fn||758-760|function compareCodeUnits(left: string, right: string): n...|
+|`resolveBuilderPaths`|fn||767-782|function resolveBuilderPaths(options: PromptsBuilderPaths...|
+|`buildProfilePlaceholders`|fn||790-800|export function buildProfilePlaceholders(profile: Workflo...|
+|`validateProfileRegistry`|fn||810-834|export function validateProfileRegistry(profiles: Readonl...|
+|`splitDirectiveTokens`|fn||843-901|function splitDirectiveTokens(rawArgs: string): string[]|
+|`parseDirectiveArgs`|fn||909-933|function parseDirectiveArgs(rawArgs: string): Map<string,...|
+|`isForbiddenConfigProhibitionLine`|fn||940-946|function isForbiddenConfigProhibitionLine(line: string): ...|
+|`validateProfileConstraints`|fn||956-1022|function validateProfileConstraints(profile: WorkflowProf...|
+|`validateRenderedPrompt`|fn||1033-1096|export function validateRenderedPrompt(promptName: string...|
+|`renderBlueprint`|fn||1107-1148|export function renderBlueprint(blueprintPath: string, pa...|
+|`collectBlueprints`|fn||1156-1168|export function collectBlueprints(blueprintsDir: string =...|
+|`resolveExpectedPrompts`|fn||1176-1188|function resolveExpectedPrompts(blueprintsDir: string, ex...|
+|`buildAllPrompts`|fn||1198-1199|export function buildAllPrompts(options: PromptsBuilderPa...|
+|`checkAllPrompts`|fn||1238-1239|export function checkAllPrompts(options: PromptsBuilderPa...|
+|`extractUniformPromptVersion`|fn||1301-1319|function extractUniformPromptVersion(promptsDir: string):...|
+|`sha256FileHex`|fn||1327-1329|function sha256FileHex(filePath: string): string|
+|`collectPublishedAssets`|fn||1338-1389|function collectPublishedAssets(resourcesDir: string): Co...|
+|`visit`|fn||1357-1383|const visit = (currentDir: string): void =>|
+|`buildContractManifest`|fn||1401-1435|export function buildContractManifest(resourcesDir: strin...|
+|`writeContractManifest`|fn||1447-1457|export function writeContractManifest(manifestPath: strin...|
+|`stringArraysEqual`|fn||1465-1467|function stringArraysEqual(actual: readonly string[], exp...|
+|`validateContract`|fn||1477-1529|export function validateContract(manifestPath: string = p...|
+|`runBuildPromptsCli`|fn||1539-1541|export function runBuildPromptsCli(argv: readonly string[...|
+
+
+---
+
 # prompts-contract-verifier.ts | TypeScript | 1604L | 26 symbols | 7 imports | 28 comments
 > Path: `src/core/prompts-contract-verifier.ts`
 - @brief Implements offline verification of `pi-prompts-contract.json` candidate bundles.
@@ -7464,7 +7684,7 @@ import type { PiUsereqWorkflowState } from "./extension-status.js";
 
 ### fn `function buildPromptReplacements(promptName: string, args: string, projectBase: string, contextPath: string, config: UseReqConfig,): Record<string, string>` (L463-476)
 - @brief Builds prompt-specific runtime placeholder replacements.
-- @details Merges shared path substitutions with prompt-scoped runtime values for `%%ARGS%%`, `%%PROMPT%%`, and `%%PIUSEREQVERSION%%`; the version value is the cached `version` of the running installation `package.json` resolved through `getInstallationPackageMetadata()` and is never read from the PI-Prompts version marker, the pi host version marker, or another installation. Time complexity is O(g log g + s) due to delegated path replacement building, where g is guideline count and s is source-directory count. Side effects are limited to filesystem reads delegated to shared path-context helpers plus the first-call cached manifest read.
+- @details Merges shared path substitutions with prompt-scoped runtime values for `%%ARGS%%`, `%%PROMPT%%`, and `%%PIUSEREQVERSION%%`; the version value is the cached `version` of the running installation `package.json` resolved through `getInstallationPackageMetadata()` and is never read from the pi host version marker or another installation. Time complexity is O(g log g + s) due to delegated path replacement building, where g is guideline count and s is source-directory count. Side effects are limited to filesystem reads delegated to shared path-context helpers plus the first-call cached manifest read.
 - @param[in] promptName {string} Bundled prompt identifier without the `req-` prefix.
 - @param[in] args {string} Raw user-supplied prompt arguments.
 - @param[in] projectBase {string} Absolute project root used for placeholder resolution.
@@ -12368,8 +12588,13 @@ registration and status updates.
 | **DES-049** | `src/core/req-audit-command.ts (file)`, `src/index.ts:registerReqAuditCommand (L4575)` |
 | **DES-051** | `src/core/srs-tools.ts (file)` |
 | **DES-052** | `src/core/req-renumber-command.ts (file)`, `src/index.ts:registerReqRenumberCommand (L4512)` |
-| **DES-053** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:PromptsContractVerificationResult (L134)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1224)`, `src/core/prompts-contract-verifier.ts:runVerifyPromptsContractCli (L1541)` |
+| **DES-053** | `src/core/prompts-builder.ts:validateContract (L1477)`, `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:PromptsContractVerificationResult (L134)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1224)`, `src/core/prompts-contract-verifier.ts:runVerifyPromptsContractCli (L1541)` |
 | **DES-054** | `src/core/verification-ledger.ts (file)`, `src/core/verification-ledger.ts:VerificationStatusSummary (L136)` |
+| **DES-058** | `src/core/prompts-builder.ts:validateRenderedPrompt (L1033)` |
+| **DES-076** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:PromptsBuilderPaths (L213)`, `src/core/prompts-builder.ts:renderBlueprint (L1107)` |
+| **DES-077** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:WorkflowProfile (L188)`, `src/core/prompts-builder.ts:PromptsBuilderPaths (L213)`, `src/core/prompts-builder.ts:validateProfileRegistry (L810)`, `src/core/prompts-builder.ts:validateProfileConstraints (L956)`, `src/core/prompts-builder.ts:renderBlueprint (L1107)`, `src/core/prompts-builder.ts:collectBlueprints (L1156)`, `src/core/prompts-builder.ts:buildAllPrompts (L1198)`, `src/core/prompts-builder.ts:checkAllPrompts (L1238)`, `src/core/prompts-builder.ts:runBuildPromptsCli (L1539)` |
+| **DES-078** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:validateRenderedPrompt (L1033)` |
+| **DES-079** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:WorkflowProfile (L188)`, `src/core/prompts-builder.ts:PromptsBuilderPaths (L213)`, `src/core/prompts-builder.ts:extractUniformPromptVersion (L1301)`, `src/core/prompts-builder.ts:collectPublishedAssets (L1338)`, `src/core/prompts-builder.ts:buildContractManifest (L1401)`, `src/core/prompts-builder.ts:writeContractManifest (L1447)`, `src/core/prompts-builder.ts:validateContract (L1477)`, `src/core/prompts-builder.ts:runBuildPromptsCli (L1539)` |
 | **PRJ-002** | `src/core/package-manager.ts (file)`, `src/core/package-manager.ts:PackageManagerHelpSection (L1393)` |
 | **PRJ-009** | `src/cli.ts:main (L259)` |
 | **PRJ-010** | `src/core/config-cli.ts (file)`, `src/core/package-manager.ts (file)`, `src/core/package-manager.ts:PackageManagerHelpSection (L1393)` |
@@ -12430,8 +12655,13 @@ registration and status updates.
 | **REQ-099** | `src/index.ts:resolveActiveVerificationSessionContext (L5043)` |
 | **REQ-100** | `src/index.ts:resolveActiveVerificationSessionContext (L5043)` |
 | **REQ-101** | `src/index.ts:resolveActiveVerificationSessionContext (L5043)` |
+| **REQ-1011** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:validateProfileConstraints (L956)`, `src/core/prompts-builder.ts:validateRenderedPrompt (L1033)`, `src/core/prompts-builder.ts:renderBlueprint (L1107)` |
 | **REQ-102** | `src/index.ts:resolveActiveVerificationSessionContext (L5043)` |
+| **REQ-1026** | `src/core/prompts-builder.ts:validateRenderedPrompt (L1033)` |
+| **REQ-1028** | `src/core/prompts-builder.ts:validateProfileConstraints (L956)`, `src/core/prompts-builder.ts:validateRenderedPrompt (L1033)` |
+| **REQ-1029** | `src/core/prompts-builder.ts:validateProfileConstraints (L956)`, `src/core/prompts-builder.ts:validateRenderedPrompt (L1033)` |
 | **REQ-103** | `src/core/config.ts:buildPromptReplacementPaths (L931)` |
+| **REQ-1033** | `src/core/prompts-builder.ts:validateProfileConstraints (L956)`, `src/core/prompts-builder.ts:validateRenderedPrompt (L1033)` |
 | **REQ-104** | `src/core/config.ts (file)`, `src/core/config.ts:UseReqLocalConfig (L99)`, `src/core/config.ts:findRemovedProjectConfigKeys (L194)`, `src/core/config.ts:formatRemovedProjectConfigKeysError (L206)`, `src/core/config.ts:formatRemovedProjectConfigKeyPathError (L228)`, `src/core/config.ts:normalizeLocalConfigPayload (L462)`, `src/core/config.ts:loadLocalConfig (L667)`, `src/core/config.ts:buildPersistedLocalConfig (L704)`, `src/core/config.ts:saveLocalConfig (L817)`, `src/core/config.ts:saveConfig (L845)`, `src/index.ts:saveProjectConfig (L610)` |
 | **REQ-105** | `src/core/runtime-project-paths.ts:resolveRuntimeGitPath (L61)` |
 | **REQ-106** | `src/core/config.ts:buildPromptReplacementPaths (L931)` |
@@ -12439,7 +12669,15 @@ registration and status updates.
 | **REQ-108** | `src/core/prompts.ts:formatPiDevConformanceBlock (L128)`, `src/core/prompts.ts:buildPiDevConformanceBlock (L168)`, `src/core/prompts.ts:injectPiDevConformanceBlock (L188)`, `src/core/prompts.ts:renderPrompt (L538)` |
 | **REQ-109** | `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/index.ts:activatePiUsereqExtension (L6814)` |
 | **REQ-111** | `src/index.ts:activatePiUsereqExtension (L6814)` |
+| **REQ-1112** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:validateRenderedPrompt (L1033)`, `src/core/prompts-builder.ts:renderBlueprint (L1107)` |
+| **REQ-1113** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:validateProfileRegistry (L810)`, `src/core/prompts-builder.ts:validateRenderedPrompt (L1033)`, `src/core/prompts-builder.ts:renderBlueprint (L1107)` |
+| **REQ-1115** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:WorkflowProfile (L188)`, `src/core/prompts-builder.ts:validateProfileRegistry (L810)`, `src/core/prompts-builder.ts:validateProfileConstraints (L956)`, `src/core/prompts-builder.ts:validateRenderedPrompt (L1033)` |
 | **REQ-112** | `src/core/extension-status.ts:formatWorkflowStateValue (L921)`, `src/core/extension-status.ts:formatExtensionIdentityStatusField (L957)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/index.ts:activatePiUsereqExtension (L6814)` |
+| **REQ-1121** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:PromptsBuilderPaths (L213)`, `src/core/prompts-builder.ts:buildAllPrompts (L1198)`, `src/core/prompts-builder.ts:checkAllPrompts (L1238)`, `src/core/prompts-builder.ts:buildContractManifest (L1401)`, `src/core/prompts-builder.ts:writeContractManifest (L1447)`, `src/core/prompts-builder.ts:validateContract (L1477)`, `src/core/prompts-builder.ts:runBuildPromptsCli (L1539)` |
+| **REQ-1122** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:extractUniformPromptVersion (L1301)`, `src/core/prompts-builder.ts:buildContractManifest (L1401)`, `src/core/prompts-builder.ts:writeContractManifest (L1447)`, `src/core/prompts-builder.ts:validateContract (L1477)` |
+| **REQ-1123** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:sha256FileHex (L1327)`, `src/core/prompts-builder.ts:collectPublishedAssets (L1338)`, `src/core/prompts-builder.ts:buildContractManifest (L1401)`, `src/core/prompts-builder.ts:validateContract (L1477)` |
+| **REQ-1124** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:WorkflowProfile (L188)`, `src/core/prompts-builder.ts:buildProfilePlaceholders (L790)`, `src/core/prompts-builder.ts:buildContractManifest (L1401)`, `src/core/prompts-builder.ts:validateContract (L1477)` |
+| **REQ-1125** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:collectPublishedAssets (L1338)`, `src/core/prompts-builder.ts:validateContract (L1477)` |
 | **REQ-113** | `src/index.ts:registerExtensionStatusHooks (L2682)`, `src/index.ts:activatePiUsereqExtension (L6814)` |
 | **REQ-114** | `src/index.ts:registerExtensionStatusHooks (L2682)`, `src/index.ts:activatePiUsereqExtension (L6814)` |
 | **REQ-115** | `src/index.ts:registerExtensionStatusHooks (L2682)`, `src/index.ts:activatePiUsereqExtension (L6814)` |

@@ -31,7 +31,6 @@
   "files": [
     "CHANGELOG.md",
     "src",
-    "!src/resources/pi-prompts-version.txt",
     "scripts/pi-usereq.js",
     "scripts/pi-usereq.sh"
   ],

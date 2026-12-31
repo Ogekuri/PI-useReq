@@ -283,9 +283,6 @@ validate_release_artifacts() {
       die "release artifact ${expected} is missing required entry: ${entry}"
     fi
   done
-  if printf '%s\n' "${listing}" | grep -Fxq -- "package/src/resources/pi-prompts-version.txt"; then
-    die "release artifact ${expected} must exclude package/src/resources/pi-prompts-version.txt"
-  fi
   extract_dir="${PRC_TEMP_BUILD_DIR}/verify-extract"
   rm -rf -- "${extract_dir}"
   mkdir -p -- "${extract_dir}"
