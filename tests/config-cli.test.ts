@@ -468,7 +468,7 @@ test("configuration CLI renders deterministic print and info trees", () => {
   assert.ok(infoLines.some((line) => line.startsWith("│   │   Set cmd : --set Global:notify-sound ")));
   assert.ok(infoLines.some((line) => line.startsWith("│       Set cmd : --set Global:PI_NOTIFY_SOUND_HIGH_CMD ")));
   assert.ok(infoLines.some((line) => line.startsWith("│   │   Default : [] (restored via: --unset Global:DEBUG_ENABLED_PROMPTS)")));
-  assert.ok(infoLines.some((line) => line.startsWith("        Reset block : --unset Local:static-check")));
+  assert.ok(infoLines.some((line) => line.startsWith("    │   Reset block : --unset Local:static-check")));
   const globalOnlyInfoLines = runSuccessful(projectBase, ["--info", "Global"]).split("\n");
   assert.ok(globalOnlyInfoLines.includes("    Reset block : --unset Global"));
   assert.ok(globalOnlyInfoLines.some((line) => line.startsWith("│   Set cmd : --set Global:notify-sound ")));
@@ -488,10 +488,24 @@ test("configuration CLI schema exposes Global and Local (.usereq.conf) scopes", 
   const localChildren = schema[1]!.children;
   assert.deepEqual(
     localChildren.map((node) => node.token),
-    ["static-check"],
+    ["static-check", "master", "develop", "work", "ver_rules", "build_script", "pre_release_check"],
   );
   const globalChildren = schema[0]!.children;
-  assert.equal(globalChildren.some((node) => ["docs-dir", "tests-dir", "src-dir", "static-check"].includes(node.token)), false);
+  assert.equal(
+    globalChildren.some((node) => [
+      "docs-dir",
+      "tests-dir",
+      "src-dir",
+      "static-check",
+      "master",
+      "develop",
+      "work",
+      "ver_rules",
+      "build_script",
+      "pre_release_check",
+    ].includes(node.token)),
+    false,
+  );
   const staticCheckSection = localChildren.find((node) => node.token === "static-check");
   assert.ok(staticCheckSection?.kind === "section");
   const pythonSection = staticCheckSection.children.find((node) => node.token === "Python");

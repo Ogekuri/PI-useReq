@@ -92,12 +92,68 @@ export interface StaticCheckLanguageConfig {
 }
 
 /**
+ * @brief Describes one version-rule entry pairing a gitignore(5) file selector with an optional version regex.
+ * @details Non-negated inclusion patterns require a valid regular expression; `!`-prefixed exclusion patterns may omit `regex`. Compile-time only.
+ * @satisfies CTN-001, REQ-1129, REQ-1130
+ */
+export interface VersionRule {
+  pattern: string;
+  regex?: string;
+}
+
+/**
+ * @brief Default primary release branch name persisted in `.usereq.conf`.
+ * @satisfies REQ-1129
+ */
+export const DEFAULT_MASTER_BRANCH = "master";
+
+/**
+ * @brief Default integration branch name persisted in `.usereq.conf`.
+ * @satisfies REQ-1129
+ */
+export const DEFAULT_DEVELOP_BRANCH = "develop";
+
+/**
+ * @brief Default working branch name persisted in `.usereq.conf`.
+ * @satisfies REQ-1129
+ */
+export const DEFAULT_WORK_BRANCH = "work";
+
+/**
+ * @brief Default release build command persisted in `.usereq.conf` (empty skips the step).
+ * @satisfies REQ-1129
+ */
+export const DEFAULT_BUILD_SCRIPT = "";
+
+/**
+ * @brief Default pre-release readiness check command persisted in `.usereq.conf` (empty skips the step).
+ * @satisfies REQ-1129
+ */
+export const DEFAULT_PRE_RELEASE_CHECK = "";
+
+/**
+ * @brief Default GAlias-compatible version rules persisted in `.usereq.conf`.
+ * @satisfies REQ-1129
+ */
+export const DEFAULT_VER_RULES: readonly VersionRule[] = [
+  { pattern: "README.md", regex: "\\s*\\((\\d+\\.\\d+\\.\\d+)\\)\\n" },
+  { pattern: "src/**/*.py", regex: "__version__\\s*=\\s*[\"']?(\\d+\\.\\d+\\.\\d+)[\"']?" },
+  { pattern: "pyproject.toml", regex: "\\bversion\\s*=\\s*\"(\\d+\\.\\d+\\.\\d+)\"" },
+];
+
+/**
  * @brief Defines the project-local persisted configuration subset.
- * @details Captures the project-scoped `static-check` configuration persisted in `<base-path>/.usereq.conf`. Project directories are hardcoded to `DOCS_DIR = "usereq/docs"`, `TESTS_DIR = "tests"`, and `SRC_DIR = "src"`. The interface is compile-time only and introduces no runtime side effects.
- * @satisfies CTN-001, REQ-104, REQ-249, REQ-955
+ * @details Captures the project-scoped `static-check` and release-management keys persisted in `<base-path>/.usereq.conf`. Project directories are hardcoded to `DOCS_DIR = "usereq/docs"`, `TESTS_DIR = "tests"`, and `SRC_DIR = "src"`. The interface is compile-time only and introduces no runtime side effects.
+ * @satisfies CTN-001, REQ-104, REQ-249, REQ-955, REQ-1129
  */
 export interface UseReqLocalConfig {
   "static-check": Record<string, StaticCheckLanguageConfig>;
+  master: string;
+  develop: string;
+  work: string;
+  ver_rules: VersionRule[];
+  build_script: string;
+  pre_release_check: string;
 }
 
 /**
@@ -173,10 +229,18 @@ export const TESTS_DIR = "tests";
 export const SRC_DIR = "src";
 /**
  * @brief Canonical project configuration keys owned by `<base-path>/.usereq.conf`.
- * @details Only `static-check` remains project-configurable; directory keys are hardcoded.
- * @satisfies CTN-001, REQ-955
+ * @details Includes `static-check` and the 6 GAlias-interoperable release keys; directory keys are hardcoded.
+ * @satisfies CTN-001, REQ-955, REQ-1129
  */
-export const PROJECT_CONFIG_KEYS = ["static-check"] as const;
+export const PROJECT_CONFIG_KEYS = [
+  "static-check",
+  "master",
+  "develop",
+  "work",
+  "ver_rules",
+  "build_script",
+  "pre_release_check",
+] as const;
 /**
  * @brief Removed project configuration keys rejected fail-closed in `.usereq.conf` and CLI paths.
  * @details Exact interoperability contract with `CLI-useReq`.
@@ -452,12 +516,124 @@ export function getGlobalConfigPath(): string {
 }
 
 /**
+ * @brief Validates one `ver_rules` object entry fail-closed.
+ * @details Requires a plain object containing only `pattern` (required non-empty string) and optional `regex` (required valid regular expression for non-`!` inclusion patterns; optional for `!` negation patterns). Runtime is O(len(regex)). No external state is mutated.
+ * @param[in] entry {unknown} Candidate rule entry.
+ * @param[in] label {string} Diagnostic path label.
+ * @param[in] exitCode {number} Exit code assigned to thrown `ReqError` (defaults to `11`).
+ * @return {VersionRule} Validated cloned version rule.
+ * @throws {ReqError} Throws when the entry shape, keys, pattern, or regular expression is invalid.
+ * @satisfies REQ-1130
+ */
+export function validateVersionRuleEntry(entry: unknown, label: string, exitCode = 11): VersionRule {
+  if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+    throw new ReqError(`Error: invalid value for "${label}": expected a JSON object.`, exitCode);
+  }
+  const record = entry as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (key !== "pattern" && key !== "regex") {
+      throw new ReqError(`Error: unknown field "${key}" for "${label}".`, exitCode);
+    }
+  }
+  const rawPattern = record.pattern;
+  if (typeof rawPattern !== "string" || rawPattern.trim() === "") {
+    throw new ReqError(`Error: "${label}:pattern" must be a non-empty string.`, exitCode);
+  }
+  const isNegation = rawPattern.trim().startsWith("!");
+  const rawRegex = record.regex;
+  if (rawRegex === undefined) {
+    if (!isNegation) {
+      throw new ReqError(`Error: "${label}": pattern and inclusion regex are required.`, exitCode);
+    }
+    return { pattern: rawPattern };
+  }
+  if (typeof rawRegex !== "string" || rawRegex.trim() === "") {
+    throw new ReqError(`Error: "${label}:regex" must be a non-empty string.`, exitCode);
+  }
+  try {
+    new RegExp(rawRegex);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new ReqError(`Error: "${label}:regex" is not a valid regular expression: ${message}`, exitCode);
+  }
+  return { pattern: rawPattern, regex: rawRegex };
+}
+
+/**
+ * @brief Clones the default `ver_rules` list.
+ * @details Returns a fresh mutable array of cloned `VersionRule` objects. Runtime is O(n). No external state is mutated.
+ * @return {VersionRule[]} Detached default version rules.
+ * @satisfies REQ-1129
+ */
+export function getDefaultVerRules(): VersionRule[] {
+  return DEFAULT_VER_RULES.map((rule) => ({ ...rule }));
+}
+
+/**
+ * @brief Normalizes and validates one persisted `ver_rules` array fail-closed.
+ * @details Returns cloned defaults when `value` is `undefined`; otherwise requires an array where every element passes `validateVersionRuleEntry(...)`. Runtime is O(n). No external state is mutated.
+ * @param[in] value {unknown} Candidate persisted `ver_rules` value.
+ * @return {VersionRule[]} Validated version rules array.
+ * @throws {ReqError} Throws with exit code `11` on malformed array or rule entry.
+ * @satisfies REQ-1129, REQ-1130
+ */
+function normalizeVerRules(value: unknown): VersionRule[] {
+  if (value === undefined) {
+    return getDefaultVerRules();
+  }
+  if (!Array.isArray(value)) {
+    throw new ReqError('Error: invalid "ver_rules" in .usereq.conf: expected a JSON array.', 11);
+  }
+  return value.map((entry, index) => validateVersionRuleEntry(entry, `ver_rules:${index}`, 11));
+}
+
+/**
+ * @brief Normalizes one persisted local release branch key fail-closed.
+ * @details Returns `defaultValue` when `value` is `undefined`; otherwise requires a non-empty string. Runtime is O(1). No external state is mutated.
+ * @param[in] value {unknown} Candidate branch name value.
+ * @param[in] key {string} Configuration key name for diagnostics.
+ * @param[in] defaultValue {string} Default branch name.
+ * @return {string} Validated branch name.
+ * @throws {ReqError} Throws with exit code `11` when present and not a non-empty string.
+ * @satisfies REQ-1129
+ */
+function normalizeLocalBranchName(value: unknown, key: string, defaultValue: string): string {
+  if (value === undefined) {
+    return defaultValue;
+  }
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new ReqError(`Error: invalid "${key}" in .usereq.conf: expected a non-empty string.`, 11);
+  }
+  return value;
+}
+
+/**
+ * @brief Normalizes one persisted local release script command key fail-closed.
+ * @details Returns `defaultValue` when `value` is `undefined`; otherwise requires a string (empty permitted) and strips surrounding whitespace. Runtime is O(n) in command length. No external state is mutated.
+ * @param[in] value {unknown} Candidate script command string.
+ * @param[in] key {string} Configuration key name for diagnostics.
+ * @param[in] defaultValue {string} Default script command string.
+ * @return {string} Normalized script command string.
+ * @throws {ReqError} Throws with exit code `11` when present and not a string.
+ * @satisfies REQ-1129
+ */
+function normalizeLocalScriptCommand(value: unknown, key: string, defaultValue: string): string {
+  if (value === undefined) {
+    return defaultValue;
+  }
+  if (typeof value !== "string") {
+    throw new ReqError(`Error: invalid "${key}" in .usereq.conf: expected a string.`, 11);
+  }
+  return value.trim();
+}
+
+/**
  * @brief Normalizes one raw persisted project-local configuration payload.
- * @details Rejects removed directory keys (`docs-dir`, `tests-dir`, `src-dir`) fail-closed and normalizes `static-check` from `<base-path>/.usereq.conf`. Runtime is O(l + c + p). No external state is mutated.
+ * @details Rejects removed directory keys (`docs-dir`, `tests-dir`, `src-dir`) fail-closed and normalizes `static-check`, `master`, `develop`, `work`, `ver_rules`, `build_script`, and `pre_release_check` from `<base-path>/.usereq.conf`. Runtime is O(l + c + p). No external state is mutated.
  * @param[in] data {Record<string, unknown>} Raw persisted local configuration payload.
  * @return {UseReqLocalConfig} Normalized local configuration.
- * @throws {ReqError} Throws with exit code `11` when removed directory keys are present.
- * @satisfies CTN-001, REQ-104, REQ-249, REQ-316, REQ-955
+ * @throws {ReqError} Throws with exit code `11` when removed directory keys or invalid release keys are present.
+ * @satisfies CTN-001, REQ-104, REQ-249, REQ-316, REQ-955, REQ-1129, REQ-1130
  */
 function normalizeLocalConfigPayload(data: Record<string, unknown>): UseReqLocalConfig {
   const removed = findRemovedProjectConfigKeys(data);
@@ -466,6 +642,16 @@ function normalizeLocalConfigPayload(data: Record<string, unknown>): UseReqLocal
   }
   return {
     "static-check": normalizeStaticCheckConfig(data["static-check"]),
+    master: normalizeLocalBranchName(data.master, "master", DEFAULT_MASTER_BRANCH),
+    develop: normalizeLocalBranchName(data.develop, "develop", DEFAULT_DEVELOP_BRANCH),
+    work: normalizeLocalBranchName(data.work, "work", DEFAULT_WORK_BRANCH),
+    ver_rules: normalizeVerRules(data.ver_rules),
+    build_script: normalizeLocalScriptCommand(data.build_script, "build_script", DEFAULT_BUILD_SCRIPT),
+    pre_release_check: normalizeLocalScriptCommand(
+      data.pre_release_check,
+      "pre_release_check",
+      DEFAULT_PRE_RELEASE_CHECK,
+    ),
   };
 }
 
@@ -696,10 +882,10 @@ export function loadConfig(projectBase: string): UseReqConfig {
 
 /**
  * @brief Builds the complete project-local configuration payload.
- * @details Copies only project-scoped `static-check` fields in canonical persisted key order. Runtime is O(n) in local config size. No external state is mutated.
+ * @details Copies all 7 canonical project-scoped keys (`static-check`, `master`, `develop`, `work`, `ver_rules`, `build_script`, `pre_release_check`) in persisted key order. Runtime is O(n) in local config size. No external state is mutated.
  * @param[in] config {UseReqConfig} Effective configuration object.
  * @return {UseReqLocalConfig} Complete project-local configuration payload.
- * @satisfies CTN-001, REQ-104, REQ-249, REQ-955
+ * @satisfies CTN-001, REQ-104, REQ-249, REQ-955, REQ-1129, REQ-1130
  */
 function buildPersistedLocalConfig(config: UseReqConfig): UseReqLocalConfig {
   return {
@@ -714,6 +900,16 @@ function buildPersistedLocalConfig(config: UseReqConfig): UseReqLocalConfig {
           ),
         ),
       ]),
+    ),
+    master: normalizeLocalBranchName(config.master, "master", DEFAULT_MASTER_BRANCH),
+    develop: normalizeLocalBranchName(config.develop, "develop", DEFAULT_DEVELOP_BRANCH),
+    work: normalizeLocalBranchName(config.work, "work", DEFAULT_WORK_BRANCH),
+    ver_rules: normalizeVerRules(config.ver_rules),
+    build_script: normalizeLocalScriptCommand(config.build_script, "build_script", DEFAULT_BUILD_SCRIPT),
+    pre_release_check: normalizeLocalScriptCommand(
+      config.pre_release_check,
+      "pre_release_check",
+      DEFAULT_PRE_RELEASE_CHECK,
     ),
   };
 }
@@ -808,11 +1004,11 @@ export function getPersistedGlobalConfigPayload(config: UseReqConfig): Record<st
 
 /**
  * @brief Persists the complete project-local configuration to `<base-path>/.usereq.conf`.
- * @details Projects the local configuration subset (`docs-dir`, `tests-dir`, `src-dir`, `static-check`) through the complete normalized projection and writes the full JSON payload, creating the file even when every value equals its documented default and never deleting default-equal keys or the file itself. Runtime is O(n) in serialized config size. Side effects include directory creation and file overwrite.
+ * @details Projects all 7 canonical local keys (`static-check`, `master`, `develop`, `work`, `ver_rules`, `build_script`, `pre_release_check`), preserves any existing unknown top-level third-party keys on disk for bidirectional `CLI-useReq` interoperability, rejects removed directory keys fail-closed, creates the file even when every value equals its documented default, and never deletes default-equal keys or the file itself. Runtime is O(n) in serialized config size. Side effects include directory creation and file overwrite.
  * @param[in] projectBase {string} Absolute or relative project base path.
  * @param[in] config {UseReqConfig} Effective configuration object to persist.
  * @return {void} No return value.
- * @satisfies CTN-001, REQ-104, REQ-249, REQ-835, REQ-836, REQ-954, REQ-955, REQ-956
+ * @satisfies CTN-001, REQ-104, REQ-249, REQ-835, REQ-836, REQ-954, REQ-955, REQ-956, REQ-1132
  */
 export function saveLocalConfig(projectBase: string, config: UseReqConfig): void {
   const configPath = getProjectConfigPath(projectBase);
@@ -820,7 +1016,12 @@ export function saveLocalConfig(projectBase: string, config: UseReqConfig): void
   if (removed.length > 0) {
     throw new ReqError(formatRemovedProjectConfigKeysError(removed, configPath), 11);
   }
-  writeConfigFile(configPath, getPersistedLocalConfigPayload(config));
+  const existingPayload = readConfigPayload(configPath);
+  const mergedPayload: Record<string, unknown> = {
+    ...(existingPayload ? structuredClone(existingPayload) : {}),
+    ...getPersistedLocalConfigPayload(config),
+  };
+  writeConfigFile(configPath, mergedPayload);
 }
 
 /**

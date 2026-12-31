@@ -201,6 +201,9 @@ const PROMPT_COMMAND_EXAMPLES: Record<string, string> = {
   "req-refactor": 'npm run debug:ext:command -- --name req-refactor --args "Refactor source-analyzer helpers without breaking REQ-011" --cwd . --format pretty',
   "req-references": 'npm run debug:ext:command -- --name req-references --args "Regenerate REFERENCES.md after code changes" --cwd . --format pretty',
   "req-renumber": 'npm run debug:ext:command -- --name req-renumber --args "Renumber requirements after section reorganization" --cwd . --format pretty',
+  "req-ver": 'npm run debug:ext:command -- --name req-ver --args "--verbose" --cwd . --format pretty',
+  "req-chver": 'npm run debug:ext:command -- --name req-chver --args "1.0.0" --cwd . --format pretty',
+  "req-release": 'npm run debug:ext:command -- --name req-release --args "patch --dev" --cwd . --format pretty',
   "req-workflow": 'npm run debug:ext:command -- --name req-workflow --args "Refresh WORKFLOW.md from current runtime evidence" --cwd . --format pretty',
   "req-write": 'npm run debug:ext:command -- --name req-write --args "Write missing documentation sections for pi-usereq/docs" --cwd . --format pretty',
 };
@@ -220,6 +223,7 @@ const TOOL_EXAMPLES: Record<string, string> = {
   tokens: "npm run debug:ext:tool -- --name tokens --cwd . --format json",
   "files-static-check": `npm run debug:ext:tool -- --name files-static-check --params '{"files":["src/index.ts"]}' --cwd . --format pretty`,
   "static-check": "npm run debug:ext:tool -- --name static-check --cwd . --format pretty",
+  "req-release": `npm run debug:ext:tool -- --name req-release --params '{"action":"ver","verbose":true}' --cwd . --format pretty`,
 };
 
 /**

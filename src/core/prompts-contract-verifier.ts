@@ -211,6 +211,9 @@ const FORBIDDEN_ALLOWED_NEXT_SET = new Set<string>([
   "/req-wtd",
   "/req-audit",
   "/req-print-result",
+  "/req-ver",
+  "/req-chver",
+  "/req-release",
 ]);
 
 const LOCAL_ALLOWED_NEXT_SET = new Set<string>([

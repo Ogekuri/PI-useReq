@@ -117,6 +117,7 @@ Use `grep` for unresolved body text or cross-references, `read` for the exact li
   - Before any workflow activity, verify from the session's declared tool list (without invoking mutating tools) that `req-search`, `req-files-search`, and `req-result-json-validator` are registered and accessible. Host precheck enforces validator availability; do not demand impossible calls when a tool is missing.
   - If any required tool is unavailable, put `"ERROR: Required tools are not registered or accessible!"` in `outcome`, emit the complete JSON with `result` set to `"error"`, and terminate immediately.
 - **CRITICAL** Autonomous Execution: Execute autonomously without requesting confirmation. Wait for dependent tool responses; never fabricate outputs or reveal internal reasoning. Disambiguate from repository evidence first; if ambiguity remains, choose the least-invasive option preserving documented behavior and record the assumption. Omit all prose outside the final JSON.
+- **CRITICAL** Explicit-Request-Only Release Tool: Never invoke `req-release` unless the `[User's Request]` explicitly requests version inspection, version change, or release execution; `req-release` is optional and is NOT required by the Pre-Execution Tool Availability Check.
 - **CRITICAL** Order & Continuity: Execute Steps `1..4` strictly in order without skipping or merging. Start immediately at Step 1 and pause only for dependent tool calls.
 
 ## Steps

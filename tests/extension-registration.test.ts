@@ -1048,6 +1048,9 @@ test("extension registers prompt and config commands while exposing tool capabil
     "req-wtd",
     "req-print-result",
     "req-renumber",
+    "req-ver",
+    "req-chver",
+    "req-release",
     "req-workflow",
     "req-write",
   ]) {
@@ -1095,6 +1098,7 @@ test("extension registers prompt and config commands while exposing tool capabil
     "req-tokens",
     "req-files-static-check",
     "req-static-check",
+    "req-release",
   ]) {
     assert.ok(toolNames.includes(name), `missing tool ${name}`);
   }

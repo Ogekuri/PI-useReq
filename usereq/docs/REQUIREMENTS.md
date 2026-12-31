@@ -74,8 +74,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **PRJ-015**: MUST preserve the process order Requirements -> Design -> Implementation -> Verification when editing prompt instructions.
 
 ### 2.2 Project Constraints
-- **CTN-001**: MUST persist project-local `static-check` configuration in `<base-path>/.usereq.conf` anchored to the live cwd, hardcoding `docs='usereq/docs'`, `tests='tests'`, and single `src='src'`, and rejecting removed directory keys fail-closed.
-- **CTN-018**: MUST persist cross-project global configuration in `~/.config/pi-usereq/config.json` with default `AUTO_GIT_COMMIT=enable`, `GIT_WORKTREE_ENABLED=enable`, and `GIT_WORKTREE_PREFIX=PI-useReq-`, excluding `static-check` and removed directory keys.
+- **CTN-001**: MUST persist project-local `static-check`, `master`, `develop`, `work`, `ver_rules`, `build_script`, and `pre_release_check` in `<base-path>/.usereq.conf`, hardcoding `docs='usereq/docs'`, `tests='tests'`, `src='src'`, and rejecting removed directory keys.
+- **CTN-018**: MUST persist cross-project global configuration in `~/.config/pi-usereq/config.json` with default `AUTO_GIT_COMMIT=enable`, `GIT_WORKTREE_ENABLED=enable`, and `GIT_WORKTREE_PREFIX=PI-useReq-`, excluding all project-local release and `static-check` keys and removed directory keys.
 - **CTN-002**: MUST collect project-wide source files through `git ls-files --cached --others --exclude-standard`; non-git project scans therefore fail instead of falling back to directory walking.
 - **CTN-003**: MUST limit project-wide source discovery to extensions listed in `STATIC_CHECK_EXT_TO_LANG`; analyzer-only aliases such as `.cc`, `.cxx`, `.hpp`, `.exs`, `.vh`, and `.svh` remain undiscoverable.
 - **CTN-004**: MUST exclude `tests/fixtures` from project-wide static-check execution.
@@ -142,7 +142,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 
 ### 3.1 Design and Implementation
 - **DES-001**: MUST implement the standalone executable in `src/cli.ts` as flag parsing plus dispatch to `tool-runner.ts` or `runStaticCheck`.
-- **DES-002**: MUST implement extension activation in `src/index.ts` by registering bundled prompt commands, dedicated `req-references` command orchestration, agent tools, config commands, and shared pi CLI lifecycle-hook wrappers.
+- **DES-002**: MUST implement extension activation in `src/index.ts` by registering bundled prompt commands, dedicated non-agentic commands including `req-references`, `req-ver`, `req-chver`, and `req-release`, configurable agent tools including `req-release`, config commands, and lifecycle hooks.
 - **DES-003**: MUST represent parsed source constructs as `SourceElement` instances produced by `SourceAnalyzer` and enriched with signatures, hierarchy, visibility, inheritance, body annotations, and Doxygen fields.
 - **DES-012**: MUST implement bundled prompt-command git validation and worktree lifecycle logic in `src/core/prompt-command-runtime.ts` without invoking extension custom-tool executors from `src/core/tool-runner.ts`.
 - **DES-013**: MUST implement dedicated `req-references` git-validation, reference-write, staging, commit, and clean-repository verification logic in `src/core/req-references-command.ts` without starting an LLM session or creating a worktree.
@@ -217,6 +217,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **DES-077**: MUST provide a deterministic prompt composer (`scripts/build-prompts.mjs` backed by `src/core/prompts-builder.ts`) to build and verify self-contained `src/resources/prompts/*.md` files from `scripts/prompts_partials/` and `scripts/prompts_src/` with zero drift.
 - **DES-078**: MUST keep each individual rendered prompt at most 40,000 characters with an upfront Workflow Contract Table, atomic steps, and compact decision tables optimized for small-parameter LLMs in 1M context windows.
 - **DES-079**: MUST maintain a deterministic `src/resources/pi-prompts-contract.json` manifest (schemaVersion 1) generated from centralized workflow profiles and bundled asset hashes and verified offline without network access.
+- **DES-080**: MUST implement GAlias-compatible version verification, version update, changelog generation, and release orchestration in dedicated module `src/core/release-manager.ts` without relying on `.galias.conf` or extra runtime dependencies.
+- **DES-081**: MUST implement dedicated non-agentic `/req-ver`, `/req-chver`, and `/req-release` slash-command orchestration and `req-release` agent-tool execution in `src/core/req-release-command.ts` outside `src/index.ts` business logic.
 
 ### 3.2 Extension and CLI Functions
 - **REQ-001**: MUST access bundled prompts, git execution instructions, templates, and guidelines from `<installation-path>/resources` without requiring user-home resource copies before prompt or tool execution.
@@ -241,8 +243,8 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-296**: MUST preserve `req-references` `details` as `execution` metadata only, with numeric `code` and optional normalized residual diagnostics.
 - **REQ-297**: MUST register `req-references` with machine-oriented descriptions describing hardcoded `src` plus `usereq/docs` scope, overwrite behavior, status-only text contract, and stable failure conditions.
 - **REQ-735**: MUST prefix every extension-owned agent-tool name with `req-` so registered tool names stay unique and collision-free against embedded and third-party pi CLI tools.
-- **REQ-736**: MUST register the 17 configurable custom tools: `req-files-tokens`, `req-files-summarize`, `req-files-compress`, `req-files-search`, `req-summarize`, `req-references`, `req-compress`, `req-search`, `req-tokens`, `req-files-static-check`, `req-static-check`, `req-result-json-validator`, `req-srs-lookup`, `req-trace`, `req-srs-lint`, `req-test`, and `req-verification`.
-- **REQ-737**: MUST keep the `req-references` agent tool and the dedicated `req-references` slash command as distinct registrations that share the name across separate command and tool registries.
+- **REQ-736**: MUST register the 18 configurable custom tools: `req-files-tokens`, `req-files-summarize`, `req-files-compress`, `req-files-search`, `req-summarize`, `req-references`, `req-compress`, `req-search`, `req-tokens`, `req-files-static-check`, `req-static-check`, `req-result-json-validator`, `req-srs-lookup`, `req-trace`, `req-srs-lint`, `req-test`, `req-verification`, and `req-release`.
+- **REQ-737**: MUST keep the `req-references` and `req-release` agent tools distinct from their dedicated slash commands sharing the same names across separate command and tool registries.
 - **REQ-046**: MUST implement a recording extension API supporting `registerCommand`, `registerTool`, `on`, `getAllTools`, `getActiveTools`, `setActiveTools`, and `sendUserMessage`, and preserve stable registration order in serialized snapshots.
 - **REQ-047**: MUST implement a recording command context UI supporting `select`, `input`, `notify`, `setStatus`, and `setEditorText`, and serialize queued inputs plus emitted UI side effects.
 - **REQ-048**: MUST load the target extension via its default export, invoke it as a black box, and execute offline replays only through registered `session_start`, command, and tool handlers.
@@ -829,7 +831,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-529**: MUST right-pad every `--ver`/`--version` report label with spaces to the fixed 18-character `Current Installed ` column width so `:` separators and version numbers align vertically.
 - **REQ-531**: MUST emit one stderr warning without changing the exit code when a non-forced successful upgrade child leaves the re-read installation version equal to the starting version.
 - **REQ-532**: MUST keep the `pi-usereq` configuration menu, `req-*` slash commands, and agent tools observationally unchanged while adding the configuration CLI.
-- **REQ-533**: MUST resolve configuration CLI section `Local` from `<base-path>/.usereq.conf` (`static-check` only, rejecting removed directory keys) and section `Global` from `~/.config/pi-usereq/config.json` (all remaining settings).
+- **REQ-533**: MUST resolve configuration CLI section `Local` from `<base-path>/.usereq.conf` (`static-check`, `master`, `develop`, `work`, `ver_rules`, `build_script`, `pre_release_check`, rejecting removed directory keys) and section `Global` from `~/.config/pi-usereq/config.json`.
 - **REQ-534**: MUST create missing global configuration directories and initialize a missing global JSON file with the complete default global payload before any configuration CLI command, without overwriting an existing file.
 - **REQ-535**: MUST validate every configuration CLI write against the strict schema before mutation and MUST fail without partial mutation.
 - **REQ-536**: MUST parse configuration CLI input into the schema type and MUST keep JSON numbers and booleans as typed values.
@@ -1091,9 +1093,9 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-834**: MUST make every `Reset defaults` action in the Enable tools menus re-apply and persist the default-enabled `enabled-tools` selection in global configuration.
 - **REQ-835**: MUST make `Reset static code checker` persist every per-language `enabled` flag and `checkers` array restored to its documented default in `<base-path>/.usereq.conf`.
 - **REQ-836**: MUST make the static-check subtree `Reset defaults` persist every per-language `enabled` flag and `checkers` array restored to its documented default in `<base-path>/.usereq.conf`.
-- **REQ-954**: MUST persist every canonical configuration parameter of the saved scope (`static-check` locally, cross-project keys globally) into `<base-path>/.usereq.conf` and `~/.config/pi-usereq/config.json`, materializing absent defaults and rejecting removed directory keys.
-- **REQ-955**: MUST persist `static-check` exclusively in `<base-path>/.usereq.conf`, ignore `static-check` in `~/.config/pi-usereq/config.json`, and reject removed directory keys (`docs-dir`, `tests-dir`, `src-dir`) in `.usereq.conf`.
-- **REQ-956**: MUST create `<base-path>/.usereq.conf` whenever a local save stores default-only values and MUST NOT delete that file or any default-equal parameter.
+- **REQ-954**: MUST persist every canonical parameter of the saved scope (all 7 local keys in `<base-path>/.usereq.conf`, cross-project keys globally), materializing absent defaults, preserving unknown third-party keys locally, and rejecting removed directory keys.
+- **REQ-955**: MUST persist `static-check`, `master`, `develop`, `work`, `ver_rules`, `build_script`, and `pre_release_check` exclusively in `<base-path>/.usereq.conf`, ignore them in `~/.config/pi-usereq/config.json`, and reject `docs-dir`, `tests-dir`, and `src-dir` in `.usereq.conf`.
+- **REQ-956**: MUST create `<base-path>/.usereq.conf` whenever a local save stores default-only values, MUST preserve unknown third-party top-level keys, and MUST NOT delete that file or any default-equal parameter.
 - **REQ-957**: MUST exclude `pi.dev-src/pi/packages/coding-agent/src/core/client-identity.ts` and `pi.dev-src/pi/apps/roam/src/api/v1/shared/providers.ts` from git tracking through `.gitignore` rules so the upstream Google OAuth client identity never enters repository history.
 - **REQ-958**: MUST keep synchronizing the REQ-957 excluded paths into the working tree as ignored local references, preserving the REQ-390 file-set match, and MUST NOT force-add them when staging.
 - **REQ-837**: MUST mark the status controller disposed at `session_shutdown` and MUST NOT restart its live elapsed ticker from a later transition on that disposed controller.
@@ -1119,7 +1121,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-975**: MUST substitute `%%PROMPT%%` identically to `%%PROMT%%` in `pi-notify` command and Pushover templates.
 - **REQ-976**: MUST forward `resolvedLevel` rather than raw `level` when `notifyContextSafely` enqueues a deferred notification after a stale-context error.
 - **REQ-977**: MUST emit grammatically valid static-check-specific wording in `NO_SOURCE_STATIC_CHECK_RESULT` (`returns SUCCESS` without reference-extraction copy-paste).
-- **REQ-978**: MUST resolve a persisted `enabled-tools` array exactly equal to one recognized legacy shipped default-enabled selection to the current default-enabled selection.
+- **REQ-978**: MUST resolve a persisted `enabled-tools` array matching any recognized legacy shipped default-enabled selection (including the prior 17-custom-tool default) to the current default-enabled selection.
 - **REQ-979**: MUST preserve every persisted `enabled-tools` array matching no recognized legacy shipped default-enabled selection as the verbatim explicit selection.
 - **REQ-980**: MUST validate `pi-prompts-contract.json` `schemaVersion` equals integer `1`, `promptVersion` and `minPiUseReq` match `X.Y.Z` semver, and the target `pi-usereq` version satisfies `minPiUseReq`.
 - **REQ-981**: MUST verify `capabilities` is a non-empty deduplicated subset of locally supported capabilities (`core@1`, `result@1`, `verification@1`, `host-commit@1`) and reject any unknown capability.
@@ -1262,7 +1264,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-1110**: MUST standardize repository write-boundary prose to `active repository directory` and toolchain guidance to prefer `uv`, fall back to `.venv`, and use project-standard commands across bundled prompts.
 - **REQ-1111**: MUST enforce define-once DAG call-trace expansion with compact reuse references and single-line role descriptions at most 120 characters across `WORKFLOW.md` generation and update steps.
 - **REQ-1112**: MUST eliminate stray tab characters, theatrical hyperbole, misplaced copy-pasted rules, and unverified task-list tool assumptions across all bundled prompts.
-- **REQ-1113**: MUST restrict every tool name referenced in bundled prompts to the verified pi-usereq tool whitelist and MUST NOT perform static release-version checks inside project scripts, tests, or CI workflows.
+- **REQ-1113**: MUST restrict every tool name referenced in bundled prompts to the verified pi-usereq tool whitelist (including `req-release`) and MUST NOT perform static release-version checks inside project scripts, tests, or CI workflows.
 - **REQ-1114**: MUST describe `usereq/docs/REFERENCES.md` in `Source Code Analysis Toolkit` as compact per-file symbol tables (`Symbol | Kind | Vis | Lines | Brief | Satisfies`) without `@details` or `## Symbol Index`, ending with `## Requirement Traceability Index`.
 - **REQ-1115**: MUST enforce exact per-prompt Pre-Execution Tool Availability Check lists matching each workflow's declared tools (including `req-verification` on `check`, `new`, `change`, `fix`, `refactor`, `cover`, and `implement`).
 - **REQ-1116**: MUST run `req-srs-lint` immediately after saving `usereq/docs/REQUIREMENTS.md` in `write.md`, `create.md`, `recreate.md`, `change.md`, and `new.md`, allowing at most 2 corrective passes before aborting with `result` set to `error`.
@@ -1278,6 +1280,24 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **REQ-1126**: MUST define the hardcoded non-configurable project layout as `usereq/docs/`, single `src/`, and `tests/`, omitting legacy path placeholder tokens.
 - **REQ-1127**: MUST instruct code-modifying workflows that all source code resides exclusively inside `src/` without configurability or multi-folder sources, organized optimally or as requested in subfolders of `src/`.
 - **REQ-1128**: MUST clarify across analysis, derivation, doc-only prompts, partials, templates, and `README.md` that `usereq/docs/`, single `src/` (with subfolders), and `tests/` are fixed without configurable source directories.
+- **REQ-1129**: MUST default local release keys in `.usereq.conf` to `master="master"`, `develop="develop"`, `work="work"`, `build_script=""`, `pre_release_check=""`, and GAlias three-entry `ver_rules` for `README.md`, `src/**/*.py`, and `pyproject.toml`.
+- **REQ-1130**: MUST validate `ver_rules` fail-closed as plain objects containing only non-empty `pattern` and optional valid regular expression `regex` (required for non-negated inclusion rules, optional for `!` exclusions).
+- **REQ-1131**: MUST expose `master`, `develop`, `work`, `ver_rules`, `build_script`, and `pre_release_check` in the `Local` configuration CLI schema supporting `--print`, `--info`, `--get`, `--set`, `--unset`, and `--write-config`.
+- **REQ-1132**: MUST preserve bidirectional `.usereq.conf` interoperability with `CLI-useReq` by preserving unknown top-level third-party keys on local saves and never reading or writing `.galias.conf`.
+- **REQ-1133**: MUST match `ver_rules` patterns over `git ls-files` inventory using native `gitignore(5)` rules (root-anchored `/`, arbitrary-depth non-`/`, `\` escapes, `!` negations) excluding GAlias cleanup cache directories.
+- **REQ-1134**: MUST implement `ver` with `--verbose` and `--debug` options, aborting fail-closed on missing rules, zero-file patterns, invalid regexes, zero version matches, or version mismatches, and printing the canonical semantic version.
+- **REQ-1135**: MUST implement `chver <major.minor.patch>` to validate exact semver, report no-op when unchanged, rewrite group-1 or full matches, re-verify canonical consistency, and emit GAlias completion plus `Updated files:` lines.
+- **REQ-1136**: MUST generate `CHANGELOG.md` matching GAlias tag sorting, minor-release grouping, `--include-patch` latest-patch prepending, conventional-commit sections with `SECTION_EMOJI`, `BREAKING CHANGE:` prefixing, bullet collapsing, `Co-authored-by:` stripping, and `# History` links.
+- **REQ-1137**: MUST run configured non-empty `pre_release_check` first before release prerequisites and repository mutations using shell-free tokenized argv at repository root, skipping when empty and aborting fail-closed on error.
+- **REQ-1138**: MUST verify release prerequisites requiring local `master`/`develop`/`work`, `origin` update and tracking parity when `origin` tracks release branches, active branch equal to `work`, and clean working tree and index.
+- **REQ-1139**: MUST execute `release patch|minor|major` by bumping semver, running `chver`, staging all, creating release commit with GAlias WIP-amend semantics, creating/deleting temporary tag around `CHANGELOG.md` regeneration, and amending.
+- **REQ-1140**: MUST run configured non-empty `build_script` after `CHANGELOG.md` regeneration and before release-commit amend using shell-free tokenized argv at repository root, skipping when empty and staging `--all` or `CHANGELOG.md` accordingly.
+- **REQ-1141**: MUST integrate `work` via `--ff-only` into `develop` (and `master` unless `dev`/`develop`/`--dev`/`--develop`), create annotated `v<version>` tag, push atomically when `origin` tracks release branches, return to `work`, and describe.
+- **REQ-1142**: MUST support release `--resume` (standalone or with `dev`/`develop`/`--dev`/`--develop`) to validate immutable prepared commits, version files, annotated tag, and remote refs, publishing only missing refs and returning to `work`.
+- **REQ-1143**: MUST register non-agentic `/req-ver`, `/req-chver`, and `/req-release` commands without starting LLM sessions or worktrees, honoring startability gates, workflow status transitions, safe notifications, and durable `command-report` entries on mutations.
+- **REQ-1144**: MUST add `req-ver`, `req-chver`, and `req-release` to `UI_SPECIALIZED_COMMAND_NAMES` and `FORBIDDEN_MODEL_NEXT_WORKFLOW_COMMAND_NAMES`, excluding them from model-emitted `next_commands` and never mutating editor text via `setEditorText`.
+- **REQ-1145**: MUST expose configurable agentic tool `req-release` wired into `enabled-tools`, `/pi-usereq` menu, `DEBUG_ENABLED_TOOLS`, `config-cli-schema`, and `ALLOWED_TOOLS`, supporting `ver`, `chver`, and `release` operations.
+- **REQ-1146**: MUST restrict agentic `req-release` invocation via tool guidance and prompt directives exclusively to explicit requests in `[User's Request]` and MUST NOT require `req-release` in standard workflow pre-checks.
 
 ## 4. Bundled Prompt Workflow Specifications and Authoring Standards
 
@@ -1918,6 +1938,12 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-329**: MUST verify persisted legacy shipped default `enabled-tools` selections resolve to the current default-enabled selection and customized selections stay verbatim.
 - **TST-330**: MUST verify `prompts-contract-verifier` and `scripts/verify-prompts-contract.mjs` offline against isolated temporary fixtures covering valid layouts, schema/semver/capability/hash/symlink/traversal/inventory/kind/tool/allowlist/dry-render failures, and CLI exit codes.
 - **TST-331**: MUST verify `verification-ledger` covers 1,304-ID scale, compound prefixes, interruption/resume, project/session isolation, headless-edit and new-file invalidation, path-traversal rejection, duplicate idempotency, workflow blocker gating, `0600` out-of-repo atomic storage, and cleanup.
+- **TST-332**: MUST verify local `.usereq.conf` release schema defaults, validation, CLI `--print`/`--info`/`--get`/`--set`/`--unset`/`--write-config`, global-scope exclusion, removed-key rejection, and preservation of unknown third-party keys.
+- **TST-333**: MUST verify `gitignore(5)` matching, `ver` (`--verbose`, `--debug`, mismatches, zero-match), `chver` (upgrade, downgrade, no-op, confirmation), and GAlias-parity `CHANGELOG.md` generation in isolated temporary git repositories.
+- **TST-334**: MUST verify `release` flows for `patch`, `minor`, `major`, `dev`/`--dev`/`--develop`, `--include-patch`, local-only vs bare-remote publication, WIP-amend behavior, and `--resume` recovery against temporary git repositories.
+- **TST-335**: MUST verify `pre_release_check` and `build_script` skip-when-empty behavior, execution order, shell-free argv tokenization, and fail-closed aborts leaving repository state intact before mutation or before amend/merge/tag/push.
+- **TST-336**: MUST verify `/req-ver`, `/req-chver`, `/req-release` slash-command registration, startability gating, durable `command-report` persistence, forbidden next-command exclusion, and `req-release` 18-tool registration plus legacy 17-tool default upgrade.
+- **TST-337**: MUST verify prompt builder and offline contract verifier accept `req-release` in `ALLOWED_TOOLS` and keep all rendered prompts and `pi-prompts-contract.json` verified with zero drift.
 
 ## 6. Observed Component Model
 

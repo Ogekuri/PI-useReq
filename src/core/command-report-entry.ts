@@ -17,6 +17,7 @@ import { formatRuntimePathForDisplay } from "./path-context.js";
 import { PROMPT_COMMAND_SUMMARY_CUSTOM_TYPE } from "./prompts.js";
 import type { ReqReferencesCommandExecutionResult } from "./req-references-command.js";
 import type { ReqRenumberCommandExecutionResult } from "./req-renumber-command.js";
+import type { ChverCommandResult, ReleaseCommandResult } from "./release-manager.js";
 
 /**
  * @brief Declares the stable custom-entry type used for durable command execution reports.
@@ -133,6 +134,58 @@ export function buildReqRenumberCommandReportEntryData(
           ? `created "${executionResult.commitMessage}"`
           : "skipped (no changes or AUTO_GIT_COMMIT disabled)"
       }`,
+    ],
+  };
+}
+
+/**
+ * @brief Builds the durable report entry payload for one completed `req-chver` run.
+ * @details Summarizes the target semantic version, whether version files changed, and the updated file paths. Runtime is O(n) in updated file count.
+ * @param[in] executionResult {ChverCommandResult} Completed `chver` outcome facts.
+ * @return {CommandReportEntryData} Report entry payload for session persistence.
+ * @satisfies REQ-1135, REQ-1143
+ */
+export function buildReqChverCommandReportEntryData(
+  executionResult: ChverCommandResult,
+): CommandReportEntryData {
+  const lines = executionResult.changed
+    ? [
+      "outcome: success",
+      `version: ${executionResult.previousVersion} -> ${executionResult.version} (${executionResult.action ?? "Updated"})`,
+      `updated files: ${executionResult.updatedFiles.join(", ")}`,
+    ]
+    : [
+      "outcome: success",
+      `version: unchanged (${executionResult.version})`,
+    ];
+  return {
+    command: "req-chver",
+    level: "info",
+    outcome: "success",
+    lines,
+  };
+}
+
+/**
+ * @brief Builds the durable report entry payload for one completed `req-release` run.
+ * @details Summarizes the release mode (`release` or `resume`), bump level, version, target branch scope (`develop` or `master`), and remote publication outcome. Runtime is O(1).
+ * @param[in] executionResult {ReleaseCommandResult} Completed `release` outcome facts.
+ * @return {CommandReportEntryData} Report entry payload for session persistence.
+ * @satisfies REQ-1139, REQ-1141, REQ-1142, REQ-1143
+ */
+export function buildReqReleaseCommandReportEntryData(
+  executionResult: ReleaseCommandResult,
+): CommandReportEntryData {
+  return {
+    command: "req-release",
+    level: "info",
+    outcome: "success",
+    lines: [
+      "outcome: success",
+      `mode: ${executionResult.mode} (${executionResult.level})`,
+      `version: ${executionResult.version}`,
+      `scope: ${executionResult.dev ? "develop-only" : "develop + master"}`,
+      `remote publication: ${executionResult.published ? "pushed to origin" : "skipped (local-only)"}`,
     ],
   };
 }

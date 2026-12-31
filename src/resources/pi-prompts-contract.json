@@ -12,7 +12,7 @@
     {
       "path": "instructions/git_commit.md",
       "role": "instruction",
-      "sha256": "058b07c533dc4a9b5a32a04efef21bd1b2de63dfe83400715eb7e922a0d4e434"
+      "sha256": "c9ac7b528ef1533020f0bfe93197d98c2ec915b5ce6dc885cdee68023eafd1a9"
     },
     {
       "path": "instructions/git_read-only.md",
@@ -22,77 +22,77 @@
     {
       "path": "prompts/analyze.md",
       "role": "prompt",
-      "sha256": "7ddd3cb4f17edd6b0250565e7aa4548129fb70d09c209426ac377c09ec4d558a"
+      "sha256": "90d3dd71a7ac3debf7b61ba59addc9828508c3d606bdbf08992a85c4bce576d7"
     },
     {
       "path": "prompts/change.md",
       "role": "prompt",
-      "sha256": "10a2255641828a0a64420a9a00c8f8c43af7929905ae6e9394a1e2df654542da"
+      "sha256": "14456e11947d077bc381807c012663f1b5922bd6756e605302bab6b6af9234a5"
     },
     {
       "path": "prompts/check.md",
       "role": "prompt",
-      "sha256": "be5576c7264bab6d7b97748a46889974cf58c0bc4843b432a90f76545e9d8706"
+      "sha256": "a92555cf7303b50003bc5cfe48d267fe6e92dce8ef520b467eb0402f6b3648e5"
     },
     {
       "path": "prompts/cover.md",
       "role": "prompt",
-      "sha256": "4f736a63f79b2917141e531d92ac2e38b60de13ba4c30a8d2a8679223c6d1e26"
+      "sha256": "995d5ed954dd452a70dcbbf7e5732c67312632d1316ddfe4adeb5a5f5643a33f"
     },
     {
       "path": "prompts/create.md",
       "role": "prompt",
-      "sha256": "cdc86d052c8ffb51ee3a8911f73130cfd2c50842e0ac6a50c3121f34c67b3c83"
+      "sha256": "72ffb1f951269a5b2de0ca3715157b44e8c962244eedabe0ae693a64576a76a0"
     },
     {
       "path": "prompts/fix.md",
       "role": "prompt",
-      "sha256": "c227e15b6a57789434c0400f96c4a98cfee94c65dd1b03802f95f663fefa841e"
+      "sha256": "0000ef092bae0fd555e1990a57622f3b1f4ee911596f19afac1136eb37b107e0"
     },
     {
       "path": "prompts/flowchart.md",
       "role": "prompt",
-      "sha256": "9dae99b86dd2af20fcad2e2923d572210d2889fb31e1a1d361c373d1de695cc5"
+      "sha256": "fe88038e99ae81a4436f6adf56a727750a82afbc009fab8aafed3b893e1ff41d"
     },
     {
       "path": "prompts/implement.md",
       "role": "prompt",
-      "sha256": "b436cd093ba6527d277a871cface03b247627f4e61edefd3aabac6c955ec0244"
+      "sha256": "5779057e0d494f2f55374de62d01ecc2222483e1b147c32bf8679d894fed9f32"
     },
     {
       "path": "prompts/new.md",
       "role": "prompt",
-      "sha256": "694046f4c56ccb6c9311013590162d77b69b48a107e679421a7c289635811584"
+      "sha256": "3ab669397c6c0a71b95af37c5a3db44518bea7ebd6a9714f290e2fef29ae18fd"
     },
     {
       "path": "prompts/readme.md",
       "role": "prompt",
-      "sha256": "fdf9c493a26336755115203e7e07d226bf7bea7561dd62b80b88542a4818defe"
+      "sha256": "4f098faec4e581001657becd3842ba5ba87ee38bc385aa854cefbd2aed15ca45"
     },
     {
       "path": "prompts/recreate.md",
       "role": "prompt",
-      "sha256": "bf92c2f3e7af17d9d9b9122389ec23affda6320f75fa507a8009b51c1eac5d80"
+      "sha256": "df4bf23771f657e164544bb824fe946f6845a6156905e68aa6c84667d70e1d6a"
     },
     {
       "path": "prompts/refactor.md",
       "role": "prompt",
-      "sha256": "2e6fa234b4cda3dab96d037223aa7e8a0b8fecdf353b29bb9cd832f9f334456e"
+      "sha256": "b4411ebf505790ec2a36fbfe0433d4cfdffdac4a19c441d38e1632dbe55fb281"
     },
     {
       "path": "prompts/renumber.md",
       "role": "prompt",
-      "sha256": "e9e6b9952c4104fbaaa60e085d024cc2441c3a724f020c3316058133282eec3f"
+      "sha256": "8d9adbf68128e5841e9a0ee3edc1daf765cc2fd774d5679610dc4e865e999a98"
     },
     {
       "path": "prompts/workflow.md",
       "role": "prompt",
-      "sha256": "76e69c70a90a8615d1d447d903621d71a4414fa328cb72177dfb23d355b41e92"
+      "sha256": "f609852cfecb854040ed1fcdda77ed53680ffb6ae91972bd385da08dc83bc115"
     },
     {
       "path": "prompts/write.md",
       "role": "prompt",
-      "sha256": "d9a83810006ecaa86aa609a6b92b56efef544ee6ce0ff4b03ecd1fa5d78e5cfc"
+      "sha256": "c76f6592cf64295859fd63cf808a130a77e7def210b2fe564b2fa2c1e1aa719a"
     },
     {
       "path": "templates/Agentic_Text_Authoring_Guidance.md",

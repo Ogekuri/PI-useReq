@@ -91,6 +91,7 @@ export const ALLOWED_TOOLS: ReadonlySet<string> = new Set([
   "req-srs-lint",
   "req-test",
   "req-verification",
+  "req-release",
 ]);
 
 const SLASH_COMMANDS: ReadonlySet<string> = new Set([
@@ -946,6 +947,20 @@ function isForbiddenConfigProhibitionLine(line: string): boolean {
 }
 
 /**
+ * @brief Checks whether a line is the canonical `REQ-1146` explicit-request-only release-tool prohibition clause.
+ * @param[in] line {string} Single rendered prompt line.
+ * @return {boolean} `true` when the line is the canonical explicit-request-only `req-release` clause.
+ * @satisfies REQ-1146
+ */
+function isExplicitRequestOnlyReleaseToolLine(line: string): boolean {
+  return (
+    line.includes("Explicit-Request-Only Release Tool")
+    && line.includes("Never invoke `req-release`")
+    && line.includes("NOT required by the Pre-Execution Tool Availability Check")
+  );
+}
+
+/**
  * @brief Validates declarative workflow-profile constraints against rendered Markdown content.
  * @param[in] profile {WorkflowProfile} Canonical workflow profile.
  * @param[in] content {string} Rendered Markdown prompt content.
@@ -1002,7 +1017,7 @@ function validateProfileConstraints(profile: WorkflowProfile, content: string): 
 
   const declaredTools = new Set(declaredOrder);
   for (const line of content.split("\n")) {
-    if (isForbiddenConfigProhibitionLine(line)) {
+    if (isForbiddenConfigProhibitionLine(line) || isExplicitRequestOnlyReleaseToolLine(line)) {
       continue;
     }
     const lineTools = new Set<string>();

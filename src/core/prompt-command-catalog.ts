@@ -45,8 +45,8 @@ export function formatPromptCommandName(
 
 /**
  * @brief Lists all specialized non-prompt UI slash commands registered by the extension.
- * @details Includes direct operator/UI commands (`req-audit`, `req-wtd`, `req-print-result`, `req-continue`) alongside native mutating/documentation commands (`req-references`, `req-renumber`). Access complexity is O(1).
- * @satisfies REQ-655, REQ-780
+ * @details Includes direct operator/UI commands (`req-audit`, `req-wtd`, `req-print-result`, `req-continue`), non-agentic release commands (`req-ver`, `req-chver`, `req-release`), and native mutating/documentation commands (`req-references`, `req-renumber`). Access complexity is O(1).
+ * @satisfies REQ-655, REQ-780, REQ-1144
  */
 export const UI_SPECIALIZED_COMMAND_NAMES = [
   "req-references",
@@ -55,6 +55,9 @@ export const UI_SPECIALIZED_COMMAND_NAMES = [
   "req-wtd",
   "req-print-result",
   "req-continue",
+  "req-ver",
+  "req-chver",
+  "req-release",
 ] as const;
 
 /**
@@ -79,14 +82,17 @@ export const MODEL_ALLOWED_NEXT_WORKFLOW_SPECIALIZED_COMMAND_NAMES = [
 
 /**
  * @brief Lists UI slash commands strictly forbidden as model-suggested `next_commands`.
- * @details Enforces control-plane separation so models cannot suggest cyclic `/req-continue` re-entry, destructive `/req-wtd` cleanup, `/req-print-result`, or `/req-audit`. Access complexity is O(1).
- * @satisfies REQ-655, REQ-780
+ * @details Enforces control-plane separation so models cannot suggest cyclic `/req-continue` re-entry, destructive `/req-wtd` cleanup, `/req-print-result`, `/req-audit`, or direct release commands (`/req-ver`, `/req-chver`, `/req-release`). Access complexity is O(1).
+ * @satisfies REQ-655, REQ-780, REQ-1144
  */
 export const FORBIDDEN_MODEL_NEXT_WORKFLOW_COMMAND_NAMES = [
   "req-continue",
   "req-wtd",
   "req-print-result",
   "req-audit",
+  "req-ver",
+  "req-chver",
+  "req-release",
 ] as const;
 
 /**

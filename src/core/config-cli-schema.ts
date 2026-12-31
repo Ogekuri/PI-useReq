@@ -6,7 +6,13 @@
  */
 
 import {
+  DEFAULT_BUILD_SCRIPT,
+  DEFAULT_DEVELOP_BRANCH,
+  DEFAULT_MASTER_BRANCH,
+  DEFAULT_PRE_RELEASE_CHECK,
   DEFAULT_STATIC_CHECK_LANGUAGES,
+  DEFAULT_VER_RULES,
+  DEFAULT_WORK_BRANCH,
   findRemovedProjectConfigKeys,
   formatRemovedProjectConfigKeyPathError,
   formatRemovedProjectConfigKeysError,
@@ -14,6 +20,7 @@ import {
   getPersistedGlobalConfigPayload,
   getPersistedLocalConfigPayload,
   REMOVED_PROJECT_CONFIG_KEYS,
+  validateVersionRuleEntry,
 } from "./config.js";
 import { DEBUG_PROMPT_NAMES, DEBUG_WORKFLOW_STATES } from "./debug-runtime.js";
 import { ReqError } from "./errors.js";
@@ -89,6 +96,7 @@ export interface ConfigSchemaParameter {
   constraints: string;
   defaultValue: unknown;
   nonEmpty: boolean;
+  strip?: boolean;
   enumValues?: readonly string[];
   integerValues?: readonly number[];
   enumMeanings?: Record<string, string>;
@@ -256,6 +264,34 @@ const STATIC_CHECK_FIELDS: ConfigSchemaField[] = [
 ];
 
 /**
+ * @brief Defines the fixed object-array fields of one `ver_rules` entry.
+ * @details `pattern` is required (gitignore(5) file selector; leading `!` excludes files), while `regex` is required for non-negated inclusion patterns and optional for `!` negation patterns. Access complexity is O(1).
+ * @satisfies REQ-555, REQ-1130, REQ-1131
+ */
+const VER_RULE_FIELDS: ConfigSchemaField[] = [
+  {
+    token: "pattern",
+    type: "string",
+    description: "gitignore(5) file selector; a leading ! excludes files.",
+    constraints: "String: non-empty",
+    required: true,
+    nonEmpty: true,
+    itemNonEmpty: false,
+    example: "src/**/*.py",
+  },
+  {
+    token: "regex",
+    type: "string",
+    description: "Regular expression extracting the semantic version; omit only for ! patterns.",
+    constraints: "String: valid regex (required for non-! patterns)",
+    required: false,
+    nonEmpty: true,
+    itemNonEmpty: false,
+    example: "(\\d+\\.\\d+\\.\\d+)",
+  },
+];
+
+/**
  * @brief Memoizes the projected default payloads used for schema defaults.
  * @details Initializes once from `getDefaultConfig(...)` so every command shares one default source. Access complexity is O(1) after first initialization.
  * @satisfies REQ-562
@@ -379,6 +415,7 @@ function createParameter(input: {
   constraints: string;
   fallbackDefault: unknown;
   nonEmpty?: boolean;
+  strip?: boolean;
   enumValues?: readonly string[];
   integerValues?: readonly number[];
   enumMeanings?: Record<string, string>;
@@ -400,6 +437,7 @@ function createParameter(input: {
     constraints: input.constraints,
     defaultValue: resolvedDefault === undefined ? input.fallbackDefault : cloneConfigSchemaValue(resolvedDefault),
     nonEmpty: input.nonEmpty ?? false,
+    ...(input.strip ? { strip: true } : {}),
     ...(input.enumValues ? { enumValues: input.enumValues } : {}),
     ...(input.integerValues ? { integerValues: input.integerValues } : {}),
     ...(input.enumMeanings ? { enumMeanings: input.enumMeanings } : {}),
@@ -475,6 +513,74 @@ export function getConfigSchema(): ConfigSchemaSection[] {
       description: "Project-local static-check enablement and Command checker entries per language.",
       children: createStaticCheckLanguageSections(),
     },
+    createParameter({
+      scope: "local",
+      token: "master",
+      access: ["master"],
+      description: "Primary release branch.",
+      valueKind: "string",
+      constraints: "String: non-empty",
+      fallbackDefault: DEFAULT_MASTER_BRANCH,
+      nonEmpty: true,
+      example: "main",
+    }),
+    createParameter({
+      scope: "local",
+      token: "develop",
+      access: ["develop"],
+      description: "Integration branch.",
+      valueKind: "string",
+      constraints: "String: non-empty",
+      fallbackDefault: DEFAULT_DEVELOP_BRANCH,
+      nonEmpty: true,
+      example: "devel",
+    }),
+    createParameter({
+      scope: "local",
+      token: "work",
+      access: ["work"],
+      description: "Working branch.",
+      valueKind: "string",
+      constraints: "String: non-empty",
+      fallbackDefault: DEFAULT_WORK_BRANCH,
+      nonEmpty: true,
+      example: "topic",
+    }),
+    createParameter({
+      scope: "local",
+      token: "ver_rules",
+      access: ["ver_rules"],
+      description: "Version rules selecting files and version extractors.",
+      valueKind: "object-array",
+      constraints: "Array[Dictionary]: pattern, regex",
+      fallbackDefault: DEFAULT_VER_RULES.map((rule) => ({ ...rule })),
+      fields: VER_RULE_FIELDS,
+      example: { pattern: "VERSION", regex: "(\\d+\\.\\d+\\.\\d+)" },
+    }),
+    createParameter({
+      scope: "local",
+      token: "build_script",
+      access: ["build_script"],
+      description: "Release build command executed after changelog regeneration and before the release-commit amend; empty skips the step.",
+      valueKind: "string",
+      constraints: "String (empty skips)",
+      fallbackDefault: DEFAULT_BUILD_SCRIPT,
+      nonEmpty: false,
+      strip: true,
+      example: "scripts/build.sh",
+    }),
+    createParameter({
+      scope: "local",
+      token: "pre_release_check",
+      access: ["pre_release_check"],
+      description: "Release readiness command executed first and aborting the release on a non-zero exit; empty skips the step.",
+      valueKind: "string",
+      constraints: "String (empty skips)",
+      fallbackDefault: DEFAULT_PRE_RELEASE_CHECK,
+      nonEmpty: false,
+      strip: true,
+      example: "scripts/pre-release-check.sh",
+    }),
   ];
   const globalChildren: ConfigSchemaNode[] = [
     createParameter({
@@ -1342,6 +1448,10 @@ function validateObjectRow(
   row: unknown,
   pathLabel: string,
 ): void {
+  if (parameter.token === "ver_rules") {
+    validateVersionRuleEntry(row, pathLabel, 1);
+    return;
+  }
   if (!isPlainObject(row)) {
     throw new ReqError(`Error: invalid value for "${pathLabel}": expected a JSON object.`, 1);
   }
@@ -1662,7 +1772,8 @@ export function applyConfigSet(
       return;
     }
     case "parameter": {
-      const value = parseWholeParameterInput(target.parameter, rawValue, target.parameter.path);
+      const parsed = parseWholeParameterInput(target.parameter, rawValue, target.parameter.path);
+      const value = target.parameter.strip && typeof parsed === "string" ? parsed.trim() : parsed;
       validateParameterValue(target.parameter, value, target.parameter.path);
       setAtPath(payload, target.parameter.access, cloneConfigSchemaValue(value));
       return;
@@ -1690,6 +1801,8 @@ export function applyConfigSet(
       const fieldPath = `${target.parameter.path}:${target.index}:${target.field.token}`;
       const value = parseFieldInput(target.field, rawValue, fieldPath);
       validateFieldValue(target.field, value, fieldPath);
+      const candidateRow = { ...row, [target.field.token]: cloneConfigSchemaValue(value) };
+      validateObjectRow(target.parameter, candidateRow, `${target.parameter.path}:${target.index}`);
       row[target.field.token] = cloneConfigSchemaValue(value);
       return;
     }
@@ -1758,6 +1871,9 @@ export function applyConfigUnset(state: ConfigScopeState, target: ConfigTarget):
       if (target.field.required) {
         throw new ReqError(`Error: cannot reset required field "${target.field.token}" at "${fieldPath}"; it has no default.`, 1);
       }
+      const candidateRow = { ...row };
+      delete candidateRow[target.field.token];
+      validateObjectRow(target.parameter, candidateRow, `${target.parameter.path}:${target.index}`);
       delete row[target.field.token];
       return;
     }

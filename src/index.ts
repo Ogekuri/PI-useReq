@@ -161,6 +161,15 @@ import {
   prepareReqRenumberCommandExecution,
 } from "./core/req-renumber-command.js";
 import {
+  REQ_CHVER_COMMAND_DESCRIPTION,
+  REQ_RELEASE_COMMAND_DESCRIPTION,
+  REQ_VER_COMMAND_DESCRIPTION,
+  executeReqChverCommand,
+  executeReqReleaseCommand,
+  executeReqReleaseTool,
+  executeReqVerCommand,
+} from "./core/req-release-command.js";
+import {
   runProjectTests,
   runSrsLint,
   runSrsLookup,
@@ -292,7 +301,9 @@ import {
   appendCommandReportEntry,
   appendPromptCommandSummaryEntry,
   buildCommandReportErrorEntryData,
+  buildReqChverCommandReportEntryData,
   buildReqReferencesCommandReportEntryData,
+  buildReqReleaseCommandReportEntryData,
   buildReqRenumberCommandReportEntryData,
   registerCommandReportEntryRenderer,
   registerPromptCommandSummaryEntryRenderer,
@@ -4565,6 +4576,111 @@ function registerReqRenumberCommand(
 }
 
 /**
+ * @brief Registers the specialized non-agentic `/req-ver`, `/req-chver`, and `/req-release` slash commands.
+ * @details Executes GAlias-compatible version verification, version update, and release workflows directly against the live repository and `.usereq.conf` without starting an LLM session, creating a worktree, or mutating editor text. Honors startability auto-recovery and gating, updates workflow request/state telemetry, emits safe UI notifications, and persists durable `pi-usereq.command-report` entries for mutating `/req-chver` and `/req-release` runs (plus errors). Never registers with `Next-Workflow` delegation. Runtime depends on delegated git/file operations. Side effects include command registration, status updates, version/changelog/git mutations, and UI notifications.
+ * @param[in] pi {ExtensionAPI} Active extension API instance.
+ * @param[in,out] statusController {PiUsereqStatusController} Mutable status controller.
+ * @return {void} No return value.
+ * @satisfies DES-002, DES-081, REQ-737, REQ-1134, REQ-1135, REQ-1137, REQ-1138, REQ-1139, REQ-1140, REQ-1141, REQ-1142, REQ-1143, REQ-1144
+ */
+function registerReqReleaseCommands(
+  pi: ExtensionAPI,
+  statusController: PiUsereqStatusController,
+): void {
+  const prepareNonAgenticReleaseContext = (
+    ctx: ExtensionCommandContext,
+    workflowRequest: "ver" | "chver" | "release",
+  ): { projectBase: string; config: UseReqConfig } => {
+    autoRecoverTerminalReqCommandState(statusController, ctx);
+    if (!isPiUsereqWorkflowStartable(statusController.state.workflowState)) {
+      rejectNonIdleReqCommand(statusController, ctx);
+    }
+    const commandCwd = resolveLiveBootstrapCwd(ctx.cwd);
+    syncContextCwdMirror(ctx, commandCwd);
+    bootstrapRuntimePathState(commandCwd, {
+      gitPath: resolveRuntimeGitPath(commandCwd),
+    });
+    const projectBase = getProjectBase(commandCwd);
+    const config = loadProjectConfig(commandCwd);
+    setPiUsereqStatusConfig(statusController, config);
+    statusController.state.pendingPromptRequest = undefined;
+    statusController.state.activePromptRequest = undefined;
+    setPiUsereqWorkflowRequest(statusController, workflowRequest, ctx);
+    setPiUsereqWorkflowState(statusController, "checking", ctx);
+    return { projectBase, config };
+  };
+
+  pi.registerCommand("req-ver", {
+    description: REQ_VER_COMMAND_DESCRIPTION,
+    handler: async (args, ctx) => {
+      const { projectBase, config } = prepareNonAgenticReleaseContext(ctx, "ver");
+      try {
+        setPiUsereqWorkflowState(statusController, "running", ctx);
+        const result = executeReqVerCommand(projectBase, config, args);
+        setPiUsereqWorkflowState(statusController, "done", ctx);
+        notifyContextRetentionReminder(statusController, ctx, false);
+        notifyContextSafely(ctx, result.output, "info");
+      } catch (error) {
+        statusController.state.pendingPromptRequest = undefined;
+        statusController.state.activePromptRequest = undefined;
+        setPiUsereqWorkflowState(statusController, "error", ctx);
+        const message = error instanceof Error ? error.message : String(error);
+        notifyContextSafely(ctx, message, "error");
+        throw error;
+      }
+    },
+  });
+
+  pi.registerCommand("req-chver", {
+    description: REQ_CHVER_COMMAND_DESCRIPTION,
+    handler: async (args, ctx) => {
+      const { projectBase, config } = prepareNonAgenticReleaseContext(ctx, "chver");
+      try {
+        setPiUsereqWorkflowState(statusController, "running", ctx);
+        const result = executeReqChverCommand(projectBase, config, args);
+        setPiUsereqWorkflowState(statusController, "done", ctx);
+        appendCommandReportEntry(pi, buildReqChverCommandReportEntryData(result));
+        notifyContextRetentionReminder(statusController, ctx, false);
+        notifyContextSafely(ctx, result.output, "info");
+      } catch (error) {
+        statusController.state.pendingPromptRequest = undefined;
+        statusController.state.activePromptRequest = undefined;
+        setPiUsereqWorkflowState(statusController, "error", ctx);
+        const message = error instanceof Error ? error.message : String(error);
+        appendCommandReportEntry(pi, buildCommandReportErrorEntryData("req-chver", message));
+        notifyContextSafely(ctx, message, "error");
+        throw error;
+      }
+    },
+  });
+
+  pi.registerCommand("req-release", {
+    description: REQ_RELEASE_COMMAND_DESCRIPTION,
+    handler: async (args, ctx) => {
+      const { projectBase, config } = prepareNonAgenticReleaseContext(ctx, "release");
+      try {
+        setPiUsereqWorkflowState(statusController, "running", ctx);
+        const result = executeReqReleaseCommand(projectBase, config, args);
+        invalidateRuntimeGitBranchCache();
+        setPiUsereqWorkflowState(statusController, "done", ctx);
+        appendCommandReportEntry(pi, buildReqReleaseCommandReportEntryData(result));
+        notifyContextRetentionReminder(statusController, ctx, false);
+        notifyContextSafely(ctx, result.output, "info");
+      } catch (error) {
+        invalidateRuntimeGitBranchCache();
+        statusController.state.pendingPromptRequest = undefined;
+        statusController.state.activePromptRequest = undefined;
+        setPiUsereqWorkflowState(statusController, "error", ctx);
+        const message = error instanceof Error ? error.message : String(error);
+        appendCommandReportEntry(pi, buildCommandReportErrorEntryData("req-release", message));
+        notifyContextSafely(ctx, message, "error");
+        throw error;
+      }
+    },
+  });
+}
+
+/**
  * @brief Registers the specialized non-agentic `req-audit` slash command.
  * @details Registers the dedicated static-checker installation-audit command that auto-recovers terminal `error` or `warning` workflow state to `idle` before the startability gate, rejects in-flight invocation by transitioning workflow state to `error`, rejects any supplied command arguments (`--prj-base` / `--base` are removed), anchors the audited project base to the live bootstrap cwd using the shared `getProjectBase(commandCwd)` resolution, loads the effective static-check configuration of that project base from `<base-path>/.usereq.conf` without mutating persisted configuration, records `audit` as the active request, transitions workflow state through `checking|running|done`, verifies every configured `Command` checker executable through the shared static-check executable resolution, emits the context-retention notification first through the stale-context-safe deferred-delivery helper and then delivers the audit table grouped by language with `language`, `static-check`, and `installed` columns merged with one outcome line counting the audited configured checkers and missing executables as exactly one final info UI notification through the same helper so the pi CLI collapsing status line that keeps only the last back-to-back info notification visible never hides the audit content, without starting an LLM session, dispatching a prompt message, or creating a worktree, dispatches no command-notify, sound, or Pushover prompt-end effect, and returns to `audit ➔ done`. Runtime is dominated by executable resolution probing. Side effects include command registration, status-controller mutation, filesystem reads, and UI notifications.
  * @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -5663,6 +5779,56 @@ function registerAgentTools(pi: ExtensionAPI, statusController: PiUsereqStatusCo
           stderr: "",
           code: 0,
         };
+      });
+    },
+  });
+
+  const releaseSchema = Type.Object(
+    {
+      action: Type.Union(
+        [Type.Literal("ver"), Type.Literal("chver"), Type.Literal("release")],
+        { description: "Release operation to execute: 'ver', 'chver', or 'release'." },
+      ),
+      verbose: Type.Optional(Type.Boolean({ description: "For action='ver': print per-file regex match diagnostics." })),
+      debug: Type.Optional(Type.Boolean({ description: "For action='ver': print matched files per pattern plus verbose regex diagnostics." })),
+      version: Type.Optional(Type.String({ description: "For action='chver': target semantic version (<major>.<minor>.<patch>)." })),
+      level: Type.Optional(
+        Type.Union(
+          [Type.Literal("patch"), Type.Literal("minor"), Type.Literal("major")],
+          { description: "For action='release': semver bump level ('patch' | 'minor' | 'major')." },
+        ),
+      ),
+      dev: Type.Optional(Type.Boolean({ description: "For action='release': limit release integration/tag/push to configured develop branch." })),
+      include_patch: Type.Optional(Type.Boolean({ description: "For action='release': include latest patch section in generated CHANGELOG.md (auto-enabled for patch)." })),
+      resume: Type.Optional(Type.Boolean({ description: "For action='release': resume publication of an immutable prepared local release." })),
+    },
+    {
+      description: "Input contract: action ('ver' | 'chver' | 'release') and action-specific options. Explicit-request-only GAlias-compatible release tool using local .usereq.conf keys.",
+    },
+  );
+
+  pi.registerTool({
+    name: "req-release",
+    label: "req-release",
+    description: "Explicit-request-only GAlias-compatible release tool (`ver`, `chver`, `release`) reading `.usereq.conf` (`master`, `develop`, `work`, `ver_rules`, `build_script`, `pre_release_check`). Invoke ONLY when `[User's Request]` explicitly asks to inspect versions, change versions, or execute/resume a release; never invoke autonomously during standard workflows.",
+    promptSnippet: "Explicit-request-only release tool (`action: 'ver' | 'chver' | 'release'`). Invoke ONLY when explicitly requested in [User's Request].",
+    promptGuidelines: [
+      "EXPLICIT-REQUEST-ONLY: NEVER invoke `req-release` unless `[User's Request]` explicitly requests version verification, version updating, or release execution/resumption.",
+      "NOT REQUIRED in standard workflow Pre-Execution Tool Availability Checks.",
+      "Reads branch names, `ver_rules`, `pre_release_check`, and `build_script` exclusively from `<base-path>/.usereq.conf` (never `.galias.conf`).",
+    ],
+    renderResult: buildStructuredToolRenderResult("req-release"),
+    parameters: releaseSchema,
+    async execute(_toolCallId, params) {
+      const contextPath = getRuntimeContextPath(process.cwd());
+      const projectBase = getProjectBase(contextPath);
+      const config = loadProjectConfig(projectBase);
+      return executeMonolithicTool(() => {
+        const result = executeReqReleaseTool(projectBase, config, params);
+        if (params.action === "release") {
+          invalidateRuntimeGitBranchCache();
+        }
+        return result;
       });
     },
   });
@@ -6830,6 +6996,7 @@ function activatePiUsereqExtension(pi: ExtensionAPI): void {
   registerReqWtdCommand(pi, statusController);
   registerReqReferencesCommand(pi, statusController);
   registerReqRenumberCommand(pi, statusController);
+  registerReqReleaseCommands(pi, statusController);
   registerReqContinueCommand(pi, statusController);
   registerReqPrintResultCommand(pi);
   registerReqAuditCommand(pi, statusController);
