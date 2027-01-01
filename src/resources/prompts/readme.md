@@ -1,9 +1,9 @@
 ---
 description: "Update the root README using evidence of externally visible behavior."
 argument-hint: "Optionally describe additional README edits."
-version: "0.114.1"
+version: "0.115.0"
 compatibility:
-  pi-usereq: "0.114.1"
+  pi-usereq: "0.115.0"
 usage: >
   Provide any requested README changes and relevant context.
   Validates and updates affected README sections from repository evidence, then commits.

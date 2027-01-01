@@ -1,9 +1,9 @@
 ---
 description: "Update requirements for a requested behavior change, then implement and verify the traced changes."
 argument-hint: "Describe the requested behavior change."
-version: "0.114.1"
+version: "0.115.0"
 compatibility:
-  pi-usereq: "0.114.1"
+  pi-usereq: "0.115.0"
 usage: >
   Provide the behavior change and relevant constraints.
   Updates the SRS, implements and verifies traced changes, and commits the results.

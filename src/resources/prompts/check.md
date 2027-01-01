@@ -1,9 +1,9 @@
 ---
 description: "Audit every requirement against implementation evidence and report compliance gaps."
 argument-hint: "Optionally identify the requirements or context to check."
-version: "0.114.1"
+version: "0.115.0"
 compatibility:
-  pi-usereq: "0.114.1"
+  pi-usereq: "0.115.0"
 usage: >
   Invoke to audit the complete SRS against project evidence.
   Reports per-requirement results and a patch-oriented implementation delta for gaps.

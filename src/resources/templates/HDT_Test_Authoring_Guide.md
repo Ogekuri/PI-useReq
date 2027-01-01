@@ -1,5 +1,5 @@
 # HDT Unit Test Authoring Guide (for LLM Agents)
-**Version:** 0.114.1  
+**Version:** 0.115.0  
 **Audience:** LLM agents that *author or modify* unit tests in the HDT style  
 **Source Prompt Cards:** Generator + Refactorer modes  
 

@@ -1,9 +1,9 @@
 ---
 description: "Implement and verify missing coverage for existing requirements without changing the SRS."
 argument-hint: "Identify uncovered requirements and relevant evidence."
-version: "0.114.1"
+version: "0.115.0"
 compatibility:
-  pi-usereq: "0.114.1"
+  pi-usereq: "0.115.0"
 usage: >
   Provide uncovered requirement IDs and supporting context.
   Implements focused coverage, verifies the changes, and commits without changing the SRS.

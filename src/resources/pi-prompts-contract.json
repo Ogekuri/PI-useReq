@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "promptVersion": "0.114.1",
+  "promptVersion": "0.115.0",
   "minPiUseReq": "0.113.0",
   "capabilities": [
     "core@1",
@@ -22,77 +22,77 @@
     {
       "path": "prompts/analyze.md",
       "role": "prompt",
-      "sha256": "b1ff7cd0d56719a05f5d69516df337542d6d26ac44aa788b18b6b333e89c3b40"
+      "sha256": "e544ba7925b0bdb092f3966ad180152191cb9b2cfda612d970c6c0d499a7eba6"
     },
     {
       "path": "prompts/change.md",
       "role": "prompt",
-      "sha256": "889a732e21fbf4873b9c42c0be183b2bf5046caeb660f471ca29af95a0650322"
+      "sha256": "41436a0c80e6b01e7cb84c3f2a334efdb4ed91e1979c04b0e2c0b489afbf7a5c"
     },
     {
       "path": "prompts/check.md",
       "role": "prompt",
-      "sha256": "4e5489ddd1fe49e49fd0f0006182897ef7a4b749f0a8e3ccdfe9b72d10aef3ab"
+      "sha256": "5c6710f2cdb1c7184a2c8566d21ec37ba340837160871d5618ee62304d9b9596"
     },
     {
       "path": "prompts/cover.md",
       "role": "prompt",
-      "sha256": "d698c49db3db9c3a27fb01007eee0e45b771e0604464ec605b0aedd9e27fba0f"
+      "sha256": "b8ce7458e6f27c204ad2442299020812ae8a4eee526e6613be07baf8f8e54219"
     },
     {
       "path": "prompts/create.md",
       "role": "prompt",
-      "sha256": "ae735f9f1c53f9b8e498c22f3e6beede13a45726ebda965278476e503a6e5d0d"
+      "sha256": "7a987ca9b330a58b6c486c015d6ade6638d10a2831dbbbeb995e327dd0c4edc0"
     },
     {
       "path": "prompts/fix.md",
       "role": "prompt",
-      "sha256": "c7eb8c28f2f28b9f0337d69975b87294cb03c05f25e6f8c136f07528e1b04381"
+      "sha256": "967ebedf9515c5c08db33fcf7d4d802d94ca553f0cc547731da21f244c93a6e2"
     },
     {
       "path": "prompts/flowchart.md",
       "role": "prompt",
-      "sha256": "cdcc0ec8c0c2e3cf168ee7e1bd735ea1e12d7db73108992abc8110f15832fc99"
+      "sha256": "bb14f2a386fa33109b96d5cb38f11e12d41e2e503b858675d5865064e106ad3e"
     },
     {
       "path": "prompts/implement.md",
       "role": "prompt",
-      "sha256": "f5f3672eb9ceba91a1ff2983c7a13f28aef1fe58b4b8cd379775fd0eb8a1a27f"
+      "sha256": "06e2c80a0b42e23c50a393ea2bfa5ef618948d01549b62615e61afcdab3a6455"
     },
     {
       "path": "prompts/new.md",
       "role": "prompt",
-      "sha256": "d91f1c995a8ee262176416e47aa9d6676afbd588449e17753e8c20f3aecc6094"
+      "sha256": "92d7d7220755b592c1c2cad6bd00168dba9cd2b25d2feb524bebb1e6183de6d1"
     },
     {
       "path": "prompts/readme.md",
       "role": "prompt",
-      "sha256": "d8480ae4504a62815ad92e63606acfba1dfa599e5b321b7e3e07af2d424a0015"
+      "sha256": "1dc010d24cf7024cc05e16b3e5a24170aa8ef72a0d35c59e04b9001dbe76beb0"
     },
     {
       "path": "prompts/recreate.md",
       "role": "prompt",
-      "sha256": "8f2ddcad48888f23949db2c0fb393dbf9aebc394df6bb61f7c2c8c1a1a8087df"
+      "sha256": "7b8fafcbf7d8ffefe0fe69da0dd71b6a2da16bb4168a371e9b8cba9806e1e835"
     },
     {
       "path": "prompts/refactor.md",
       "role": "prompt",
-      "sha256": "774c3a3b643b24512df8a4e50a69eddba61580dd4b1ded1efae3ede1fee0fa5e"
+      "sha256": "78e8a2ddf6fd7f08b64013dadc3efa7369e7aa37b8432e9f48a2e9a1654fcc92"
     },
     {
       "path": "prompts/renumber.md",
       "role": "prompt",
-      "sha256": "4e21b96a7c30998c361f7f7929a2c18a1e30e83352e54b82d6c04994d567a19c"
+      "sha256": "19f93ecf3e17a26765dced2321ddd698cc375ecb9818fc3f625b3f15cfa8b21f"
     },
     {
       "path": "prompts/workflow.md",
       "role": "prompt",
-      "sha256": "34051b1478473d0c2fde89c5344f3a302b2893a31c41d23f04acdda37bd56c79"
+      "sha256": "e2b83f06fac123e84e04375ff59c84574bbc8fb9934fef27a6ab2b4300813827"
     },
     {
       "path": "prompts/write.md",
       "role": "prompt",
-      "sha256": "c4caafc9589905727e0aa9083ce03f3c69f06adaca654978e4f11083484d6a7c"
+      "sha256": "03dabe671f98d3b590b48f74da76d0b70ad073695ab9b5990fbc04cccb489d3d"
     },
     {
       "path": "templates/Agentic_Text_Authoring_Guidance.md",
@@ -107,7 +107,7 @@
     {
       "path": "templates/HDT_Test_Authoring_Guide.md",
       "role": "template",
-      "sha256": "479204df45b3a34f8d97a46d2c0d1b215ba9dabb72c4c4ffb7ff18db5f6e9155"
+      "sha256": "24386fa2a75aa4bd459eab091be328a3a5d2efb6d13ebfaed2154c67f9cc614e"
     },
     {
       "path": "templates/Requirements_Template.md",

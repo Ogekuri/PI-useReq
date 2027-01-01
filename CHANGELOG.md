@@ -1,7 +1,14 @@
 # Changelog
 
-## [0.114.1](https://github.com/Ogekuri/PI-useReq/compare/v0.114.0..v0.114.1) - 2026-12-27
+## [0.115.0](https://github.com/Ogekuri/PI-useReq/compare/v0.114.0..v0.115.0) - 2027-01-01
 ### 🚜  Changes
+- add VHDL analyzer, guidelines, templates, and lint support [useReq] *(VHDL)*
+- Align versions, host commit, and tool checks [useReq] *(prompts-release)*
+- implement GAlias-derived release management and tools [useReq] *(release)*
+- integrate PI-Prompts requirements and remove external sync [useReq] *(prompts)*
+- BREAKING CHANGE: remove obsolete directory placeholders [useReq] *(prompts)*
+- Update bundled prompts from v0.16.1 to v0.18.1 [useReq] *(prompts)*
+- BREAKING CHANGE: hardcode docs/tests/src dirs and remove config keys [useReq] *(config)*
 - Bump min pi CLI version to 1.12.0 [useReq] *(pi-host-version)*
   Update REQ-457, REQ-458, and REQ-460 to the pi CLI v1.12.0 minimum after the bundled read-only pi.dev-src sync.
   Raise the pi-ai, pi-coding-agent, and pi-tui peerDependencies ranges to ^1.12.0 in package.json and package-lock.json.
@@ -10,6 +17,8 @@
   Untrack pi.dev-src/pi/apps/roam/src/api/v1/shared/providers.ts with git rm --cached: the v1.12.0 bundle copies pi's Google OAuth client identity into Pi Roam, so extend the REQ-957 .gitignore exclusion, REQ-957/REQ-958/TST-316 wording, and tests/pi-cli-reference-tracking.test.ts to cover it.
 
 ### 📚  Documentation
+- document VHDL language support and construct tags [useReq] *(readme)*
+- document first-party prompt catalog and offline verifier [useReq] *(readme)*
 - Sync pi minimum, 17 tools, 22 languages, HDL tags, and req-renumber git notes [useReq] *(readme)*
 - Bump pi CLI minimum version to 1.12.0 [useReq] *(readme)*
   Update the pi CLI minimum version requirement in README.md from 1.11.0 to 1.12.0.
@@ -2325,7 +2334,7 @@
 - \[0.112.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.112.0
 - \[0.113.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.113.0
 - \[0.114.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.114.0
-- \[0.114.1\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.114.1
+- \[0.115.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.115.0
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2439,4 +2448,4 @@
 [0.112.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.111.0..v0.112.0
 [0.113.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.112.0..v0.113.0
 [0.114.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.113.0..v0.114.0
-[0.114.1]: https://github.com/Ogekuri/PI-useReq/compare/v0.114.0..v0.114.1
+[0.115.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.114.0..v0.115.0
