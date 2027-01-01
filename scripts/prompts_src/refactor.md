@@ -1,9 +1,9 @@
 ---
 description: "Refactor implementation internals while preserving requirements and observable behavior."
 argument-hint: "Describe the desired internal improvement."
-version: "0.115.0"
+version: "0.115.1"
 compatibility:
-  pi-usereq: "0.115.0"
+  pi-usereq: "0.115.1"
 usage: >
   Provide the refactoring goal and relevant constraints.
   Implements and verifies a behavior-preserving refactor and commits without changing the SRS.

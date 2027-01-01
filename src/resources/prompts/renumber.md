@@ -1,9 +1,9 @@
 ---
 description: "Renumber SRS requirement IDs deterministically while preserving requirement text and order."
 argument-hint: "No input required; operates on the existing SRS."
-version: "0.115.0"
+version: "0.115.1"
 compatibility:
-  pi-usereq: "0.115.0"
+  pi-usereq: "0.115.1"
 usage: >
   Invoke to renumber the SRS and update internal ID references deterministically.
   Note: PI-useReq >= 0.112 executes /req-renumber in non-agentic deterministic mode;

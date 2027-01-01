@@ -1,9 +1,9 @@
 ---
 description: "Draft an SRS from a user request without relying on repository source evidence."
 argument-hint: "Describe the system and its desired requirements."
-version: "0.115.0"
+version: "0.115.1"
 compatibility:
-  pi-usereq: "0.115.0"
+  pi-usereq: "0.115.1"
 usage: >
   Provide the system goals, behaviors, and constraints.
   Writes an English SRS from the request, records assumptions, and commits the document.

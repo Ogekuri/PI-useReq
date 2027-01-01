@@ -1,9 +1,9 @@
 ---
 description: "Generate and validate an SRS from existing repository implementation evidence."
 argument-hint: "No input required; uses the existing project source."
-version: "0.115.0"
+version: "0.115.1"
 compatibility:
-  pi-usereq: "0.115.0"
+  pi-usereq: "0.115.1"
 usage: >
   Invoke on a project with an existing implementation.
   Writes and validates the SRS from source evidence, then commits the document.

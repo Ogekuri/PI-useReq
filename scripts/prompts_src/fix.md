@@ -1,9 +1,9 @@
 ---
 description: "Diagnose and fix a defect while preserving the existing requirements."
 argument-hint: "Describe the defect and any reproduction evidence."
-version: "0.115.0"
+version: "0.115.1"
 compatibility:
-  pi-usereq: "0.115.0"
+  pi-usereq: "0.115.1"
 usage: >
   Provide the defect symptoms and available reproduction details.
   Diagnoses the issue, implements a minimal fix, verifies it, and commits without changing the SRS.
