@@ -1,0 +1,5 @@
+{
+  "code": 0,
+  "stdout": "  📄 fixture_vhdl.vhd: 843 tokens, 3,200 chars\n\n📊 Pack Summary:\n────────────────\n  Total Files: 1 files\n Total Tokens: 843 tokens\n  Total Chars: 3,200 chars\n",
+  "stderr": ""
+}

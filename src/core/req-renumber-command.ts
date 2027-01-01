@@ -153,7 +153,9 @@ const HASH_COMMENT_EXTENSIONS = new Set([
 
 const HASH_COMMENT_BASENAMES = new Set(["Makefile", "Dockerfile", "GNUmakefile"]);
 
-const DASH_COMMENT_EXTENSIONS = new Set([".hs", ".lua", ".sql"]);
+const DASH_COMMENT_EXTENSIONS = new Set([".hs", ".lua", ".sql", ".vhd", ".vhdl"]);
+
+const VHDL_EXTENSIONS = new Set([".vhd", ".vhdl"]);
 
 const REGEX_PRECEDING_KEYWORDS = new Set([
   "return",
@@ -799,7 +801,7 @@ function extractDashCommentSpans(content: string, ext: string, filePath: string)
       continue;
     }
 
-    if (ext === ".sql" && ch === "/" && next === "*") {
+    if ((ext === ".sql" || VHDL_EXTENSIONS.has(ext)) && ch === "/" && next === "*") {
       const start = i;
       i += 2;
       let closed = false;
@@ -818,6 +820,41 @@ function extractDashCommentSpans(content: string, ext: string, filePath: string)
         );
       }
       spans.push({ start, end: i });
+      continue;
+    }
+
+    if (VHDL_EXTENSIONS.has(ext)) {
+      if (ch === '"') {
+        i += 1;
+        while (i < len) {
+          if (content[i] === '"') {
+            if (i + 1 < len && content[i + 1] === '"') {
+              i += 2;
+              continue;
+            }
+            i += 1;
+            break;
+          }
+          i += 1;
+        }
+        continue;
+      }
+      if (ch === "\\") {
+        i += 1;
+        while (i < len && content[i] !== "\n") {
+          if (content[i] === "\\") {
+            if (i + 1 < len && content[i + 1] === "\\") {
+              i += 2;
+              continue;
+            }
+            i += 1;
+            break;
+          }
+          i += 1;
+        }
+        continue;
+      }
+      i += 1;
       continue;
     }
 

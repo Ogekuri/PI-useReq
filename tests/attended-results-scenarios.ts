@@ -379,6 +379,7 @@ function getIsolatedFailingStaticCheckConfig(): UseReqConfig["static-check"] {
     SystemVerilog: createStaticCheckLanguageConfig([], "disable"),
     TypeScript: createStaticCheckLanguageConfig([], "disable"),
     Verilog: createStaticCheckLanguageConfig([], "disable"),
+    VHDL: createStaticCheckLanguageConfig([], "disable"),
     Zig: createStaticCheckLanguageConfig([], "disable"),
   };
 }

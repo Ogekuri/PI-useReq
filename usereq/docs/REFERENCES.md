@@ -865,7 +865,7 @@ import { compressFileDetailed, detectLanguage } from "./compress.js";
 
 ---
 
-# compress.ts | TypeScript | 684L | 16 symbols | 3 imports | 20 comments
+# compress.ts | TypeScript | 801L | 17 symbols | 3 imports | 21 comments
 > Path: `src/core/compress.ts`
 - @brief Removes comments and redundant whitespace from source code while preserving semantic structure.
 - @details Provides extension-based language detection and language-aware source compression backed by analyzer language specs. Runtime is linear in processed source size. Side effects are limited to filesystem reads in file-based helpers.
@@ -879,32 +879,32 @@ import { buildLanguageSpecs } from "./source-analyzer.js";
 
 ## Definitions
 
-### iface `export interface CompressedLineEntry` (L71-76)
+### iface `export interface CompressedLineEntry` (L73-78)
 - @brief Describes one structured compressed output line.
 - @details Separates source coordinates, output order, raw compressed text, and rendered display text so downstream JSON payloads can expose line facts without reparsing prefixed strings. `display_text` always carries the `<source_line_number>: ` prefix. The interface is compile-time only and introduces no runtime cost.
 
-### iface `export interface CompressedSourceResult` (L82-92)
+### iface `export interface CompressedSourceResult` (L84-94)
 - @brief Describes one structured compression result.
 - @details Exposes language identity, source line metrics, removed-line totals, structured compressed lines, and the final rendered excerpt text so CLI and agent-tool layers can share one canonical compression model. Every rendered excerpt line is prefixed with its original source line number. The interface is compile-time only and introduces no runtime cost.
 
-### fn `function getSpecs()` (L99-102)
+### fn `function getSpecs()` (L101-104)
 - @brief Returns the cached language specification table.
 - @details Initializes the cache on first access by calling `buildLanguageSpecs`, then reuses the result for all subsequent calls. Time complexity is O(1) after cold start. Mutates module-local cache state only.
 - @return {ReturnType<typeof buildLanguageSpecs>} Cached language specification map.
 
-### fn `export function detectLanguage(filePath: string): string | undefined` (L110-112)
+### fn `export function detectLanguage(filePath: string): string | undefined` (L112-114)
 - @brief Infers a compression language from a file path extension.
 - @details Lowercases the file extension and looks it up in `EXT_LANG_MAP`. Time complexity is O(1). No I/O side effects occur.
 - @param[in] filePath {string} Source file path.
 - @return {string | undefined} Canonical compression language identifier, or `undefined` when unsupported.
 
-### fn `function countLogicalLines(content: string): number` (L120-126)
+### fn `function countLogicalLines(content: string): number` (L122-128)
 - @brief Counts logical lines in one text payload.
 - @details Counts newline separators while treating a trailing newline as line termination instead of an extra empty logical line. Runtime is O(n) in text length. No side effects occur.
 - @param[in] content {string} Source text.
 - @return {number} Logical line count; `0` for empty content.
 
-### fn `function isInString(line: string, pos: number, stringDelimiters: string[]): boolean` (L136-171)
+### fn `function isInString(line: string, pos: number, stringDelimiters: string[]): boolean` (L138-173)
 - @brief Tests whether a character position falls inside a string literal.
 - @details Scans the line left-to-right while tracking active string delimiters and escaped quote characters. Runtime is O(n) in inspected prefix length. No side effects occur.
 - @param[in] line {string} Source line to inspect.
@@ -912,7 +912,7 @@ import { buildLanguageSpecs } from "./source-analyzer.js";
 - @param[in] stringDelimiters {string[]} Supported string delimiters for the language.
 - @return {boolean} `true` when the position is inside a string literal.
 
-### fn `function removeInlineComment(line: string, singleComment: string | undefined, stringDelimiters: string[]): string` (L181-221)
+### fn `function removeInlineComment(line: string, singleComment: string | undefined, stringDelimiters: string[]): string` (L183-223)
 - @brief Removes a trailing single-line comment from a source line.
 - @details Scans the line while respecting string literals so comment markers inside strings are preserved. Runtime is O(n) in line length. No external state is mutated.
 - @param[in] line {string} Source line to strip.
@@ -920,7 +920,7 @@ import { buildLanguageSpecs } from "./source-analyzer.js";
 - @param[in] stringDelimiters {string[]} Supported string delimiters for the language.
 - @return {string} Line content before the first real comment marker.
 
-### fn `function buildCompressedLineEntry(text: string, sourceLineNumber: number, compressedLineNumber: number,): CompressedLineEntry` (L232-243)
+### fn `function buildCompressedLineEntry(text: string, sourceLineNumber: number, compressedLineNumber: number,): CompressedLineEntry` (L234-245)
 - @brief Builds one rendered compressed line entry.
 - @details Materializes both the raw compressed text and the display text prefixed with the original source line number. Runtime is O(n) in line length. No side effects occur.
 - @param[in] text {string} Compressed source text for one retained line.
@@ -929,20 +929,20 @@ import { buildLanguageSpecs } from "./source-analyzer.js";
 - @return {CompressedLineEntry} Structured compressed line entry whose `display_text` always carries the `<sourceLineNumber>: ` prefix.
 - @satisfies REQ-012
 
-### fn `function formatCompressedSourceText(entries: CompressedLineEntry[]): string` (L251-253)
+### fn `function formatCompressedSourceText(entries: CompressedLineEntry[]): string` (L253-255)
 - @brief Formats compressed line entries as newline-delimited text.
 - @details Joins pre-rendered display lines without adding headers, fences, or other presentation artifacts. Runtime is O(n) in entry count and aggregate content length. No side effects occur.
 - @param[in] entries {CompressedLineEntry[]} Structured compressed line entries.
 - @return {string} Final compressed source text.
 
-### fn `function normalizeRetainedLineIndentation(line: string, preserveIndent: boolean): string` (L262-274)
+### fn `function normalizeRetainedLineIndentation(line: string, preserveIndent: boolean): string` (L264-276)
 - @brief Normalizes one retained source line while preserving requested indentation semantics.
 - @details Preserves the full leading whitespace prefix for indentation-significant languages and for any other line whose leading indentation contains at least one tab, while trimming leading whitespace for space-only indentation in other languages. Runtime is O(n) in line length. No external state is mutated.
 - @param[in] line {string} Candidate source line after comment removal.
 - @param[in] preserveIndent {boolean} Whether the language requires full indentation preservation.
 - @return {string} Normalized retained line, or an empty string when no content remains.
 
-### fn `function canStartJsRegexLiteral(line: string, pos: number): boolean` (L284-312)
+### fn `function canStartJsRegexLiteral(line: string, pos: number): boolean` (L286-314)
 - @brief Determines whether a `/` at `pos` in a JS/TS line begins a regular-expression literal.
 - @details Inspects the preceding non-whitespace token: expression-opening punctuation or unary/control keywords permit a regex literal, whereas identifiers, numbers, and closing delimiters indicate division. Runtime is O(n) in prefix length.
 - @param[in] line {string} Source line being scanned.
@@ -950,7 +950,7 @@ import { buildLanguageSpecs } from "./source-analyzer.js";
 - @return {boolean} `true` when `/` begins a regex literal.
 - @satisfies REQ-012
 
-### fn `function stripJsTsCommentsFromLine(line: string, state: { inMultiComment: boolean; inTemplateLiteral: boolean },` (L322-324)
+### fn `function stripJsTsCommentsFromLine(line: string, state: { inMultiComment: boolean; inTemplateLiteral: boolean },` (L324-326)
 - @brief Strips JS/TS single-line and multi-line comments from one line while tracking regex and template literals.
 - @details Preserves code inside single-quoted strings, double-quoted strings, multi-line backtick template literals, and regex literals (including `[...]` character classes and escaped slashes) so `/*` or `//` inside them never corrupt or swallow executable code. Runtime is O(n) in line length.
 - @param[in] line {string} Raw source line.
@@ -958,7 +958,15 @@ import { buildLanguageSpecs } from "./source-analyzer.js";
 - @return {{ text: string; inMultiComment: boolean; inTemplateLiteral: boolean }} Comment-stripped line text and updated lexer state.
 - @satisfies REQ-012
 
-### fn `export function compressSourceDetailed(source: string, language: string): CompressedSourceResult` (L441-640)
+### fn `function stripVhdlCommentsFromLine(line: string, state: { inMultiComment: boolean },` (L442-444)
+- @brief Strips VHDL single-line (`--`) and VHDL-2008 multi-line (`/* ... *\/`) comments from one line.
+- @details Preserves double-quoted string literals (with `""` escaping), extended identifiers (`\...\`), single-quote character literals (`'0'`, `'Z'`), qualified expressions (`std_logic'('1')`), and tick attributes (`clk'event`, `sig'range`) without treating apostrophes or backslashes inside strings as delimiters. Runtime is O(n) in line length.
+- @param[in] line {string} Raw VHDL source line.
+- @param[in] state {{ inMultiComment: boolean }} Persistent cross-line block-comment state.
+- @return {{ text: string; inMultiComment: boolean }} Comment-stripped line text and updated block-comment state.
+- @satisfies REQ-012
+
+### fn `export function compressSourceDetailed(source: string, language: string): CompressedSourceResult` (L528-757)
 - @brief Compresses in-memory source text into the structured compression model.
 - @details Removes blank lines and comments, preserves shebangs, respects string-literal, JS/TS regex-literal, and multi-line template-literal boundaries, retains full leading indentation for indentation-significant languages, preserves leading-tab indentation for other languages, and emits both structured line entries and a rendered text excerpt whose every line is prefixed with its original source line number. Runtime is O(n) in source length. No external state is mutated.
 - @param[in] source {string} Raw source text.
@@ -967,7 +975,7 @@ import { buildLanguageSpecs } from "./source-analyzer.js";
 - @throws {Error} Throws when the language is unsupported.
 - @satisfies REQ-012
 
-### fn `export function compressSource(source: string, language: string): string` (L651-653)
+### fn `export function compressSource(source: string, language: string): string` (L768-770)
 - @brief Compresses in-memory source text for one language.
 - @details Delegates to `compressSourceDetailed(...)` and returns only the rendered compressed source text so CLI and markdown-oriented paths keep their established numbered text contract. Runtime is O(n) in source length. No external state is mutated.
 - @param[in] source {string} Raw source text.
@@ -976,7 +984,7 @@ import { buildLanguageSpecs } from "./source-analyzer.js";
 - @throws {Error} Throws when the language is unsupported.
 - @satisfies REQ-012
 
-### fn `export function compressFileDetailed(filePath: string, language?: string): CompressedSourceResult` (L664-671)
+### fn `export function compressFileDetailed(filePath: string, language?: string): CompressedSourceResult` (L781-788)
 - @brief Compresses one source file from disk into the structured compression model.
 - @details Detects the language when not supplied, reads the file as UTF-8, and delegates to `compressSourceDetailed(...)`. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
 - @param[in] filePath {string} Source file path.
@@ -985,7 +993,7 @@ import { buildLanguageSpecs } from "./source-analyzer.js";
 - @throws {Error} Throws when the language cannot be detected or the file cannot be read.
 - @satisfies REQ-012
 
-### fn `export function compressFile(filePath: string, language?: string): string` (L682-684)
+### fn `export function compressFile(filePath: string, language?: string): string` (L799-801)
 - @brief Compresses one source file from disk.
 - @details Delegates to `compressFileDetailed(...)` and returns only the rendered compressed source text so CLI and markdown emitters can retain their established numbered text contract. Runtime is O(n) in file size. Side effects are limited to filesystem reads.
 - @param[in] filePath {string} Source file path.
@@ -997,22 +1005,23 @@ import { buildLanguageSpecs } from "./source-analyzer.js";
 ## Symbol Index
 |Symbol|Kind|Vis|Lines|Sig|
 |---|---|---|---|---|
-|`CompressedLineEntry`|iface||71-76|export interface CompressedLineEntry|
-|`CompressedSourceResult`|iface||82-92|export interface CompressedSourceResult|
-|`getSpecs`|fn||99-102|function getSpecs()|
-|`detectLanguage`|fn||110-112|export function detectLanguage(filePath: string): string ...|
-|`countLogicalLines`|fn||120-126|function countLogicalLines(content: string): number|
-|`isInString`|fn||136-171|function isInString(line: string, pos: number, stringDeli...|
-|`removeInlineComment`|fn||181-221|function removeInlineComment(line: string, singleComment:...|
-|`buildCompressedLineEntry`|fn||232-243|function buildCompressedLineEntry(text: string, sourceLin...|
-|`formatCompressedSourceText`|fn||251-253|function formatCompressedSourceText(entries: CompressedLi...|
-|`normalizeRetainedLineIndentation`|fn||262-274|function normalizeRetainedLineIndentation(line: string, p...|
-|`canStartJsRegexLiteral`|fn||284-312|function canStartJsRegexLiteral(line: string, pos: number...|
-|`stripJsTsCommentsFromLine`|fn||322-324|function stripJsTsCommentsFromLine(line: string, state: {...|
-|`compressSourceDetailed`|fn||441-640|export function compressSourceDetailed(source: string, la...|
-|`compressSource`|fn||651-653|export function compressSource(source: string, language: ...|
-|`compressFileDetailed`|fn||664-671|export function compressFileDetailed(filePath: string, la...|
-|`compressFile`|fn||682-684|export function compressFile(filePath: string, language?:...|
+|`CompressedLineEntry`|iface||73-78|export interface CompressedLineEntry|
+|`CompressedSourceResult`|iface||84-94|export interface CompressedSourceResult|
+|`getSpecs`|fn||101-104|function getSpecs()|
+|`detectLanguage`|fn||112-114|export function detectLanguage(filePath: string): string ...|
+|`countLogicalLines`|fn||122-128|function countLogicalLines(content: string): number|
+|`isInString`|fn||138-173|function isInString(line: string, pos: number, stringDeli...|
+|`removeInlineComment`|fn||183-223|function removeInlineComment(line: string, singleComment:...|
+|`buildCompressedLineEntry`|fn||234-245|function buildCompressedLineEntry(text: string, sourceLin...|
+|`formatCompressedSourceText`|fn||253-255|function formatCompressedSourceText(entries: CompressedLi...|
+|`normalizeRetainedLineIndentation`|fn||264-276|function normalizeRetainedLineIndentation(line: string, p...|
+|`canStartJsRegexLiteral`|fn||286-314|function canStartJsRegexLiteral(line: string, pos: number...|
+|`stripJsTsCommentsFromLine`|fn||324-326|function stripJsTsCommentsFromLine(line: string, state: {...|
+|`stripVhdlCommentsFromLine`|fn||442-444|function stripVhdlCommentsFromLine(line: string, state: {...|
+|`compressSourceDetailed`|fn||528-757|export function compressSourceDetailed(source: string, la...|
+|`compressSource`|fn||768-770|export function compressSource(source: string, language: ...|
+|`compressFileDetailed`|fn||781-788|export function compressFileDetailed(filePath: string, la...|
+|`compressFile`|fn||799-801|export function compressFile(filePath: string, language?:...|
 
 
 ---
@@ -1935,7 +1944,7 @@ import { ReqError } from "./errors.js";
 
 ---
 
-# config.ts | TypeScript | 1171L | 47 symbols | 10 imports | 67 comments
+# config.ts | TypeScript | 1174L | 47 symbols | 10 imports | 67 comments
 > Path: `src/core/config.ts`
 - @brief Loads, normalizes, merges, and persists split local and global pi-usereq configuration.
 - @details Defines the effective configuration schema, split project-local (`<base-path>/.usereq.conf`) and global (`~/.config/pi-usereq/config.json`) persistence contracts that persist every parameter on each save (materializing absent parameters from documented defaults and never pruning default-equal values), JSON serialization helpers, and prompt placeholder expansion paths. Runtime is dominated by filesystem reads and writes plus linear normalization over configured entries. Side effects include complete config-file persistence under `<base-path>/.usereq.conf` and `~/.config/pi-usereq/config.json`.
@@ -2264,7 +2273,7 @@ import { normalizeRelativeDirContract } from "./path-context.js";
 - @return {void} No return value.
 - @satisfies CTN-001, CTN-018, REQ-104, REQ-249, REQ-831, REQ-832, REQ-833, REQ-834, REQ-835, REQ-836, REQ-954, REQ-955, REQ-956
 
-### fn `function detectSourceGuidelineLanguages(basePath: string, srcDir: string): Set<string>` (L1093-1121)
+### fn `function detectSourceGuidelineLanguages(basePath: string, srcDir: string): Set<string>` (L1096-1124)
 - @brief Detects which guideline-mapped languages are present under hardcoded `src`.
 - @details Performs a bounded recursive directory scan skipping `.git` and `node_modules` so `%%GUIDELINES_FILES%%` can include only relevant language style guides without introducing circular dependencies on `tool-runner.ts`. Runtime is O(F) in scanned file count.
 - @param[in] basePath {string} Absolute project base directory.
@@ -2272,9 +2281,9 @@ import { normalizeRelativeDirContract } from "./path-context.js";
 - @return {Set<string>} Set of detected canonical language names.
 - @satisfies REQ-967
 
-### fn `const walk = (dirPath: string): void =>` (L1096-1115)
+### fn `const walk = (dirPath: string): void =>` (L1099-1118)
 
-### fn `export function buildPromptReplacementPaths(basePath: string, contextPath: string, config: UseReqConfig,): Record<string, string>` (L1132-1171)
+### fn `export function buildPromptReplacementPaths(basePath: string, contextPath: string, config: UseReqConfig,): Record<string, string>` (L1135-1174)
 - @brief Builds placeholder replacements for bundled prompt rendering.
 - @details Computes runtime path context from the execution path, derives installation-owned template and guideline paths, enumerates visible guideline files from the installed resource tree, and returns the active runtime token map consumed by prompt templates (omitting removed directory placeholders). Runtime is O(g log g + s) where g is guideline count and s is scanned source-file count. Side effects are limited to filesystem reads.
 - @param[in] basePath {string} Absolute project root path.
@@ -2330,9 +2339,9 @@ import { normalizeRelativeDirContract } from "./path-context.js";
 |`saveLocalConfig`|fn||1013-1025|export function saveLocalConfig(projectBase: string, conf...|
 |`saveGlobalConfig`|fn||1034-1036|export function saveGlobalConfig(config: UseReqConfig): void|
 |`saveConfig`|fn||1046-1049|export function saveConfig(projectBase: string, config: U...|
-|`detectSourceGuidelineLanguages`|fn||1093-1121|function detectSourceGuidelineLanguages(basePath: string,...|
-|`walk`|fn||1096-1115|const walk = (dirPath: string): void =>|
-|`buildPromptReplacementPaths`|fn||1132-1171|export function buildPromptReplacementPaths(basePath: str...|
+|`detectSourceGuidelineLanguages`|fn||1096-1124|function detectSourceGuidelineLanguages(basePath: string,...|
+|`walk`|fn||1099-1118|const walk = (dirPath: string): void =>|
+|`buildPromptReplacementPaths`|fn||1135-1174|export function buildPromptReplacementPaths(basePath: str...|
 
 
 ---
@@ -3179,7 +3188,7 @@ import {
 
 ---
 
-# doxygen-parser.ts | TypeScript | 385L | 15 symbols | 0 imports | 19 comments
+# doxygen-parser.ts | TypeScript | 401L | 15 symbols | 0 imports | 19 comments
 > Path: `src/core/doxygen-parser.ts`
 - @brief Parses repository-approved Doxygen tags and renders them as markdown bullets.
 - @details Implements a constrained Doxygen grammar used by the source analyzer and construct finder. Parsing cost is linear in comment length. The module is pure and performs no I/O.
@@ -3210,52 +3219,53 @@ import {
 - @brief Describes the structured Doxygen field contract used by LLM-oriented JSON payloads.
 - @details Converts repeated raw tag strings into tag-specific arrays and specialized parameter records while keeping unsplittable residual text local to the affected field. The interface is compile-time only and introduces no runtime cost.
 
-### fn `export function parseDoxygenComment(commentText: string): DoxygenFieldMap` (L132-169)
+### fn `export function parseDoxygenComment(commentText: string, options?: { stripPlainDash?: boolean },` (L132-134)
 - @brief Parses repository-approved Doxygen fields from one comment block.
 - @details Normalizes line endings, strips comment delimiters, locates supported tags, and accumulates tag payloads in declaration order. Unsupported content is ignored. Runtime is O(n) in comment length. No side effects occur.
 - @param[in] commentText {string} Raw comment text including delimiters.
 - @return {DoxygenFieldMap} Parsed tag payloads keyed by normalized tag name.
 
-### fn `export function stripCommentDelimiters(text: string): string` (L177-197)
+### fn `export function stripCommentDelimiters(text: string, options?: { stripPlainDash?: boolean },` (L181-183)
 - @brief Removes language comment delimiters from raw comment text.
-- @details Drops standalone opening and closing markers, strips leading comment prefixes on each line, and preserves semantic payload lines only. Runtime is O(n) in line count. No external state is mutated.
+- @details Drops standalone opening and closing markers, strips leading comment prefixes (including VHDL `--`, `--!`, and `--!<`) and trailing block closers on each line, and preserves semantic payload lines only. Runtime is O(n) in line count. No external state is mutated.
 - @param[in] text {string} Raw comment text.
 - @return {string} Cleaned multi-line payload without delimiter syntax.
+- @satisfies REQ-964
 
-### fn `export function normalizeWhitespace(text: string): string` (L205-221)
+### fn `export function normalizeWhitespace(text: string): string` (L221-237)
 - @brief Collapses redundant whitespace while preserving paragraph boundaries.
 - @details Converts repeated spaces to single spaces, trims each line, and reduces multiple blank lines to one blank separator. Runtime is O(n) in text length. No side effects occur.
 - @param[in] text {string} Input text to normalize.
 - @return {string} Canonically spaced text.
 
-### fn `export function formatDoxygenFieldsAsMarkdown(doxygenFields: DoxygenFieldMap): string[]` (L229-238)
+### fn `export function formatDoxygenFieldsAsMarkdown(doxygenFields: DoxygenFieldMap): string[]` (L245-254)
 - @brief Serializes parsed Doxygen fields into markdown bullet lines.
 - @details Iterates over `DOXYGEN_TAGS` in canonical order and emits one `- @tag value` line for every stored payload. Runtime is O(t + v) where t is tag count and v is total values. No side effects occur.
 - @param[in] doxygenFields {DoxygenFieldMap} Parsed Doxygen field map.
 - @return {string[]} Ordered markdown bullet lines.
 
-### fn `export function countDoxygenFieldValues(doxygenFields: DoxygenFieldMap): number` (L246-248)
+### fn `export function countDoxygenFieldValues(doxygenFields: DoxygenFieldMap): number` (L262-264)
 - @brief Counts the total number of parsed Doxygen field values.
 - @details Sums the value-array lengths across all tags so payload builders can expose aggregate Doxygen density as a numeric fact. Runtime is O(t) in tag count. No side effects occur.
 - @param[in] doxygenFields {DoxygenFieldMap} Parsed Doxygen fields.
 - @return {number} Total stored Doxygen value count.
 
-### fn `function structureDoxygenParameterValue(value: string, direction: StructuredDoxygenParamDirection): StructuredDoxygenParameterEntry` (L257-322)
+### fn `function structureDoxygenParameterValue(value: string, direction: StructuredDoxygenParamDirection): StructuredDoxygenParameterEntry` (L273-338)
 - @brief Parses one raw Doxygen parameter value into structured fields.
 - @details Supports the repository-preferred `name {type} description` form, the alternate `{type} name description` form, and a residual-text fallback when no safe split is possible. Runtime is O(n) in value length. No side effects occur.
 - @param[in] value {string} Raw Doxygen parameter value.
 - @param[in] direction {StructuredDoxygenParamDirection} Normalized parameter direction.
 - @return {StructuredDoxygenParameterEntry} Structured parameter record.
 
-### fn `const extractBalancedBraceType = (input: string, openIdx: number): { typeText: string; endIdx: number } | undefined =>` (L259-276)
+### fn `const extractBalancedBraceType = (input: string, openIdx: number): { typeText: string; endIdx: number } | undefined =>` (L275-292)
 
-### fn `function splitCommaSeparatedDoxygenValues(values: string[] | undefined): string[]` (L330-335)
+### fn `function splitCommaSeparatedDoxygenValues(values: string[] | undefined): string[]` (L346-351)
 - @brief Splits comma-delimited Doxygen value strings into normalized items.
 - @details Trims surrounding whitespace, drops empty segments, and preserves original declaration order. Runtime is O(n) in aggregate text length. No side effects occur.
 - @param[in] values {string[] | undefined} Raw Doxygen value strings.
 - @return {string[]} Normalized item list.
 
-### fn `export function extractSatisfiedRequirementIds(values: string[] | undefined): string[]` (L344-347)
+### fn `export function extractSatisfiedRequirementIds(values: string[] | undefined): string[]` (L360-363)
 - @brief Extracts normalized requirement IDs from raw `
 - @details Matches standard (`PRJ`, `CTN`, `DES`, `REQ`, `TST`), custom single-segment, and compound multi-segment uppercase `<PREFIX>-<DIGITS>` requirement IDs in declaration order. Runtime is O(n) in aggregate text length.
 - @param[in] values {string[] | undefined} Raw `
@@ -3264,7 +3274,7 @@ import {
 - @satisfies ` values.
 - @satisfies REQ-964
 
-### fn `export function structureDoxygenFields(doxygenFields: DoxygenFieldMap): StructuredDoxygenFields` (L356-385)
+### fn `export function structureDoxygenFields(doxygenFields: DoxygenFieldMap): StructuredDoxygenFields` (L372-401)
 - @brief Converts raw parsed Doxygen fields into the structured JSON contract.
 - @details Reorders raw tags into tag-specific arrays, structures parameter fields, normalizes `
 - @param[in] doxygenFields {DoxygenFieldMap} Raw parsed Doxygen field map.
@@ -3281,16 +3291,16 @@ import {
 |`StructuredDoxygenParamDirection`|type||91||
 |`StructuredDoxygenParameterEntry`|iface||97-103|export interface StructuredDoxygenParameterEntry|
 |`StructuredDoxygenFields`|iface||109-124|export interface StructuredDoxygenFields|
-|`parseDoxygenComment`|fn||132-169|export function parseDoxygenComment(commentText: string):...|
-|`stripCommentDelimiters`|fn||177-197|export function stripCommentDelimiters(text: string): string|
-|`normalizeWhitespace`|fn||205-221|export function normalizeWhitespace(text: string): string|
-|`formatDoxygenFieldsAsMarkdown`|fn||229-238|export function formatDoxygenFieldsAsMarkdown(doxygenFiel...|
-|`countDoxygenFieldValues`|fn||246-248|export function countDoxygenFieldValues(doxygenFields: Do...|
-|`structureDoxygenParameterValue`|fn||257-322|function structureDoxygenParameterValue(value: string, di...|
-|`extractBalancedBraceType`|fn||259-276|const extractBalancedBraceType = (input: string, openIdx:...|
-|`splitCommaSeparatedDoxygenValues`|fn||330-335|function splitCommaSeparatedDoxygenValues(values: string[...|
-|`extractSatisfiedRequirementIds`|fn||344-347|export function extractSatisfiedRequirementIds(values: st...|
-|`structureDoxygenFields`|fn||356-385|export function structureDoxygenFields(doxygenFields: Dox...|
+|`parseDoxygenComment`|fn||132-134|export function parseDoxygenComment(commentText: string, ...|
+|`stripCommentDelimiters`|fn||181-183|export function stripCommentDelimiters(text: string, opti...|
+|`normalizeWhitespace`|fn||221-237|export function normalizeWhitespace(text: string): string|
+|`formatDoxygenFieldsAsMarkdown`|fn||245-254|export function formatDoxygenFieldsAsMarkdown(doxygenFiel...|
+|`countDoxygenFieldValues`|fn||262-264|export function countDoxygenFieldValues(doxygenFields: Do...|
+|`structureDoxygenParameterValue`|fn||273-338|function structureDoxygenParameterValue(value: string, di...|
+|`extractBalancedBraceType`|fn||275-292|const extractBalancedBraceType = (input: string, openIdx:...|
+|`splitCommaSeparatedDoxygenValues`|fn||346-351|function splitCommaSeparatedDoxygenValues(values: string[...|
+|`extractSatisfiedRequirementIds`|fn||360-363|export function extractSatisfiedRequirementIds(values: st...|
+|`structureDoxygenFields`|fn||372-401|export function structureDoxygenFields(doxygenFields: Dox...|
 
 
 ---
@@ -3997,7 +4007,7 @@ mutates `controller.config`.
 
 ---
 
-# find-constructs.ts | TypeScript | 285L | 11 symbols | 4 imports | 13 comments
+# find-constructs.ts | TypeScript | 301L | 11 symbols | 4 imports | 13 comments
 > Path: `src/core/find-constructs.ts`
 - @brief Searches named language constructs in explicit source-file lists and renders compact excerpts.
 - @details Combines source analysis, tag filtering, regex name matching, optional Doxygen extraction, and as-is numbered code rendering. Runtime is O(F + S + M) where F is file count, S is analyzed source size, and M is candidate element count. Side effects are limited to filesystem reads and optional stderr logging.
@@ -4012,25 +4022,25 @@ import { SourceAnalyzer, SourceElement, ElementType } from "./source-analyzer.js
 
 ## Definitions
 
-### fn `export function formatAvailableTags(): string` (L46-51)
+### fn `export function formatAvailableTags(): string` (L47-52)
 - @brief Formats the supported tag matrix for user-facing error messages.
 - @details Sorts languages alphabetically and emits one bullet per language containing its sorted construct tags. Runtime is O(l * t log t). No side effects occur.
 - @return {string} Multiline markdown-like tag summary.
 
-### fn `export function parseTagFilter(tagString: string): Set<string>` (L59-66)
+### fn `export function parseTagFilter(tagString: string): Set<string>` (L60-67)
 - @brief Parses a pipe-delimited construct tag filter.
 - @details Splits the raw filter on `|`, trims whitespace, uppercases entries, and removes empty tokens. Runtime is O(n) in input length. No side effects occur.
 - @param[in] tagString {string} Raw pipe-delimited tag expression.
 - @return {Set<string>} Normalized tag set.
 
-### fn `export function languageSupportsTags(language: string, tagSet: Set<string>): boolean` (L75-78)
+### fn `export function languageSupportsTags(language: string, tagSet: Set<string>): boolean` (L76-79)
 - @brief Tests whether a language supports at least one requested tag.
 - @details Performs O(k) membership checks across the requested tag set against the language-specific supported-tag set. No external state is mutated.
 - @param[in] language {string} Canonical analyzer language identifier.
 - @param[in] tagSet {Set<string>} Requested construct tags.
 - @return {boolean} `true` when at least one requested tag is supported for the language.
 
-### fn `export function constructMatches(element: SourceElement, tagSet: Set<string>, pattern: string): boolean` (L88-96)
+### fn `export function constructMatches(element: SourceElement, tagSet: Set<string>, pattern: string): boolean` (L89-97)
 - @brief Tests whether one analyzed element satisfies tag and name filters.
 - @details Rejects elements whose type label is outside the requested tag set or that do not expose a name, then applies the user regex to the name. Invalid regex patterns are treated as non-matches. Runtime is O(p) for regex evaluation plus constant filtering work.
 - @param[in] element {SourceElement} Candidate source element.
@@ -4038,26 +4048,26 @@ import { SourceAnalyzer, SourceElement, ElementType } from "./source-analyzer.js
 - @param[in] pattern {string} User-provided regular expression applied to element names.
 - @return {boolean} `true` when the element matches both tag and name criteria.
 
-### fn `function mergeDoxygenFields(baseFields: Record<string, string[]>, extraFields: Record<string, string[]>): Record<string, string[]>` (L105-111)
+### fn `function mergeDoxygenFields(baseFields: Record<string, string[]>, extraFields: Record<string, string[]>): Record<string, string[]>` (L106-112)
 - @brief Merges parsed Doxygen field arrays into one accumulator.
 - @details Appends values for matching tags without deduplication so comment order is preserved. Runtime is O(v) in merged value count. The function mutates `baseFields` in place.
 - @param[in] extraFields {Record<string, string[]>} Source map to append.
 - @param[in,out] baseFields {Record<string, string[]>} Mutable destination map.
 - @return {Record<string, string[]>} The mutated destination map.
 
-### fn `function extractConstructDoxygenFields(element: SourceElement): Record<string, string[]>` (L119-129)
+### fn `function extractConstructDoxygenFields(element: SourceElement): Record<string, string[]>` (L120-130)
 - @brief Collects Doxygen fields associated with one construct.
 - @details Starts with fields already attached to the element and extends them with nearby body comments from the first three lines of the body. Runtime is O(c) in inspected comment count. No external state is mutated.
 - @param[in] element {SourceElement} Source element whose documentation should be aggregated.
 - @return {Record<string, string[]>} Aggregated Doxygen field map.
 
-### fn `function extractFileLevelDoxygenFields(elements: SourceElement[]): Record<string, string[]>` (L137-148)
+### fn `function extractFileLevelDoxygenFields(elements: SourceElement[], language = ""): Record<string, string[]>` (L138-164)
 
-### iface `export interface ConstructLineEntry` (L154-159)
+### iface `export interface ConstructLineEntry` (L170-175)
 - @brief Describes one as-is code line extracted from a matched construct.
 - @details Preserves output order, original source coordinates, verbatim source text, and rendered display text so markdown and JSON renderers can share one canonical intermediate format. `display_text` always carries the `<source_line_number>: ` prefix. The interface is compile-time only and introduces no runtime cost.
 
-### fn `export function buildConstructLineEntries(codeLines: string[], lineStart: number): ConstructLineEntry[]` (L169-180)
+### fn `export function buildConstructLineEntries(codeLines: string[], lineStart: number): ConstructLineEntry[]` (L185-196)
 - @brief Extracts a construct excerpt verbatim and returns structured as-is line entries.
 - @details Copies each construct line unchanged, including comment and blank lines, removes at most one trailing line terminator per entry, and prefixes every rendered display string with the absolute source line number. Runtime is O(n) in excerpt length. No external state is mutated.
 - @param[in] codeLines {string[]} Raw code lines belonging to the construct; entries may retain their trailing line terminators.
@@ -4065,7 +4075,7 @@ import { SourceAnalyzer, SourceElement, ElementType } from "./source-analyzer.js
 - @return {ConstructLineEntry[]} Structured as-is line entries in source order.
 - @satisfies REQ-013, REQ-092
 
-### fn `export function formatConstruct(element: SourceElement, sourceLines: string[]): string` (L190-207)
+### fn `export function formatConstruct(element: SourceElement, sourceLines: string[]): string` (L206-223)
 - @brief Formats one matched construct as markdown.
 - @details Emits construct metadata, attached Doxygen fields, and a fenced code block reproducing the construct source lines verbatim, including comments and blank lines, each prefixed with its absolute source line number. Runtime is O(n) in construct span length plus attached documentation size. No side effects occur.
 - @param[in] element {SourceElement} Matched source element.
@@ -4073,7 +4083,7 @@ import { SourceAnalyzer, SourceElement, ElementType } from "./source-analyzer.js
 - @return {string} Markdown section for the matched construct.
 - @satisfies REQ-013, REQ-092
 
-### fn `export function searchConstructsInFiles(filePaths: string[], tagFilter: string, pattern: string, verbose = false,): string` (L220-285)
+### fn `export function searchConstructsInFiles(filePaths: string[], tagFilter: string, pattern: string, verbose = false,): string` (L236-301)
 - @brief Searches named constructs across explicit files and renders markdown excerpts.
 - @details Validates files, infers languages, skips unsupported tag/language combinations, analyzes source elements, filters matches by tag and regex, and emits one markdown section per file containing matches with as-is numbered code excerpts. Runtime is O(F + S + M). Side effects are limited to filesystem reads and optional stderr logging.
 - @param[in] filePaths {string[]} Explicit file paths to search.
@@ -4087,22 +4097,22 @@ import { SourceAnalyzer, SourceElement, ElementType } from "./source-analyzer.js
 ## Symbol Index
 |Symbol|Kind|Vis|Lines|Sig|
 |---|---|---|---|---|
-|`formatAvailableTags`|fn||46-51|export function formatAvailableTags(): string|
-|`parseTagFilter`|fn||59-66|export function parseTagFilter(tagString: string): Set<st...|
-|`languageSupportsTags`|fn||75-78|export function languageSupportsTags(language: string, ta...|
-|`constructMatches`|fn||88-96|export function constructMatches(element: SourceElement, ...|
-|`mergeDoxygenFields`|fn||105-111|function mergeDoxygenFields(baseFields: Record<string, st...|
-|`extractConstructDoxygenFields`|fn||119-129|function extractConstructDoxygenFields(element: SourceEle...|
-|`extractFileLevelDoxygenFields`|fn||137-148|function extractFileLevelDoxygenFields(elements: SourceEl...|
-|`ConstructLineEntry`|iface||154-159|export interface ConstructLineEntry|
-|`buildConstructLineEntries`|fn||169-180|export function buildConstructLineEntries(codeLines: stri...|
-|`formatConstruct`|fn||190-207|export function formatConstruct(element: SourceElement, s...|
-|`searchConstructsInFiles`|fn||220-285|export function searchConstructsInFiles(filePaths: string...|
+|`formatAvailableTags`|fn||47-52|export function formatAvailableTags(): string|
+|`parseTagFilter`|fn||60-67|export function parseTagFilter(tagString: string): Set<st...|
+|`languageSupportsTags`|fn||76-79|export function languageSupportsTags(language: string, ta...|
+|`constructMatches`|fn||89-97|export function constructMatches(element: SourceElement, ...|
+|`mergeDoxygenFields`|fn||106-112|function mergeDoxygenFields(baseFields: Record<string, st...|
+|`extractConstructDoxygenFields`|fn||120-130|function extractConstructDoxygenFields(element: SourceEle...|
+|`extractFileLevelDoxygenFields`|fn||138-164|function extractFileLevelDoxygenFields(elements: SourceEl...|
+|`ConstructLineEntry`|iface||170-175|export interface ConstructLineEntry|
+|`buildConstructLineEntries`|fn||185-196|export function buildConstructLineEntries(codeLines: stri...|
+|`formatConstruct`|fn||206-223|export function formatConstruct(element: SourceElement, s...|
+|`searchConstructsInFiles`|fn||236-301|export function searchConstructsInFiles(filePaths: string...|
 
 
 ---
 
-# generate-markdown.ts | TypeScript | 255L | 5 symbols | 4 imports | 8 comments
+# generate-markdown.ts | TypeScript | 257L | 5 symbols | 4 imports | 8 comments
 > Path: `src/core/generate-markdown.ts`
 - @brief Generates useReq reference markdown from explicit source-file lists.
 - @details Combines file validation, language detection, source analysis, metadata enrichment, and final markdown rendering for downstream prompt workflows. Runtime is O(F + S) where F is file count and S is total source size. Side effects are limited to filesystem reads and optional stderr logging.
@@ -4117,20 +4127,20 @@ import {
 
 ## Definitions
 
-### fn `export function detectLanguage(filePath: string): string | undefined` (L69-71)
+### fn `export function detectLanguage(filePath: string): string | undefined` (L71-73)
 - @brief Infers the analyzer language from a file path extension.
 - @details Normalizes the extension to lowercase and resolves it through `EXT_LANG_MAP`. Time complexity is O(1). No I/O side effects occur.
 - @param[in] filePath {string} Source file path.
 - @return {string | undefined} Canonical analyzer language identifier, or `undefined` for unsupported extensions.
 
-### fn `function formatOutputPath(filePath: string, outputBase?: string): string` (L80-83)
+### fn `function formatOutputPath(filePath: string, outputBase?: string): string` (L82-85)
 - @brief Formats one analyzed file path for markdown output.
 - @details Returns the original path when no base is supplied; otherwise computes a slash-normalized relative path against the resolved output base. Time complexity is O(p) in path length. No side effects occur.
 - @param[in] filePath {string} Source file path.
 - @param[in] outputBase {string | undefined} Optional base directory used for relative formatting.
 - @return {string} Display path used in the rendered markdown header.
 
-### fn `export function generateMarkdown(filePaths: string[], verbose = false, outputBase?: string): string` (L94-142)
+### fn `export function generateMarkdown(filePaths: string[], verbose = false, outputBase?: string): string` (L96-144)
 - @brief Generates reference markdown for explicit source files.
 - @details Filters unsupported or missing files, analyzes each valid source file, enriches extracted symbols with signatures and Doxygen metadata, and concatenates per-file markdown sections separated by horizontal rules. Runtime is O(F + S). Side effects are limited to filesystem reads and optional stderr logging.
 - @param[in] filePaths {string[]} Explicit file paths to analyze.
@@ -4139,7 +4149,7 @@ import {
 - @return {string} Concatenated markdown reference document.
 - @throws {Error} Throws when no valid source files can be processed.
 
-### fn `export function collectSourceSymbolTraceability(filePaths: string[], outputBase?: string, options?: { failOnReadError?: boolean },` (L154-157)
+### fn `export function collectSourceSymbolTraceability(filePaths: string[], outputBase?: string, options?: { failOnReadError?: boolean },` (L156-159)
 - @brief Collects symbol-to-requirement traceability entries across explicit source files.
 - @details Reuses `SourceAnalyzer` to analyze and enrich every supported source file and returns the combined traceability entries for `REFERENCES.md` and `req-trace`. When `options.failOnReadError` is enabled, unreadable or unanalyzable source files throw `ReqError` instead of being silently skipped. Runtime is O(F + S).
 - @param[in] filePaths {string[]} Explicit source file paths to analyze.
@@ -4149,7 +4159,7 @@ import {
 - @throws {ReqError} Throws when `options.failOnReadError` is `true` and any source file cannot be read or analyzed.
 - @satisfies REQ-966, REQ-969
 
-### fn `export function generateCompactReferencesMarkdown(filePaths: string[], verbose = false, outputBase?: string, requirementsPath?: string,): string` (L214-255)
+### fn `export function generateCompactReferencesMarkdown(filePaths: string[], verbose = false, outputBase?: string, requirementsPath?: string,): string` (L216-257)
 - @brief Generates compact reference markdown plus a Requirement Traceability Index for `REFERENCES.md`.
 - @details Emits one compact symbol table per file (omitting `
 - @details ` and duplicate index tables) followed by `## Requirement Traceability Index` mapping requirement IDs to implementing symbols and surfacing uncovered/orphan IDs. Runtime is O(F + S).
@@ -4164,11 +4174,11 @@ import {
 ## Symbol Index
 |Symbol|Kind|Vis|Lines|Sig|
 |---|---|---|---|---|
-|`detectLanguage`|fn||69-71|export function detectLanguage(filePath: string): string ...|
-|`formatOutputPath`|fn||80-83|function formatOutputPath(filePath: string, outputBase?: ...|
-|`generateMarkdown`|fn||94-142|export function generateMarkdown(filePaths: string[], ver...|
-|`collectSourceSymbolTraceability`|fn||154-157|export function collectSourceSymbolTraceability(filePaths...|
-|`generateCompactReferencesMarkdown`|fn||214-255|export function generateCompactReferencesMarkdown(filePat...|
+|`detectLanguage`|fn||71-73|export function detectLanguage(filePath: string): string ...|
+|`formatOutputPath`|fn||82-85|function formatOutputPath(filePath: string, outputBase?: ...|
+|`generateMarkdown`|fn||96-144|export function generateMarkdown(filePaths: string[], ver...|
+|`collectSourceSymbolTraceability`|fn||156-159|export function collectSourceSymbolTraceability(filePaths...|
+|`generateCompactReferencesMarkdown`|fn||216-257|export function generateCompactReferencesMarkdown(filePat...|
 
 
 ---
@@ -8754,7 +8764,7 @@ import type { ToolResult } from "./tool-runner.js";
 
 ---
 
-# req-renumber-command.ts | TypeScript | 1289L | 23 symbols | 8 imports | 40 comments
+# req-renumber-command.ts | TypeScript | 1326L | 23 symbols | 8 imports | 40 comments
 > Path: `src/core/req-renumber-command.ts`
 - @brief Implements the dedicated non-agentic `/req-renumber` slash-command workflow.
 - @details Enforces REQ-201 required-document presence (`REQUIREMENTS.md`, `WORKFLOW.md`, `REFERENCES.md`), builds a complete in-memory renumbering plan across the SRS and comment-only `
@@ -8791,19 +8801,19 @@ import { collectSourceFiles, runReferences } from "./tool-runner.js";
 - @brief Describes the full execution result of one `/req-renumber` command run.
 - @satisfies REQ-972
 
-- type `type CommentFamily = "c-like" | "hash" | "dash" | "none";` (L174)
-### iface `interface TextSpan` (L176-179)
+- type `type CommentFamily = "c-like" | "hash" | "dash" | "none";` (L176)
+### iface `interface TextSpan` (L178-181)
 
-### fn `function runCapture(command: string[], cwd: string): SpawnSyncReturns<string>` (L181-186)
+### fn `function runCapture(command: string[], cwd: string): SpawnSyncReturns<string>` (L183-188)
 
-### fn `export function applySinglePassIdMap(text: string, map: ReadonlyMap<string, string>): string` (L195-200)
+### fn `export function applySinglePassIdMap(text: string, map: ReadonlyMap<string, string>): string` (L197-202)
 - @brief Applies a single-pass collision-free ID substitution map to text.
 - @param[in] text {string} Input text.
 - @param[in] map {ReadonlyMap<string, string>} Old-ID to new-ID map.
 - @return {string} Substituted text.
 - @satisfies REQ-972
 
-### fn `function applyIdMapToSrsDocument(content: string, idMap: ReadonlyMap<string, string>): string` (L210-260)
+### fn `function applyIdMapToSrsDocument(content: string, idMap: ReadonlyMap<string, string>): string` (L212-262)
 - @brief Rewrites requirement IDs across SRS text while skipping YAML front matter and fenced code blocks.
 - @details Preserves exact line endings, YAML front matter (`---` ... `---`/`...`), and CommonMark fenced code blocks (`` ``` `` and `~~~` with matching closing length) verbatim so example IDs inside metadata or code examples are never modified. Runtime is O(n) in document length.
 - @param[in] content {string} Raw UTF-8 SRS document text.
@@ -8811,7 +8821,7 @@ import { collectSourceFiles, runReferences } from "./tool-runner.js";
 - @return {string} Updated SRS text with protected regions intact.
 - @satisfies REQ-972
 
-### fn `export function renumberSrsContent(content: string): SrsRenumberResult` (L270-323)
+### fn `export function renumberSrsContent(content: string): SrsRenumberResult` (L272-325)
 - @brief Deterministically renumbers every requirement prefix independently in document order.
 - @details Preserves all text, headings, YAML front matter, fenced code blocks (`` ``` `` and `~~~`), and ordering; rejects duplicate definitions or broken internal cross-references before producing output; and rewrites all ID definitions and internal cross-references outside protected blocks in one collision-free pass. Runtime is O(n) in document length.
 - @param[in] content {string} Raw UTF-8 text of `REQUIREMENTS.md`.
@@ -8819,13 +8829,13 @@ import { collectSourceFiles, runReferences } from "./tool-runner.js";
 - @throws {ReqError} Throws when duplicate requirement IDs or broken internal cross-references exist.
 - @satisfies REQ-972
 
-### fn `function classifyCommentFamily(filePath: string): CommentFamily` (L331-347)
+### fn `function classifyCommentFamily(filePath: string): CommentFamily` (L333-349)
 - @brief Classifies one file path into its source-comment lexer family.
 - @details Maps known source/script extensions and basenames to `c-like`, `hash`, `dash`, or `none` (data-only files with no source comment syntax). Runtime is O(1).
 - @param[in] filePath {string} Candidate source or test file path.
 - @return {CommentFamily} Comment syntax family for lexical scanning.
 
-### fn `function canStartJsRegexLiteral(lastTokenKind: string, lastWord: string): boolean` (L356-364)
+### fn `function canStartJsRegexLiteral(lastTokenKind: string, lastWord: string): boolean` (L358-366)
 - @brief Tests whether a `/` token in JS/TS starts a regular-expression literal based on the previous lexical token.
 - @details Tracks whether the last significant non-whitespace token was an operator, delimiter, or regex-introducing keyword so regex literals like `/
 - @param[in] lastTokenKind {string} Classification of the preceding non-whitespace token.
@@ -8833,7 +8843,7 @@ import { collectSourceFiles, runReferences } from "./tool-runner.js";
 - @return {boolean} `true` when `/` starts a regex literal.
 - @satisfies REQ-001/` are never mistaken for division or comment starts. Runtime is O(1).
 
-### fn `function extractCLikeCommentSpans(content: string, ext: string, filePath: string): TextSpan[]` (L375-681)
+### fn `function extractCLikeCommentSpans(content: string, ext: string, filePath: string): TextSpan[]` (L377-683)
 - @brief Extracts all real source-comment character spans from C-like / JS / TS / Go / Rust source code.
 - @details Lexes string literals, JS/TS template literals (including nested `${...}` expressions), JS/TS regex literals, Go raw strings, Rust raw strings and char literals, `//` line comments, and `/* ... *\/` block comments. Fails closed with `ReqError` if an unclosed block comment is encountered in a file containing `
 - @param[in] content {string} Source file UTF-8 text.
@@ -8843,7 +8853,7 @@ import { collectSourceFiles, runReferences } from "./tool-runner.js";
 - @throws {ReqError} Throws when an ambiguous unclosed block comment is encountered.
 - @satisfies `. Runtime is O(n) in content length.
 
-### fn `function extractHashCommentSpans(content: string, ext: string): TextSpan[]` (L690-747)
+### fn `function extractHashCommentSpans(content: string, ext: string): TextSpan[]` (L692-749)
 - @brief Extracts all real `#` source-comment spans from Python, Shell, YAML, Ruby, Perl, or Elixir files.
 - @details Skips single-, double-, and triple-quoted string literals so `#
 - @param[in] content {string} Source file UTF-8 text.
@@ -8851,7 +8861,7 @@ import { collectSourceFiles, runReferences } from "./tool-runner.js";
 - @return {TextSpan[]} Ordered non-overlapping comment spans.
 - @satisfies ...` inside string literals is preserved verbatim. Runtime is O(n) in content length.
 
-### fn `function extractDashCommentSpans(content: string, ext: string, filePath: string): TextSpan[]` (L758-845)
+### fn `function extractDashCommentSpans(content: string, ext: string, filePath: string): TextSpan[]` (L760-882)
 - @brief Extracts all real `--`, `{- ... -}`, and `/* ... *\/` comment spans from Haskell, Lua, or SQL files.
 - @details Skips string literals before scanning line or block comments. Fails closed on unclosed block comments. Runtime is O(n) in content length.
 - @param[in] content {string} Source file UTF-8 text.
@@ -8860,7 +8870,7 @@ import { collectSourceFiles, runReferences } from "./tool-runner.js";
 - @return {TextSpan[]} Ordered non-overlapping comment spans.
 - @throws {ReqError} Throws when an unclosed block comment is encountered.
 
-### fn `function rewriteSatisfiesInCommentBlock(commentText: string, idMap: ReadonlyMap<string, string>,): string` (L854-919)
+### fn `function rewriteSatisfiesInCommentBlock(commentText: string, idMap: ReadonlyMap<string, string>,): string` (L891-956)
 - @brief Rewrites `
 - @details Rewrites only ID tokens inside `
 - @param[in] commentText {string} Raw source comment span text.
@@ -8872,10 +8882,10 @@ import { collectSourceFiles, runReferences } from "./tool-runner.js";
 - @satisfies ` IDs updated.
 - @satisfies REQ-001` `` is preserved untouched.
 
-### fn `const isInBackticks = (pos: number): boolean =>` (L880-911)
+### fn `const isInBackticks = (pos: number): boolean =>` (L917-948)
 - @satisfies REQ-001` `` is preserved untouched.
 
-### fn `export function rewriteSatisfiesTagsInBuffer(rawBuffer: Buffer, filePath: string, idMap: ReadonlyMap<string, string>,): string | undefined` (L931-982)
+### fn `export function rewriteSatisfiesTagsInBuffer(rawBuffer: Buffer, filePath: string, idMap: ReadonlyMap<string, string>,): string | undefined` (L968-1019)
 - @brief Computes comment-only `
 - @details Skips binary buffers containing NUL bytes, fails closed on invalid UTF-8 in recognized source files, extracts real language-native comment spans (line `//`, block `/* ... *\/` / JSDoc, `#`, `--`), and rewrites `
 - @param[in] rawBuffer {Buffer} Raw file bytes read from disk.
@@ -8887,16 +8897,16 @@ import { collectSourceFiles, runReferences } from "./tool-runner.js";
 - @satisfies ` payloads strictly inside those spans while preserving string literals, regex literals, test fixtures, and unrelated text. Runtime is O(n) in file size.
 - @satisfies REQ-972
 
-### fn `function collectRenumberTestFiles(rootDir: string): string[]` (L991-1032)
+### fn `function collectRenumberTestFiles(rootDir: string): string[]` (L1028-1069)
 - @brief Collects regular test files recursively under `rootDir` while failing closed on scan errors.
 - @details Treats a missing optional test directory (`ENOENT`) as an empty inventory, while throwing `ReqError` if an existing path is not a directory or any directory read fails so inventory errors are never silently swallowed. Runtime is O(n log n) in file count.
 - @param[in] rootDir {string} Absolute configured tests root directory.
 - @return {string[]} Sorted absolute file paths excluding `fixtures/` and `node_modules/`.
 - @throws {ReqError} Throws when an existing test root is not a directory or a directory read fails.
 
-### fn `const walk = (dirPath: string): void =>` (L1010-1029)
+### fn `const walk = (dirPath: string): void =>` (L1047-1066)
 
-### fn `export function prepareReqRenumberCommandExecution(projectBase: string, config: UseReqConfig,): ReqRenumberCommandPlan` (L1043-1075)
+### fn `export function prepareReqRenumberCommandExecution(projectBase: string, config: UseReqConfig,): ReqRenumberCommandPlan` (L1080-1112)
 - @brief Prepares the non-agentic `/req-renumber` execution plan.
 - @details Runs slash-command-owned git validation and enforces REQ-201 by verifying that all three canonical documents (`REQUIREMENTS.md`, `WORKFLOW.md`, and `REFERENCES.md`) exist as regular files before any renumbering can run. Runtime is dominated by git validation plus three stat probes.
 - @param[in] projectBase {string} Absolute project base path.
@@ -8905,7 +8915,7 @@ import { collectSourceFiles, runReferences } from "./tool-runner.js";
 - @throws {ReqError} Throws when git validation fails or any of `REQUIREMENTS.md`, `WORKFLOW.md`, or `REFERENCES.md` is missing.
 - @satisfies REQ-201, REQ-972
 
-### fn `export function executeReqRenumberCommandExecution(plan: ReqRenumberCommandPlan, config: UseReqConfig,): ReqRenumberCommandExecutionResult` (L1086-1289)
+### fn `export function executeReqRenumberCommandExecution(plan: ReqRenumberCommandPlan, config: UseReqConfig,): ReqRenumberCommandExecutionResult` (L1123-1326)
 - @brief Executes the deterministic `/req-renumber` workflow with upfront planning, scoped staging, and exact transactional rollback.
 - @details Enforces REQ-201 document presence, collects source and test files without swallowing inventory errors, plans all SRS and comment-only `
 - @param[in] plan {ReqRenumberCommandPlan} Prepared execution plan.
@@ -8915,7 +8925,7 @@ import { collectSourceFiles, runReferences } from "./tool-runner.js";
 - @satisfies ` rewrites in memory before writing a single byte to disk, writes planned updates, regenerates `REFERENCES.md` against the candidate state, stages and commits strictly the touched paths when `AUTO_GIT_COMMIT=enable` (with REQ-357 empty-diff guard), and on any write, references, staging, or commit failure rolls back strictly the files and git index entries touched by this operation while preserving any concurrent unrelated modifications. Runtime is O(F + S) plus git execution cost.
 - @satisfies REQ-201, REQ-357, REQ-972
 
-### fn `const rollbackTouchedState = (): void =>` (L1198-1210)
+### fn `const rollbackTouchedState = (): void =>` (L1235-1247)
 
 ## Symbol Index
 |Symbol|Kind|Vis|Lines|Sig|
@@ -8924,25 +8934,25 @@ import { collectSourceFiles, runReferences } from "./tool-runner.js";
 |`ReqRenumberMappingEntry`|iface||48-51|export interface ReqRenumberMappingEntry|
 |`SrsRenumberResult`|iface||57-61|export interface SrsRenumberResult|
 |`ReqRenumberCommandExecutionResult`|iface||67-74|export interface ReqRenumberCommandExecutionResult|
-|`CommentFamily`|type||174||
-|`TextSpan`|iface||176-179|interface TextSpan|
-|`runCapture`|fn||181-186|function runCapture(command: string[], cwd: string): Spaw...|
-|`applySinglePassIdMap`|fn||195-200|export function applySinglePassIdMap(text: string, map: R...|
-|`applyIdMapToSrsDocument`|fn||210-260|function applyIdMapToSrsDocument(content: string, idMap: ...|
-|`renumberSrsContent`|fn||270-323|export function renumberSrsContent(content: string): SrsR...|
-|`classifyCommentFamily`|fn||331-347|function classifyCommentFamily(filePath: string): Comment...|
-|`canStartJsRegexLiteral`|fn||356-364|function canStartJsRegexLiteral(lastTokenKind: string, la...|
-|`extractCLikeCommentSpans`|fn||375-681|function extractCLikeCommentSpans(content: string, ext: s...|
-|`extractHashCommentSpans`|fn||690-747|function extractHashCommentSpans(content: string, ext: st...|
-|`extractDashCommentSpans`|fn||758-845|function extractDashCommentSpans(content: string, ext: st...|
-|`rewriteSatisfiesInCommentBlock`|fn||854-919|function rewriteSatisfiesInCommentBlock(commentText: stri...|
-|`isInBackticks`|fn||880-911|const isInBackticks = (pos: number): boolean =>|
-|`rewriteSatisfiesTagsInBuffer`|fn||931-982|export function rewriteSatisfiesTagsInBuffer(rawBuffer: B...|
-|`collectRenumberTestFiles`|fn||991-1032|function collectRenumberTestFiles(rootDir: string): string[]|
-|`walk`|fn||1010-1029|const walk = (dirPath: string): void =>|
-|`prepareReqRenumberCommandExecution`|fn||1043-1075|export function prepareReqRenumberCommandExecution(projec...|
-|`executeReqRenumberCommandExecution`|fn||1086-1289|export function executeReqRenumberCommandExecution(plan: ...|
-|`rollbackTouchedState`|fn||1198-1210|const rollbackTouchedState = (): void =>|
+|`CommentFamily`|type||176||
+|`TextSpan`|iface||178-181|interface TextSpan|
+|`runCapture`|fn||183-188|function runCapture(command: string[], cwd: string): Spaw...|
+|`applySinglePassIdMap`|fn||197-202|export function applySinglePassIdMap(text: string, map: R...|
+|`applyIdMapToSrsDocument`|fn||212-262|function applyIdMapToSrsDocument(content: string, idMap: ...|
+|`renumberSrsContent`|fn||272-325|export function renumberSrsContent(content: string): SrsR...|
+|`classifyCommentFamily`|fn||333-349|function classifyCommentFamily(filePath: string): Comment...|
+|`canStartJsRegexLiteral`|fn||358-366|function canStartJsRegexLiteral(lastTokenKind: string, la...|
+|`extractCLikeCommentSpans`|fn||377-683|function extractCLikeCommentSpans(content: string, ext: s...|
+|`extractHashCommentSpans`|fn||692-749|function extractHashCommentSpans(content: string, ext: st...|
+|`extractDashCommentSpans`|fn||760-882|function extractDashCommentSpans(content: string, ext: st...|
+|`rewriteSatisfiesInCommentBlock`|fn||891-956|function rewriteSatisfiesInCommentBlock(commentText: stri...|
+|`isInBackticks`|fn||917-948|const isInBackticks = (pos: number): boolean =>|
+|`rewriteSatisfiesTagsInBuffer`|fn||968-1019|export function rewriteSatisfiesTagsInBuffer(rawBuffer: B...|
+|`collectRenumberTestFiles`|fn||1028-1069|function collectRenumberTestFiles(rootDir: string): string[]|
+|`walk`|fn||1047-1066|const walk = (dirPath: string): void =>|
+|`prepareReqRenumberCommandExecution`|fn||1080-1112|export function prepareReqRenumberCommandExecution(projec...|
+|`executeReqRenumberCommandExecution`|fn||1123-1326|export function executeReqRenumberCommandExecution(plan: ...|
+|`rollbackTouchedState`|fn||1235-1247|const rollbackTouchedState = (): void =>|
 
 
 ---
@@ -9918,7 +9928,7 @@ Runtime is O(n) in title length. No external state is mutated.
 
 ---
 
-# source-analyzer.ts | TypeScript | 2395L | 50 symbols | 4 imports | 52 comments
+# source-analyzer.ts | TypeScript | 2796L | 51 symbols | 4 imports | 54 comments
 > Path: `src/core/source-analyzer.ts`
 - @brief Analyzes source files into language-agnostic structural elements and markdown references.
 - @details Defines the language-spec registry, source-element model, structural analyzer, Doxygen association logic, and markdown rendering helpers used by compression, reference generation, and construct search tools. Runtime is generally linear in source size plus language-pattern count. Side effects are limited to filesystem reads.
@@ -9953,7 +9963,7 @@ import { extractSatisfiedRequirementIds, formatDoxygenFieldsAsMarkdown, parseDox
 - @brief Describes language-specific parsing behavior for the source analyzer.
 - @details Each spec defines comment syntax, string delimiters, and ordered regex patterns mapping source lines to `ElementType` values. The interface is compile-time only and introduces no runtime cost.
 
-### fn `function re(pattern: string): RegExp` (L116-118)
+### fn `function re(pattern: string, flags?: string): RegExp` (L116-118)
 - @brief Creates a regular expression from a raw pattern string.
 - @details Wraps `new RegExp(...)` to keep the language-spec table compact and visually uniform. Runtime is O(1) relative to call-site complexity. No side effects occur.
 - @param[in] pattern {string} Raw regular-expression pattern.
@@ -9986,20 +9996,20 @@ import { extractSatisfiedRequirementIds, formatDoxygenFieldsAsMarkdown, parseDox
 - @param[in] startIndex {number} Zero-based index of the opening apostrophe.
 - @return {number} Character-literal length including both delimiters, or 0 when the apostrophe is not a character literal.
 
-### fn `export function buildLanguageSpecs(): Record<string, LanguageSpec>` (L199-604)
+### fn `export function buildLanguageSpecs(): Record<string, LanguageSpec>` (L199-632)
 - @brief Builds the analyzer language-spec registry.
 - @details Materializes comment syntax, string delimiters, and ordered construct-detection regexes for all supported languages and aliases. Runtime is O(l) in the number of language definitions. No side effects occur.
 - @return {Record<string, LanguageSpec>} Language-spec map keyed by canonical names and aliases.
 
-### class `export class SourceAnalyzer` (L610-824)
+### class `export class SourceAnalyzer` (L638-856)
 - @brief Performs language-aware structural analysis and metadata enrichment on source files.
 - @brief Matches explicit early-exit statements inside analyzed bodies.
 - @details Parses files into `SourceElement` records, derives signatures, hierarchy, visibility, inheritance, body annotations, and Doxygen fields, then exposes the enriched element list to higher-level renderers. Runtime is generally O(n * p) where n is line count and p is pattern count for the selected language. Side effects are limited to filesystem reads.
 - @details The regex captures return-like constructs that downstream markdown renderers should surface as exit annotations. Evaluation cost is linear in line length.
-- fn `constructor()` (L627-629)
+- fn `constructor()` (L655-657)
   - @brief Initializes a source analyzer with the full language-spec registry.
   - @details Builds the language-spec map eagerly so later analysis passes can perform O(1) spec lookups. Construction cost is O(l) in supported-language count. Mutates instance fields only.
-- fn `analyze(filePath: string, language: string): SourceElement[]` (L639-823)
+- fn `analyze(filePath: string, language: string): SourceElement[]` (L667-855)
   - @brief Parses a source file into raw source-element records.
   - @details Loads the file, tokenizes comments and definitions line-by-line using the selected language spec, computes approximate block spans, and returns extracted elements without higher-level enrichment. Trailing-terminator normalization keeps the line array at the physical line count so computed spans never exceed the document. Runtime is O(n * p) where n is line count and p is pattern count. Side effects are limited to filesystem reads.
   - @param[in] filePath {string} Source file path.
@@ -10007,7 +10017,7 @@ import { extractSatisfiedRequirementIds, formatDoxygenFieldsAsMarkdown, parseDox
   - @return {SourceElement[]} Raw analyzed elements.
   - @throws {Error} Throws when the requested language is unsupported.
 
-### fn `enrich(elements: SourceElement[], language: string, filePath?: string): SourceElement[]` (L849-861)
+### fn `enrich(elements: SourceElement[], language: string, filePath?: string): SourceElement[]` (L881-893)
 - @brief Enriches raw analyzed elements with derived metadata.
 - @details Normalizes names, computes signatures, hierarchy, visibility, inheritance, body annotations, and Doxygen associations. When `filePath` is omitted, body-level annotation extraction is skipped. Runtime is O(n log n) plus file-read cost for annotation extraction. Side effects are limited to filesystem reads.
 - @param[in] elements {SourceElement[]} Raw analyzed elements.
@@ -10015,33 +10025,33 @@ import { extractSatisfiedRequirementIds, formatDoxygenFieldsAsMarkdown, parseDox
 - @param[in] filePath {string | undefined} Optional source file path for body-comment extraction.
 - @return {SourceElement[]} The same array instance after in-place enrichment.
 
-### fn `private cleanNames(elements: SourceElement[], language: string): void` (L870-897)
+### fn `private cleanNames(elements: SourceElement[], language: string): void` (L902-937)
 - @brief Refines element names using the primary language patterns.
 - @details Replays the matching regex against each element's first extracted line and stores the most specific non-empty capture group as the normalized name. Runtime is O(n * p). Side effect: mutates `element.name` in place.
 - @param[in] language {string} Canonical language identifier.
 - @param[in,out] elements {SourceElement[]} Elements to normalize.
 - @return {void} No return value.
 
-### fn `private extractSignatures(elements: SourceElement[]): void` (L905-942)
+### fn `private extractSignatures(elements: SourceElement[]): void` (L945-982)
 - @brief Derives single-line signatures for non-comment elements.
 - @details Uses the first extracted line, preserves leading tabs when present, trims structural suffixes such as trailing `{`, `:`, or `;`, and stores the result as `element.signature`. Runtime is O(n). Side effect: mutates `element.signature`.
 - @param[in,out] elements {SourceElement[]} Elements to enrich.
 - @return {void} No return value.
 
-### fn `private detectHierarchy(elements: SourceElement[]): void` (L950-981)
+### fn `private detectHierarchy(elements: SourceElement[]): void` (L990-1021)
 - @brief Assigns one-level parent relationships for nested elements.
 - @details Treats classes, structs, modules, interfaces, and similar containers as parents, then attaches each contained non-container element to the nearest enclosing container. Runtime is O(n * c) where c is container count. Side effect: mutates `parentName` and `depth`.
 - @param[in,out] elements {SourceElement[]} Elements to enrich.
 - @return {void} No return value.
 
-### fn `private extractVisibility(elements: SourceElement[], language: string): void` (L990-999)
+### fn `private extractVisibility(elements: SourceElement[], language: string): void` (L1030-1039)
 - @brief Derives visibility metadata for applicable elements.
 - @details Computes a per-element visibility code from the first signature line using language-specific heuristics. Runtime is O(n). Side effect: mutates `element.visibility` when a visibility code is derivable.
 - @param[in] language {string} Canonical language identifier.
 - @param[in,out] elements {SourceElement[]} Elements to enrich.
 - @return {void} No return value.
 
-### fn `private parseVisibility(signature: string, name: string | undefined, language: string): string | undefined` (L1009-1046)
+### fn `private parseVisibility(signature: string, name: string | undefined, language: string): string | undefined` (L1049-1086)
 - @brief Infers visibility from a signature and language rules.
 - @details Applies language-specific heuristics such as naming conventions, access modifiers, and `pub` markers to return a compact visibility code. Runtime is O(n) in signature length. No side effects occur.
 - @param[in] signature {string} First-line signature text.
@@ -10049,21 +10059,21 @@ import { extractSatisfiedRequirementIds, formatDoxygenFieldsAsMarkdown, parseDox
 - @param[in] language {string} Canonical language identifier.
 - @return {string | undefined} Visibility code such as `pub`, `priv`, `prot`, or `undefined` when unavailable.
 
-### fn `private extractInheritance(elements: SourceElement[], language: string): void` (L1055-1064)
+### fn `private extractInheritance(elements: SourceElement[], language: string): void` (L1095-1104)
 - @brief Derives inheritance metadata for class-like elements.
 - @details Inspects the first line of classes, structs, and interfaces and stores parsed inheritance text when the language-specific parser can extract it. Runtime is O(n). Side effect: mutates `element.inherits`.
 - @param[in] language {string} Canonical language identifier.
 - @param[in,out] elements {SourceElement[]} Elements to enrich.
 - @return {void} No return value.
 
-### fn `private parseInheritance(firstLine: string, language: string): string | undefined` (L1073-2395)
+### fn `private parseInheritance(firstLine: string, language: string): string | undefined` (L1113-2796)
 - @brief Parses inheritance syntax from one declaration line.
 - @details Supports language-specific `extends`, `implements`, `:`, and subclass forms, returning a compact textual summary when present. Runtime is O(n) in line length. No side effects occur.
 - @param[in] firstLine {string} First line of the declaration.
 - @param[in] language {string} Canonical language identifier.
 - @return {string | undefined} Parsed inheritance summary, or `undefined` when absent or unsupported.
 
-### fn `private extractBodyAnnotations(elements: SourceElement[], language: string, filePath: string): void` (L1110-1198)
+### fn `private extractBodyAnnotations(elements: SourceElement[], language: string, filePath: string): void` (L1150-1238)
 - @brief Extracts body comments and exit points for multi-line elements.
 - @details Reads the full file, scans each eligible element body for standalone and inline comments plus explicit or implicit exit statements, and stores the results on the element. Runtime is O(total body lines). Side effects are limited to filesystem reads and in-place element mutation.
 - @param[in] language {string} Canonical language identifier.
@@ -10071,54 +10081,55 @@ import { extractSatisfiedRequirementIds, formatDoxygenFieldsAsMarkdown, parseDox
 - @param[in,out] elements {SourceElement[]} Elements to enrich.
 - @return {void} No return value.
 
-### fn `private extractDoxygenFields(elements: SourceElement[]): void` (L1206-1296)
+### fn `private extractDoxygenFields(elements: SourceElement[], language = ""): void` (L1246-1337)
 - @brief Associates parsed Doxygen comments with analyzed elements.
 - @details Searches inline postfix comments, nearby preceding comments, and selected following postfix comments while excluding file-level comments, then stores the parsed Doxygen field map on each element. Runtime is O(n^2) in the worst case due to proximity scans across comments and elements. Side effect: mutates `element.doxygenFields`.
 - @param[in,out] elements {SourceElement[]} Elements to enrich.
 - @return {void} No return value.
 
-### fn `const isFileLevelComment = (comment: SourceElement): boolean =>` (L1210-1213)
+### fn `const isFileLevelComment = (comment: SourceElement): boolean =>` (L1251-1254)
 
-### fn `const hasBlockingElement = (comment: SourceElement): boolean =>` (L1234-1254)
+### fn `const hasBlockingElement = (comment: SourceElement): boolean =>` (L1275-1295)
 
-### fn `private isPostfixDoxygenComment(commentText: string): boolean` (L1304-1306)
+### fn `private isPostfixDoxygenComment(commentText: string): boolean` (L1345-1347)
 - @brief Tests whether a comment uses postfix-Doxygen marker syntax.
 - @details Matches comment prefixes such as `//!`, `/*!`, `#!`, and similar forms used for same-line documentation attachment. Runtime is O(n) in comment length. No side effects occur.
 - @param[in] commentText {string} Raw comment text.
 - @return {boolean} `true` when the comment looks like postfix Doxygen.
 
-### fn `private cleanCommentLine(text: string, spec: LanguageSpec): string` (L1315-1684)
+### fn `private cleanCommentLine(text: string, spec: LanguageSpec): string` (L1356-2066)
 - @brief Removes language comment markers from one comment line.
 - @details Strips known single-line prefixes and leading/trailing delimiter characters so body-annotation rendering receives semantic text only. Runtime is O(n). No side effects occur.
 - @param[in] text {string} Raw comment line.
 - @param[in] spec {LanguageSpec} Active language specification.
 - @return {string} Cleaned comment payload.
 
-### fn `private inStringContext(line: string, pos: number, spec: LanguageSpec): boolean` (L1335-1365)
+### fn `private inStringContext(line: string, pos: number, spec: LanguageSpec): boolean` (L1376-1426)
 - @brief Tests whether a character position falls inside a string literal for the active language.
-- @details Scans the line left-to-right while tracking escaped characters and active delimiters defined by the language spec. Runtime is O(n) in inspected prefix length. No side effects occur.
+- @details Scans the line left-to-right while tracking escaped characters and active delimiters defined by the language spec; for VHDL, skips extended identifiers (`\...\`) and uses `""` string escaping without backslash escapes. Runtime is O(n) in inspected prefix length. No side effects occur.
 - @param[in] line {string} Source line to inspect.
 - @param[in] pos {number} Zero-based character position.
 - @param[in] spec {LanguageSpec} Active language specification.
-- @return {boolean} `true` when the position is inside a string literal.
+- @return {boolean} `true` when the position is inside a string literal or VHDL extended identifier.
 
-### fn `private findComment(line: string, spec: LanguageSpec): number | undefined` (L1374-1402)
+### fn `private findComment(line: string, spec: LanguageSpec): number | undefined` (L1435-1480)
 - @brief Locates the first real single-line comment marker in a line.
-- @details Scans the line while respecting active string delimiters so comment markers inside strings are ignored. Runtime is O(n) in line length. No side effects occur.
+- @details Scans the line while respecting active string delimiters (and VHDL `""` escapes plus `\...\ ` extended identifiers) so comment markers inside strings or extended identifiers are ignored. Runtime is O(n) in line length. No side effects occur.
 - @param[in] line {string} Source line to inspect.
 - @param[in] spec {LanguageSpec} Active language specification.
 - @return {number | undefined} Zero-based comment index, or `undefined` when absent.
 
-### fn `private findBlockEnd(lines: string[], startIndex: number, language: string, firstLine: string): number` (L1413-1471)
+### fn `private findBlockEnd(lines: string[], startIndex: number, language: string, firstLine: string, elementType?: ElementType): number` (L1492-1554)
 - @brief Estimates the inclusive end line for a block-like construct.
 - @details Uses language-specific indentation, brace, or `end` heuristics to bound multi-line definitions without a full parser; brace languages delegate to the literal-aware `scanBraceBlockEnd` scanner so braces inside comments, string literals, and regex literals never skew the balance. Runtime is O(k) where k is the scanned lookahead window. No side effects occur.
 - @param[in] lines {string[]} Full file lines.
 - @param[in] startIndex {number} Zero-based starting line index.
 - @param[in] language {string} Canonical language identifier.
 - @param[in] firstLine {string} First source line of the construct.
+- @param[in] elementType {ElementType | undefined} Matched construct element type.
 - @return {number} One-based inclusive end line.
 
-### fn `private scanHdlBlockEnd(lines: string[], startIndex: number, spec: LanguageSpec | undefined): number` (L1482-1593)
+### fn `private scanHdlBlockEnd(lines: string[], startIndex: number, spec: LanguageSpec | undefined): number` (L1565-1676)
 - @brief Computes the inclusive end line of one Verilog/SystemVerilog keyword-pair block.
 - @details Tracks nested HDL block keyword pairs (`module`/`endmodule`, `interface`/`endinterface`, `package`/`endpackage`, `class`/`endclass`, `function`/`endfunction`, `task`/`endtask`, `program`/`endprogram`, `checker`/`endchecker`, `property`/`endproperty`, `sequence`/`endsequence`, `covergroup`/`endgroup`, `generate`/`endgenerate`, `primitive`/`endprimitive`, `config`/`endconfig`) while ignoring comments and double-quoted strings and never treating apostrophes as string delimiters. Forward declarations (`extern`, `pure`, `import`, `export`, `typedef`) and assertion keywords (`assert`, `assume`, `cover`, `expect`, `restrict`) do not push nesting depth. Runtime is O(k * m) where k is scanned lines and m is mean line length.
 - @param[in] lines {string[]} Full file lines normalized to physical line count.
@@ -10127,7 +10138,15 @@ import { extractSatisfiedRequirementIds, formatDoxygenFieldsAsMarkdown, parseDox
 - @return {number} One-based inclusive end line.
 - @satisfies REQ-012, REQ-013, REQ-965
 
-### fn `private scanBraceBlockEnd(lines: string[], startIndex: number, spec: LanguageSpec | undefined, regexAware: boolean, apostropheCharLiterals: boolean): number` (L1606-1683)
+### fn `private stripVhdlCodeLine(line: string, state: { inBlockComment: boolean }): string` (L1686-1744)
+- @brief Strips comments, strings, character literals, and extended identifiers from one VHDL line.
+- @details Keeps only executable VHDL tokens and structural punctuation while tracking multi-line `/* ... *\/` comments across lines and never treating tick attributes (`clk'event`) or character literals (`'0'`) as strings. Runtime is O(n) in line length.
+- @param[in] line {string} Raw VHDL source line.
+- @param[in,out] state {{ inBlockComment: boolean }} Persistent cross-line block-comment flag.
+- @return {string} Stripped code-only text for keyword/punctuation scanning.
+- @satisfies REQ-013, REQ-965
+
+### fn `private scanBraceBlockEnd(lines: string[], startIndex: number, spec: LanguageSpec | undefined, regexAware: boolean, apostropheCharLiterals: boolean): number` (L1988-2065)
 - @brief Computes the inclusive end line of one brace-delimited block with literal-aware scanning.
 - @details Walks the lookahead window once while holding a scanner state machine across lines: block comments (`spec.multiCommentStart`/`spec.multiCommentEnd`) suppress every scanned character until the closing delimiter, single-line comments (`spec.singleComment`) suppress the rest of their line, string literals and multi-line template literals (`spec.stringDelimiters`, longest-first) suppress content including escape sequences, and regex-aware languages suppress regex literal bodies until the unescaped closing `/` outside a character class through the `isRegexLiteralStart` division-disambiguation heuristic, resetting at end of line because regex literals are single-line. Only code-state characters modify the brace balance; the first line whose balance reaches zero or less after an opening brace reports that line, and window or document exhaustion reports the last scanned line so the result never exceeds `lines.length`. Runtime is O(k * m) where k is the scanned window and m is the mean line length. No side effects occur.
 - @param[in] lines {string[]} Full file lines already normalized to the physical line count.
@@ -10138,59 +10157,59 @@ import { extractSatisfiedRequirementIds, formatDoxygenFieldsAsMarkdown, parseDox
 - @return {number} One-based inclusive end line; `startIndex + 1` when the window exposes no opening brace.
 - @satisfies DES-003
 
-### fn `function mdLoc(element: SourceElement): string` (L1692-1694)
+### fn `function mdLoc(element: SourceElement): string` (L2074-2076)
 - @brief Formats one element location for markdown output.
 - @details Returns either a single-line `Lx` token or an inclusive line-range token `Lx-y`. Runtime is O(1). No side effects occur.
 - @param[in] element {SourceElement} Source element.
 - @return {string} Markdown location token.
 
-### fn `function mdKind(element: SourceElement): string` (L1702-1731)
+### fn `function mdKind(element: SourceElement): string` (L2084-2113)
 - @brief Maps an element type to its compact markdown kind code.
 - @details Converts `ElementType` values into the abbreviated tokens used by reference markdown and symbol indexes. Runtime is O(1). No side effects occur.
 - @param[in] element {SourceElement} Source element.
 - @return {string} Compact kind code.
 
-### fn `function extractCommentText(commentElement: SourceElement, maxLength = 0): string` (L1740-2395)
+### fn `function extractCommentText(commentElement: SourceElement, maxLength = 0): string` (L2122-2796)
 - @brief Extracts normalized plain text from a comment element.
 - @details Removes comment markers, drops language-specific block delimiters, joins lines with spaces, and optionally truncates the result. Runtime is O(n) in comment length. No side effects occur.
 - @param[in] commentElement {SourceElement} Comment element.
 - @param[in] maxLength {number} Optional maximum output length, where `0` disables truncation.
 - @return {string} Cleaned comment text.
 
-### fn `function extractCommentLines(commentElement: SourceElement): string[]` (L1769-2395)
+### fn `function extractCommentLines(commentElement: SourceElement): string[]` (L2151-2796)
 - @brief Extracts cleaned individual lines from a comment element.
 - @details Removes comment markers and delimiter-only lines while preserving line granularity for markdown rendering. Runtime is O(n) in comment length. No side effects occur.
 - @param[in] commentElement {SourceElement} Comment element.
 - @return {string[]} Cleaned comment lines.
 
-### fn `function buildCommentMaps(elements: SourceElement[]): [Record<number, SourceElement[]>, SourceElement[], string]` (L1792-1832)
+### fn `function buildCommentMaps(elements: SourceElement[]): [Record<number, SourceElement[]>, SourceElement[], string]` (L2174-2214)
 - @brief Builds lookup structures linking comments to definitions and file descriptions.
 - @details Sorts elements, associates nearby non-inline comments with following definitions, collects standalone comments, and derives a compact file description from early comment text. Runtime is O(n log n). No side effects occur.
 - @param[in] elements {SourceElement[]} Analyzed source elements.
 - @return {[Record<number, SourceElement[]>, SourceElement[], string]} Attached-comment map, standalone comments, and file description.
 
-### fn `function mergeDoxygenFields(baseFields: Record<string, string[]>, extraFields: Record<string, string[]>): Record<string, string[]>` (L1841-1847)
+### fn `function mergeDoxygenFields(baseFields: Record<string, string[]>, extraFields: Record<string, string[]>): Record<string, string[]>` (L2223-2229)
 - @brief Merges Doxygen field values into one accumulator map.
 - @details Appends values for matching tags without deduplication so relative source order is preserved. Runtime is O(v) in appended value count. Side effect: mutates `baseFields`.
 - @param[in] extraFields {Record<string, string[]>} Source field map.
 - @param[in,out] baseFields {Record<string, string[]>} Mutable destination field map.
 - @return {Record<string, string[]>} The mutated destination map.
 
-### fn `export function collectElementDoxygenFields(element: SourceElement): Record<string, string[]>` (L1855-1869)
+### fn `export function collectElementDoxygenFields(element: SourceElement): Record<string, string[]>` (L2237-2251)
 - @brief Aggregates all Doxygen fields associated with one element.
 - @details Starts with directly attached fields and then merges early body comments from the first three body lines when they parse as Doxygen. Runtime is O(c) in considered comment count. No external state is mutated.
 - @param[in] element {SourceElement} Source element.
 - @return {Record<string, string[]>} Aggregated Doxygen field map.
 
-### fn `export function collectFileLevelDoxygenFields(elements: SourceElement[]): Record<string, string[]>` (L1877-1888)
+### fn `export function collectFileLevelDoxygenFields(elements: SourceElement[], language = ""): Record<string, string[]>` (L2259-2285)
 
-### fn `function normalizeSourceLineForExtraction(line: string): string` (L1896-1908)
+### fn `function normalizeSourceLineForExtraction(line: string): string` (L2293-2305)
 - @brief Normalizes one source-derived line for markdown extraction output.
 - @details Preserves the full leading whitespace prefix when the line indentation contains at least one tab and otherwise trims leading whitespace while always trimming trailing whitespace. Runtime is O(n) in line length. No external state is mutated.
 - @param[in] line {string} Source-derived line candidate.
 - @return {string} Normalized line for markdown output.
 
-### fn `export function formatMarkdown(elements: SourceElement[], filePath: string, language: string, specName: string, totalLines: number, includeLegacyAnnotations = true,): string` (L1921-2286)
+### fn `export function formatMarkdown(elements: SourceElement[], filePath: string, language: string, specName: string, totalLines: number, includeLegacyAnnotations = true,): string` (L2318-2687)
 - @brief Renders analyzed source elements as the repository reference-markdown format.
 - @details Builds file metadata, imports, top-level definitions, child elements, comments, and a symbol index while incorporating Doxygen fields, optional legacy annotations, and preserved leading tabs in source-derived lines. Runtime is O(n log n) in element count. No side effects occur.
 - @param[in] elements {SourceElement[]} Enriched source elements.
@@ -10201,22 +10220,22 @@ import { extractSatisfiedRequirementIds, formatDoxygenFieldsAsMarkdown, parseDox
 - @param[in] includeLegacyAnnotations {boolean} When `true`, include non-Doxygen comment annotations.
 - @return {string} Rendered markdown document for the file.
 
-### iface `export interface SourceSymbolTraceEntry` (L2143-2150)
+### iface `export interface SourceSymbolTraceEntry` (L2540-2547)
 - @brief Describes one symbol-to-requirement traceability record extracted from source analysis.
 - @details Links a source file, qualified symbol name, line range, and satisfied requirement IDs for `REFERENCES.md` and `req-trace`.
 - @satisfies REQ-966
 
-### fn `function escapeCompactTableCell(text: string): string` (L2157-2159)
+### fn `function escapeCompactTableCell(text: string): string` (L2554-2556)
 - @brief Escapes pipe characters and newlines for compact Markdown table cells.
 - @param[in] text {string} Raw cell text.
 - @return {string} Single-line escaped Markdown cell text.
 
-### fn `function extractCompactImportTarget(importLine: string): string` (L2166-2177)
+### fn `function extractCompactImportTarget(importLine: string): string` (L2563-2574)
 - @brief Extracts a compact module specifier from one import statement line.
 - @param[in] importLine {string} Normalized import statement text.
 - @return {string} Module path or compact import token.
 
-### fn `export function extractFileTraceEntries(elements: SourceElement[], filePath: string): SourceSymbolTraceEntry[]` (L2187-2221)
+### fn `export function extractFileTraceEntries(elements: SourceElement[], filePath: string): SourceSymbolTraceEntry[]` (L2584-2622)
 - @brief Extracts traceability entries for all symbols (plus file-level `
 - @brief ` summaries, and `
 - @details Collects qualified symbol names, kinds, line ranges, `
@@ -10227,7 +10246,7 @@ import { extractSatisfiedRequirementIds, formatDoxygenFieldsAsMarkdown, parseDox
 - @satisfies ` requirement IDs so both compact `REFERENCES.md` generation and `req-trace` share one authoritative source. Runtime is O(n) in element count.
 - @satisfies REQ-966, REQ-969
 
-### fn `export function formatCompactMarkdown(elements: SourceElement[], filePath: string, specName: string, totalLines: number,): string` (L2233-2268)
+### fn `export function formatCompactMarkdown(elements: SourceElement[], filePath: string, specName: string, totalLines: number,): string` (L2634-2669)
 - @brief Renders one file's compact reference markdown for `REFERENCES.md`.
 - @brief ` and `
 - @details Emits a concise file header, optional file `
@@ -10242,7 +10261,7 @@ import { extractSatisfiedRequirementIds, formatDoxygenFieldsAsMarkdown, parseDox
 - @satisfies `, a one-line import list, and one deduplicated symbol table (`Symbol | Kind | Vis | Lines | Brief | Satisfies`) omitting verbose `
 - @satisfies REQ-293, REQ-963
 
-### fn `export function buildRequirementTraceabilityIndex(entries: readonly SourceSymbolTraceEntry[], requirementsPath?: string,): string` (L2296-2358)
+### fn `export function buildRequirementTraceabilityIndex(entries: readonly SourceSymbolTraceEntry[], requirementsPath?: string,): string` (L2697-2759)
 - @brief Renders the `## Requirement Traceability Index` section for compact `REFERENCES.md`.
 - @details Aggregates `REQ-ID -> file#symbol (Lstart-end)` mappings from all analyzed files and, when `requirementsPath` exists, reports both uncovered SRS IDs (0 `
 - @param[in] entries {readonly SourceSymbolTraceEntry[]} Traceability entries collected across all project source files.
@@ -10252,7 +10271,7 @@ import { extractSatisfiedRequirementIds, formatDoxygenFieldsAsMarkdown, parseDox
 - @satisfies ` IDs absent from `REQUIREMENTS.md`. Runtime is O(n log n) in requirement links.
 - @satisfies REQ-966
 
-### fn `function renderBodyAnnotations(out: string[], element: SourceElement, indent = "", excludeRanges?: ReadonlyArray<readonly [number, number]>,): void` (L2369-2395)
+### fn `function renderBodyAnnotations(out: string[], element: SourceElement, indent = "", excludeRanges?: ReadonlyArray<readonly [number, number]>,): void` (L2770-2796)
 - @brief Renders body comments and exit-point annotations for one element.
 - @details Merges comment and exit maps, skips excluded line ranges, and emits normalized markdown lines that summarize body-level annotations. Runtime is O(a log a) in annotation count. No side effects occur.
 - @param[in] element {SourceElement} Source element whose body annotations should be rendered.
@@ -10269,51 +10288,52 @@ import { extractSatisfiedRequirementIds, formatDoxygenFieldsAsMarkdown, parseDox
 |`SourceElement.constructor`|fn||69-79|constructor(init: Partial<SourceElement> & Pick<SourceEle...|
 |`SourceElement.typeLabel`|fn||86-94|get typeLabel(): string|
 |`LanguageSpec`|iface||101-108|export interface LanguageSpec|
-|`re`|fn||116-118|function re(pattern: string): RegExp|
+|`re`|fn||116-118|function re(pattern: string, flags?: string): RegExp|
 |`normalizeSourceLines`|fn||127-132|function normalizeSourceLines(lines: string[]): string[]|
 |`isRegexLiteralStart`|fn||146-152|function isRegexLiteralStart(recentCode: string): boolean|
 |`skipRegexLiteral`|fn||161-180|function skipRegexLiteral(line: string, startIndex: numbe...|
 |`matchCharLiteralLength`|fn||189-192|function matchCharLiteralLength(line: string, startIndex:...|
-|`buildLanguageSpecs`|fn||199-604|export function buildLanguageSpecs(): Record<string, Lang...|
-|`SourceAnalyzer`|class||610-824|export class SourceAnalyzer|
-|`SourceAnalyzer.constructor`|fn||627-629|constructor()|
-|`SourceAnalyzer.analyze`|fn||639-823|analyze(filePath: string, language: string): SourceElement[]|
-|`enrich`|fn||849-861|enrich(elements: SourceElement[], language: string, fileP...|
-|`cleanNames`|fn||870-897|private cleanNames(elements: SourceElement[], language: s...|
-|`extractSignatures`|fn||905-942|private extractSignatures(elements: SourceElement[]): void|
-|`detectHierarchy`|fn||950-981|private detectHierarchy(elements: SourceElement[]): void|
-|`extractVisibility`|fn||990-999|private extractVisibility(elements: SourceElement[], lang...|
-|`parseVisibility`|fn||1009-1046|private parseVisibility(signature: string, name: string |...|
-|`extractInheritance`|fn||1055-1064|private extractInheritance(elements: SourceElement[], lan...|
-|`parseInheritance`|fn||1073-2395|private parseInheritance(firstLine: string, language: str...|
-|`extractBodyAnnotations`|fn||1110-1198|private extractBodyAnnotations(elements: SourceElement[],...|
-|`extractDoxygenFields`|fn||1206-1296|private extractDoxygenFields(elements: SourceElement[]): ...|
-|`isFileLevelComment`|fn||1210-1213|const isFileLevelComment = (comment: SourceElement): bool...|
-|`hasBlockingElement`|fn||1234-1254|const hasBlockingElement = (comment: SourceElement): bool...|
-|`isPostfixDoxygenComment`|fn||1304-1306|private isPostfixDoxygenComment(commentText: string): boo...|
-|`cleanCommentLine`|fn||1315-1684|private cleanCommentLine(text: string, spec: LanguageSpec...|
-|`inStringContext`|fn||1335-1365|private inStringContext(line: string, pos: number, spec: ...|
-|`findComment`|fn||1374-1402|private findComment(line: string, spec: LanguageSpec): nu...|
-|`findBlockEnd`|fn||1413-1471|private findBlockEnd(lines: string[], startIndex: number,...|
-|`scanHdlBlockEnd`|fn||1482-1593|private scanHdlBlockEnd(lines: string[], startIndex: numb...|
-|`scanBraceBlockEnd`|fn||1606-1683|private scanBraceBlockEnd(lines: string[], startIndex: nu...|
-|`mdLoc`|fn||1692-1694|function mdLoc(element: SourceElement): string|
-|`mdKind`|fn||1702-1731|function mdKind(element: SourceElement): string|
-|`extractCommentText`|fn||1740-2395|function extractCommentText(commentElement: SourceElement...|
-|`extractCommentLines`|fn||1769-2395|function extractCommentLines(commentElement: SourceElemen...|
-|`buildCommentMaps`|fn||1792-1832|function buildCommentMaps(elements: SourceElement[]): [Re...|
-|`mergeDoxygenFields`|fn||1841-1847|function mergeDoxygenFields(baseFields: Record<string, st...|
-|`collectElementDoxygenFields`|fn||1855-1869|export function collectElementDoxygenFields(element: Sour...|
-|`collectFileLevelDoxygenFields`|fn||1877-1888|export function collectFileLevelDoxygenFields(elements: S...|
-|`normalizeSourceLineForExtraction`|fn||1896-1908|function normalizeSourceLineForExtraction(line: string): ...|
-|`formatMarkdown`|fn||1921-2286|export function formatMarkdown(elements: SourceElement[],...|
-|`SourceSymbolTraceEntry`|iface||2143-2150|export interface SourceSymbolTraceEntry|
-|`escapeCompactTableCell`|fn||2157-2159|function escapeCompactTableCell(text: string): string|
-|`extractCompactImportTarget`|fn||2166-2177|function extractCompactImportTarget(importLine: string): ...|
-|`extractFileTraceEntries`|fn||2187-2221|export function extractFileTraceEntries(elements: SourceE...|
-|`formatCompactMarkdown`|fn||2233-2268|export function formatCompactMarkdown(elements: SourceEle...|
-|`buildRequirementTraceabilityIndex`|fn||2296-2358|export function buildRequirementTraceabilityIndex(entries...|
-|`renderBodyAnnotations`|fn||2369-2395|function renderBodyAnnotations(out: string[], element: So...|
+|`buildLanguageSpecs`|fn||199-632|export function buildLanguageSpecs(): Record<string, Lang...|
+|`SourceAnalyzer`|class||638-856|export class SourceAnalyzer|
+|`SourceAnalyzer.constructor`|fn||655-657|constructor()|
+|`SourceAnalyzer.analyze`|fn||667-855|analyze(filePath: string, language: string): SourceElement[]|
+|`enrich`|fn||881-893|enrich(elements: SourceElement[], language: string, fileP...|
+|`cleanNames`|fn||902-937|private cleanNames(elements: SourceElement[], language: s...|
+|`extractSignatures`|fn||945-982|private extractSignatures(elements: SourceElement[]): void|
+|`detectHierarchy`|fn||990-1021|private detectHierarchy(elements: SourceElement[]): void|
+|`extractVisibility`|fn||1030-1039|private extractVisibility(elements: SourceElement[], lang...|
+|`parseVisibility`|fn||1049-1086|private parseVisibility(signature: string, name: string |...|
+|`extractInheritance`|fn||1095-1104|private extractInheritance(elements: SourceElement[], lan...|
+|`parseInheritance`|fn||1113-2796|private parseInheritance(firstLine: string, language: str...|
+|`extractBodyAnnotations`|fn||1150-1238|private extractBodyAnnotations(elements: SourceElement[],...|
+|`extractDoxygenFields`|fn||1246-1337|private extractDoxygenFields(elements: SourceElement[], l...|
+|`isFileLevelComment`|fn||1251-1254|const isFileLevelComment = (comment: SourceElement): bool...|
+|`hasBlockingElement`|fn||1275-1295|const hasBlockingElement = (comment: SourceElement): bool...|
+|`isPostfixDoxygenComment`|fn||1345-1347|private isPostfixDoxygenComment(commentText: string): boo...|
+|`cleanCommentLine`|fn||1356-2066|private cleanCommentLine(text: string, spec: LanguageSpec...|
+|`inStringContext`|fn||1376-1426|private inStringContext(line: string, pos: number, spec: ...|
+|`findComment`|fn||1435-1480|private findComment(line: string, spec: LanguageSpec): nu...|
+|`findBlockEnd`|fn||1492-1554|private findBlockEnd(lines: string[], startIndex: number,...|
+|`scanHdlBlockEnd`|fn||1565-1676|private scanHdlBlockEnd(lines: string[], startIndex: numb...|
+|`stripVhdlCodeLine`|fn||1686-1744|private stripVhdlCodeLine(line: string, state: { inBlockC...|
+|`scanBraceBlockEnd`|fn||1988-2065|private scanBraceBlockEnd(lines: string[], startIndex: nu...|
+|`mdLoc`|fn||2074-2076|function mdLoc(element: SourceElement): string|
+|`mdKind`|fn||2084-2113|function mdKind(element: SourceElement): string|
+|`extractCommentText`|fn||2122-2796|function extractCommentText(commentElement: SourceElement...|
+|`extractCommentLines`|fn||2151-2796|function extractCommentLines(commentElement: SourceElemen...|
+|`buildCommentMaps`|fn||2174-2214|function buildCommentMaps(elements: SourceElement[]): [Re...|
+|`mergeDoxygenFields`|fn||2223-2229|function mergeDoxygenFields(baseFields: Record<string, st...|
+|`collectElementDoxygenFields`|fn||2237-2251|export function collectElementDoxygenFields(element: Sour...|
+|`collectFileLevelDoxygenFields`|fn||2259-2285|export function collectFileLevelDoxygenFields(elements: S...|
+|`normalizeSourceLineForExtraction`|fn||2293-2305|function normalizeSourceLineForExtraction(line: string): ...|
+|`formatMarkdown`|fn||2318-2687|export function formatMarkdown(elements: SourceElement[],...|
+|`SourceSymbolTraceEntry`|iface||2540-2547|export interface SourceSymbolTraceEntry|
+|`escapeCompactTableCell`|fn||2554-2556|function escapeCompactTableCell(text: string): string|
+|`extractCompactImportTarget`|fn||2563-2574|function extractCompactImportTarget(importLine: string): ...|
+|`extractFileTraceEntries`|fn||2584-2622|export function extractFileTraceEntries(elements: SourceE...|
+|`formatCompactMarkdown`|fn||2634-2669|export function formatCompactMarkdown(elements: SourceEle...|
+|`buildRequirementTraceabilityIndex`|fn||2697-2759|export function buildRequirementTraceabilityIndex(entries...|
+|`renderBodyAnnotations`|fn||2770-2796|function renderBodyAnnotations(out: string[], element: So...|
 
 
 ---
@@ -10610,7 +10630,7 @@ import { getInstallationPath, RESOURCE_ROOT_DIRNAME } from "./path-context.js";
 
 ---
 
-# static-check.ts | TypeScript | 1136L | 48 symbols | 9 imports | 57 comments
+# static-check.ts | TypeScript | 1140L | 48 symbols | 9 imports | 57 comments
 > Path: `src/core/static-check.ts`
 - @brief Defines static-check language mappings and checker dispatch implementations.
 - @details Parses Command-only user static-check specifications, resolves file targets, and runs modular command-based analyzers. Runtime is linear in file count plus external tool cost. Side effects include filesystem reads, PATH probing, process spawning, and console output.
@@ -10630,39 +10650,39 @@ import { getInstallationPath } from "./path-context.js";
 
 ## Definitions
 
-### iface `export interface StaticCheckLanguageSupport` (L93-96)
+### iface `export interface StaticCheckLanguageSupport` (L97-100)
 - @brief Describes supported extensions for one canonical static-check language.
 - @details The interface is used for UI rendering and capability reporting only. It is compile-time only and adds no runtime cost.
 
-### fn `export function getSupportedStaticCheckLanguages(): string[]` (L111-113)
+### fn `export function getSupportedStaticCheckLanguages(): string[]` (L115-117)
 - @brief Returns the sorted list of canonical languages with extension support.
 - @details Deduplicates the extension map values and sorts them alphabetically for stable UI and error messages. Runtime is O(n log n). No side effects occur.
 - @return {string[]} Sorted canonical language names.
 
-### fn `export function getSupportedStaticCheckLanguageSupport(): StaticCheckLanguageSupport[]` (L120-131)
+### fn `export function getSupportedStaticCheckLanguageSupport(): StaticCheckLanguageSupport[]` (L124-135)
 - @brief Returns supported languages paired with their known file extensions.
 - @details Groups extensions by canonical language and emits alphabetically sorted extension lists. Runtime is O(n log n). No external state is mutated.
 - @return {StaticCheckLanguageSupport[]} Sorted language-support descriptors.
 
-### fn `function formatStaticCheckModules(): string` (L138-140)
+### fn `function formatStaticCheckModules(): string` (L142-144)
 - @brief Formats the user-configurable module list for diagnostics.
 - @details Joins `STATIC_CHECK_MODULES` with commas for direct insertion into user-facing error strings. Time complexity is O(n). No side effects occur.
 - @return {string} Comma-delimited user-configurable module names.
 
-### fn `function splitCsvLikeTokens(specRhs: string): string[]` (L148-170)
+### fn `function splitCsvLikeTokens(specRhs: string): string[]` (L152-174)
 - @brief Splits a comma-delimited static-check specification while honoring quotes.
 - @details Performs a single pass over the right-hand side of `LANG=...`, preserving commas inside quoted segments. Runtime is O(n). No side effects occur.
 - @param[in] specRhs {string} Right-hand side of the enable-static-check specification.
 - @return {string[]} Parsed tokens with surrounding whitespace trimmed.
 
-### fn `export function parseEnableStaticCheck(spec: string): [string, StaticCheckEntry]` (L179-227)
+### fn `export function parseEnableStaticCheck(spec: string): [string, StaticCheckEntry]` (L183-231)
 - @brief Parses one `LANG=Command,CMD[,PARAM...]` static-check specification.
 - @details Validates the language alias, canonicalizes the Command module name, enforces the required executable argument, and returns a config entry ready for persistence. Runtime is O(n) in specification length. No external state is mutated.
 - @param[in] spec {string} Raw static-check specification string.
 - @return {[string, StaticCheckEntry]} Tuple of canonical language name and normalized checker configuration.
 - @throws {ReqError} Throws for missing separators, unknown languages, non-Command modules, or missing required command arguments.
 
-### fn `export function buildStaticCheckEntryIdentity(language: string, entry: StaticCheckEntry): string` (L237-242)
+### fn `export function buildStaticCheckEntryIdentity(language: string, entry: StaticCheckEntry): string` (L241-246)
 - @brief Builds the duplicate-identity token for one static-check entry.
 - @details Canonicalizes the language key, module name, command name, and parameter list into a stable JSON tuple used for merge deduplication. Runtime is O(p) in parameter count. No side effects occur.
 - @param[in] language {string} Canonical or alias language name associated with the entry.
@@ -10670,7 +10690,7 @@ import { getInstallationPath } from "./path-context.js";
 - @return {string} Stable identity token suitable for equality comparison.
 - @satisfies REQ-036
 
-### fn `export function validateStaticCheckEntry(entry: StaticCheckEntry): void` (L252-263)
+### fn `export function validateStaticCheckEntry(entry: StaticCheckEntry): void` (L256-267)
 - @brief Validates pre-persistence invariants for one static-check entry.
 - @details Rejects `Command` entries whose executable cannot be resolved before config writes while leaving non-command modules untouched. Runtime is O(p) in PATH entry count. Side effects are limited to filesystem reads.
 - @param[in] entry {StaticCheckEntry} Static-check configuration entry to validate.
@@ -10678,37 +10698,37 @@ import { getInstallationPath } from "./path-context.js";
 - @throws {ReqError} Throws when a `Command` entry omits `cmd` or resolves to a non-executable program.
 - @satisfies REQ-037
 
-### fn `function resolveFiles(inputs: string[]): string[]` (L271-295)
+### fn `function resolveFiles(inputs: string[]): string[]` (L275-299)
 - @brief Resolves explicit files, directories, and glob patterns into absolute file paths.
 - @details Expands glob inputs with `fast-glob`, enumerates direct children for directory inputs, accepts regular files, and warns for invalid entries. Runtime is O(n + m) where m is the total matched path count. Side effects are filesystem reads and warning output to stderr.
 - @param[in] inputs {string[]} Raw file, directory, or glob inputs.
 - @return {string[]} Unique absolute file paths.
 
-### fn `function normalizeStaticCheckDirScanCommand(cmd: string): string` (L315-317)
+### fn `function normalizeStaticCheckDirScanCommand(cmd: string): string` (L319-321)
 - @brief Normalizes one checker command for directory-scan capability comparison.
 - @details Strips the `%%INSTALLATION_PATH%%` keyword, reduces the candidate to its basename, and lowercases it so explicit paths and bare command names compare identically. Runtime is O(p) in command length. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name or installation-anchored path.
 - @return {string} Normalized command basename.
 
-### fn `function isStaticCheckTscCommand(cmd: string): boolean` (L333-335)
+### fn `function isStaticCheckTscCommand(cmd: string): boolean` (L337-339)
 - @brief Tests whether one configured Command checker targets the `tsc` TypeScript compiler.
 - @details Normalizes the candidate through `normalizeStaticCheckDirScanCommand(...)` — stripping the `%%INSTALLATION_PATH%%` keyword and reducing to the lowercased basename — so bare names, explicit paths, and installation-anchored spellings classify identically. Runtime is O(p) in command length. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name or installation-anchored path.
 - @return {boolean} `true` when the normalized command basename equals `tsc`.
 - @satisfies REQ-864
 
-### iface `interface StaticCheckConfigScanContract` (L341-345)
+### iface `interface StaticCheckConfigScanContract` (L345-349)
 - @brief Describes the project config-file scan contract of one config-scan-capable command.
 - @details Each contract names the project-managed configuration file, the default config-file scan arguments appended to configured params for the primary project invocation, and the default fallback arguments appended to configured params for the batched per-file fallback used when the configuration file is absent; contract values apply only when checker entries omit entry-defined `config-scan-args` and `config-fallback-args`. The interface is compile-time only and introduces no runtime cost.
 
-### fn `export function getStaticCheckConfigScanFileName(cmd: string): string | undefined` (L378-380)
+### fn `export function getStaticCheckConfigScanFileName(cmd: string): string | undefined` (L382-384)
 - @brief Returns the project-managed config-file name of one config-scan-capable command.
 - @details Looks the normalized command basename up in `STATIC_CHECK_CONFIG_SCAN_COMMANDS` and returns the contract's `configFile` value. Runtime is O(p) in command length. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name or installation-anchored path.
 - @return {string | undefined} Project-managed config-file name, or `undefined` when the command is not config-scan capable.
 - @satisfies REQ-873, REQ-874
 
-### fn `function resolveStaticCheckEntryConfigScanArgs(langConfig: StaticCheckEntry, cmd: string): string[]` (L390-395)
+### fn `function resolveStaticCheckEntryConfigScanArgs(langConfig: StaticCheckEntry, cmd: string): string[]` (L394-399)
 - @brief Resolves the effective config-file scan arguments of one static-check entry.
 - @details Returns the entry-defined `config-scan-args` array when present so shipped defaults live in `static-check-default-config.json`, otherwise the command contract's default `configScanArgs`; entry-defined arguments always win while contract defaults preserve behavior for entries that omit the field. Runtime is O(a) in argument count. No side effects occur.
 - @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying optional `config-scan-args`.
@@ -10716,7 +10736,7 @@ import { getInstallationPath } from "./path-context.js";
 - @return {string[]} Effective config-file scan arguments appended after configured params.
 - @satisfies REQ-931, REQ-932
 
-### fn `function resolveStaticCheckEntryConfigFallbackArgs(langConfig: StaticCheckEntry, cmd: string): string[]` (L405-410)
+### fn `function resolveStaticCheckEntryConfigFallbackArgs(langConfig: StaticCheckEntry, cmd: string): string[]` (L409-414)
 - @brief Resolves the effective batched fallback arguments of one static-check entry.
 - @details Returns the entry-defined `config-fallback-args` array when present so shipped defaults live in `static-check-default-config.json`, otherwise the command contract's default `fallbackArgs`; entry-defined arguments always win while contract defaults preserve behavior for entries that omit the field. Runtime is O(a) in argument count. No side effects occur.
 - @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying optional `config-fallback-args`.
@@ -10724,14 +10744,14 @@ import { getInstallationPath } from "./path-context.js";
 - @return {string[]} Effective fallback arguments appended after configured params during batched per-file fallback execution.
 - @satisfies REQ-931, REQ-932
 
-### fn `export function supportsStaticCheckConfigScan(cmd: string | undefined): boolean` (L419-424)
+### fn `export function supportsStaticCheckConfigScan(cmd: string | undefined): boolean` (L423-428)
 - @brief Tests whether one Command checker supports project config-file scan execution.
 - @details Accepts exactly the checkers whose normalized command basename maps to a contract in `STATIC_CHECK_CONFIG_SCAN_COMMANDS`; currently only `tsc`, whose project scan runs through the project-managed `tsconfig.json`. Runtime is O(p) in command length. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name, explicit path, or `%%INSTALLATION_PATH%%`-anchored path.
 - @return {boolean} `true` when the command is config-file-scan capable.
 - @satisfies REQ-870
 
-### fn `export function resolveStaticCheckConfigScanFile(cmd: string, projectBase: string): string | undefined` (L434-441)
+### fn `export function resolveStaticCheckConfigScanFile(cmd: string, projectBase: string): string | undefined` (L438-445)
 - @brief Resolves the project-managed config-file path of one config-scan-capable command.
 - @details Joins the command contract's `configFile` name with the project base and probes regular-file existence so callers can select the config-file scan mode only when the project manages the configuration file. Runtime is O(1). Side effects are limited to filesystem reads.
 - @param[in] cmd {string} Configured checker executable name or installation-anchored path.
@@ -10739,7 +10759,7 @@ import { getInstallationPath } from "./path-context.js";
 - @return {string | undefined} Absolute configuration-file path when it exists as a regular file; `undefined` when the command is not config-scan capable or the file is absent.
 - @satisfies REQ-872, REQ-874
 
-### fn `function filterStaticCheckTscIgnoreConfigArgs(cmd: string, args: string[]): string[]` (L451-453)
+### fn `function filterStaticCheckTscIgnoreConfigArgs(cmd: string, args: string[]): string[]` (L455-457)
 - @brief Strips the recognized `tsc` `--ignoreConfig` pseudo-parameter from one argument vector.
 - @details Filters `--ignoreConfig` out only when the command normalizes to `tsc` so the pseudo-parameter never reaches the executable while non-`tsc` argument vectors stay untouched. Runtime is O(a) in argument count. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name or installation-anchored path.
@@ -10747,7 +10767,7 @@ import { getInstallationPath } from "./path-context.js";
 - @return {string[]} Argument vector without the `tsc` `--ignoreConfig` pseudo-parameter.
 - @satisfies REQ-864
 
-### fn `export function supportsStaticCheckDirScan(cmd: string | undefined): boolean` (L463-468)
+### fn `export function supportsStaticCheckDirScan(cmd: string | undefined): boolean` (L467-472)
 - @brief Tests whether one Command checker supports recursive directory-scan execution.
 - @details Accepts exactly the checkers that natively accept recursive directory targets and expose a CLI exclusion flag for the project fixture roots: `cppcheck`, `ruff`, `eslint`, and `gosec`. Runtime is O(p) in command length. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name, explicit path, or `%%INSTALLATION_PATH%%`-anchored path.
@@ -10755,48 +10775,48 @@ import { getInstallationPath } from "./path-context.js";
 - @note `staticcheck` and `cargo clippy` are deliberately excluded: neither exposes a checker-native directory-exclusion flag (`staticcheck` analyzes Go packages without directory exclusion arguments; `cargo clippy` analyzes the whole crate and ignores directory targets), so they cannot honor the REQ-698 fixture-root exclusion contract; crate-level `cargo` analysis is handled by the `scan-by-crate` mode (`supportsStaticCheckCrateScan`).
 - @satisfies REQ-695
 
-### fn `export function supportsStaticCheckCrateScan(cmd: string | undefined): boolean` (L477-483)
+### fn `export function supportsStaticCheckCrateScan(cmd: string | undefined): boolean` (L481-487)
 - @brief Tests whether one Command checker supports crate-level execution.
 - @details Accepts exactly the checkers whose normalized command basename equals `cargo` or `dotnet`: `cargo` subcommand invocations such as `cargo clippy` and `cargo geiger` analyze the whole crate from the manifest directory, and `dotnet build` analyzes the whole project from the project base; neither accepts file or directory targets. Runtime is O(p) in command length. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name, explicit path, or `%%INSTALLATION_PATH%%`-anchored path.
 - @return {boolean} `true` when the command is crate-level capable.
 - @satisfies REQ-850
 
-### class `export class StaticCheckBase` (L489-560)
+### class `export class StaticCheckBase` (L493-564)
 - @brief Provides the shared base implementation for file-oriented static checks.
 - @details Resolves input files once, emits standardized headers, and defines overridable `checkFile` plus `emitLine` hooks used by concrete analyzers. Runtime is O(f) plus subclass checker cost. Side effects include console output.
-- fn `constructor(inputs: string[], extraArgs?: string[])` (L501-505)
+- fn `constructor(inputs: string[], extraArgs?: string[])` (L505-509)
   - @brief Initializes a base static-check runner.
   - @details Resolves the input file set once, stores extra arguments, and derives the default label from the concrete class. Runtime is O(f) in resolved input count. Mutates instance fields only.
   - @param[in] inputs {string[]} Raw file, directory, or glob inputs.
   - @param[in] extraArgs {string[] | undefined} Additional checker arguments.
-- fn `run(): number` (L513-525)
+- fn `run(): number` (L517-529)
   - @brief Runs the checker against all resolved files.
   - @details Iterates through `this.files`, aggregates a non-zero overall status when any file fails, and terminates every per-file block with exactly one empty line regardless of the file outcome. Runtime is O(f) plus per-file checker cost. Side effects include console output.
   - @return {number} Aggregate exit status where `0` means all files passed.
   - @satisfies REQ-887
-- fn `protected headerLine(filePath: string): string` (L533-536)
+- fn `protected headerLine(filePath: string): string` (L537-540)
   - @brief Formats the standard result header for one file.
   - @details Includes the checker label and any extra arguments so diagnostic output remains self-describing. Runtime is O(a) in argument count. No side effects occur.
   - @param[in] filePath {string} File being checked.
   - @return {string} Standardized header line.
-- fn `protected checkFile(filePath: string): number` (L545-549)
+- fn `protected checkFile(filePath: string): number` (L549-553)
   - @brief Performs the default no-op successful check.
   - @details Emits the header line followed by `Result: OK` for every file. Concrete subclasses override this method to run real analyzers. Runtime is O(1). Side effects include console output.
   - @param[in] filePath {string} File being checked.
   - @return {number} Always returns `0`.
   - @satisfies REQ-886, REQ-891
-- fn `protected emitLine(line: string): void` (L557-559)
+- fn `protected emitLine(line: string): void` (L561-563)
   - @brief Emits one output line for checker reporting.
   - @details Uses `console.log` so subclasses can override output transport if needed. Runtime is O(n) in line length. Side effect: writes to stdout.
   - @param[in] line {string} Output line to emit.
   - @return {void} No return value.
 
-### class `export class StaticCheckCommand extends StaticCheckBase` : StaticCheckBase (L567-626)
+### class `export class StaticCheckCommand extends StaticCheckBase` : StaticCheckBase (L571-630)
 - @brief Runs the user-facing external-command static checker.
 - @details Validates command availability on PATH during construction, consumes the recognized `tsc` `--ignoreConfig` pseudo-parameter from the configured extra arguments before invocation, then invokes the command with the forwarded extra arguments plus one target file at a time. Runtime is dominated by external command execution. Side effects include PATH probing, process spawning, and console output.
 - @satisfies REQ-864
-- fn `constructor(cmd: string, inputs: string[], extraArgs?: string[])` (L580-590)
+- fn `constructor(cmd: string, inputs: string[], extraArgs?: string[])` (L584-594)
   - @brief Initializes a command-backed checker instance.
   - @details Validates that the executable resolves on the system, consumes the recognized `tsc` `--ignoreConfig` pseudo-parameter from the extra arguments so it never reaches the executable or the emitted header while explicit per-file targets keep the project `tsconfig.json` ignored, then delegates file resolution to the base class and records the configured command name plus the command label. Runtime is O(p + f) where p is PATH entry count and f is resolved input count. Side effects are filesystem reads.
   - @param[in] cmd {string} Executable name.
@@ -10804,13 +10824,13 @@ import { getInstallationPath } from "./path-context.js";
   - @param[in] extraArgs {string[] | undefined} Extra command arguments; `--ignoreConfig` is consumed when `cmd` normalizes to `tsc`.
   - @throws {ReqError} Throws when the executable cannot be found on PATH.
   - @satisfies REQ-864
-- fn `protected override headerLine(filePath: string): string` (L599-601)
+- fn `protected override headerLine(filePath: string): string` (L603-605)
   - @brief Formats the executed command line for one per-file checker invocation.
   - @details Joins the configured command name, the forwarded extra arguments, and the target file with single spaces so the header reproduces the complete executed argument vector. Runtime is O(a) in argument count. No side effects occur.
   - @param[in] filePath {string} File being checked.
   - @return {string} Standardized `# Static-Check(Command[<cmd>]): <cmd> <args> <file>` header line.
   - @satisfies REQ-885
-- fn `protected override checkFile(filePath: string): number` (L611-625)
+- fn `protected override checkFile(filePath: string): number` (L615-629)
   - @brief Runs the configured external command for one file.
   - @details Executes the command with extra arguments followed by the target file, emits the executed-command header, then the captured stdout plus stderr when non-empty rendered by `formatStaticCheckEvidence` as one Markdown fenced code block delimited by three-backtick fence lines, then `Result: OK` on a zero exit status or `Result: ERROR` otherwise, covering both non-zero statuses and spawn failures. Runtime is dominated by external command execution. Side effects include process spawning and console output.
   - @param[in] filePath {string} File to analyze.
@@ -10818,7 +10838,7 @@ import { getInstallationPath } from "./path-context.js";
   - @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote or single-quote character, or whitespace.
   - @satisfies REQ-885, REQ-886, REQ-891, REQ-893, REQ-902, REQ-903
 
-### fn `function buildStaticCheckDirScanExclusionArgs(cmd: string, excludedDirectoryPaths: string[]): string[]` (L636-642)
+### fn `function buildStaticCheckDirScanExclusionArgs(cmd: string, excludedDirectoryPaths: string[]): string[]` (L640-646)
 - @brief Builds checker-native exclusion arguments for one directory-scan-capable command.
 - @details Maps the normalized command basename onto its native exclusion flag so directory-scan invocations honor the project fixture-root exclusion contract: `cppcheck -i <root>`, `ruff --exclude <root>`, `eslint --ignore-pattern <root>/**`, and `gosec -exclude-dir <root>`. Commands without a native exclusion flag produce no arguments. Runtime is O(r) in exclusion-root count. No side effects occur.
 - @param[in] cmd {string} Configured checker executable name or installation-anchored path.
@@ -10826,21 +10846,21 @@ import { getInstallationPath } from "./path-context.js";
 - @return {string[]} Ordered exclusion argument tokens appended before directory targets.
 - @satisfies REQ-698, REQ-830
 
-### fn `function formatStaticCheckEvidence(evidence: string): string` (L651-657)
+### fn `function formatStaticCheckEvidence(evidence: string): string` (L655-661)
 - @brief Wraps non-empty captured checker evidence in one Markdown fenced code block.
 - @details Trims trailing newline characters, returns the empty string when no evidence remains so empty captured output emits no fence lines, and otherwise joins one three-backtick fence line, the evidence text, and one three-backtick fence line so rendered static-check output obeys Markdown fenced-code semantics. Runtime is O(n) in evidence length. No side effects occur.
 - @param[in] evidence {string} Captured checker stdout plus stderr text.
 - @return {string} The empty string when the trimmed evidence is empty; otherwise one fenced block string with embedded newline separators between fence lines and evidence.
 - @satisfies REQ-893, REQ-886
 
-### fn `function staticCheckArgumentsRequireShell(args: string[]): boolean` (L673-677)
+### fn `function staticCheckArgumentsRequireShell(args: string[]): boolean` (L677-681)
 - @brief Tests whether one static-check argument vector requires system-shell execution.
 - @details Returns `true` when at least one argument token matches `STATIC_CHECK_SHELL_CONTROL_OPERATOR_PATTERN`, contains a double-quote or single-quote character, or contains whitespace, so operator-bearing, quote-bearing, and whitespace-bearing vectors render as shell command lines per REQ-910 while fully plain vectors keep direct argv execution without shell interpretation. Runtime is O(a) in argument count. No side effects occur.
 - @param[in] args {string[]} Candidate argument vector carrying the configured parameters plus appended targets.
 - @return {boolean} `true` when shell-mode execution is required.
 - @satisfies REQ-902, REQ-903
 
-### fn `function renderStaticCheckShellCommandLine(command: string, args: string[]): string` (L688-696)
+### fn `function renderStaticCheckShellCommandLine(command: string, args: string[]): string` (L692-700)
 - @brief Renders one shell-mode static-check command line from the executable and its argument vector.
 - @details Emits every double-quote-bearing and single-quote-bearing token verbatim because the stored token already carries its own shell-balanced protective quoting, emits every whitespace-free token verbatim so shell control operators such as the `2>&1` stderr redirect and the `|` pipe stay shell-interpreted by the `shell: true` spawn, wraps every other whitespace-bearing token in double quotes so appended targets and exclusion roots survive shell word splitting, and joins all rendered tokens with single spaces. Runtime is O(n) in total token length. No side effects occur.
 - @param[in] command {string} Resolved or configured executable name or path.
@@ -10849,7 +10869,7 @@ import { getInstallationPath } from "./path-context.js";
 - @warning Double-quote-bearing and single-quote-bearing tokens MUST be shell-balanced in the configuration; the renderer forwards them without validation and the shell strips the protective quotes before the executable observes the arguments.
 - @satisfies REQ-902, REQ-910
 
-### fn `function spawnStaticCheckProcess(command: string, args: string[], options: { cwd?: string } = {},` (L708-711)
+### fn `function spawnStaticCheckProcess(command: string, args: string[], options: { cwd?: string } = {},` (L712-715)
 - @brief Spawns one static-check external command selecting direct argv or system-shell execution.
 - @details Delegates plain vectors to `spawnSync` as direct argv with `encoding "utf8"` and the optional working directory; vectors whose tokens carry shell operators, double quotes, single quotes, or whitespace are rendered by `renderStaticCheckShellCommandLine` into one command-line string passed with `shell: true` so shell operators take effect and stored protective quoting is stripped by the shell without the deprecated argv-plus-shell spawn form. Runtime is dominated by external command execution. Side effects include process spawning.
 - @param[in] command {string} Resolved or configured executable name or path.
@@ -10859,7 +10879,7 @@ import { getInstallationPath } from "./path-context.js";
 - @warning Shell mode forwards double-quote-bearing and single-quote-bearing tokens verbatim per REQ-910; such tokens MUST already be shell-balanced in the configuration.
 - @satisfies REQ-902, REQ-903, REQ-910
 
-### fn `function emitStaticCheckCommandBlock(header: string, failed: boolean, evidence: string): void` (L729-737)
+### fn `function emitStaticCheckCommandBlock(header: string, failed: boolean, evidence: string): void` (L733-741)
 - @brief Emits one executed checker command block for a completed external command invocation.
 - @details Prints the header naming the executed command, then the supplied captured evidence text when non-empty rendered by `formatStaticCheckEvidence` as one Markdown fenced code block delimited by three-backtick fence lines, then the `Result: OK` or `Result: ERROR` result line, and terminates the block with exactly one empty line so every executed checker invocation produces one self-delimiting block regardless of exit status. Runtime is O(n) in emitted text length. Side effect: writes to stdout.
 - @param[in] header {string} Pre-rendered `# Static-Check(...)` header line naming the configured command and its complete executed argument vector.
@@ -10868,7 +10888,7 @@ import { getInstallationPath } from "./path-context.js";
 - @return {void} No return value.
 - @satisfies REQ-885, REQ-886, REQ-887, REQ-891, REQ-893
 
-### fn `export function dispatchStaticCheckForDirectories(directoryPaths: string[], langConfig: StaticCheckEntry, options: { projectBase?: string; excludedDirectoryPaths?: string[] } = {},` (L750-753)
+### fn `export function dispatchStaticCheckForDirectories(directoryPaths: string[], langConfig: StaticCheckEntry, options: { projectBase?: string; excludedDirectoryPaths?: string[] } = {},` (L754-757)
 - @brief Dispatches one configured static checker over directory roots as a single recursive invocation.
 - @details Resolves the Command executable, appends checker-native exclusion arguments for the supplied fixture roots, executes one process with `[..., params, ...exclusionArgs, ...directoryPaths]` from the project base so checker-native recursive discovery replaces per-file dispatch, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-dir))` header naming the configured command followed by the complete executed argument vector, the captured stdout plus stderr when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
 - @param[in] directoryPaths {string[]} Absolute directory roots passed to the checker.
@@ -10879,7 +10899,7 @@ import { getInstallationPath } from "./path-context.js";
 - @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote or single-quote character, or whitespace.
 - @satisfies REQ-697, REQ-698, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
 
-### fn `export function dispatchStaticCheckForConfig(langConfig: StaticCheckEntry, options: { projectBase?: string } = {},` (L798-800)
+### fn `export function dispatchStaticCheckForConfig(langConfig: StaticCheckEntry, options: { projectBase?: string } = {},` (L802-804)
 - @brief Dispatches one configured static checker as a single project config-file scan invocation.
 - @details Resolves the Command executable, appends the effective config-file scan arguments resolved from entry-defined `config-scan-args` or the command contract defaults to the configured params, executes one process from the project base so the project-managed configuration file drives checker-native project discovery, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-config))` header naming the configured command followed by the complete executed argument vector, the captured stdout plus stderr when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
 - @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying effective `scan-by-config` TRUE.
@@ -10889,7 +10909,7 @@ import { getInstallationPath } from "./path-context.js";
 - @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote or single-quote character, or whitespace.
 - @satisfies REQ-872, REQ-873, REQ-930, REQ-931, REQ-932, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
 
-### fn `export function dispatchStaticCheckForFiles(filePaths: string[], langConfig: StaticCheckEntry, options: { projectBase?: string } = {},` (L846-849)
+### fn `export function dispatchStaticCheckForFiles(filePaths: string[], langConfig: StaticCheckEntry, options: { projectBase?: string } = {},` (L850-853)
 - @brief Dispatches one configured static checker as one batched per-file invocation over explicit file targets.
 - @details Resolves the Command executable, strips the recognized `tsc` `--ignoreConfig` pseudo-parameter, appends the effective fallback arguments resolved from entry-defined `config-fallback-args` or the command contract defaults to the configured params, executes one process carrying every supplied file path from the project base so the batched `{} +`-style fallback invocation replaces one-process-per-file dispatch when the project-managed configuration file is absent, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-file))` header naming the configured command followed by the complete executed argument vector, the captured stdout plus stderr when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
 - @param[in] filePaths {string[]} Absolute file targets collected for the checker language.
@@ -10900,7 +10920,7 @@ import { getInstallationPath } from "./path-context.js";
 - @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote or single-quote character, or whitespace.
 - @satisfies REQ-864, REQ-875, REQ-931, REQ-932, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
 
-### fn `function filterCrateEvidenceLines(evidence: string, excludedDirectoryPaths: string[], projectBase: string,): string` (L900-924)
+### fn `function filterCrateEvidenceLines(evidence: string, excludedDirectoryPaths: string[], projectBase: string,): string` (L904-928)
 - @brief Filters captured crate-level checker evidence lines that reference excluded fixture roots.
 - @details Splits the captured checker output into lines and drops every line containing an excluded fixture-root token in absolute or project-relative form, with path separators normalized to `/`, because crate-level commands such as `cargo clippy` and `cargo geiger` expose no checker-native directory-exclusion flags. Runtime is O(l * r) in evidence-line and exclusion-token count. No side effects occur.
 - @param[in] evidence {string} Captured checker stdout plus stderr text.
@@ -10909,7 +10929,7 @@ import { getInstallationPath } from "./path-context.js";
 - @return {string} Evidence text with fixture-referencing lines removed.
 - @satisfies REQ-852
 
-### fn `export function dispatchStaticCheckForCrate(langConfig: StaticCheckEntry, options: { projectBase?: string; excludedDirectoryPaths?: string[] } = {},` (L936-938)
+### fn `export function dispatchStaticCheckForCrate(langConfig: StaticCheckEntry, options: { projectBase?: string; excludedDirectoryPaths?: string[] } = {},` (L940-942)
 - @brief Dispatches one configured static checker as a single crate-level invocation.
 - @details Resolves the Command executable, executes one process carrying only the configured params from the project base without file or directory targets, filters captured evidence through `filterCrateEvidenceLines` so fixture-root references never reach the report, and always emits one command block: the `# Static-Check(Command[<cmd>] (scan-by-crate))` header naming the configured command followed by its params, the filtered captured output when non-empty, the `Result: OK` or `Result: ERROR` result line, and one trailing empty line. A missing crate manifest surfaces as a `Result: ERROR` block carrying the cargo diagnostic. Runtime is dominated by one external command execution. Side effects include PATH probing, process spawning, and console output.
 - @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry carrying effective `scan-by-crate` TRUE.
@@ -10919,40 +10939,40 @@ import { getInstallationPath } from "./path-context.js";
 - @note Execution routes through `spawnStaticCheckProcess`, selecting system-shell mode when any argument token contains a shell control operator, a double-quote or single-quote character, or whitespace.
 - @satisfies REQ-851, REQ-852, REQ-885, REQ-886, REQ-887, REQ-891, REQ-902, REQ-903
 
-### fn `function isExecutableFile(candidate: string): boolean` (L978-988)
+### fn `function isExecutableFile(candidate: string): boolean` (L982-992)
 - @brief Tests whether one filesystem path is executable.
 - @details Requires the candidate to exist, be a regular file, and pass `X_OK` access checks. Runtime is O(1). Side effects are limited to filesystem reads.
 - @param[in] candidate {string} Absolute or relative path to inspect.
 - @return {boolean} `true` when the candidate is executable by the current process.
 
-### fn `export function findExecutable(cmd: string): string | undefined` (L996-1007)
+### fn `export function findExecutable(cmd: string): string | undefined` (L1000-1011)
 - @brief Locates an executable by scanning the current PATH.
 - @details Checks each PATH directory for an executable file named exactly as the requested command. Runtime is O(p) in PATH entry count. Side effects are filesystem reads.
 - @param[in] cmd {string} Executable name to locate.
 - @return {string | undefined} Absolute executable path, or `undefined` when not found.
 
-### fn `export function resolveCheckerExecutable(cmd: string): string | undefined` (L1016-1023)
+### fn `export function resolveCheckerExecutable(cmd: string): string | undefined` (L1020-1027)
 - @brief Resolves one checker executable across installation-keyword, explicit-path, and PATH locations.
 - @details Substitutes the `%%INSTALLATION_PATH%%` keyword with the runtime installation path and verifies the resulting explicit path when present, then delegates every other candidate to the `PATH` scan so default configuration resolves user-system executables without probing installation-owned `node_modules/.bin` directories. Runtime is O(p) in PATH entry count plus bounded filesystem metadata checks. Side effects are limited to filesystem reads.
 - @param[in] cmd {string} Executable name, explicit path, or `%%INSTALLATION_PATH%%`-anchored path to resolve.
 - @return {string | undefined} Absolute executable path, or `undefined` when not found in any probed location.
 - @satisfies REQ-023, REQ-037, DES-018, DES-019, REQ-350, REQ-351, REQ-865, REQ-866
 
-### fn `export function checkDefaultCheckersAvailability(config: UseReqConfig): string[]` (L1032-1052)
+### fn `export function checkDefaultCheckersAvailability(config: UseReqConfig): string[]` (L1036-1056)
 - @brief Determines which enabled static-check executables are missing from the runtime environment.
 - @details Iterates every enabled language checker entry in the effective config, resolves each `Command` entry executable through `resolveCheckerExecutable`, and collects the missing command names so the caller can surface one consolidated warning. Runtime is O(l * c * p) where l is language count, c is checker count, and p is PATH entry count. Side effects are limited to filesystem reads.
 - @param[in] config {UseReqConfig} Effective merged configuration.
 - @return {string[]} Unique command names that are enabled but unresolvable.
 - @satisfies REQ-341, REQ-343, REQ-344
 
-### fn `export function isStaticCheckEntryExecutableAvailable(langConfig: StaticCheckEntry): boolean` (L1061-1070)
+### fn `export function isStaticCheckEntryExecutableAvailable(langConfig: StaticCheckEntry): boolean` (L1065-1074)
 - @brief Reports whether one configured static-check entry has an available executable.
 - @details Gates only `Command` entries carrying a non-empty `cmd`; those resolve through the shared `resolveCheckerExecutable` probe covering `%%INSTALLATION_PATH%%`-anchored paths, explicit paths, and `PATH`. Non-`Command` modules and entries without `cmd` report available so configuration defects surface at dispatch instead of being silently skipped. Runtime is O(p) in PATH entry count. Side effects are limited to filesystem reads.
 - @param[in] langConfig {StaticCheckEntry} Normalized static-check configuration entry.
 - @return {boolean} `true` when the entry is dispatchable or its `Command` executable resolves on the system; `false` when the configured `Command` executable is unavailable.
 - @satisfies REQ-023, REQ-865, REQ-866
 
-### fn `export function dispatchStaticCheckForFile(filePath: string, langConfig: StaticCheckEntry, options: { projectBase?: string } = {},` (L1082-1085)
+### fn `export function dispatchStaticCheckForFile(filePath: string, langConfig: StaticCheckEntry, options: { projectBase?: string } = {},` (L1086-1089)
 - @brief Dispatches one configured static checker for a single file.
 - @details Selects the user-facing `Command` implementation by module name, normalizes parameter arrays, and runs exactly one checker instance against the target file; `Command` entries carrying `scan-by-crate: true` and a crate-level-capable command dispatch crate-level execution without the file target. Runtime is dominated by the selected checker. Side effects include console output and possible process spawning.
 - @param[in] filePath {string} Absolute or relative file path to check.
@@ -10962,7 +10982,7 @@ import { getInstallationPath } from "./path-context.js";
 - @throws {ReqError} Throws when configuration is incomplete or names an unknown module.
 - @satisfies REQ-854, REQ-885, REQ-886, REQ-887, REQ-891
 
-### fn `export function runStaticCheck(argv: string[]): number` (L1114-1136)
+### fn `export function runStaticCheck(argv: string[]): number` (L1118-1140)
 - @brief Runs the standalone static-check test driver.
 - @details Dispatches the user-facing `command` subcommand without consulting project configuration. Runtime is O(n) in argument count plus checker cost. Side effects include console output and external process spawning.
 - @param[in] argv {string[]} Raw static-check subcommand arguments.
@@ -10972,54 +10992,54 @@ import { getInstallationPath } from "./path-context.js";
 ## Symbol Index
 |Symbol|Kind|Vis|Lines|Sig|
 |---|---|---|---|---|
-|`StaticCheckLanguageSupport`|iface||93-96|export interface StaticCheckLanguageSupport|
-|`getSupportedStaticCheckLanguages`|fn||111-113|export function getSupportedStaticCheckLanguages(): string[]|
-|`getSupportedStaticCheckLanguageSupport`|fn||120-131|export function getSupportedStaticCheckLanguageSupport():...|
-|`formatStaticCheckModules`|fn||138-140|function formatStaticCheckModules(): string|
-|`splitCsvLikeTokens`|fn||148-170|function splitCsvLikeTokens(specRhs: string): string[]|
-|`parseEnableStaticCheck`|fn||179-227|export function parseEnableStaticCheck(spec: string): [st...|
-|`buildStaticCheckEntryIdentity`|fn||237-242|export function buildStaticCheckEntryIdentity(language: s...|
-|`validateStaticCheckEntry`|fn||252-263|export function validateStaticCheckEntry(entry: StaticChe...|
-|`resolveFiles`|fn||271-295|function resolveFiles(inputs: string[]): string[]|
-|`normalizeStaticCheckDirScanCommand`|fn||315-317|function normalizeStaticCheckDirScanCommand(cmd: string):...|
-|`isStaticCheckTscCommand`|fn||333-335|function isStaticCheckTscCommand(cmd: string): boolean|
-|`StaticCheckConfigScanContract`|iface||341-345|interface StaticCheckConfigScanContract|
-|`getStaticCheckConfigScanFileName`|fn||378-380|export function getStaticCheckConfigScanFileName(cmd: str...|
-|`resolveStaticCheckEntryConfigScanArgs`|fn||390-395|function resolveStaticCheckEntryConfigScanArgs(langConfig...|
-|`resolveStaticCheckEntryConfigFallbackArgs`|fn||405-410|function resolveStaticCheckEntryConfigFallbackArgs(langCo...|
-|`supportsStaticCheckConfigScan`|fn||419-424|export function supportsStaticCheckConfigScan(cmd: string...|
-|`resolveStaticCheckConfigScanFile`|fn||434-441|export function resolveStaticCheckConfigScanFile(cmd: str...|
-|`filterStaticCheckTscIgnoreConfigArgs`|fn||451-453|function filterStaticCheckTscIgnoreConfigArgs(cmd: string...|
-|`supportsStaticCheckDirScan`|fn||463-468|export function supportsStaticCheckDirScan(cmd: string | ...|
-|`supportsStaticCheckCrateScan`|fn||477-483|export function supportsStaticCheckCrateScan(cmd: string ...|
-|`StaticCheckBase`|class||489-560|export class StaticCheckBase|
-|`StaticCheckBase.constructor`|fn||501-505|constructor(inputs: string[], extraArgs?: string[])|
-|`StaticCheckBase.run`|fn||513-525|run(): number|
-|`StaticCheckBase.headerLine`|fn||533-536|protected headerLine(filePath: string): string|
-|`StaticCheckBase.checkFile`|fn||545-549|protected checkFile(filePath: string): number|
-|`StaticCheckBase.emitLine`|fn||557-559|protected emitLine(line: string): void|
-|`StaticCheckCommand`|class||567-626|export class StaticCheckCommand extends StaticCheckBase|
-|`StaticCheckCommand.constructor`|fn||580-590|constructor(cmd: string, inputs: string[], extraArgs?: st...|
-|`StaticCheckCommand.headerLine`|fn||599-601|protected override headerLine(filePath: string): string|
-|`StaticCheckCommand.checkFile`|fn||611-625|protected override checkFile(filePath: string): number|
-|`buildStaticCheckDirScanExclusionArgs`|fn||636-642|function buildStaticCheckDirScanExclusionArgs(cmd: string...|
-|`formatStaticCheckEvidence`|fn||651-657|function formatStaticCheckEvidence(evidence: string): string|
-|`staticCheckArgumentsRequireShell`|fn||673-677|function staticCheckArgumentsRequireShell(args: string[])...|
-|`renderStaticCheckShellCommandLine`|fn||688-696|function renderStaticCheckShellCommandLine(command: strin...|
-|`spawnStaticCheckProcess`|fn||708-711|function spawnStaticCheckProcess(command: string, args: s...|
-|`emitStaticCheckCommandBlock`|fn||729-737|function emitStaticCheckCommandBlock(header: string, fail...|
-|`dispatchStaticCheckForDirectories`|fn||750-753|export function dispatchStaticCheckForDirectories(directo...|
-|`dispatchStaticCheckForConfig`|fn||798-800|export function dispatchStaticCheckForConfig(langConfig: ...|
-|`dispatchStaticCheckForFiles`|fn||846-849|export function dispatchStaticCheckForFiles(filePaths: st...|
-|`filterCrateEvidenceLines`|fn||900-924|function filterCrateEvidenceLines(evidence: string, exclu...|
-|`dispatchStaticCheckForCrate`|fn||936-938|export function dispatchStaticCheckForCrate(langConfig: S...|
-|`isExecutableFile`|fn||978-988|function isExecutableFile(candidate: string): boolean|
-|`findExecutable`|fn||996-1007|export function findExecutable(cmd: string): string | und...|
-|`resolveCheckerExecutable`|fn||1016-1023|export function resolveCheckerExecutable(cmd: string): st...|
-|`checkDefaultCheckersAvailability`|fn||1032-1052|export function checkDefaultCheckersAvailability(config: ...|
-|`isStaticCheckEntryExecutableAvailable`|fn||1061-1070|export function isStaticCheckEntryExecutableAvailable(lan...|
-|`dispatchStaticCheckForFile`|fn||1082-1085|export function dispatchStaticCheckForFile(filePath: stri...|
-|`runStaticCheck`|fn||1114-1136|export function runStaticCheck(argv: string[]): number|
+|`StaticCheckLanguageSupport`|iface||97-100|export interface StaticCheckLanguageSupport|
+|`getSupportedStaticCheckLanguages`|fn||115-117|export function getSupportedStaticCheckLanguages(): string[]|
+|`getSupportedStaticCheckLanguageSupport`|fn||124-135|export function getSupportedStaticCheckLanguageSupport():...|
+|`formatStaticCheckModules`|fn||142-144|function formatStaticCheckModules(): string|
+|`splitCsvLikeTokens`|fn||152-174|function splitCsvLikeTokens(specRhs: string): string[]|
+|`parseEnableStaticCheck`|fn||183-231|export function parseEnableStaticCheck(spec: string): [st...|
+|`buildStaticCheckEntryIdentity`|fn||241-246|export function buildStaticCheckEntryIdentity(language: s...|
+|`validateStaticCheckEntry`|fn||256-267|export function validateStaticCheckEntry(entry: StaticChe...|
+|`resolveFiles`|fn||275-299|function resolveFiles(inputs: string[]): string[]|
+|`normalizeStaticCheckDirScanCommand`|fn||319-321|function normalizeStaticCheckDirScanCommand(cmd: string):...|
+|`isStaticCheckTscCommand`|fn||337-339|function isStaticCheckTscCommand(cmd: string): boolean|
+|`StaticCheckConfigScanContract`|iface||345-349|interface StaticCheckConfigScanContract|
+|`getStaticCheckConfigScanFileName`|fn||382-384|export function getStaticCheckConfigScanFileName(cmd: str...|
+|`resolveStaticCheckEntryConfigScanArgs`|fn||394-399|function resolveStaticCheckEntryConfigScanArgs(langConfig...|
+|`resolveStaticCheckEntryConfigFallbackArgs`|fn||409-414|function resolveStaticCheckEntryConfigFallbackArgs(langCo...|
+|`supportsStaticCheckConfigScan`|fn||423-428|export function supportsStaticCheckConfigScan(cmd: string...|
+|`resolveStaticCheckConfigScanFile`|fn||438-445|export function resolveStaticCheckConfigScanFile(cmd: str...|
+|`filterStaticCheckTscIgnoreConfigArgs`|fn||455-457|function filterStaticCheckTscIgnoreConfigArgs(cmd: string...|
+|`supportsStaticCheckDirScan`|fn||467-472|export function supportsStaticCheckDirScan(cmd: string | ...|
+|`supportsStaticCheckCrateScan`|fn||481-487|export function supportsStaticCheckCrateScan(cmd: string ...|
+|`StaticCheckBase`|class||493-564|export class StaticCheckBase|
+|`StaticCheckBase.constructor`|fn||505-509|constructor(inputs: string[], extraArgs?: string[])|
+|`StaticCheckBase.run`|fn||517-529|run(): number|
+|`StaticCheckBase.headerLine`|fn||537-540|protected headerLine(filePath: string): string|
+|`StaticCheckBase.checkFile`|fn||549-553|protected checkFile(filePath: string): number|
+|`StaticCheckBase.emitLine`|fn||561-563|protected emitLine(line: string): void|
+|`StaticCheckCommand`|class||571-630|export class StaticCheckCommand extends StaticCheckBase|
+|`StaticCheckCommand.constructor`|fn||584-594|constructor(cmd: string, inputs: string[], extraArgs?: st...|
+|`StaticCheckCommand.headerLine`|fn||603-605|protected override headerLine(filePath: string): string|
+|`StaticCheckCommand.checkFile`|fn||615-629|protected override checkFile(filePath: string): number|
+|`buildStaticCheckDirScanExclusionArgs`|fn||640-646|function buildStaticCheckDirScanExclusionArgs(cmd: string...|
+|`formatStaticCheckEvidence`|fn||655-661|function formatStaticCheckEvidence(evidence: string): string|
+|`staticCheckArgumentsRequireShell`|fn||677-681|function staticCheckArgumentsRequireShell(args: string[])...|
+|`renderStaticCheckShellCommandLine`|fn||692-700|function renderStaticCheckShellCommandLine(command: strin...|
+|`spawnStaticCheckProcess`|fn||712-715|function spawnStaticCheckProcess(command: string, args: s...|
+|`emitStaticCheckCommandBlock`|fn||733-741|function emitStaticCheckCommandBlock(header: string, fail...|
+|`dispatchStaticCheckForDirectories`|fn||754-757|export function dispatchStaticCheckForDirectories(directo...|
+|`dispatchStaticCheckForConfig`|fn||802-804|export function dispatchStaticCheckForConfig(langConfig: ...|
+|`dispatchStaticCheckForFiles`|fn||850-853|export function dispatchStaticCheckForFiles(filePaths: st...|
+|`filterCrateEvidenceLines`|fn||904-928|function filterCrateEvidenceLines(evidence: string, exclu...|
+|`dispatchStaticCheckForCrate`|fn||940-942|export function dispatchStaticCheckForCrate(langConfig: S...|
+|`isExecutableFile`|fn||982-992|function isExecutableFile(candidate: string): boolean|
+|`findExecutable`|fn||1000-1011|export function findExecutable(cmd: string): string | und...|
+|`resolveCheckerExecutable`|fn||1020-1027|export function resolveCheckerExecutable(cmd: string): st...|
+|`checkDefaultCheckersAvailability`|fn||1036-1056|export function checkDefaultCheckersAvailability(config: ...|
+|`isStaticCheckEntryExecutableAvailable`|fn||1065-1074|export function isStaticCheckEntryExecutableAvailable(lan...|
+|`dispatchStaticCheckForFile`|fn||1086-1089|export function dispatchStaticCheckForFile(filePath: stri...|
+|`runStaticCheck`|fn||1118-1140|export function runStaticCheck(argv: string[]): number|
 
 
 ---
@@ -11943,7 +11963,7 @@ import { resolveRequirementsDocPath } from "./srs-tools.js";
 
 ---
 
-# index.ts | TypeScript | 7030L | 182 symbols | 49 imports | 314 comments
+# index.ts | TypeScript | 7032L | 182 symbols | 49 imports | 314 comments
 > Path: `src/index.ts`
 - @brief Registers the pi-usereq extension commands, tools, and configuration UI.
 - @details Bridges the standalone tool-runner layer into the pi extension API by registering prompt commands, agent tools, and interactive configuration menus. Runtime at module load is O(1); later behavior depends on the selected command or tool. Side effects include extension registration, UI updates, filesystem reads/writes, and delegated tool execution.
@@ -12175,51 +12195,51 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-318
 
-### fn `function buildSearchToolSupportedTagGuidelines(): string[]` (L870-874)
+### fn `function buildSearchToolSupportedTagGuidelines(): string[]` (L872-876)
 - @brief Builds the supported-tag guidance lines embedded in search-tool registrations.
 - @details Emits one deterministic line per supported language containing its canonical registration label and sorted tag list so downstream agents can specialize requests without invoking the tool first. Runtime is O(l * t log t). No side effects occur.
 - @return {string[]} Supported-tag guidance lines.
 
-### fn `function buildSearchToolSchemaDescription(scope: FindToolScope): string` (L882-887)
+### fn `function buildSearchToolSchemaDescription(scope: FindToolScope): string` (L884-889)
 - @brief Builds the schema description for one search-tool registration.
 - @details Specializes the explicit-file and configured-directory input contracts while documenting the monolithic markdown output channel and minimal execution details shape. Runtime is O(1). No side effects occur.
 - @param[in] scope {FindToolScope} Search-tool scope.
 - @return {string} Parameter-schema description.
 
-### fn `function buildSearchToolPromptGuidelines(scope: FindToolScope): string[]` (L895-908)
+### fn `function buildSearchToolPromptGuidelines(scope: FindToolScope): string[]` (L897-910)
 - @brief Builds the prompt-guideline set for one search-tool registration.
 - @details Encodes scope selection, monolithic markdown output semantics, regex semantics, always-on line-number behavior, tag-filter rules, and the full language-to-tag matrix as stable agent-oriented strings. Runtime is O(l * t log t). No side effects occur.
 - @param[in] scope {FindToolScope} Search-tool scope.
 - @return {string[]} Prompt-guideline strings.
 
-- type `type MonolithicToolRenderResult = {` (L914)
+- type `type MonolithicToolRenderResult = {` (L916)
 - @brief Describes the monolithic tool-result surface consumed by tool-row renderers.
 - @details Narrows execute-result data to the primary text content block plus the minimal `details.execution` metadata returned by monolithic tool wrappers. The alias is compile-time only and introduces no runtime cost.
-### fn `function getMonolithicToolText(result: MonolithicToolRenderResult): string` (L931-934)
+### fn `function getMonolithicToolText(result: MonolithicToolRenderResult): string` (L933-936)
 - @brief Extracts the primary monolithic text block from one tool result.
 - @details Returns the first text content block when present and falls back to an empty string when the tool emitted no LLM-facing content. Runtime is O(1). No external state is mutated.
 - @param[in] result {MonolithicToolRenderResult} Tool result wrapper.
 - @return {string} Primary monolithic content text.
 
-### fn `function getMonolithicToolErrorText(result: MonolithicToolRenderResult): string | undefined` (L942-952)
+### fn `function getMonolithicToolErrorText(result: MonolithicToolRenderResult): string | undefined` (L944-954)
 - @brief Reads the first residual execution error string from one monolithic tool result.
 - @details Prefers the first `stderr_lines` entry when present and otherwise falls back to the first line of `stderr`. Runtime is O(1) plus first-line split cost. No external state is mutated.
 - @param[in] result {MonolithicToolRenderResult} Tool result wrapper.
 - @return {string | undefined} First residual execution error string.
 
-### fn `function formatCompactToolArgumentValue(value: unknown): string | undefined` (L960-999)
+### fn `function formatCompactToolArgumentValue(value: unknown): string | undefined` (L962-1001)
 - @brief Formats one scalar or structural tool argument for compact render summaries.
 - @details Truncates long strings, compresses arrays into short previews, and renders plain object arguments as key indexes so collapsed tool rows stay compact while still exposing the essential invocation shape. Runtime is O(n) in preview size. No external state is mutated.
 - @param[in] value {unknown} Candidate tool argument value.
 - @return {string | undefined} Compact preview string or `undefined` when the value carries no useful summary.
 
-### fn `function buildCompactToolInvocationText(args: Record<string, unknown> | undefined): string` (L1007-1018)
+### fn `function buildCompactToolInvocationText(args: Record<string, unknown> | undefined): string` (L1009-1020)
 - @brief Builds the compact invocation summary appended to collapsed tool rows.
 - @details Renders only caller-supplied parameters that have stable, non-empty compact previews and joins them in insertion order so agents can infer how the tool was used without expanding the full result. Runtime is O(n) in argument count and preview size. No external state is mutated.
 - @param[in] args {Record<string, unknown> | undefined} Current tool call arguments.
 - @return {string} Compact invocation summary prefixed with one separating space, or the empty string when no useful preview exists.
 
-### fn `function summarizeStructuredToolResult(toolName: string, result: MonolithicToolRenderResult, args?: Record<string, unknown>,): string` (L1028-1043)
+### fn `function summarizeStructuredToolResult(toolName: string, result: MonolithicToolRenderResult, args?: Record<string, unknown>,): string` (L1030-1045)
 - @brief Builds the compact default text for one monolithic tool result row.
 - @details Prefers the tool name, compact invocation preview, and success marker for collapsed rows, and falls back to residual execution diagnostics when the tool failed before completing successfully. Runtime is O(n) in compact argument-preview size. No external state is mutated.
 - @param[in] toolName {string} Registered tool name.
@@ -12227,29 +12247,29 @@ cost.
 - @param[in] args {Record<string, unknown> | undefined} Current tool call arguments.
 - @return {string} Compact single-line summary.
 
-### fn `function buildStructuredToolRenderResult(toolName: string)` (L1052-1075)
+### fn `function buildStructuredToolRenderResult(toolName: string)` (L1054-1077)
 - @brief Builds a custom `renderResult` implementation for one monolithic tool.
 - @details Reuses a mutable `Text` component when possible, keeps the default collapsed row compact with essential invocation parameters plus result status, and reveals the full monolithic content only when the tool row is expanded. Runtime is O(n) in expanded content length and compact argument-preview size. No external state is mutated.
 - @param[in] toolName {string} Registered tool name.
 - @return {(result: MonolithicToolRenderResult, options: { expanded?: boolean; isPartial?: boolean }, _theme: unknown, context: { args?: unknown; lastComponent?: unknown }) => Text} Custom result renderer.
 - @satisfies REQ-210
 
-### fn `function executeMonolithicTool(operation: () => ToolResult): ReturnType<typeof buildMonolithicToolExecuteResult>` (L1083-1089)
+### fn `function executeMonolithicTool(operation: () => ToolResult): ReturnType<typeof buildMonolithicToolExecuteResult>` (L1085-1091)
 - @brief Executes one CLI-style runner for a monolithic agent tool.
 - @details Reuses the standalone tool-runner contract, normalizes thrown failures into `ToolResult`, and wraps the selected stdout or stderr text into the monolithic content channel. Runtime is dominated by the delegated runner. Side effects depend on the selected tool.
 - @param[in] operation {() => ToolResult} Runner callback.
 - @return {ReturnType<typeof buildMonolithicToolExecuteResult>} Monolithic tool execute result.
 
-### fn `function executeStatusTool(operation: () => ToolResult): ReturnType<typeof buildMonolithicToolExecuteResult>` (L1098-1127)
+### fn `function executeStatusTool(operation: () => ToolResult): ReturnType<typeof buildMonolithicToolExecuteResult>` (L1100-1129)
 - @brief Executes one CLI-style runner for a status-only agent tool.
 - @details Reuses the standalone tool-runner contract, preserves `content[0].text` as the status-only `success` or `error: <diagnostic>` payload, and strips success-path `stdout_lines` so `details.execution` stays limited to the numeric code plus optional residual stderr diagnostics. Runtime is dominated by the delegated runner. Side effects depend on the selected tool.
 - @param[in] operation {() => ToolResult} Runner callback.
 - @return {ReturnType<typeof buildMonolithicToolExecuteResult>} Status-only tool execute result.
 - @satisfies REQ-294, REQ-295, REQ-296
 
-### fn `const normalizeExecution = (payload: ReturnType<typeof buildMonolithicToolExecuteResult>,): ReturnType<typeof buildMonolithicToolExecuteResult> =>` (L1099-1114)
+### fn `const normalizeExecution = (payload: ReturnType<typeof buildMonolithicToolExecuteResult>,): ReturnType<typeof buildMonolithicToolExecuteResult> =>` (L1101-1116)
 
-### fn `function deliverPromptCommand(pi: ExtensionAPI, content: string, summary: string, context?: unknown,): Promise<void>` (L1139-1201)
+### fn `function deliverPromptCommand(pi: ExtensionAPI, content: string, summary: string, context?: unknown,): Promise<void>` (L1141-1203)
 - @brief Starts delivery of one rendered prompt into the current active session.
 - @details Prefers the replacement-session `sendMessage(...)` helper exposed by `withSession(...)` callbacks after session replacement so post-switch prompt delivery never reuses stale pre-switch session-bound extension objects. Delivers the rendered prompt as a `display:false` custom message with `triggerTurn:true` so the full content reaches the LLM agent without appearing on screen, and emits a `display:true` command invocation summary so the TUI shows only the compact summary. Awaits the non-critical summary delivery and suppresses its failures before dispatching the authoritative hidden prompt turn so a rejecting summary never surfaces as an unhandled rejection that could terminate the process before prompt-end closure runs the worktree merge. Returns the underlying hidden-delivery promise without awaiting the full agent turn so callers can record the `running` workflow transition as soon as prompt handoff is accepted; the returned promise resolves after the hidden prompt message is accepted, which on runtimes whose async replacement-session helpers resolve only after `agent_end` lets prompt-end closure finalize the worktree merge during the awaited delivery. When pi later invalidates that replacement-session context during successful prompt-end restoration, the helper suppresses the documented stale-extension-context rejection because the prompt was already accepted and late rethrow would surface a false orchestration failure. Falls back to `sendUserMessage(...)` only for non-replacement flows or runtimes that do not expose `sendMessage`, always passing `deliverAs: "followUp"` so pi sessions busy during run start queue the dispatched prompt for the next turn instead of failing the delivery. Runtime is O(n) in prompt length. Side effects are limited to hidden prompt delivery plus on-screen summary display.
 - @param[in] pi {ExtensionAPI} Handler-scoped extension API instance retained as the fallback dispatcher.
@@ -12259,7 +12279,7 @@ cost.
 - @return {Promise<void>} Promise representing eventual prompt-delivery completion.
 - @satisfies REQ-004, REQ-067, REQ-068, REQ-227, REQ-281, REQ-334, REQ-335, REQ-459, DES-016
 
-### fn `function shouldIgnoreLatePromptDeliveryFailure(error: unknown, workflowState: import("./core/extension-status.js").PiUsereqWorkflowState, executionPlan?: PromptCommandExecutionPlan,): boolean` (L1212-1228)
+### fn `function shouldIgnoreLatePromptDeliveryFailure(error: unknown, workflowState: import("./core/extension-status.js").PiUsereqWorkflowState, executionPlan?: PromptCommandExecutionPlan,): boolean` (L1214-1230)
 - @brief Detects prompt-delivery failures that can be ignored after prompt ownership has moved past the command handler.
 - @details Matches the documented stale-extension-context runtime error once prompt ownership has already moved beyond command-side preflight. The helper treats the failure as ignorable when the persisted prompt runtime state shows the same execution session as the active prompt run or when the persisted workflow state has already advanced beyond `checking|running`, because rethrowing at that point would incorrectly re-enter command-side abort logic after the prompt was already accepted. Runtime is O(n) in error-message length plus path length. No external state is mutated.
 - @param[in] error {unknown} Candidate prompt-delivery failure.
@@ -12268,7 +12288,7 @@ cost.
 - @return {boolean} `true` when the failure is a late stale-context delivery rejection that MUST be ignored.
 - @satisfies REQ-208, REQ-280, REQ-281, REQ-282
 
-### fn `function logPromptWorkflowStateChange(projectBase: string, config: UseReqConfig, promptName: import("./core/prompt-command-catalog.js").PromptCommandName, previousState: string, nextState: import("./core/debug-runtime.js").DebugWorkflowState,): void` (L1241-1260)
+### fn `function logPromptWorkflowStateChange(projectBase: string, config: UseReqConfig, promptName: import("./core/prompt-command-catalog.js").PromptCommandName, previousState: string, nextState: import("./core/debug-runtime.js").DebugWorkflowState,): void` (L1243-1262)
 - @brief Appends one workflow-state debug entry for a bundled prompt when selected.
 - @details Reuses the shared debug logger so `req-*` command handlers and prompt-end orchestration can record deterministic workflow transitions without duplicating JSON payload shaping. Runtime is O(n) in serialized payload size only when logging is enabled and O(1) otherwise. Side effects include debug-log file writes for matching enabled prompts.
 - @param[in] projectBase {string} Absolute original project base path.
@@ -12279,7 +12299,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-245, REQ-246, REQ-247
 
-### fn `function logPromptWorkflowEvent(projectBase: string, config: UseReqConfig, workflowState: DebugWorkflowState, promptName: import("./core/prompt-command-catalog.js").PromptCommandName, action: string, input?: unknown, result?: unknown, isError = false,): void` (L1276-1296)
+### fn `function logPromptWorkflowEvent(projectBase: string, config: UseReqConfig, workflowState: DebugWorkflowState, promptName: import("./core/prompt-command-catalog.js").PromptCommandName, action: string, input?: unknown, result?: unknown, isError = false,): void` (L1278-1298)
 - @brief Appends one dedicated prompt workflow debug entry when selected.
 - @details Reuses the shared workflow-event logger so prompt activation, restoration, closure, and session-shutdown paths can emit higher-granularity orchestration diagnostics without duplicating JSON payload shaping. Runtime is O(n) in serialized payload size only when logging is enabled and O(1) otherwise. Side effects include debug-log file writes for matching enabled prompts.
 - @param[in] projectBase {string} Absolute original project base path.
@@ -12293,7 +12313,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-245, REQ-246, REQ-247, REQ-277
 
-### fn `function transitionPromptWorkflowState(statusController: PiUsereqStatusController, ctx: ExtensionContext | ExtensionCommandContext, projectBase: string, config: UseReqConfig, promptName: import("./core/prompt-command-catalog.js").PromptCommandName, nextState: import("./core/extension-status.js").PiUsereqWorkflowState,): void` (L1309-1322)
+### fn `function transitionPromptWorkflowState(statusController: PiUsereqStatusController, ctx: ExtensionContext | ExtensionCommandContext, projectBase: string, config: UseReqConfig, promptName: import("./core/prompt-command-catalog.js").PromptCommandName, nextState: import("./core/extension-status.js").PiUsereqWorkflowState,): void` (L1311-1324)
 - @brief Transitions one prompt workflow state and logs the transition immediately after the state update.
 - @details Captures the previous workflow state, applies the new state through the shared status helper, and appends the gated `workflow_state` debug entry only after the transition has completed. Runtime is O(1). Side effects include status mutation, status-bar rendering, and optional debug-log writes.
 - @param[in] ctx {ExtensionContext | ExtensionCommandContext} Active extension context.
@@ -12304,28 +12324,28 @@ cost.
 - @param[in,out] statusController {PiUsereqStatusController} Mutable status controller.
 - @return {void} No return value.
 
-### fn `function resolvePromptCommandDescription(promptName: import("./core/prompt-command-catalog.js").PromptCommandName,): string` (L1331-1335)
+### fn `function resolvePromptCommandDescription(promptName: import("./core/prompt-command-catalog.js").PromptCommandName,): string` (L1333-1337)
 - @brief Resolves the runtime slash-command description for one bundled prompt.
 - @details Reads the complete bundled prompt markdown and delegates to `resolvePromptDescription(...)`, which selects the YAML front-matter `description` scalar, then the first body `# ` heading, then the generated `Run pi-usereq prompt <prompt>` label. Runtime is O(n) in prompt length. Side effects are limited to filesystem reads.
 - @param[in] promptName {import("./core/prompt-command-catalog.js").PromptCommandName} Bundled prompt name.
 - @return {string} Non-empty runtime command description.
 - @satisfies REQ-004, REQ-944
 
-### fn `function resolveDebugProjectBase(cwd: string, statusController: PiUsereqStatusController): string` (L1344-1348)
+### fn `function resolveDebugProjectBase(cwd: string, statusController: PiUsereqStatusController): string` (L1346-1350)
 - @brief Resolves the original project base used for debug-log file writes.
 - @details Prefers the active or pending prompt execution plan so tool-result logging during worktree-backed prompt runs persists into the original repository path instead of transient worktree directories. Runtime is O(1). No external state is mutated.
 - @param[in] cwd {string} Current extension working directory.
 - @param[in] statusController {PiUsereqStatusController} Mutable status controller.
 - @return {string} Absolute original project base path for debug logging.
 
-### fn `function hasLeadingSeverityMarker(message: string): boolean` (L1357-1359)
+### fn `function hasLeadingSeverityMarker(message: string): boolean` (L1359-1361)
 - @brief Detects whether one notification message already opens with a severity marker.
 - @details Skips every leading ANSI SGR escape sequence (`ESC[...m`) so messages styled by `openAnsiStyle(...)` keep matching, then tests the remaining text against the `ERROR: ` and `Error: ` severity-marker prefixes that would duplicate the pi CLI `Error: ` error-notification prefix. Runtime is O(n) in the message prefix length. No external state is mutated.
 - @param[in] message {string} Notification message to inspect.
 - @return {boolean} `true` when the message begins with an `ERROR: ` or `Error: ` marker after leading ANSI escape sequences; `false` otherwise.
 - @satisfies REQ-797
 
-### fn `function notifyContextSafely(ctx: (ExtensionContext | ExtensionCommandContext) | undefined, message: string, level: "info" | "warning" | "error",): boolean` (L1370-1390)
+### fn `function notifyContextSafely(ctx: (ExtensionContext | ExtensionCommandContext) | undefined, message: string, level: "info" | "warning" | "error",): boolean` (L1372-1392)
 - @brief Delivers one best-effort UI notification, deferring the payload when the context is stale.
 - @details Attempts to use the supplied extension context for UI notification delivery; when no context is available or pi raises the documented stale-extension-context error because the context was invalidated by session replacement or reload, the exact message plus severity is enqueued into the process-scoped deferred-notification replay store so one later eligible `session_start` can redeliver it on the restored context instead of losing the evidence. The payload is enqueued only on failed delivery, so already-delivered notifications are never replayed. `error`-severity messages that already open with an `ERROR: ` or `Error: ` severity marker after leading ANSI escape sequences resolve to `info` severity before delivery and enqueue so the pi CLI renders the message verbatim without the duplicated host `Error: ` prefix while the message's embedded ANSI styling preserves the visual severity (REQ-797). Runtime is O(1) plus O(n) in the message prefix length. Side effects are limited to user notification delivery when the context is still active and process-scoped queue mutation when delivery fails.
 - @param[in] ctx {ExtensionContext | ExtensionCommandContext | undefined} Candidate UI context.
@@ -12334,7 +12354,7 @@ cost.
 - @return {boolean} `true` when the notification was delivered and `false` when delivery failed and the payload was deferred for replay.
 - @satisfies REQ-280, REQ-439, REQ-442, REQ-797
 
-### fn `function notifyAgentFinalOutputBlockedGate(ctx: (ExtensionContext | ExtensionCommandContext) | undefined, report: AgentFinalOutputReport | undefined, percent: number | null | undefined, diagnosticMessage: string,): void` (L1402-1419)
+### fn `function notifyAgentFinalOutputBlockedGate(ctx: (ExtensionContext | ExtensionCommandContext) | undefined, report: AgentFinalOutputReport | undefined, percent: number | null | undefined, diagnosticMessage: string,): void` (L1404-1421)
 - @brief Emits one merged blocked-gate notification composing the ANSI report printout, the Next-Workflow command table, the retention line, the `/req-continue` command table, and the intense-red terminal diagnostic.
 - @details Composes the merged message through `buildAgentFinalOutputBlockedGateMessage(...)` — the rounded-box ANSI report from `renderAgentFinalOutputAnsiReport(...)` plus the dynamically sized rounded Next-Workflow table from `formatNextWorkflowCommandTable(...)`, the context-usage retention line, and the `/req-continue` command table from `formatNextWorkflowContinueCommandTable(...)` — and joins it with one blank line and the diagnostic prefixed by the intense-red ANSI escape without a trailing reset so contracts pinning the exact diagnostic tail (REQ-667) stay byte-identical, positioning the diagnostic after the report printout content, the Next-Workflow command table, the `/req-continue` command table, and the context-usage percentage line per REQ-719. The merged payload is delivered as exactly one `info`-severity notification through `notifyContextSafely(...)` so the pi CLI prints the boxed report without the host `Error: ` prefix and the pi TUI back-to-back info-notification collapse can never drop the report printout behind the diagnostic. When no report and no captured Next-Workflow entries exist, only the diagnostic is delivered, and the emission is skipped entirely when both payloads are empty so contract-violating terminal outputs print no stale sections. Stale replacement-session contexts defer the payload into the process-scoped replay store. Runtime is O(n) in report, entry, and diagnostic length. Side effect is user notification delivery when the supplied context is still active.
 - @param[in] ctx {(ExtensionContext | ExtensionCommandContext) | undefined} Candidate UI context for notification delivery.
@@ -12344,7 +12364,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-587, REQ-588, REQ-680, REQ-657, REQ-712, REQ-713, REQ-716, REQ-717, REQ-718, REQ-719, REQ-733, REQ-796, REQ-439, REQ-442
 
-### fn `function notifyTerminalOrchestrationDiagnostic(ctx: (ExtensionContext | ExtensionCommandContext) | undefined, message: string, level: "info" | "warning" | "error",): void` (L1430-1436)
+### fn `function notifyTerminalOrchestrationDiagnostic(ctx: (ExtensionContext | ExtensionCommandContext) | undefined, message: string, level: "info" | "warning" | "error",): void` (L1432-1438)
 - @brief Notifies one terminal orchestration error or warning diagnostic in intense red.
 - @details Prefixes the diagnostic with the intense-red ANSI escape without a trailing reset so contracts pinning the exact diagnostic tail (REQ-667) stay byte-identical, and delivers through `notifyContextSafely(...)` so stale replacement-session contexts defer the payload into the process-scoped replay store. Runtime is O(n) in message length. Side effect is user notification delivery when the supplied context is still active.
 - @param[in] ctx {(ExtensionContext | ExtensionCommandContext) | undefined} Candidate UI context for notification delivery.
@@ -12353,7 +12373,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-718, REQ-719, REQ-439, REQ-442
 
-### fn `function notifyContextRetentionReminder(statusController: PiUsereqStatusController, ctx: (ExtensionContext | ExtensionCommandContext) | undefined, captureMessage: boolean = true, terminalDiagnostic?: string,): void` (L1448-1474)
+### fn `function notifyContextRetentionReminder(statusController: PiUsereqStatusController, ctx: (ExtensionContext | ExtensionCommandContext) | undefined, captureMessage: boolean = true, terminalDiagnostic?: string,): void` (L1450-1476)
 - @brief Emits the single merged final context-retention notification for a completed `/req-*` orchestration and captures it for identical reprinting.
 - @details Builds exactly one info-level message through `buildContextRetentionNotificationMessage(...)` — the ANSI-colored report printout with rounded section-title boxes, the ANSI-styled full-text Next-Workflow command table, the intense-white `Context retained.` retention sentence carrying the intense-yellow percentage segment when a normalized snapshot exists, and the `/req-continue` command table carrying only the condensed citations, rendered from the process-scoped capture of the last completed agentic flow — appends the optional `terminalDiagnostic` as one last intense-red line inside that same message so a terminal warning-only diagnostic prints after the report content without being delivered as a second back-to-back info notification, which the pi CLI renders through the collapsing status line that replaces the report printout (REQ-292, REQ-712, REQ-719), captures the exact composed message text into the process-scoped result-retention store when the emission terminates an agentic flow so `/req-print-result` can redeliver the byte-identical notification after the pi TUI clears it, and delivers it through one `notifyContextSafely(...)` call so the pi TUI back-to-back info-notification collapse can never overwrite the ANSI report printout with a subsequent status line; the report appears exactly once because no plain-markdown duplicate is emitted. Auxiliary non-agentic emissions from `/req-wtd` and `/req-references` pass the capture gate as `false` so the retained message keeps reflecting the last agentic-flow termination instead of a recomposition with a newer context-usage snapshot. Performs no session message send and no session switch. Runtime is O(n) in captured report and entry length. Side effects are the optional process-scoped retention capture and one user notification delivery when the supplied context is still active.
 - @param[in] statusController {PiUsereqStatusController} Mutable status controller supplying the latest normalized context-usage snapshot.
@@ -12363,7 +12383,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-292, REQ-360, REQ-361, REQ-362, REQ-363, REQ-364, REQ-365, REQ-439, REQ-441, REQ-657, REQ-658, REQ-681, REQ-682, REQ-683, REQ-684, REQ-712, REQ-713, REQ-714, REQ-715, REQ-716, REQ-717, REQ-719, REQ-720, REQ-721, REQ-722, REQ-723, REQ-724, REQ-725, REQ-729, REQ-730, REQ-731, REQ-732, REQ-733, REQ-734, REQ-771, REQ-772
 
-### fn `function rejectNonIdleReqCommand(statusController: PiUsereqStatusController, ctx: ExtensionContext | ExtensionCommandContext, promptName?: import("./core/prompt-command-catalog.js").PromptCommandName,): never` (L1486-1497)
+### fn `function rejectNonIdleReqCommand(statusController: PiUsereqStatusController, ctx: ExtensionContext | ExtensionCommandContext, promptName?: import("./core/prompt-command-catalog.js").PromptCommandName,): never` (L1488-1499)
 - @brief Rejects one non-startable req-command invocation and records the workflow error state.
 - @details Builds a deterministic busy-state diagnostic from the current workflow state, transitions the shared workflow state to `error`, preserves any pending or active prompt execution metadata for later closure handling, emits an error notification, and throws `ReqError`. REQ-224 auto-recovery runs before this gate, so only in-flight `checking`, `running`, and `merging` states reach the rejection here. Bundled prompt commands reuse `transitionPromptWorkflowState(...)` when cached configuration is available so prompt debug logging captures the actual state transition; specialized non-prompt commands fall back to direct status mutation. Runtime is O(1). Side effects include workflow-state mutation, status-bar rendering, optional debug-log writes, and user notification delivery.
 - @param[in] ctx {ExtensionContext | ExtensionCommandContext} Active extension context.
@@ -12373,7 +12393,7 @@ cost.
 - @throws {ReqError} Always throws because non-startable req commands are rejected.
 - @satisfies REQ-224, REQ-635, REQ-823
 
-### fn `function autoRecoverTerminalReqCommandState(statusController: PiUsereqStatusController, ctx: ExtensionContext | ExtensionCommandContext,): boolean` (L1507-1527)
+### fn `function autoRecoverTerminalReqCommandState(statusController: PiUsereqStatusController, ctx: ExtensionContext | ExtensionCommandContext,): boolean` (L1509-1529)
 - @brief Auto-recovers terminal non-startable workflow state before a req command bootstrap.
 - @details Clears the persisted prompt-orchestration state, drops the in-memory pending and active prompt requests plus every deferred terminal candidate field, clears the execution-session-keyed finalization snapshot, transitions the shared workflow state to `idle`, and emits one info notification stating the recovered state so every gated `req-*` slash command continues from the bootstrap `idle` state when the previous orchestration terminated in `error` or `warning` (REQ-224), exactly matching the removed `/req-reset` recovery semantics. In-flight `checking|running|merging` states are never recovered so concurrent orchestrations keep rejecting through REQ-823. The snapshot disposal guarantees a successor orchestration reusing the same execution session can never adopt the stale terminal outcome through the settlement rebind recovery. The captured Next-Workflow array and the retained final-output notification message stay untouched so queued commands remain consumable (REQ-670, REQ-775). Runtime is O(1). Side effects include workflow-state mutation, status-bar rendering, process-scoped prompt-state clearing, and user notification delivery.
 - @param[in] ctx {ExtensionContext | ExtensionCommandContext} Active extension context.
@@ -12381,20 +12401,20 @@ cost.
 - @return {boolean} `true` when a terminal state was auto-recovered to `idle`; `false` when no recovery was needed.
 - @satisfies REQ-224, REQ-633, REQ-636, REQ-656, REQ-670, REQ-775, REQ-824
 
-### fn `function getPiUsereqStartupTools(pi: ExtensionAPI): ToolInfo[]` (L1536-1544)
+### fn `function getPiUsereqStartupTools(pi: ExtensionAPI): ToolInfo[]` (L1538-1546)
 - @brief Returns the configurable active-tool inventory visible to the extension.
 - @details Filters runtime tools against the canonical configurable-tool set, keeps only builtin-backed embedded tools, and orders the result by the documented custom/files/embedded/default-disabled grouping. Runtime is O(t log t). No external state is mutated.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
 - @return {ToolInfo[]} Sorted configurable tool descriptors.
 - @satisfies REQ-007, REQ-063, REQ-231, REQ-232
 
-### fn `function getConfiguredEnabledPiUsereqTools(config: UseReqConfig): string[]` (L1552-1556)
+### fn `function getConfiguredEnabledPiUsereqTools(config: UseReqConfig): string[]` (L1554-1558)
 - @brief Normalizes and returns the configured enabled active tools.
 - @details Reuses repository normalization rules, updates the config object in place, and returns the normalized array. Runtime is O(n) in configured tool count. Side effect: mutates `config["enabled-tools"]`.
 - @param[in,out] config {UseReqConfig} Mutable configuration object.
 - @return {string[]} Normalized enabled tool names.
 
-### fn `function applyConfiguredPiUsereqTools(pi: ExtensionAPI, config: UseReqConfig): void` (L1566-1583)
+### fn `function applyConfiguredPiUsereqTools(pi: ExtensionAPI, config: UseReqConfig): void` (L1568-1585)
 - @brief Applies the configured active-tool enablement to the current session.
 - @details Preserves non-configurable active tools, removes every configurable tool from the active set, then re-adds only configured tools that exist in the current runtime inventory. Runtime is O(t). Side effects include `pi.setActiveTools(...)`.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -12402,7 +12422,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-009, REQ-064
 
-### fn `function isPiAgentSettledEventSupported(statusController: PiUsereqStatusController, pi: ExtensionAPI,): boolean` (L1593-1610)
+### fn `function isPiAgentSettledEventSupported(statusController: PiUsereqStatusController, pi: ExtensionAPI,): boolean` (L1595-1612)
 - @brief Probes whether the running pi host emits the `agent_settled` event and caches the result on the status controller state.
 - @details The 0.80.4+ `ExtensionAPI.on(...)` contract returns an unsubscribe function, and `agent_settled` is introduced in that same release; therefore a registration that returns a callable proves the host supports the event, while a `void` registration means a legacy host that never emits it. The probe registers a no-op handler once per status controller, unsubscribes it when the new contract returns a function, and caches the boolean so all later lookups are O(1). No external state is retained beyond the controller-scoped cached boolean.
 - @param[in] pi {ExtensionAPI} Active extension API instance used to probe event registration.
@@ -12410,7 +12430,7 @@ cost.
 - @return {boolean} `true` when the host emits `agent_settled`, `false` on legacy hosts.
 - @satisfies REQ-354, REQ-355
 
-### fn `function adoptPersistedPromptFinalizationSnapshot(statusController: PiUsereqStatusController, promptRequest: PiUsereqPromptRequest,): void` (L1620-1637)
+### fn `function adoptPersistedPromptFinalizationSnapshot(statusController: PiUsereqStatusController, promptRequest: PiUsereqPromptRequest,): void` (L1622-1639)
 - @brief Adopts the persisted terminal candidate snapshot into one controller that lost the in-memory pending facts.
 - @details Heals the `agent_settled` rebind recovery: one extension rebind between the latest `agent_end` and settlement leaves the restored controller without the in-memory `pendingFinalization*` fields while `agent_settled` carries no messages payload. Fills the five fields only when the restored active prompt request has no recorded outcome yet and the process-scoped snapshot matches the request's execution-session file. Runtime is O(1). Side effects include in-memory state mutation and process-scoped snapshot reads.
 - @param[in] promptRequest {PiUsereqPromptRequest} Active prompt execution plan owning the recorded snapshot.
@@ -12418,7 +12438,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-279, REQ-463, REQ-882
 
-### fn `function recordPromptTerminalCandidate(statusController: PiUsereqStatusController, promptRequest: PiUsereqPromptRequest, candidate: PromptTerminalCandidate,): void` (L1648-1663)
+### fn `function recordPromptTerminalCandidate(statusController: PiUsereqStatusController, promptRequest: PiUsereqPromptRequest, candidate: PromptTerminalCandidate,): void` (L1650-1665)
 - @brief Records one `agent_end` run as the terminal candidate of the active prompt orchestration.
 - @details Stores the ended-run outcome, inspected merge-gate marker, blocked-gate diagnostic, parsed final-output report, and strict last-assistant-message output text in the controller state and mirrors them into the execution-session-keyed process-scoped snapshot so a rebound runtime can still consume the candidate at `agent_settled`. Every later `agent_end` of the same orchestration overwrites the record, so only the final run's facts survive; no workflow-state transition, notification, or ownership reset happens here (REQ-464). Runtime is O(p) in execution-session path length. Side effects include controller state mutation and process-scoped snapshot mutation.
 - @param[in] promptRequest {PiUsereqPromptRequest} Active prompt execution plan owning the candidate.
@@ -12427,7 +12447,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-463, REQ-464, REQ-882
 
-### fn `function dispatchPromptEndEffectsForCandidate(statusController: PiUsereqStatusController, promptRequest: PiUsereqPromptRequest, outcome: PiNotifyOutcome, outputText: string,): void` (L1675-1699)
+### fn `function dispatchPromptEndEffectsForCandidate(statusController: PiUsereqStatusController, promptRequest: PiUsereqPromptRequest, outcome: PiNotifyOutcome, outputText: string,): void` (L1677-1701)
 - @brief Dispatches the command-notify, sound, and Pushover prompt-end effects for one terminal candidate.
 - @details Runs exactly once per orchestration at the terminal agent event (REQ-883). Command-notify and Pushover substitution consume the live post-update orchestration elapsed captured by `updateExtensionStatus(...)` and the recorded output text, whose completed-outcome `summary` extraction stays identical to the previous `agent_end` dispatch; an unknown elapsed disables the request-gated channels while the outcome-gated sound still runs, matching the former unassociated-run gate. Runtime is O(c + b) in command length plus Pushover payload size. Side effects include child-process spawning and outbound HTTPS requests.
 - @param[in] statusController {PiUsereqStatusController} Status controller supplying configuration, runtime sound level, and orchestration elapsed.
@@ -12437,7 +12457,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-131, REQ-132, REQ-133, REQ-166, REQ-167, REQ-168, REQ-169, REQ-172, REQ-176, REQ-178, REQ-184, REQ-185, REQ-186, REQ-187, REQ-199, REQ-443, REQ-444, REQ-469, REQ-470, REQ-471, REQ-472, REQ-883
 
-### fn `function parkPromptOrchestrationError(statusController: PiUsereqStatusController, promptRequest: PiUsereqPromptRequest, ctx: ExtensionContext,): void` (L1710-1728)
+### fn `function parkPromptOrchestrationError(statusController: PiUsereqStatusController, promptRequest: PiUsereqPromptRequest, ctx: ExtensionContext,): void` (L1712-1730)
 - @brief Parks one prompt orchestration in `error` through the debug-aware transition.
 - @details Captures the previous workflow state, applies `error` through `setPiUsereqWorkflowState(...)`, and appends the gated `workflow_state` debug entry through `transitionPromptWorkflowState(...)` only when the project configuration is loaded, so every terminal park stays visible in the status bar and in debug logs identically to command-side transitions. Runtime is O(1). Side effects include status mutation, status-bar rendering, and optional debug-log writes.
 - @param[in] promptRequest {PiUsereqPromptRequest} Active prompt execution plan supplying the debug project base and prompt name.
@@ -12446,7 +12466,7 @@ cost.
 - @return {void} No return value.
 - @satisfies REQ-209, REQ-223, REQ-255, REQ-587, REQ-588
 
-### fn `function resolveGitHeadRevisionForBinding(projectBase: string): string | undefined` (L1742-1752)
+### fn `function resolveGitHeadRevisionForBinding(projectBase: string): string | undefined` (L1744-1754)
 - @brief Finalizes one prompt orchestration at its terminal agent event from the recorded terminal candidate.
 - @details Publishes the parsed report plus Next-Workflow commands of a completed candidate, then clears the candidate plus the persisted snapshot and branches on the candidate. Worktree-backed `completed` runs with an `ok` gate optionally transition through `merging` (settle-time callers) before `finalizeMatchedPromptSuccess(...)`; worktree-backed `completed` runs with a blocked gate and every worktree-backed interrupted or failed run park `error` first, clear prompt-run ownership, emit the merged blocked-gate or closure-failure notification best-effort, and retain the active request for `/req-wtd` recovery (REQ-209); non-worktree blocked runs park `error` identically with the plain diagnostic; remaining non-worktree runs restore `base-path`, park `error` on restoration failure before the outcome-determined terminal transition, clear prompt-run ownership, and transition to `done` for `completed` or `error` otherwise with the completed-run retention reminder and the deferred restoration diagnostic printed last (REQ-719). Runtime is dominated by git finalization. Side effects include branch merges, worktree deletion, notifications, and workflow-state transitions.
 - @param[in] pi {ExtensionAPI} Active extension API instance supplying the model re-apply appliers.
@@ -12458,17 +12478,17 @@ cost.
 - @return {Promise<void>} Promise resolved when the terminal transition completes.
 - @satisfies REQ-208, REQ-209, REQ-227, REQ-228, REQ-229, REQ-230, REQ-354, REQ-585, REQ-586, REQ-587, REQ-588, REQ-653, REQ-654, REQ-656, REQ-681, REQ-712, REQ-796
 
-### fn `function resolveCanonicalSessionId(ctx: unknown, fallbackFile?: string): string` (L1754-1765)
+### fn `function resolveCanonicalSessionId(ctx: unknown, fallbackFile?: string): string` (L1756-1767)
 
-- fn `const sm = (ctx as { sessionManager?: { getSessionFile?: () => string | undefined; getSessionId?: () => string | undefined } } | undefined)?.sessionManager;` (L1755)
-### fn `function resolveAuthorizedBaseSessionId(ctx: unknown, originalSessionFile?: string): string` (L1767-1772)
+- fn `const sm = (ctx as { sessionManager?: { getSessionFile?: () => string | undefined; getSessionId?: () => string | undefined } } | undefined)?.sessionManager;` (L1757)
+### fn `function resolveAuthorizedBaseSessionId(ctx: unknown, originalSessionFile?: string): string` (L1769-1774)
 
-### fn `function countSessionBranchCompactions(ctx: unknown): number` (L1774-1786)
+### fn `function countSessionBranchCompactions(ctx: unknown): number` (L1776-1788)
 
-- fn `const branch = (ctx as { sessionManager?: { getBranch?: () => unknown[] } } | undefined)?.sessionManager?.getBranch?.();` (L1775)
-### fn `async function finalizePromptOrchestration(pi: ExtensionAPI, statusController: PiUsereqStatusController, promptRequest: PiUsereqPromptRequest, ctx: ExtensionContext, candidate: PromptTerminalCandidate, transitionThroughMerging: boolean,): Promise<void>` (L1788-1979)
+- fn `const branch = (ctx as { sessionManager?: { getBranch?: () => unknown[] } } | undefined)?.sessionManager?.getBranch?.();` (L1777)
+### fn `async function finalizePromptOrchestration(pi: ExtensionAPI, statusController: PiUsereqStatusController, promptRequest: PiUsereqPromptRequest, ctx: ExtensionContext, candidate: PromptTerminalCandidate, transitionThroughMerging: boolean,): Promise<void>` (L1790-1981)
 
-### fn `async function finalizeMatchedPromptSuccess(pi: ExtensionAPI, statusController: PiUsereqStatusController, promptRequest: PiUsereqPromptRequest, ctx: ExtensionContext,): Promise<void>` (L1991-2118)
+### fn `async function finalizeMatchedPromptSuccess(pi: ExtensionAPI, statusController: PiUsereqStatusController, promptRequest: PiUsereqPromptRequest, ctx: ExtensionContext,): Promise<void>` (L1993-2120)
 - @brief Finalizes a matched successful worktree-backed prompt at the current lifecycle point.
 - @details Executes the deferred stash-assisted merge, transcript preservation, base-path restore, and worktree plus branch deletion through `finalizePromptCommandExecution(...)`, surfaces `error` or warning-only notifications in intense red, emits the final context-retention notification with the `/req-continue` command table before every terminal error output (REQ-712, REQ-719) — including fast-forward merge failures per REQ-666 and closure cleanup failures — merges the warning-only stash-restoration diagnostic into the retention notification as its last intense-red line so terminal warning diagnostics print last without a second back-to-back info notification that collapses the report printout (REQ-292), clears the terminal candidate plus prompt state, and transitions workflow state to `done` or `error`; the caller owns the optional preceding `merging` transition. Invoked only through `finalizePromptOrchestration(...)` for matched-success worktree-backed candidates: after the settle-time `merging` transition on hosts emitting `agent_settled`, or directly at the terminal `agent_end` on legacy hosts that never emit `agent_settled`. Runtime is dominated by git finalization. Side effects include branch merges, worktree deletion, notifications, and workflow-state transitions.
 - @param[in] pi {ExtensionAPI} Active extension API instance supplying the model re-apply appliers.
@@ -12478,39 +12498,39 @@ cost.
 - @return {Promise<void>} Promise resolved when finalization and state transitions complete.
 - @satisfies REQ-208, REQ-228, REQ-229, REQ-230, REQ-282, REQ-291, REQ-292, REQ-354, REQ-355, REQ-368, REQ-370, REQ-371, REQ-372, REQ-665, REQ-666, REQ-667, REQ-668, REQ-718, REQ-719
 
-### fn `function concatenateAssistantTextBlocks(message: unknown): string | undefined` (L2126-2147)
+### fn `function concatenateAssistantTextBlocks(message: unknown): string | undefined` (L2128-2149)
 - @brief Concatenates the text content blocks of one assistant message.
 - @details Iterates the loosely-typed message content array, appends every `type === "text"` block carrying one string `text` field, and returns `undefined` when the message exposes no text block so callers can distinguish one text-less assistant message from one text-bearing message whose blocks concatenate to the empty string. Runtime is O(n) in block count. No external state is mutated.
 - @param[in] message {unknown} Candidate assistant message with a loosely-typed `content` array.
 - @return {string | undefined} Concatenated text blocks, or `undefined` when no text block exists.
 
-### fn `function buildAgentEndOutputText(event: unknown): string` (L2156-2173)
+### fn `function buildAgentEndOutputText(event: unknown): string` (L2158-2175)
 - @brief Extracts the final agent output text for prompt-end `%%OUTPUT%%` substitution.
 - @details Scans the `agent_end` payload messages backwards for the last assistant message and returns the concatenation of its `type === "text"` content blocks through the shared concatenation helper, returning the empty string for non-agent payloads, missing or non-array `messages`, and last assistant messages without text blocks so non-agentic command notifications never substitute stale output. The helper returns `undefined` for one text-less last assistant message and this function degrades it to the empty string, preserving the strict last-assistant-message contract. Runtime is O(m + n) in message and text-block count. No external state is mutated.
 - @param[in] event {unknown} Raw `agent_end` lifecycle event payload.
 - @return {string} Concatenated final assistant text blocks, or the empty string when unavailable.
 - @satisfies REQ-443, REQ-444
 
-### fn `function buildAgentFinalOutputInspectionText(event: unknown): string` (L2182-2202)
+### fn `function buildAgentFinalOutputInspectionText(event: unknown): string` (L2184-2204)
 - @brief Extracts the final-output inspection text of the terminal `agent_end` payload.
 - @details Scans the `agent_end` payload messages backwards for the latest assistant message that exposes at least one `type === "text"` content block and returns the concatenation of its text blocks, so one final-output JSON delivered in an earlier assistant message of the same run is still parsed, captured, and reported when the terminal assistant message carries only non-text blocks such as `thinking`. Degrades to the empty string for non-agent payloads, missing or non-array `messages`, and runs whose assistant messages expose no text block at all, so the merge gate keeps treating those terminals as text-less. Unlike `buildAgentEndOutputText(...)`, this helper skips text-less trailing assistant messages and never changes the `%%OUTPUT%%` last-assistant-message contract. Runtime is O(m + n) in message and text-block count. No external state is mutated.
 - @param[in] event {unknown} Raw `agent_end` lifecycle event payload.
 - @return {string} Concatenated text blocks of the latest text-bearing assistant message, or the empty string when none exists.
 - @satisfies REQ-653, REQ-654
 
-### fn `function buildPromptJsonRepairKey(request: PiUsereqPromptRequest): string` (L2210-2212)
+### fn `function buildPromptJsonRepairKey(request: PiUsereqPromptRequest): string` (L2212-2214)
 - @brief Computes the stable per-run key used to bound automatic JSON-repair follow-ups.
 - @param[in] request {PiUsereqPromptRequest} Active prompt request.
 - @return {string} Deterministic key identifying the active prompt orchestration run.
 - @satisfies REQ-974
 
-### fn `function clearPromptJsonRepairAttempt(request?: PiUsereqPromptRequest): void` (L2220-2226)
+### fn `function clearPromptJsonRepairAttempt(request?: PiUsereqPromptRequest): void` (L2222-2228)
 - @brief Clears tracked automatic JSON-repair attempts for one prompt run or all runs.
 - @param[in] request {PiUsereqPromptRequest | undefined} Specific prompt request to clear, or undefined to clear all.
 - @return {void} No return value.
 - @satisfies REQ-974
 
-### fn `function maybeDispatchJsonRepairFollowUp(pi: ExtensionAPI, request: PiUsereqPromptRequest, outcome: PiNotifyOutcome, statusMarker: PromptCommandStatusMarker, parseResult: AgentFinalOutputParse,): boolean` (L2239-2266)
+### fn `function maybeDispatchJsonRepairFollowUp(pi: ExtensionAPI, request: PiUsereqPromptRequest, outcome: PiNotifyOutcome, statusMarker: PromptCommandStatusMarker, parseResult: AgentFinalOutputParse,): boolean` (L2241-2268)
 - @brief Attempts to queue at most one bounded JSON-repair follow-up turn for an invalid completed run.
 - @details Reads and increments attempt counters in process-scoped state (`prompt-command-state.ts`) so the 1-turn repair bound survives extension rebinds; valid `result: "error"` runs have `statusMarker === "error"` and never trigger repair.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -12521,7 +12541,7 @@ cost.
 - @return {boolean} `true` when one follow-up repair message was dispatched; `false` otherwise.
 - @satisfies REQ-974
 
-### fn `async function handleExtensionStatusEvent(pi: ExtensionAPI, statusController: PiUsereqStatusController, hookName: PiUsereqStatusHookName, event: unknown, ctx: ExtensionContext,): Promise<void>` (L2280-2677)
+### fn `async function handleExtensionStatusEvent(pi: ExtensionAPI, statusController: PiUsereqStatusController, hookName: PiUsereqStatusHookName, event: unknown, ctx: ExtensionContext,): Promise<void>` (L2282-2679)
 - @brief Handles one intercepted pi lifecycle hook for pi-usereq status updates.
 - @details Applies session-start-specific resource validation, project-config refresh, idle-time shared-tokenizer and context-file measurement pre-warm, startup-tool enablement, and selected debug-tool logging before forwarding the originating hook name and payload into the shared `updateExtensionStatus(...)` pipeline. After the status update, captures the exact `before_provider_request` provider payload for the live active or pending prompt run by reloading the prompt debug gating configuration through `loadConfig(...)` anchored at the prompt run's original `base-path`, flushes the process-scoped captured payload as one `<timestamp>-<req-command>-error-<status>` file whenever `after_provider_response` reports a status >= 400 or whenever one finalized `message_end` assistant error message carries a leading HTTP status >= 400 (the provider-independent fallback for provider APIs whose SDK clients throw before emitting `after_provider_response` for non-2xx statuses) without requiring live workflow state, and discards the capture at prompt-run end so stale payloads never reach later runs; none of these provider-error diagnostics mutates workflow state. Before `agent_start`, re-verifies any prepared prompt execution session switch. On `agent_end`, the terminal agent event is `agent_settled` on hosts emitting it (REQ-881): for the live active prompt request, worktree-backed or not, the handler only records the run outcome, inspected merge gate, blocked message, parsed report, and strict last-assistant output text as the terminal candidate through `recordPromptTerminalCandidate(...)` (mirrored into the execution-session-keyed process-scoped snapshot for rebind recovery), so in-flight pi CLI errors the host retries or recovers (provider connection failures, agent-recovered errors) keep the workflow `running` without prompt-end effects, error parks, retention notifications, or ownership resets (REQ-461, REQ-462, REQ-464, REQ-882, REQ-883); unassociated runs keep their outcome-gated sound dispatch. On hosts without `agent_settled`, the final `agent_end` is the terminal agent event (REQ-465): associated runs dispatch prompt-end effects gated on post-update run association with the ended run's own resolved duration and then finalize directly through `finalizePromptOrchestration(...)`. On `agent_settled`, adopts the persisted candidate when a rebind lost the in-memory facts, reclassifies `aborted` settlements as interrupted (REQ-884), dispatches prompt-end effects exactly once from the recorded candidate with `%%OUTPUT%%` resolved from the final-output JSON `summary` for completed outcomes, and finalizes through `finalizePromptOrchestration(...)`: matched-success worktree-backed runs transition through `merging` into the deferred stash-assisted merge-and-delete finalization; blocked, interrupted, or failed worktree-backed runs park `error` with the worktree retained and the active request kept for `/req-wtd`; non-worktree runs restore `base-path` and transition to `done` or `error`. No timer or absent event transitions the workflow out of `running`. On `session_shutdown`, captures pre-update prompt snapshots so workflow-shutdown diagnostics and same-runtime command continuation preserve the active prompt workflow state across switch-triggered rebinding, then disposes the shared controller. Terminal `agent_end` and `agent_settled` handling gates candidate recording plus `finalizePromptOrchestration(...)` on the ended run's prompt ownership resolved by `updateExtensionStatus(...)` (`activeRunBelongsToPrompt` plus process-scoped recovery), so terminal runs started outside a `/req-*` slash-command flow never record candidates, never finalize, never transition workflow state, and never emit the final context-retention notification (REQ-948, REQ-949, REQ-950, REQ-951). Runtime is dominated by configuration loading during `session_start` and git finalization during matched successful closure handling; all other hooks are O(1). Side effects include resource checks, active-tool mutation, active-session replacement, status updates, live-ticker disposal on shutdown, optional child-process spawning, outbound HTTPS requests, branch merges, worktree deletion, and optional debug-log writes.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -12533,7 +12553,7 @@ cost.
 - @note Completed-run reports stay private candidates until the terminal agent event; invalid or failed terminal runs preserve existing captures. No timer or absent event transitions the workflow out of `running`.
 - @satisfies REQ-117, REQ-118, REQ-119, REQ-131, REQ-132, REQ-133, REQ-166, REQ-167, REQ-168, REQ-169, REQ-172, REQ-176, REQ-178, REQ-184, REQ-185, REQ-186, REQ-187, REQ-208, REQ-209, REQ-221, REQ-228, REQ-229, REQ-230, REQ-244, REQ-245, REQ-246, REQ-247, REQ-276, REQ-277, REQ-278, REQ-279, REQ-280, REQ-291, REQ-292, REQ-421, REQ-422, REQ-425, REQ-440, REQ-443, REQ-444, REQ-461, REQ-462, REQ-463, REQ-464, REQ-465, REQ-584, REQ-585, REQ-586, REQ-587, REQ-588, REQ-653, REQ-654, REQ-655, REQ-677, REQ-680, REQ-681, REQ-712, REQ-713, REQ-714, REQ-715, REQ-718, REQ-719, REQ-773, REQ-881, REQ-882, REQ-883, REQ-884, REQ-948, REQ-949, REQ-950, REQ-951
 
-### fn `function registerExtensionStatusHooks(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L2693-2712)
+### fn `function registerExtensionStatusHooks(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L2695-2714)
 - @brief Registers shared wrappers for every supported pi lifecycle hook.
 - @details Installs one generic wrapper per intercepted hook so every resource,
 session, agent, model, tool, bash, and input event is routed through the
@@ -12547,7 +12567,7 @@ registered hook count. Side effects include hook registration.
 - @return {void} No return value.
 - @satisfies DES-002, REQ-113, REQ-114, REQ-115, REQ-116, REQ-117
 
-### fn `function setConfiguredPiUsereqTools(pi: ExtensionAPI, config: UseReqConfig, enabledTools: string[]): void` (L2722-2725)
+### fn `function setConfiguredPiUsereqTools(pi: ExtensionAPI, config: UseReqConfig, enabledTools: string[]): void` (L2724-2727)
 - @brief Replaces the configured active-tool selection and applies it immediately.
 - @details Normalizes the requested tool names, stores them in config, and synchronizes the active tool set with runtime registration state. Runtime is O(n + t). Side effect: mutates config and active tools.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -12555,26 +12575,26 @@ registered hook count. Side effects include hook registration.
 - @param[in,out] config {UseReqConfig} Mutable configuration object.
 - @return {void} No return value.
 
-### fn `function getDebugToolToggleNames(): PiUsereqStartupToolName[]` (L2733-2735)
+### fn `function getDebugToolToggleNames(): PiUsereqStartupToolName[]` (L2735-2737)
 - @brief Returns the canonical debug-tool toggle order.
 - @details Reuses the documented configurable-tool ordering so debug toggles list extension-owned tools before embedded tools and remain deterministic across sessions. Runtime is O(t log t). No external state is mutated.
 - @return {PiUsereqStartupToolName[]} Ordered debug-tool toggle names.
 - @satisfies REQ-242
 
-### fn `function resetDebugConfigToDefaults(config: UseReqConfig): void` (L2744-2754)
+### fn `function resetDebugConfigToDefaults(config: UseReqConfig): void` (L2746-2756)
 - @brief Restores the debug configuration subtree to its documented defaults.
 - @details Resets the persisted debug enablement plus log path, prompt-content debug enablement plus prompt log path, tool-wrapper command registration, workflow-state selection, dedicated workflow-event logging, and selected tool plus prompt debug toggles without mutating unrelated settings. Runtime is O(1). Side effect: mutates `config`.
 - @param[in,out] config {UseReqConfig} Mutable configuration object.
 - @return {void} No return value.
 - @satisfies REQ-236, REQ-238, REQ-239, REQ-195, REQ-277, REQ-322, REQ-413, REQ-414, REQ-420
 
-### fn `function formatDebugMenuSummary(config: UseReqConfig): string` (L2762-2768)
+### fn `function formatDebugMenuSummary(config: UseReqConfig): string` (L2764-2770)
 - @brief Formats the top-level Debug summary value.
 - @details Emits the current global debug mode plus compact selected-tool and selected-prompt counts for right-aligned menu display. Runtime is O(n) in configured selector count. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {string} Compact debug summary string.
 
-### fn `function buildDebugMenuChoice(choice: PiUsereqSettingsMenuChoice, debugEnabled: boolean,): PiUsereqSettingsMenuChoice` (L2778-2791)
+### fn `function buildDebugMenuChoice(choice: PiUsereqSettingsMenuChoice, debugEnabled: boolean,): PiUsereqSettingsMenuChoice` (L2780-2793)
 - @brief Builds one debug-menu row with optional disabled styling.
 - @details Applies dim styling and disables selection whenever global debug is off for all rows except the global `Debug` toggle row. Runtime is O(1). No external state is mutated.
 - @param[in] choice {PiUsereqSettingsMenuChoice} Base debug-menu row.
@@ -12582,14 +12602,14 @@ registered hook count. Side effects include hook registration.
 - @return {PiUsereqSettingsMenuChoice} Styled debug-menu row.
 - @satisfies REQ-241
 
-### fn `function buildDebugLogOnStatusMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L2812-2838)
+### fn `function buildDebugLogOnStatusMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L2814-2840)
 - @brief Builds the shared settings-menu choices for the `Log on status` workflow-state selection submenu.
 - @details Emits the `Select all` and `Select none` shortcut rows, one `on|off` inline-cycle row per `DEBUG_WORKFLOW_STATES` entry in canonical order whose value reports membership in the normalized `DEBUG_LOG_ON_STATUS` selection, and the value-less terminal `Reset defaults` row. Runtime is O(s) in workflow-state count. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration supplying `DEBUG_LOG_ON_STATUS`.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered `Log on status` submenu choices.
 - @satisfies REQ-897, REQ-193
 
-### fn `async function configureDebugLogOnStatusMenu(ctx: ExtensionCommandContext, config: UseReqConfig, onConfigChange: () => void,): Promise<void>` (L2849-2925)
+### fn `async function configureDebugLogOnStatusMenu(ctx: ExtensionCommandContext, config: UseReqConfig, onConfigChange: () => void,): Promise<void>` (L2851-2927)
 - @brief Runs the interactive `Log on status` workflow-state selection submenu.
 - @details Loops the shared settings-menu renderer over the `Select all`, `Select none`, per-state toggle, and `Reset defaults` rows. Inline `on|off` cycles apply the cycled membership through `setDebugLogOnStatusState(...)` from the `onChange` callback; the resolved-choice branch applies the flipped membership for the offline settings-menu bridge, assigns the full `DEBUG_WORKFLOW_STATES` inventory on `debug-log-on-status-all`, assigns the empty selection on `debug-log-on-status-none`, and restores the default selection after explicit reset confirmation. Every mutation persists immediately through `onConfigChange(...)`, emits one info notification, and re-renders with the acted-on row focused. Runtime depends on user interaction count. Side effects include UI updates, config mutation, config persistence, and notifications.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
@@ -12598,18 +12618,18 @@ registered hook count. Side effects include hook registration.
 - @return {Promise<void>} Promise resolved when the submenu closes.
 - @satisfies REQ-192, REQ-193, REQ-195, REQ-238, REQ-897, REQ-898
 
-### fn `const applySelection = (nextSelection: DebugLogOnStatus, message: string): void =>` (L2854-2858)
+### fn `const applySelection = (nextSelection: DebugLogOnStatus, message: string): void =>` (L2856-2860)
 
-### fn `const applyStateMembership = (choiceId: string, enabled: boolean | undefined): boolean =>` (L2859-2874)
+### fn `const applyStateMembership = (choiceId: string, enabled: boolean | undefined): boolean =>` (L2861-2876)
 
-### fn `function buildDebugMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L2934-3048)
+### fn `function buildDebugMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L2936-3050)
 - @brief Builds the shared settings-menu choices for debug logging configuration.
 - @details Serializes global debug controls plus prompt-content debug controls, tool-wrapper command registration, the workflow-state selection summary, dedicated workflow-event, per-tool, and per-prompt toggles into one submenu, deriving inventories from the canonical tool and prompt lists, dimming locked rows while debug is disabled, and appending the permanently disabled read-only `Generated log files` description row. Runtime is O(t + p). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered debug-menu choices.
 - @satisfies REQ-240, REQ-241, REQ-242, REQ-243, REQ-193, REQ-277, REQ-321, REQ-322, REQ-415, REQ-801, REQ-899
 
-### fn `async function configureDebugMenu(pi: ExtensionAPI, ctx: ExtensionCommandContext, config: UseReqConfig, onConfigChange: () => void,): Promise<void>` (L3059-3259)
+### fn `async function configureDebugMenu(pi: ExtensionAPI, ctx: ExtensionCommandContext, config: UseReqConfig, onConfigChange: () => void,): Promise<void>` (L3061-3261)
 - @brief Runs the interactive Debug submenu.
 - @details Lets the user toggle persisted local global debug enablement, prompt-content debug enablement plus prompt log path, tool-wrapper command registration, debug workflow filters, dedicated workflow-event logging, per-tool selectors, and per-prompt selectors while preserving row focus across re-renders, and keeps the read-only `Generated log files` description row permanently disabled. Runtime depends on user interaction count. Side effects include UI updates, config mutation and persistence, and optional debug command registration.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -12618,47 +12638,47 @@ registered hook count. Side effects include hook registration.
 - @return {Promise<void>} Promise resolved when the submenu closes.
 - @satisfies REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-241, REQ-242, REQ-243, REQ-192, REQ-193, REQ-195, REQ-277, REQ-321, REQ-322, REQ-323, REQ-413, REQ-414, REQ-415, REQ-420, REQ-426, REQ-801
 
-### fn `const updateDebugToolCommandsEnabled = (nextValue: unknown): void =>` (L3065-3072)
+### fn `const updateDebugToolCommandsEnabled = (nextValue: unknown): void =>` (L3067-3074)
 
-- type `type PiNotifyBooleanConfigKey =` (L3265)
+- type `type PiNotifyBooleanConfigKey =` (L3267)
 - @brief Represents one persisted boolean notification-setting key.
 - @details Restricts menu toggles to the global enable flags and completed/interrupted/failed event toggles used by command-notify, sound, and Pushover configuration. Compile-time only and introduces no runtime cost.
-- type `type PiNotifyEventBooleanConfigKey = Exclude<` (L3282)
+- type `type PiNotifyEventBooleanConfigKey = Exclude<` (L3284)
 - @brief Represents one persisted boolean notification event-toggle key.
 - @details Restricts shared event-submenu mutation helpers to completed/interrupted/failed toggles and excludes global enable flags. Compile-time only and introduces no runtime cost.
-- type `type PiNotifyEventId = "completed" | "interrupted" | "failed";` (L3291)
+- type `type PiNotifyEventId = "completed" | "interrupted" | "failed";` (L3293)
 - @brief Represents one shared prompt-end event identifier used by notification menus.
 - @details Restricts event-submenu rendering to the canonical completed/interrupted/failed domain shared by command-notify, sound, and Pushover routing. Compile-time only and introduces no runtime cost.
-### iface `interface PiNotifyEventRowDefinition` (L3297-3301)
+### iface `interface PiNotifyEventRowDefinition` (L3299-3303)
 - @brief Describes one shared prompt-end event row rendered inside notification event submenus.
 - @details Binds one canonical event identifier to the human-readable label and terminal-outcome description reused across command-notify, sound, and Pushover event menus. The interface is compile-time only and introduces no runtime cost.
 
-### iface `interface PiNotifyEventMenuDefinition` (L3307-3313)
+### iface `interface PiNotifyEventMenuDefinition` (L3309-3315)
 - @brief Describes one notification-system event submenu contract.
 - @details Binds the top-level launcher row, submenu title, toast prefix, and completed/interrupted/failed config keys for one notification transport. The interface is compile-time only and introduces no runtime cost.
 
-### fn `function togglePiNotifyFlag(config: UseReqConfig, key: PiNotifyBooleanConfigKey): boolean` (L3322-3325)
+### fn `function togglePiNotifyFlag(config: UseReqConfig, key: PiNotifyBooleanConfigKey): boolean` (L3324-3327)
 - @brief Flips one persisted boolean notification setting.
 - @details Negates the selected configuration flag in place and returns the resulting boolean value so callers can emit deterministic UI feedback. Runtime is O(1). Side effect: mutates `config`.
 - @param[in] key {PiNotifyBooleanConfigKey} Boolean configuration key to toggle.
 - @param[in,out] config {UseReqConfig} Mutable configuration object.
 - @return {boolean} Next enabled state.
 
-### fn `function resetPiNotifyConfigToDefaults(config: UseReqConfig): void` (L3334-3358)
+### fn `function resetPiNotifyConfigToDefaults(config: UseReqConfig): void` (L3336-3360)
 - @brief Restores notification-related settings to their documented defaults.
 - @details Copies the command-notify, sound, and Pushover configuration subtree from a fresh default config into the supplied mutable project config. Runtime is O(1). Side effect: mutates `config`.
 - @param[in,out] config {UseReqConfig} Mutable configuration object.
 - @return {void} No return value.
 - @satisfies REQ-174, REQ-178, REQ-184, REQ-195, REQ-196
 
-### fn `function formatPiNotifyPushoverPriority(priority: PiNotifyPushoverPriority): string` (L3367-3369)
+### fn `function formatPiNotifyPushoverPriority(priority: PiNotifyPushoverPriority): string` (L3369-3371)
 - @brief Formats one persisted Pushover priority for menu display.
 - @details Maps the canonical `0|1` priority domain to deterministic `Normal|High` labels reused by the Pushover configuration UI. Runtime is O(1). No external state is mutated.
 - @param[in] priority {PiNotifyPushoverPriority} Persisted Pushover priority.
 - @return {string} Menu-display label.
 - @satisfies REQ-172
 
-### fn `function formatPiNotifyEventMenuSummary(config: UseReqConfig, eventMenu: PiNotifyEventMenuDefinition,): string` (L3453-3461)
+### fn `function formatPiNotifyEventMenuSummary(config: UseReqConfig, eventMenu: PiNotifyEventMenuDefinition,): string` (L3455-3463)
 - @brief Formats the top-level summary value for one notification event submenu.
 - @details Counts enabled completed/interrupted/failed toggles for the selected transport and renders the result as `n/3 on` for right-aligned menu display. Runtime is O(1). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
@@ -12666,7 +12686,7 @@ registered hook count. Side effects include hook registration.
 - @return {string} Compact enabled-toggle summary.
 - @satisfies REQ-198
 
-### fn `function buildPiNotifyEventLauncherChoice(config: UseReqConfig, eventMenu: PiNotifyEventMenuDefinition,): PiUsereqSettingsMenuChoice` (L3471-3481)
+### fn `function buildPiNotifyEventLauncherChoice(config: UseReqConfig, eventMenu: PiNotifyEventMenuDefinition,): PiUsereqSettingsMenuChoice` (L3473-3483)
 - @brief Builds the top-level launcher row for one notification event submenu.
 - @details Reuses the shared completed/interrupted/failed summary renderer so the `Notifications` menu can expose dedicated event editors for command-notify, sound, and Pushover in a uniform shape. Runtime is O(1). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
@@ -12674,7 +12694,7 @@ registered hook count. Side effects include hook registration.
 - @return {PiUsereqSettingsMenuChoice} Launcher row for the selected event submenu.
 - @satisfies REQ-181, REQ-183, REQ-165, REQ-198
 
-### fn `function buildPiNotifyEventMenuChoices(config: UseReqConfig, eventMenu: PiNotifyEventMenuDefinition,): PiUsereqSettingsMenuChoice[]` (L3491-3507)
+### fn `function buildPiNotifyEventMenuChoices(config: UseReqConfig, eventMenu: PiNotifyEventMenuDefinition,): PiUsereqSettingsMenuChoice[]` (L3493-3509)
 - @brief Builds the shared settings-menu choices for one notification event submenu.
 - @details Serializes completed/interrupted/failed rows with right-aligned `on|off` values, then appends a value-less `Reset defaults` row for submenu-scoped mutation control. Runtime is O(1). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
@@ -12682,7 +12702,7 @@ registered hook count. Side effects include hook registration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered event-submenu choice vector.
 - @satisfies REQ-188, REQ-193, REQ-198
 
-### fn `function resetPiNotifyEventMenuToDefaults(config: UseReqConfig, eventMenu: PiNotifyEventMenuDefinition,): void` (L3517-3525)
+### fn `function resetPiNotifyEventMenuToDefaults(config: UseReqConfig, eventMenu: PiNotifyEventMenuDefinition,): void` (L3519-3527)
 - @brief Restores one notification event submenu to its documented defaults.
 - @details Copies only the completed/interrupted/failed toggles referenced by the supplied submenu contract from a fresh default config into the mutable project config. Runtime is O(1). Side effect: mutates `config`.
 - @param[in] eventMenu {PiNotifyEventMenuDefinition} Notification-system event submenu contract.
@@ -12690,7 +12710,7 @@ registered hook count. Side effects include hook registration.
 - @return {void} No return value.
 - @satisfies REQ-174, REQ-178, REQ-184, REQ-195
 
-### fn `function resolvePiNotifyEventLabel(key: PiNotifyEventBooleanConfigKey, eventMenu: PiNotifyEventMenuDefinition,): string` (L3535-3542)
+### fn `function resolvePiNotifyEventLabel(key: PiNotifyEventBooleanConfigKey, eventMenu: PiNotifyEventMenuDefinition,): string` (L3537-3544)
 - @brief Resolves the human-readable event label for one event-toggle config key.
 - @details Matches the supplied config key against the submenu contract and returns the corresponding completed/interrupted/failed menu label for deterministic notification toasts. Runtime is O(1). No external state is mutated.
 - @param[in] key {PiNotifyEventBooleanConfigKey} Event-toggle configuration key.
@@ -12698,7 +12718,7 @@ registered hook count. Side effects include hook registration.
 - @return {string} Human-readable event label.
 - @satisfies REQ-188, REQ-198
 
-### fn `async function configurePiNotifyEventMenu(ctx: ExtensionCommandContext, config: UseReqConfig, eventMenu: PiNotifyEventMenuDefinition, onConfigChange: () => void,): Promise<void>` (L3553-3629)
+### fn `async function configurePiNotifyEventMenu(ctx: ExtensionCommandContext, config: UseReqConfig, eventMenu: PiNotifyEventMenuDefinition, onConfigChange: () => void,): Promise<void>` (L3555-3631)
 - @brief Runs one dedicated notification event submenu.
 - @details Reuses the shared settings-menu renderer to toggle completed/interrupted/failed delivery flags, preserve row focus, and apply submenu-scoped reset semantics for command-notify, sound, or Pushover events. Runtime depends on user interaction count. Side effects include UI updates and config mutation.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
@@ -12707,14 +12727,14 @@ registered hook count. Side effects include hook registration.
 - @return {Promise<void>} Promise resolved when the submenu closes.
 - @satisfies REQ-188, REQ-192, REQ-193, REQ-195, REQ-198
 
-### fn `function buildPiNotifyPushoverRows(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L3638-3688)
+### fn `function buildPiNotifyPushoverRows(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L3640-3690)
 - @brief Builds the direct Pushover rows rendered inside `Notifications`.
 - @details Serializes the global enable flag, shared-event submenu launcher, priority, title, text, and credential rows into right-valued menu items appended after the sound-command rows, dims and disables the enable row until both credentials are populated, renders the locked value as `configure user/token keys first`, and escapes control characters for the single-line `Pushover text` value. Runtime is O(n) in the rendered text-template length. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered direct Pushover rows.
 - @satisfies REQ-163, REQ-165, REQ-172, REQ-184, REQ-185, REQ-198, REQ-234, REQ-235, REQ-443, REQ-444, REQ-446
 
-### fn `async function selectPiNotifyPushoverPriority(ctx: ExtensionCommandContext, currentPriority: PiNotifyPushoverPriority,): Promise<PiNotifyPushoverPriority | "reset-defaults" | undefined>` (L3698-3726)
+### fn `async function selectPiNotifyPushoverPriority(ctx: ExtensionCommandContext, currentPriority: PiNotifyPushoverPriority,): Promise<PiNotifyPushoverPriority | "reset-defaults" | undefined>` (L3700-3728)
 - @brief Opens the shared settings-menu selector for Pushover priority.
 - @details Reuses the pi-usereq settings-menu renderer so Pushover priority selection remains stylistically aligned with the notification menus and appends a value-less subtree-local `Reset defaults` row. Runtime depends on user interaction count. Side effects are limited to transient custom-UI rendering.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
@@ -12722,14 +12742,14 @@ registered hook count. Side effects include hook registration.
 - @return {Promise<PiNotifyPushoverPriority | "reset-defaults" | undefined>} Selected priority, reset action, or `undefined` when cancelled.
 - @satisfies REQ-172, REQ-192
 
-### fn `function buildPiNotifyMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L3735-3793)
+### fn `function buildPiNotifyMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L3737-3795)
 - @brief Builds the shared settings-menu choices for notification configuration.
 - @details Serializes command-notify, sound, and Pushover blocks with dedicated shared-event submenu launchers so the settings-menu renderer can expose one unified but modular configuration surface, including locked Pushover enablement, persisted boot-sound rows that stay decoupled from the active runtime sound level, and escaped single-line rendering for `Pushover text`. Runtime is O(n) in the longest rendered command or text field. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered notification-menu choice vector.
 - @satisfies REQ-137, REQ-149, REQ-150, REQ-151, REQ-152, REQ-163, REQ-164, REQ-165, REQ-172, REQ-179, REQ-181, REQ-183, REQ-188, REQ-193, REQ-198, REQ-234, REQ-235, REQ-289
 
-### fn `async function selectPiNotifySoundLevel(ctx: ExtensionCommandContext, currentLevel: PiNotifySoundLevel,): Promise<PiNotifySoundLevel | "reset-defaults" | undefined>` (L3803-3843)
+### fn `async function selectPiNotifySoundLevel(ctx: ExtensionCommandContext, currentLevel: PiNotifySoundLevel,): Promise<PiNotifySoundLevel | "reset-defaults" | undefined>` (L3805-3845)
 - @brief Opens the shared settings-menu selector for the persisted boot sound level.
 - @details Reuses the pi-usereq settings-menu renderer so boot-sound selection remains stylistically aligned with the notification menu, keeps the active runtime sound level unchanged, and appends a value-less subtree-local `Reset defaults` row. Runtime depends on user interaction count. Side effects are limited to transient custom-UI rendering.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
@@ -12737,7 +12757,7 @@ registered hook count. Side effects include hook registration.
 - @return {Promise<PiNotifySoundLevel | "reset-defaults" | undefined>} Selected boot sound level, reset action, or `undefined` when cancelled.
 - @satisfies REQ-131, REQ-179, REQ-192, REQ-289
 
-### fn `async function configurePiNotifyMenu(ctx: ExtensionCommandContext, config: UseReqConfig, onConfigChange: () => void,): Promise<boolean>` (L3853-4139)
+### fn `async function configurePiNotifyMenu(ctx: ExtensionCommandContext, config: UseReqConfig, onConfigChange: () => void,): Promise<boolean>` (L3855-4141)
 - @brief Runs the interactive notification-configuration menu.
 - @details Exposes command-notify, sound, and Pushover controls through the shared settings-menu renderer, persists every notification subtree mutation into global configuration, delegates completed/interrupted/failed toggles to dedicated event submenus, preserves boot-sound edits without altering the active runtime sound level, keeps `Enable pushover` locked until both credentials are populated, decodes escaped control-sequence input for `Pushover text`, and preserves row focus across menu re-renders. Runtime depends on user interaction count. Side effects include UI updates and config mutation.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
@@ -12745,7 +12765,7 @@ registered hook count. Side effects include hook registration.
 - @return {Promise<boolean>} `true` when the sound-toggle shortcut changed.
 - @satisfies REQ-131, REQ-133, REQ-134, REQ-137, REQ-163, REQ-164, REQ-165, REQ-172, REQ-179, REQ-181, REQ-183, REQ-184, REQ-188, REQ-192, REQ-193, REQ-195, REQ-196, REQ-198, REQ-234, REQ-235, REQ-288, REQ-289
 
-### fn `function registerPiNotifyShortcut(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L4154-4177)
+### fn `function registerPiNotifyShortcut(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L4156-4179)
 - @brief Registers the configurable notification-sound shortcut when supported.
 - @details Loads the current effective config, registers one raw pi shortcut when
 the runtime exposes `registerShortcut(...)`, cycles only the active runtime
@@ -12758,20 +12778,20 @@ registration and status updates.
 - @return {void} No return value.
 - @satisfies REQ-134, REQ-180, REQ-286, REQ-287
 
-- type `type PromptModelSelectionApiSurface = {` (L4183)
+- type `type PromptModelSelectionApiSurface = {` (L4185)
 - @brief Describes the loosely-typed pi extension API surface required by model re-application.
 - @details Narrows the runtime API to the model appliers and thinking-level probe accessed defensively so legacy hosts and offline harnesses without `setModel`, `setThinkingLevel`, or `getThinkingLevel` degrade to a documented warning instead of a runtime exception. The alias is compile-time only and introduces no runtime cost.
-- type `type PromptModelSelectionContextSurface = {` (L4193)
+- type `type PromptModelSelectionContextSurface = {` (L4195)
 - @brief Describes the loosely-typed context surface required by model re-application.
 - @details Narrows extension contexts to the active model, thinking level, and model registry probe used to capture the pre-switch selection and to evaluate the duplicate-skip guard after session replacement. The alias is compile-time only and introduces no runtime cost.
-### fn `function resolveCurrentModelSelection(model: unknown,): PromptCommandModelSelection | undefined` (L4206-4222)
+### fn `function resolveCurrentModelSelection(model: unknown,): PromptCommandModelSelection | undefined` (L4208-4224)
 - @brief Captures the active model provider and identifier from one loosely-typed context model.
 - @details Validates that the runtime model object exposes non-empty string provider and identifier fields and emits the serializable selection fact stored inside the prompt execution plan, returning undefined when the runtime exposes no usable model so preflight capture never throws. Runtime is O(1). No external state is mutated.
 - @param[in] model {unknown} Active runtime model object from `ctx.model`.
 - @return {PromptCommandModelSelection | undefined} Serializable provider plus identifier fact, or undefined when unavailable.
 - @satisfies REQ-366
 
-### fn `function resolveCurrentThinkingLevel(pi: ExtensionAPI, ctx: unknown): string | undefined` (L4232-4250)
+### fn `function resolveCurrentThinkingLevel(pi: ExtensionAPI, ctx: unknown): string | undefined` (L4234-4252)
 - @brief Captures the active thinking level from the runtime API or fallback context.
 - @details Prefers `pi.getThinkingLevel()` when the host exposes it and falls back to the context `thinkingLevel` probe, returning undefined for legacy hosts or offline harnesses that provide neither so capture stays advisory. Runtime is O(1). No external state is mutated.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -12779,7 +12799,7 @@ registration and status updates.
 - @return {string | undefined} Active thinking level, or undefined when unavailable.
 - @satisfies REQ-366, REQ-371
 
-### fn `function resolvePromptCommandModelSurface(pi: ExtensionAPI, ctx: unknown,): PromptCommandModelSelectionSurface | undefined` (L4260-4284)
+### fn `function resolvePromptCommandModelSurface(pi: ExtensionAPI, ctx: unknown,): PromptCommandModelSelectionSurface | undefined` (L4262-4286)
 - @brief Builds the loosely-typed model-selection surface from the runtime API plus context.
 - @details Wraps `setModel` and `setThinkingLevel` with defensive function probes so the surface only exposes appliers the running host actually implements, and copies the context model, thinking level, and model registry used by the guarded re-apply comparison. The supplied api MUST be the latest live extension api bound to the active session runner because pi invalidates captured extension apis after session replacement. Returns undefined when no context is available so re-application degrades to a not-attempted skip. Runtime is O(1). No external state is mutated.
 - @param[in] pi {ExtensionAPI} Latest live extension api instance supplying the session-scoped model appliers; after session replacement callers pass the rebound api rather than a captured pre-switch api.
@@ -12787,7 +12807,7 @@ registration and status updates.
 - @return {PromptCommandModelSelectionSurface | undefined} Re-apply surface, or undefined when no context exists.
 - @satisfies REQ-367, REQ-370, REQ-371
 
-### fn `async function reapplyCapturedPromptModelSelection(selection: PromptCommandModelSelection | undefined, thinkingLevel: string | undefined, pi: ExtensionAPI, ctx: unknown,): Promise<void>` (L4296-4312)
+### fn `async function reapplyCapturedPromptModelSelection(selection: PromptCommandModelSelection | undefined, thinkingLevel: string | undefined, pi: ExtensionAPI, ctx: unknown,): Promise<void>` (L4298-4314)
 - @brief Re-applies one captured model selection onto the active post-switch session.
 - @details Builds the guarded re-apply surface from the latest process-scoped extension api plus context, preferring the api written by the most recent extension bind because pi invalidates the api captured before session replacement, and falls back to the caller-supplied api for hosts that do not rebind. Forwards the captured selection plus thinking level into `reapplyPromptCommandSessionSelection(...)` and routes every warning through `notifyContextSafely(...)` so stale replacement contexts after session replacement never abort orchestration. Runtime is O(1) plus one awaited model mutation. Side effects include session-scoped model and thinking-level mutation plus stale-safe warning notifications.
 - @param[in] selection {PromptCommandModelSelection | undefined} Captured model provider plus identifier.
@@ -12797,15 +12817,15 @@ registration and status updates.
 - @return {Promise<void>} Promise resolved once the guarded re-application completed.
 - @satisfies REQ-367, REQ-368, REQ-369, REQ-370, REQ-371, REQ-372
 
-### fn `function resolveReqWtdPromptRequest(statusController: PiUsereqStatusController,): PromptCommandExecutionPlan | undefined` (L4320-4346)
+### fn `function resolveReqWtdPromptRequest(statusController: PiUsereqStatusController,): PromptCommandExecutionPlan | undefined` (L4322-4348)
 - @brief Resolves the prompt execution plan targeted by `req-wtd` worktree disposal.
 - @details Prefers the current in-memory active request, then the current in-memory pending request, then the process-scoped persisted prompt runtime state so the dedicated worktree-disposal command can recover from same-host unclean prompt termination after session replacement. Runtime is O(1). No external state is mutated.
 - @param[in] statusController {PiUsereqStatusController} Mutable status controller.
 - @return {PromptCommandExecutionPlan | undefined} Recoverable prompt execution plan when one remains available.
 
-### fn `const isWorktreeBacked = (request: PromptCommandExecutionPlan | undefined): request is PromptCommandExecutionPlan =>` (L4323-4330)
+### fn `const isWorktreeBacked = (request: PromptCommandExecutionPlan | undefined): request is PromptCommandExecutionPlan =>` (L4325-4332)
 
-### fn `function registerReqWtdCommand(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L4356-4436)
+### fn `function registerReqWtdCommand(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L4358-4438)
 - @brief Registers the specialized `req-wtd` slash command.
 - @details Registers the non-agentic worktree-disposal command that accepts any current workflow state, reuses persisted prompt runtime state when available, restores the original session-backed `base-path`, returns the client to the main branch, force-removes only the resolved target worktree plus its branch with or without active changes, clears recoverable prompt state when restoration succeeds while preserving the captured Next-Workflow array so queued commands stay executable from the restored `idle` state (REQ-670), re-applies the captured model selection after returning the active session to the main `base-path`, notifies pi without starting an LLM session or creating a worktree, and dispatches no command-notify, sound, or Pushover prompt-end effect. Runtime is dominated by session restoration plus git cleanup. Side effects include command registration, status-controller mutation, active-session replacement, worktree deletion, branch deletion, and UI notifications.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -12813,9 +12833,9 @@ registration and status updates.
 - @return {void} No return value.
 - @satisfies REQ-308, REQ-309, REQ-310, REQ-311, REQ-369, REQ-447, REQ-441, REQ-656, REQ-663, REQ-670, REQ-775, REQ-815, REQ-816, REQ-817, REQ-818, REQ-819, REQ-820, REQ-821
 
-### fn `const wtdCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4360-4431)
+### fn `const wtdCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4362-4433)
 
-### fn `function registerReqReferencesCommand(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L4446-4513)
+### fn `function registerReqReferencesCommand(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L4448-4515)
 - @brief Registers the specialized `req-references` slash command.
 - @details Registers the non-agentic references-maintenance command that rejects non-startable invocations by transitioning workflow state to `error` before direct execution, otherwise reuses slash-command-owned git validation, records request `references`, transitions workflow state through `checking|running|done`, regenerates `REFERENCES.md` directly from configured source directories, stages only the generated file, creates the fixed-message git commit, verifies repository cleanliness, appends one durable `pi-usereq.command-report` session entry recording the executed operations with their outcomes so the report renders in the transcript and survives session restore, emits execution notifications that conform to the operations actually performed — one stating whether the references file was updated or already matched the generated content and one stating whether the fixed-message commit was created or skipped — regardless of the update and commit outcomes, and dispatches no command-notify, sound, or Pushover prompt-end effect for completed or failed runs, all without starting an LLM session or creating a worktree. Runtime is dominated by git subprocess execution plus source-summary generation. Side effects include command registration, status-controller mutation, filesystem writes, git index/history mutation, session-entry persistence, and UI notifications.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -12823,9 +12843,9 @@ registration and status updates.
 - @return {void} No return value.
 - @satisfies REQ-200, REQ-221, REQ-224, REQ-298, REQ-299, REQ-300, REQ-301, REQ-302, REQ-303, REQ-436, REQ-437, REQ-438, REQ-441, REQ-447, REQ-663
 
-### fn `const referencesCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4450-4507)
+### fn `const referencesCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4452-4509)
 
-### fn `function registerReqRenumberCommand(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L4523-4576)
+### fn `function registerReqRenumberCommand(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L4525-4578)
 - @brief Registers the specialized non-agentic `req-renumber` slash command.
 - @details Deterministically renumbers every requirement prefix independently in document order inside `REQUIREMENTS.md`, atomically updates internal cross-references and `
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -12834,9 +12854,9 @@ registration and status updates.
 - @satisfies ` tags across `src-dir` and `tests-dir`, refreshes `REFERENCES.md`, and creates one guarded commit when `AUTO_GIT_COMMIT=enable` without starting an LLM session or creating a worktree. Runtime is O(F + S). Side effects include command registration, SRS/source/test/REFERENCES writes, optional git commit, session-entry persistence, and UI notifications.
 - @satisfies DES-052, REQ-200, REQ-221, REQ-224, REQ-663, REQ-972, REQ-973
 
-### fn `const renumberCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4527-4570)
+### fn `const renumberCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4529-4572)
 
-### fn `function registerReqReleaseCommands(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L4586-4681)
+### fn `function registerReqReleaseCommands(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L4588-4683)
 - @brief Registers the specialized non-agentic `/req-ver`, `/req-chver`, and `/req-release` slash commands.
 - @details Executes GAlias-compatible version verification, version update, and release workflows directly against the live repository and `.usereq.conf` without starting an LLM session, creating a worktree, or mutating editor text. Honors startability auto-recovery and gating, updates workflow request/state telemetry, emits safe UI notifications, and persists durable `pi-usereq.command-report` entries for mutating `/req-chver` and `/req-release` runs (plus errors). Never registers with `Next-Workflow` delegation. Runtime depends on delegated git/file operations. Side effects include command registration, status updates, version/changelog/git mutations, and UI notifications.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -12844,9 +12864,9 @@ registration and status updates.
 - @return {void} No return value.
 - @satisfies DES-002, DES-081, REQ-737, REQ-1134, REQ-1135, REQ-1137, REQ-1138, REQ-1139, REQ-1140, REQ-1141, REQ-1142, REQ-1143, REQ-1144
 
-### fn `const prepareNonAgenticReleaseContext = (ctx: ExtensionCommandContext, workflowRequest: "ver" | "chver" | "release",): { projectBase: string; config: UseReqConfig } =>` (L4590-4611)
+### fn `const prepareNonAgenticReleaseContext = (ctx: ExtensionCommandContext, workflowRequest: "ver" | "chver" | "release",): { projectBase: string; config: UseReqConfig } =>` (L4592-4613)
 
-### fn `function registerReqAuditCommand(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L4691-4742)
+### fn `function registerReqAuditCommand(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L4693-4744)
 - @brief Registers the specialized non-agentic `req-audit` slash command.
 - @details Registers the dedicated static-checker installation-audit command that auto-recovers terminal `error` or `warning` workflow state to `idle` before the startability gate, rejects in-flight invocation by transitioning workflow state to `error`, rejects any supplied command arguments (`--prj-base` / `--base` are removed), anchors the audited project base to the live bootstrap cwd using the shared `getProjectBase(commandCwd)` resolution, loads the effective static-check configuration of that project base from `<base-path>/.usereq.conf` without mutating persisted configuration, records `audit` as the active request, transitions workflow state through `checking|running|done`, verifies every configured `Command` checker executable through the shared static-check executable resolution, emits the context-retention notification first through the stale-context-safe deferred-delivery helper and then delivers the audit table grouped by language with `language`, `static-check`, and `installed` columns merged with one outcome line counting the audited configured checkers and missing executables as exactly one final info UI notification through the same helper so the pi CLI collapsing status line that keeps only the last back-to-back info notification visible never hides the audit content, without starting an LLM session, dispatching a prompt message, or creating a worktree, dispatches no command-notify, sound, or Pushover prompt-end effect, and returns to `audit ➔ done`. Runtime is dominated by executable resolution probing. Side effects include command registration, status-controller mutation, filesystem reads, and UI notifications.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -12854,9 +12874,9 @@ registration and status updates.
 - @return {void} No return value.
 - @satisfies DES-049, REQ-221, REQ-224, REQ-439, REQ-441, REQ-447, REQ-635, REQ-663, REQ-842, REQ-843, REQ-844, REQ-845, REQ-846, REQ-847, REQ-848, REQ-911, REQ-912
 
-### fn `const auditCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4695-4737)
+### fn `const auditCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4697-4739)
 
-### fn `function registerReqContinueCommand(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L4752-4829)
+### fn `function registerReqContinueCommand(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L4754-4831)
 - @brief Registers the specialized `req-continue` slash command.
 - @details Registers the dedicated chain-continuation command with two argument modes (REQ-659). A parameter-less invocation performs only the printing operation (REQ-738, REQ-739): it snapshots the captured Next-Workflow array, emits the Next-Workflow section table rendered by `formatNextWorkflowCommandTable(...)` as exactly one info UI notification, or the documented empty-list placeholder for an empty array (REQ-741), runs from every workflow state without applying the startability gate or transitioning workflow state, and never mutates the captured array (REQ-740). A parameterized invocation is orchestration-transparent (REQ-660): it requires one integer ordinal (REQ-662), resynchronizes a stale idle replacement runtime from the persisted terminal workflow state before delegation so the delegated command observes exactly the workflow state it would observe on direct invocation (REQ-663, REQ-656), applies no startability gate and performs no workflow-state transition or busy-state rejection of its own, terminates with a deterministic error without any operation and without transitioning the workflow state on an empty Next-Workflow array (REQ-661), selects the one-based ordinal entry, and delegates the selected pi-usereq command through its registered handler with the captured input text exactly like a manual user invocation while the delegated command owns every gate, every workflow-state transition, and every terminal outcome, so `/req-continue` itself never terminates with the `continue` to `done` transition (REQ-664). Runtime is O(n) in aggregate captured entry length for the print branch and O(1) for registration; dispatch cost is delegated to the selected command. Side effects include command registration, process-scoped handler registration, print-branch notification emission, delegated preflight, prompt dispatch, worktree orchestration, and UI notifications.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -12864,18 +12884,18 @@ registration and status updates.
 - @return {void} No return value.
 - @satisfies DES-040, REQ-656, REQ-659, REQ-660, REQ-661, REQ-662, REQ-663, REQ-664, REQ-670, REQ-738, REQ-739, REQ-740, REQ-741, REQ-911, REQ-912
 
-### fn `const continueCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4756-4824)
+### fn `const continueCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4758-4826)
 
-### fn `function registerReqPrintResultCommand(pi: ExtensionAPI): void` (L4838-4858)
+### fn `function registerReqPrintResultCommand(pi: ExtensionAPI): void` (L4840-4860)
 - @brief Registers the specialized non-agentic `req-print-result` slash command.
 - @details Registers the dedicated reprint command with two behaviors (REQ-776, REQ-777, REQ-778, REQ-779): a retained-message invocation redelivers the exact final context-retention notification message captured at the last retention emission through the same UI-notification channel with the identical info severity, so the ANSI report printout, Next-Workflow command table, retention sentence, and `/req-continue` command table reprint byte-identically after the pi TUI cleared the original notification — for example through a model-selection redraw; a missing-retention invocation terminates with one deterministic error notification plus a `ReqError` without mutating any captured state. The command performs no orchestration: it applies no startability gate, performs no workflow dispatch or workflow-state transition, sends no session message, performs no session switch, and mutates neither the captured Next-Workflow array nor the retained message, staying runnable from every workflow state. Runtime is O(n) in retained message length per invocation and O(1) for registration. Side effects include command registration, process-scoped handler registration for `/req-continue` delegation, and UI notification delivery.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
 - @return {void} No return value.
 - @satisfies REQ-655, REQ-663, REQ-776, REQ-777, REQ-778, REQ-779, REQ-780
 
-### fn `const printResultCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4839-4853)
+### fn `const printResultCommandHandler = async (args: string, ctx: ExtensionCommandContext): Promise<void> =>` (L4841-4855)
 
-### fn `function registerPromptCommands(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L4868-5149)
+### fn `function registerPromptCommands(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L4870-5151)
 - @brief Registers bundled prompt-backed commands with the extension.
 - @details Creates one prompt-template-backed `req-<prompt>` command per bundled prompt name. Each handler resynchronizes a stale idle replacement runtime from the persisted terminal workflow state before gating, rejects non-startable workflow state by transitioning the shared workflow state to `error` before command-side preflight, resolves the agentic-flow kind (`new` for the `idle` bootstrap state, `continue` for any other startable state) before the `checking` transition, resolves the covered user-request text from raw command input before prompt preparation, renders the on-screen command invocation summary with that resolved user-request text whose `User's Request:` label renders alone on one line with the request text starting on the following line, otherwise records the prompt name as the active request and transitions the shared workflow state through `checking`, `error`, `running`, and `done`, inspects the configured `src-dir` git file inventory for `req-workflow` and writes the no-source `WORKFLOW.md` placeholder plus `done` terminal state when no supported source file exists, runs dedicated prompt-command git and required-doc preflight checks, optionally prepares a dedicated worktree execution plan using the active session directory, persists the prompt metadata needed for switch-triggered rebinding, switches the active session to the verified execution cwd before prompt handoff, logs dedicated workflow-activation diagnostics, renders the prompt with flow-gated context-file injection, wipes the captured Next-Workflow array immediately before prompt dispatch of a `new` agentic flow so failed pre-checks preserve queued commands, starts prompt delivery into the forked active session, records `running` immediately after delivery handoff begins, saves the exact command invocation summary plus the delivered prompt content into the debug prompt log path as separate `-request` and `-prompt` files when prompt debug logging is enabled, and then awaits the wrapped prompt-delivery promise whose stale post-restore rejections are suppressed. Runtime is O(p) for registration; handler cost depends on prompt preflight, worktree preparation, session switching, prompt rendering, prompt dispatch, and optional debug logging. Side effects include command registration, status-controller mutation, worktree creation, active-session replacement, optional worktree rollback, optional prompt-debug file creation, user-message delivery during execution, and optional debug-log writes.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -12883,56 +12903,56 @@ registration and status updates.
 - @return {void} No return value.
 - @satisfies REQ-004, REQ-067, REQ-068, REQ-169, REQ-200, REQ-201, REQ-202, REQ-203, REQ-206, REQ-207, REQ-219, REQ-220, REQ-221, REQ-224, REQ-225, REQ-226, REQ-227, REQ-245, REQ-246, REQ-247, REQ-277, REQ-281, REQ-377, REQ-416, REQ-417, REQ-418, REQ-427, REQ-428, REQ-621, REQ-622, REQ-623, REQ-649, REQ-663, REQ-669, REQ-774, REQ-781, REQ-792, REQ-794, REQ-795, REQ-823, REQ-824, REQ-825, REQ-826, REQ-827, REQ-828, REQ-829
 
-### fn `const promptCommandHandler = async (args: string, ctx: ExtensionCommandContext, options?: NextWorkflowDelegationOptions,): Promise<void> =>` (L4873-5142)
+### fn `const promptCommandHandler = async (args: string, ctx: ExtensionCommandContext, options?: NextWorkflowDelegationOptions,): Promise<void> =>` (L4875-5144)
 
-### fn `function resolveActiveVerificationSessionContext(contextPath: string, statusController: PiUsereqStatusController, config?: UseReqConfig,): VerificationSessionContext | undefined` (L5159-5179)
+### fn `function resolveActiveVerificationSessionContext(contextPath: string, statusController: PiUsereqStatusController, config?: UseReqConfig,): VerificationSessionContext | undefined` (L5161-5181)
 - @brief Registers pi-usereq agent tools exposed to the model.
 - @details Defines the tool schemas, prompt metadata, and execution handlers that bridge extension tool calls into tool-runner operations without registering duplicate custom slash commands for the same capabilities. Runtime is O(t) for registration; execution cost depends on the selected tool. Side effects include tool registration.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
 - @return {void} No return value.
 - @satisfies REQ-005, REQ-010, REQ-011, REQ-014, REQ-017, REQ-044, REQ-069, REQ-070, REQ-071, REQ-072, REQ-073, REQ-074, REQ-075, REQ-076, REQ-077, REQ-078, REQ-079, REQ-080, REQ-089, REQ-090, REQ-091, REQ-092, REQ-093, REQ-094, REQ-095, REQ-096, REQ-097, REQ-098, REQ-099, REQ-100, REQ-101, REQ-102, REQ-293, REQ-294, REQ-295, REQ-296, REQ-297
 
-### fn `function recordHostVerificationToolOutcome(toolName: ToolGateName, result: ToolResult, contextPath: string, statusController: PiUsereqStatusController, config?: UseReqConfig,): void` (L5181-5217)
+### fn `function recordHostVerificationToolOutcome(toolName: ToolGateName, result: ToolResult, contextPath: string, statusController: PiUsereqStatusController, config?: UseReqConfig,): void` (L5183-5219)
 
-### fn `function registerAgentTools(pi: ExtensionAPI, statusController: PiUsereqStatusController): void` (L5219-5835)
+### fn `function registerAgentTools(pi: ExtensionAPI, statusController: PiUsereqStatusController): void` (L5221-5837)
 
-### fn `async execute(_toolCallId, params)` (L5266-5268)
+### fn `async execute(_toolCallId, params)` (L5268-5270)
 
-### fn `async execute(_toolCallId, params)` (L5284-5287)
+### fn `async execute(_toolCallId, params)` (L5286-5289)
 
-### fn `async execute(_toolCallId, params)` (L5315-5321)
+### fn `async execute(_toolCallId, params)` (L5317-5323)
 
-### fn `async execute(_toolCallId, params)` (L5346-5350)
+### fn `async execute(_toolCallId, params)` (L5348-5352)
 
-### fn `async execute()` (L5385-5390)
+### fn `async execute()` (L5387-5392)
 
-### fn `async execute()` (L5407-5416)
+### fn `async execute()` (L5409-5418)
 
-### fn `async execute(_toolCallId, params)` (L5439-5447)
+### fn `async execute(_toolCallId, params)` (L5441-5449)
 
-### fn `async execute(_toolCallId, params)` (L5468-5478)
+### fn `async execute(_toolCallId, params)` (L5470-5480)
 
-### fn `async execute()` (L5493-5498)
+### fn `async execute()` (L5495-5500)
 
-### fn `async execute(_toolCallId, params)` (L5514-5519)
+### fn `async execute(_toolCallId, params)` (L5516-5521)
 
-### fn `async execute()` (L5541-5550)
+### fn `async execute()` (L5543-5552)
 
-### fn `async execute(_toolCallId, params)` (L5582-5584)
+### fn `async execute(_toolCallId, params)` (L5584-5586)
 
-### fn `async execute(_toolCallId, params)` (L5612-5617)
+### fn `async execute(_toolCallId, params)` (L5614-5619)
 
-### fn `async execute(_toolCallId, params)` (L5647-5656)
+### fn `async execute(_toolCallId, params)` (L5649-5658)
 
-### fn `async execute()` (L5676-5685)
+### fn `async execute()` (L5678-5687)
 
-### fn `async execute(_toolCallId, params)` (L5710-5724)
+### fn `async execute(_toolCallId, params)` (L5712-5726)
 
-### fn `async execute(_toolCallId, params)` (L5758-5783)
+### fn `async execute(_toolCallId, params)` (L5760-5785)
 
-### fn `async execute(_toolCallId, params)` (L5822-5833)
+### fn `async execute(_toolCallId, params)` (L5824-5835)
 
-### fn `function buildPiUsereqToolsMenuChoices(pi: ExtensionAPI, config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L5845-5870)
+### fn `function buildPiUsereqToolsMenuChoices(pi: ExtensionAPI, config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L5847-5872)
 - @brief Builds the shared settings-menu choices for startup-tool management.
 - @details Serializes startup-tool actions into right-valued menu rows consumed by the shared settings-menu renderer while omitting the removed status-reference action. Runtime is O(t) in configurable-tool count. No external state is mutated.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -12940,7 +12960,7 @@ registration and status updates.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered startup-tool menu choices.
 - @satisfies REQ-007, REQ-150, REQ-151, REQ-152, REQ-153, REQ-154, REQ-193
 
-### fn `function buildPiUsereqToolToggleChoices(pi: ExtensionAPI, config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L5880-5894)
+### fn `function buildPiUsereqToolToggleChoices(pi: ExtensionAPI, config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L5882-5896)
 - @brief Builds the shared settings-menu choices for per-tool startup toggles.
 - @details Exposes every configurable startup tool as one row whose right-side value reports the current enabled state, preserves the documented custom/files/embedded/default-disabled ordering, and appends a value-less subtree-local `Reset defaults` row. Runtime is O(t) in configurable-tool count. No external state is mutated.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -12948,7 +12968,7 @@ registration and status updates.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered per-tool toggle choices.
 - @satisfies REQ-007, REQ-151, REQ-152, REQ-153, REQ-154, REQ-231, REQ-232
 
-### fn `async function configurePiUsereqToolsMenu(pi: ExtensionAPI, ctx: ExtensionCommandContext, config: UseReqConfig, onConfigChange: () => void,): Promise<void>` (L5905-6022)
+### fn `async function configurePiUsereqToolsMenu(pi: ExtensionAPI, ctx: ExtensionCommandContext, config: UseReqConfig, onConfigChange: () => void,): Promise<void>` (L5907-6024)
 - @brief Runs the interactive active-tool configuration menu.
 - @details Synchronizes runtime active tools with the effective config, renders startup-tool actions through the shared settings-menu UI, persists enablement changes into global configuration, preserves the documented per-tool ordering, and updates configuration state in response to selections until the user exits. Runtime depends on user interaction count. Side effects include UI updates, active-tool changes, and config mutation.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -12957,78 +12977,78 @@ registration and status updates.
 - @return {Promise<void>} Promise resolved when the menu closes.
 - @satisfies REQ-007, REQ-063, REQ-064, REQ-150, REQ-151, REQ-152, REQ-153, REQ-154, REQ-193, REQ-231, REQ-232
 
-### fn `function getStaticCheckLanguageConfigForMenu(config: UseReqConfig, language: string,): StaticCheckLanguageConfig` (L6031-6036)
+### fn `function getStaticCheckLanguageConfigForMenu(config: UseReqConfig, language: string,): StaticCheckLanguageConfig` (L6033-6038)
 - @brief Resolves one static-check language config for menu rendering.
 - @details Returns the configured per-language static-check object when present and otherwise synthesizes a disabled empty-language object so menu code can render all supported languages deterministically. Runtime is O(1). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @param[in] language {string} Canonical language name.
 - @return {StaticCheckLanguageConfig} Resolved per-language config object.
 
-### fn `function countConfiguredStaticCheckLanguages(config: UseReqConfig): number` (L6044-6046)
+### fn `function countConfiguredStaticCheckLanguages(config: UseReqConfig): number` (L6046-6048)
 - @brief Counts languages that currently expose at least one configured checker.
 - @details Treats configured-but-disabled languages as configured when their checker list is non-empty so removal actions remain deterministic. Runtime is O(l). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {number} Number of languages with at least one configured checker.
 
-### fn `function countEnabledStaticCheckLanguages(config: UseReqConfig): number` (L6054-6056)
+### fn `function countEnabledStaticCheckLanguages(config: UseReqConfig): number` (L6056-6058)
 - @brief Counts languages whose static-check enable flag is on.
 - @details Counts only languages whose persisted per-language config explicitly sets `enabled=enable`, regardless of checker count. Runtime is O(l). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {number} Number of enabled languages.
 
-### fn `function resetStaticCheckConfig(config: UseReqConfig): void` (L6065-6067)
+### fn `function resetStaticCheckConfig(config: UseReqConfig): void` (L6067-6069)
 - @brief Restores the documented static-check default configuration.
 - @details Replaces the mutable config subtree with a fresh clone of the documented per-language defaults so every menu reset action restores the `enabled` flag and `checkers` array of every language in one step; the subsequent save persists the restored defaults verbatim. Runtime is O(l + c). Side effect: mutates `config`.
 - @param[in,out] config {UseReqConfig} Mutable configuration object.
 - @return {void} No return value.
 - @satisfies REQ-250, REQ-251, REQ-348, REQ-835, REQ-836
 
-### fn `function formatStaticCheckLanguagesSummary(config: UseReqConfig): string` (L6075-6077)
+### fn `function formatStaticCheckLanguagesSummary(config: UseReqConfig): string` (L6077-6079)
 - @brief Summarizes enabled and configured static-check languages.
 - @details Counts enabled languages and languages with at least one checker, then emits one compact summary string suitable for the top-level configuration menu. Runtime is O(l). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {string} Compact summary string.
 
-### fn `function buildStaticCheckMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L6086-6130)
+### fn `function buildStaticCheckMenuChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L6088-6132)
 - @brief Builds the shared settings-menu choices for static-check management.
 - @details Serializes guided Command-oriented add and remove actions, renders one direct on/off toggle row for every supported language, and appends canonical terminal rows while omitting raw-spec and reference-only actions. Runtime is O(l). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered static-check menu choices.
 - @satisfies REQ-008, REQ-150, REQ-151, REQ-152, REQ-153, REQ-154, REQ-160, REQ-193, REQ-248, REQ-345, REQ-347
 
-### fn `function buildSupportedStaticCheckLanguageChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L6138-6155)
+### fn `function buildSupportedStaticCheckLanguageChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L6140-6157)
 - @brief Builds the shared settings-menu choices for supported static-check languages.
 - @details Exposes every supported language as one row whose right-side value reports extensions, enablement, and configured checker count for guided Command configuration flows, then appends subtree-local terminal rows. Runtime is O(l). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered language-choice vector.
 
-### fn `function buildConfiguredStaticCheckLanguageChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L6163-6180)
+### fn `function buildConfiguredStaticCheckLanguageChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L6165-6182)
 - @brief Builds the shared settings-menu choices for configured static-check languages.
 - @details Exposes only languages whose checker lists are non-empty so removal remains deterministic, then appends subtree-local terminal rows. Runtime is O(l). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered configured-language vector.
 
-### fn `function formatStaticCheckCheckerEntry(entry: StaticCheckEntry): string` (L6188-6192)
+### fn `function formatStaticCheckCheckerEntry(entry: StaticCheckEntry): string` (L6190-6194)
 - @brief Formats one static-check checker entry as a compact command summary.
 - @details Joins the module command plus its parameter list into a single shell-like token sequence so inspection and confirmation menus can render checker identity deterministically. Runtime is O(p) in parameter count. No external state is mutated.
 - @param[in] entry {StaticCheckEntry} Static-check configuration entry.
 - @return {string} Compact command summary string.
 
-### fn `function formatStaticCheckLanguageCheckerSummary(config: UseReqConfig, language: string): string` (L6201-6207)
+### fn `function formatStaticCheckLanguageCheckerSummary(config: UseReqConfig, language: string): string` (L6203-6209)
 - @brief Summarizes every configured checker for one language as a delimited command list.
 - @details Joins each checker entry summary with `; ` so the value column exposes the full language configuration in one row. Runtime is O(c * p). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @param[in] language {string} Canonical language name.
 - @return {string} Delimited checker summary string, or `(none)` when no checkers are configured.
 
-### fn `function buildStaticCheckViewChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L6216-6261)
+### fn `function buildStaticCheckViewChoices(config: UseReqConfig): PiUsereqSettingsMenuChoice[]` (L6218-6263)
 - @brief Builds the shared settings-menu choices for the read-only static-check inspection submenu.
 - @details Exposes only configured languages as disabled rows whose value column renders the full checker command list, appends one selectable `Close` row, and emits a disabled placeholder when no language is configured so the submenu never mutates configuration. Runtime is O(l * c * p). No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered read-only inspection choices.
 - @satisfies REQ-346
 
-### fn `function buildStaticCheckRemovalConfirmationChoices(language: string, checkers: StaticCheckEntry[],): PiUsereqSettingsMenuChoice[]` (L6271-6309)
+### fn `function buildStaticCheckRemovalConfirmationChoices(language: string, checkers: StaticCheckEntry[],): PiUsereqSettingsMenuChoice[]` (L6273-6311)
 - @brief Builds the confirmation submenu choices for removing one configured static-check language.
 - @details Renders each configured checker as a disabled preview row, appends explicit approve and abort actions, and falls back to one disabled no-op row when the language has no checkers. Runtime is O(c * p). No external state is mutated.
 - @param[in] language {string} Canonical language name targeted for removal.
@@ -13036,7 +13056,7 @@ registration and status updates.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered removal-confirmation choices.
 - @satisfies REQ-349
 
-### fn `async function confirmStaticCheckRemoval(ctx: ExtensionCommandContext, language: string, checkers: StaticCheckEntry[],): Promise<boolean>` (L6320-6331)
+### fn `async function confirmStaticCheckRemoval(ctx: ExtensionCommandContext, language: string, checkers: StaticCheckEntry[],): Promise<boolean>` (L6322-6333)
 - @brief Opens one explicit removal-confirmation submenu for a configured static-check language.
 - @details Renders the targeted checker entries before removal and returns `true` only when the user selects the explicit approval action. Runtime depends on user interaction count. Side effects are limited to transient custom-UI rendering.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
@@ -13045,7 +13065,7 @@ registration and status updates.
 - @return {Promise<boolean>} `true` when the removal is explicitly approved.
 - @satisfies REQ-349
 
-### fn `async function configureStaticCheckMenu(ctx: ExtensionCommandContext, config: UseReqConfig, onConfigChange: () => void,): Promise<void>` (L6341-6520)
+### fn `async function configureStaticCheckMenu(ctx: ExtensionCommandContext, config: UseReqConfig, onConfigChange: () => void,): Promise<void>` (L6343-6522)
 - @brief Runs the interactive static-check configuration menu.
 - @details Lets the user add, inspect, confirm-before-remove, and reset Command entries, toggle per-language enable flags, and reset the subtree to documented defaults through the shared settings-menu renderer until the user exits; `Reset static code checker` and the subtree `Reset defaults` both restore the `enabled` flag and `checkers` array of every language to the shipped defaults after explicit confirmation and persist the restored defaults immediately through the shared change callback. Runtime depends on user interaction count. Side effects include UI updates and config mutation.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
@@ -13053,7 +13073,7 @@ registration and status updates.
 - @return {Promise<void>} Promise resolved when the menu closes.
 - @satisfies REQ-008, REQ-151, REQ-152, REQ-153, REQ-154, REQ-160, REQ-193, REQ-195, REQ-248, REQ-253, REQ-345, REQ-346, REQ-347, REQ-348, REQ-349, REQ-835, REQ-836
 
-### fn `function formatContextFilesSummary(config: UseReqConfig, sizes: Record<ContextFileName, ContextFileSizeFacts>, maxContextTokens?: number | undefined,): string` (L6531-6546)
+### fn `function formatContextFilesSummary(config: UseReqConfig, sizes: Record<ContextFileName, ContextFileSizeFacts>, maxContextTokens?: number | undefined,): string` (L6533-6548)
 - @brief Summarizes the `Context Files` flag state with measured sizes and context occupancy for the top-level menu value column.
 - @details Renders the three context-file flags as compact `name:on|off` segments in the documented order, appending `(<chars>c/<tokens>t)` measured size facts to every enabled segment, then appends the occupancy suffix computed from the enabled existing token total against the selected model max input context (`[<percent>% context]`, or `[<percent>%/1.0M* context]` with the documented fallback) whenever that total contributes tokens, wrapping the unchanged suffix in intense-red ANSI styling through the shared threshold helper when the displayed percentage exceeds the documented 80-percent menu alert threshold, while disabled segments stay plain `name:off`. Runtime is O(1) in segment count. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
@@ -13062,7 +13082,7 @@ registration and status updates.
 - @return {string} Compact `Context Files` summary string with the threshold-styled occupancy suffix.
 - @satisfies REQ-327, REQ-376, REQ-402, REQ-403, REQ-404, REQ-405, REQ-768
 
-### fn `function buildContextFilesMenuChoices(config: UseReqConfig, sizes: Record<ContextFileName, ContextFileSizeFacts>, maxContextTokens?: number | undefined,): PiUsereqSettingsMenuChoice[]` (L6557-6600)
+### fn `function buildContextFilesMenuChoices(config: UseReqConfig, sizes: Record<ContextFileName, ContextFileSizeFacts>, maxContextTokens?: number | undefined,): PiUsereqSettingsMenuChoice[]` (L6559-6602)
 - @brief Builds the shared settings-menu choices for the `Context Files` submenu.
 - @details Exposes one inline toggle row per context file in the documented `REQUIREMENTS.md`, `REFERENCES.md`, `WORKFLOW.md` order whose value renders `on|off • <chars>c/<tokens>t` measured size facts plus a per-file context-occupancy suffix computed from that row's measured token count against the selected model max input context (or the documented 1,000,000-token fallback), omitted for rows whose measured token count is zero, with the suffix wrapped in intense-red ANSI styling through the shared threshold helper when that row's displayed percentage exceeds the documented 80-percent menu alert threshold, followed by a value-less subtree-local `Reset defaults` row. Cycle values embed the same measured facts and per-file occupancy suffix so inline toggling keeps the size estimate visible while persisting the on|off state. Runtime is O(1) in row count. No external state is mutated.
 - @param[in] config {UseReqConfig} Effective project configuration.
@@ -13071,9 +13091,9 @@ registration and status updates.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered `Context Files` submenu choices.
 - @satisfies REQ-327, REQ-328, REQ-333, REQ-375, REQ-403, REQ-404, REQ-406, REQ-412, REQ-769
 
-### fn `const buildRow = (id: "context-files-requirements" | "context-files-references" | "context-files-workflow", fileName: ContextFileName, description: string,): PiUsereqSettingsMenuChoice =>` (L6562-6579)
+### fn `const buildRow = (id: "context-files-requirements" | "context-files-references" | "context-files-workflow", fileName: ContextFileName, description: string,): PiUsereqSettingsMenuChoice =>` (L6564-6581)
 
-### fn `async function configureContextFilesMenu(ctx: ExtensionCommandContext, config: UseReqConfig, onConfigChange: () => void, maxContextTokens?: number | undefined,): Promise<void>` (L6612-6672)
+### fn `async function configureContextFilesMenu(ctx: ExtensionCommandContext, config: UseReqConfig, onConfigChange: () => void, maxContextTokens?: number | undefined,): Promise<void>` (L6614-6674)
 - @brief Runs the `Context Files` configuration submenu.
 - @details Measures the context files through the yielding async measurement helper, then loads the shared settings menu with the three context-file toggle rows, persists each inline toggle immediately through the shared change callback, restores all three flags to enabled on approved subtree reset, preserves focus on the toggled row, and returns to the top-level menu on cancel. Runtime depends on user interaction count. Side effects include config writes and UI notifications.
 - @param[in] ctx {ExtensionCommandContext} Active command context.
@@ -13083,9 +13103,9 @@ registration and status updates.
 - @return {Promise<void>} Promise resolved when the submenu closes.
 - @satisfies REQ-327, REQ-328, REQ-333, REQ-406
 
-### fn `const setFlag = (flagKey: "context-files-requirements" | "context-files-references" | "context-files-workflow", enabled: boolean): void =>` (L6619-6623)
+### fn `const setFlag = (flagKey: "context-files-requirements" | "context-files-references" | "context-files-workflow", enabled: boolean): void =>` (L6621-6625)
 
-### fn `function buildPiUsereqMenuChoices(cwd: string, config: UseReqConfig, maxContextTokens?: number | undefined,): PiUsereqSettingsMenuChoice[]` (L6683-6771)
+### fn `function buildPiUsereqMenuChoices(cwd: string, config: UseReqConfig, maxContextTokens?: number | undefined,): PiUsereqSettingsMenuChoice[]` (L6685-6773)
 - @brief Builds the shared settings-menu choices for the top-level pi-usereq configuration UI.
 - @details Serializes primary configuration actions into right-valued menu rows consumed by the shared settings-menu renderer, including the `Context Files` injection toggles, automatic git-commit mode, effective prompt-command worktree state, notification summary, debug summary, locked worktree rows when automatic git commit is disabled, and display-only local plus global config paths. Runtime is O(s) in source-directory count. No external state is mutated.
 - @param[in] cwd {string} Current working directory.
@@ -13094,7 +13114,7 @@ registration and status updates.
 - @return {PiUsereqSettingsMenuChoice[]} Ordered top-level menu choices.
 - @satisfies REQ-006, REQ-137, REQ-150, REQ-151, REQ-152, REQ-190, REQ-191, REQ-197, REQ-204, REQ-205, REQ-212, REQ-215, REQ-216, REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-314, REQ-318, REQ-319, REQ-320, REQ-326, REQ-376, REQ-405, CTN-001
 
-### fn `async function configurePiUsereq(pi: ExtensionAPI, ctx: ExtensionCommandContext, statusController: PiUsereqStatusController,): Promise<void>` (L6782-6951)
+### fn `async function configurePiUsereq(pi: ExtensionAPI, ctx: ExtensionCommandContext, statusController: PiUsereqStatusController,): Promise<void>` (L6784-6953)
 - @brief Runs the top-level pi-usereq configuration menu.
 - @details Anchors runtime path state to the live bootstrap cwd, loads the merged local (`.usereq.conf`) and global (`~/.config/pi-usereq/config.json`) config, performs one yielding async context-file measurement warm pass so menu renders resolve through stat-signed cache hits instead of first-measurement encodes, exposes context-files/automatic-commit/worktree/static-check/startup-tool/notification/debug actions through the shared settings-menu renderer, forces worktree disablement when automatic git commit is disabled, prevents locked row edits, persists the complete local and global configuration on each edit and exit, closes immediately after `Show local configuration` or `Show global configuration`, and refreshes the single-line status bar. Runtime depends on user interaction count. Side effects include UI updates, local and global config writes, active-tool changes, and editor text updates.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -13103,9 +13123,9 @@ registration and status updates.
 - @return {Promise<void>} Promise resolved when configuration is saved and the menu closes.
 - @satisfies REQ-137, REQ-150, REQ-190, REQ-191, REQ-192, REQ-194, REQ-195, REQ-204, REQ-205, REQ-212, REQ-215, REQ-216, REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-241, REQ-242, REQ-243, REQ-314, REQ-318, REQ-319, REQ-320, REQ-326, REQ-327, REQ-328, REQ-333, REQ-952, REQ-953, CTN-001
 
-### fn `const persistConfigChange = () =>` (L6797-6801)
+### fn `const persistConfigChange = () =>` (L6799-6803)
 
-### fn `function registerConfigCommands(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L6961-6971)
+### fn `function registerConfigCommands(pi: ExtensionAPI, statusController: PiUsereqStatusController,): void` (L6963-6973)
 - @brief Registers configuration-management commands.
 - @details Adds the interactive `pi-usereq` configuration command only; the config-viewer action is now exposed exclusively inside that menu. Runtime is O(1) for registration. Side effects include command registration.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -13113,14 +13133,14 @@ registration and status updates.
 - @return {void} No return value.
 - @satisfies REQ-006
 
-### fn `function activatePiUsereqExtension(pi: ExtensionAPI): void` (L6980-7011)
+### fn `function activatePiUsereqExtension(pi: ExtensionAPI): void` (L6982-7013)
 - @brief Activates the complete pi-usereq extension surface.
 - @details Deploys the PATH-accessible `pi-usereq` launcher symlink best-effort for pi-package installations so pi-package installations expose the management CLI as a direct command without global npm bin linking, plus the best-effort conditional `~/bin/pi-usereq` symlink layer targeting the deployed agent-bin launcher whenever the user-home bin directory already exists and both never aborting activation, persists the live extension api into process-scoped storage on every bind so model re-application after session replacement binds to the api of the currently active session runner instead of an invalidated captured api, registers the durable `pi-usereq.command-report` transcript entry renderer, schedules the once-per-process pi CLI host version probe whose below-minimum result surfaces as one `session_start` warning notification, then validates installation-owned bundled resources, schedules a best-effort idle-time shared-tokenizer plus canonical-context-file measurement pre-warm so the first configuration-menu render never pays the one-time `js-tiktoken` module load or first content encodes synchronously, registers the specialized `req-wtd`, `req-references`, `req-continue`, and `req-print-result` commands plus bundled prompt-backed commands and agent tools, conditionally registers config-gated debug tool wrapper commands when the current project enables them, registers configuration commands, registers the configurable notification-sound shortcut when the runtime supports shortcuts, and installs shared wrappers for all supported pi lifecycle hooks so status telemetry, context usage, prompt timing, cumulative runtime, prompt-specific Pushover metadata, tool-result debug logging, and prompt-orchestration effects remain synchronized with runtime events. Runtime is O(h) in hook count during registration. Side effects include filesystem reads, best-effort launcher symlink deployment, command/tool/shortcut registration, UI updates, active-tool changes, process-scoped extension-api persistence, optional debug-log writes, and timer scheduling.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
 - @return {void} No return value.
 - @satisfies DES-002, DES-015, DES-030, DES-040, REQ-004, REQ-005, REQ-009, REQ-044, REQ-067, REQ-068, REQ-109, REQ-111, REQ-112, REQ-113, REQ-114, REQ-115, REQ-116, REQ-117, REQ-118, REQ-119, REQ-120, REQ-121, REQ-122, REQ-123, REQ-124, REQ-125, REQ-126, REQ-127, REQ-128, REQ-131, REQ-132, REQ-133, REQ-134, REQ-137, REQ-159, REQ-163, REQ-164, REQ-165, REQ-166, REQ-167, REQ-168, REQ-169, REQ-172, REQ-174, REQ-179, REQ-180, REQ-184, REQ-188, REQ-190, REQ-191, REQ-192, REQ-193, REQ-194, REQ-195, REQ-196, REQ-197, REQ-236, REQ-237, REQ-238, REQ-239, REQ-240, REQ-241, REQ-242, REQ-243, REQ-244, REQ-245, REQ-246, REQ-247, REQ-298, REQ-299, REQ-300, REQ-301, REQ-302, REQ-303, REQ-308, REQ-309, REQ-310, REQ-311, REQ-369, REQ-815, REQ-816, REQ-817, REQ-818, REQ-819, REQ-820, REQ-821, REQ-323, REQ-324, REQ-325, REQ-326, REQ-327, REQ-456, REQ-504, REQ-505, REQ-506, REQ-507, REQ-516, REQ-517, REQ-518, REQ-519, REQ-520, REQ-653, REQ-656, REQ-659, REQ-663, REQ-776, REQ-777, REQ-778, REQ-779, REQ-780
 
-### fn `export default function piUsereqExtension(pi: ExtensionAPI): void` (L7020-7030)
+### fn `export default function piUsereqExtension(pi: ExtensionAPI): void` (L7022-7032)
 - @brief Registers the complete pi-usereq extension at most once per installation in one pi host process.
 - @details Claims activation ownership for the executing installation path before any launcher deployment, registration, persistence, or probe scheduling, so a duplicated installation of the same package from another pi-managed source cannot register the documented commands, agent tools, shortcuts, and lifecycle hooks a second time; pi keeps every loaded extension active and reports duplicated tool names as extension load errors, so skipping the duplicate keeps the effective registered inventory identical (pi already resolves precedence by load order) while removing the conflict diagnostics. Repeated activation of the same installation path stays allowed because pi rebinds extension modules for `/new`, `/resume`, `/fork`, and `/reload` and the extension must re-register on every rebind. Claim release on activation failure preserves the documented behavior where a partially initialized installation surfaces its failure while another installed copy can still activate. Runtime is O(1) plus the delegated activation cost. Side effects are limited to process-scoped activation state mutation plus the delegated activation side effects only for the owning installation.
 - @param[in] pi {ExtensionAPI} Active extension API instance.
@@ -13156,162 +13176,162 @@ registration and status updates.
 |`writePersistedConfigToEditor`|fn||771-776|function writePersistedConfigToEditor(ctx: ExtensionComma...|
 |`writePersistedLocalConfigToEditor`|fn||786-792|function writePersistedLocalConfigToEditor(ctx: Extension...|
 |`writePersistedGlobalConfigToEditor`|fn||801-805|function writePersistedGlobalConfigToEditor(ctx: Extensio...|
-|`buildSearchToolSupportedTagGuidelines`|fn||870-874|function buildSearchToolSupportedTagGuidelines(): string[]|
-|`buildSearchToolSchemaDescription`|fn||882-887|function buildSearchToolSchemaDescription(scope: FindTool...|
-|`buildSearchToolPromptGuidelines`|fn||895-908|function buildSearchToolPromptGuidelines(scope: FindToolS...|
-|`MonolithicToolRenderResult`|type||914||
-|`getMonolithicToolText`|fn||931-934|function getMonolithicToolText(result: MonolithicToolRend...|
-|`getMonolithicToolErrorText`|fn||942-952|function getMonolithicToolErrorText(result: MonolithicToo...|
-|`formatCompactToolArgumentValue`|fn||960-999|function formatCompactToolArgumentValue(value: unknown): ...|
-|`buildCompactToolInvocationText`|fn||1007-1018|function buildCompactToolInvocationText(args: Record<stri...|
-|`summarizeStructuredToolResult`|fn||1028-1043|function summarizeStructuredToolResult(toolName: string, ...|
-|`buildStructuredToolRenderResult`|fn||1052-1075|function buildStructuredToolRenderResult(toolName: string)|
-|`executeMonolithicTool`|fn||1083-1089|function executeMonolithicTool(operation: () => ToolResul...|
-|`executeStatusTool`|fn||1098-1127|function executeStatusTool(operation: () => ToolResult): ...|
-|`normalizeExecution`|fn||1099-1114|const normalizeExecution = (payload: ReturnType<typeof bu...|
-|`deliverPromptCommand`|fn||1139-1201|function deliverPromptCommand(pi: ExtensionAPI, content: ...|
-|`shouldIgnoreLatePromptDeliveryFailure`|fn||1212-1228|function shouldIgnoreLatePromptDeliveryFailure(error: unk...|
-|`logPromptWorkflowStateChange`|fn||1241-1260|function logPromptWorkflowStateChange(projectBase: string...|
-|`logPromptWorkflowEvent`|fn||1276-1296|function logPromptWorkflowEvent(projectBase: string, conf...|
-|`transitionPromptWorkflowState`|fn||1309-1322|function transitionPromptWorkflowState(statusController: ...|
-|`resolvePromptCommandDescription`|fn||1331-1335|function resolvePromptCommandDescription(promptName: impo...|
-|`resolveDebugProjectBase`|fn||1344-1348|function resolveDebugProjectBase(cwd: string, statusContr...|
-|`hasLeadingSeverityMarker`|fn||1357-1359|function hasLeadingSeverityMarker(message: string): boolean|
-|`notifyContextSafely`|fn||1370-1390|function notifyContextSafely(ctx: (ExtensionContext | Ext...|
-|`notifyAgentFinalOutputBlockedGate`|fn||1402-1419|function notifyAgentFinalOutputBlockedGate(ctx: (Extensio...|
-|`notifyTerminalOrchestrationDiagnostic`|fn||1430-1436|function notifyTerminalOrchestrationDiagnostic(ctx: (Exte...|
-|`notifyContextRetentionReminder`|fn||1448-1474|function notifyContextRetentionReminder(statusController:...|
-|`rejectNonIdleReqCommand`|fn||1486-1497|function rejectNonIdleReqCommand(statusController: PiUser...|
-|`autoRecoverTerminalReqCommandState`|fn||1507-1527|function autoRecoverTerminalReqCommandState(statusControl...|
-|`getPiUsereqStartupTools`|fn||1536-1544|function getPiUsereqStartupTools(pi: ExtensionAPI): ToolI...|
-|`getConfiguredEnabledPiUsereqTools`|fn||1552-1556|function getConfiguredEnabledPiUsereqTools(config: UseReq...|
-|`applyConfiguredPiUsereqTools`|fn||1566-1583|function applyConfiguredPiUsereqTools(pi: ExtensionAPI, c...|
-|`isPiAgentSettledEventSupported`|fn||1593-1610|function isPiAgentSettledEventSupported(statusController:...|
-|`adoptPersistedPromptFinalizationSnapshot`|fn||1620-1637|function adoptPersistedPromptFinalizationSnapshot(statusC...|
-|`recordPromptTerminalCandidate`|fn||1648-1663|function recordPromptTerminalCandidate(statusController: ...|
-|`dispatchPromptEndEffectsForCandidate`|fn||1675-1699|function dispatchPromptEndEffectsForCandidate(statusContr...|
-|`parkPromptOrchestrationError`|fn||1710-1728|function parkPromptOrchestrationError(statusController: P...|
-|`resolveGitHeadRevisionForBinding`|fn||1742-1752|function resolveGitHeadRevisionForBinding(projectBase: st...|
-|`resolveCanonicalSessionId`|fn||1754-1765|function resolveCanonicalSessionId(ctx: unknown, fallback...|
-|`sm`|fn||1755|const sm = (ctx as { sessionManager?: { getSessionFile?: ...|
-|`resolveAuthorizedBaseSessionId`|fn||1767-1772|function resolveAuthorizedBaseSessionId(ctx: unknown, ori...|
-|`countSessionBranchCompactions`|fn||1774-1786|function countSessionBranchCompactions(ctx: unknown): number|
-|`branch`|fn||1775|const branch = (ctx as { sessionManager?: { getBranch?: (...|
-|`finalizePromptOrchestration`|fn||1788-1979|async function finalizePromptOrchestration(pi: ExtensionA...|
-|`finalizeMatchedPromptSuccess`|fn||1991-2118|async function finalizeMatchedPromptSuccess(pi: Extension...|
-|`concatenateAssistantTextBlocks`|fn||2126-2147|function concatenateAssistantTextBlocks(message: unknown)...|
-|`buildAgentEndOutputText`|fn||2156-2173|function buildAgentEndOutputText(event: unknown): string|
-|`buildAgentFinalOutputInspectionText`|fn||2182-2202|function buildAgentFinalOutputInspectionText(event: unkno...|
-|`buildPromptJsonRepairKey`|fn||2210-2212|function buildPromptJsonRepairKey(request: PiUsereqPrompt...|
-|`clearPromptJsonRepairAttempt`|fn||2220-2226|function clearPromptJsonRepairAttempt(request?: PiUsereqP...|
-|`maybeDispatchJsonRepairFollowUp`|fn||2239-2266|function maybeDispatchJsonRepairFollowUp(pi: ExtensionAPI...|
-|`handleExtensionStatusEvent`|fn||2280-2677|async function handleExtensionStatusEvent(pi: ExtensionAP...|
-|`registerExtensionStatusHooks`|fn||2693-2712|function registerExtensionStatusHooks(pi: ExtensionAPI, s...|
-|`setConfiguredPiUsereqTools`|fn||2722-2725|function setConfiguredPiUsereqTools(pi: ExtensionAPI, con...|
-|`getDebugToolToggleNames`|fn||2733-2735|function getDebugToolToggleNames(): PiUsereqStartupToolNa...|
-|`resetDebugConfigToDefaults`|fn||2744-2754|function resetDebugConfigToDefaults(config: UseReqConfig)...|
-|`formatDebugMenuSummary`|fn||2762-2768|function formatDebugMenuSummary(config: UseReqConfig): st...|
-|`buildDebugMenuChoice`|fn||2778-2791|function buildDebugMenuChoice(choice: PiUsereqSettingsMen...|
-|`buildDebugLogOnStatusMenuChoices`|fn||2812-2838|function buildDebugLogOnStatusMenuChoices(config: UseReqC...|
-|`configureDebugLogOnStatusMenu`|fn||2849-2925|async function configureDebugLogOnStatusMenu(ctx: Extensi...|
-|`applySelection`|fn||2854-2858|const applySelection = (nextSelection: DebugLogOnStatus, ...|
-|`applyStateMembership`|fn||2859-2874|const applyStateMembership = (choiceId: string, enabled: ...|
-|`buildDebugMenuChoices`|fn||2934-3048|function buildDebugMenuChoices(config: UseReqConfig): PiU...|
-|`configureDebugMenu`|fn||3059-3259|async function configureDebugMenu(pi: ExtensionAPI, ctx: ...|
-|`updateDebugToolCommandsEnabled`|fn||3065-3072|const updateDebugToolCommandsEnabled = (nextValue: unknow...|
-|`PiNotifyBooleanConfigKey`|type||3265||
-|`PiNotifyEventBooleanConfigKey`|type||3282||
-|`PiNotifyEventId`|type||3291||
-|`PiNotifyEventRowDefinition`|iface||3297-3301|interface PiNotifyEventRowDefinition|
-|`PiNotifyEventMenuDefinition`|iface||3307-3313|interface PiNotifyEventMenuDefinition|
-|`togglePiNotifyFlag`|fn||3322-3325|function togglePiNotifyFlag(config: UseReqConfig, key: Pi...|
-|`resetPiNotifyConfigToDefaults`|fn||3334-3358|function resetPiNotifyConfigToDefaults(config: UseReqConf...|
-|`formatPiNotifyPushoverPriority`|fn||3367-3369|function formatPiNotifyPushoverPriority(priority: PiNotif...|
-|`formatPiNotifyEventMenuSummary`|fn||3453-3461|function formatPiNotifyEventMenuSummary(config: UseReqCon...|
-|`buildPiNotifyEventLauncherChoice`|fn||3471-3481|function buildPiNotifyEventLauncherChoice(config: UseReqC...|
-|`buildPiNotifyEventMenuChoices`|fn||3491-3507|function buildPiNotifyEventMenuChoices(config: UseReqConf...|
-|`resetPiNotifyEventMenuToDefaults`|fn||3517-3525|function resetPiNotifyEventMenuToDefaults(config: UseReqC...|
-|`resolvePiNotifyEventLabel`|fn||3535-3542|function resolvePiNotifyEventLabel(key: PiNotifyEventBool...|
-|`configurePiNotifyEventMenu`|fn||3553-3629|async function configurePiNotifyEventMenu(ctx: ExtensionC...|
-|`buildPiNotifyPushoverRows`|fn||3638-3688|function buildPiNotifyPushoverRows(config: UseReqConfig):...|
-|`selectPiNotifyPushoverPriority`|fn||3698-3726|async function selectPiNotifyPushoverPriority(ctx: Extens...|
-|`buildPiNotifyMenuChoices`|fn||3735-3793|function buildPiNotifyMenuChoices(config: UseReqConfig): ...|
-|`selectPiNotifySoundLevel`|fn||3803-3843|async function selectPiNotifySoundLevel(ctx: ExtensionCom...|
-|`configurePiNotifyMenu`|fn||3853-4139|async function configurePiNotifyMenu(ctx: ExtensionComman...|
-|`registerPiNotifyShortcut`|fn||4154-4177|function registerPiNotifyShortcut(pi: ExtensionAPI, statu...|
-|`PromptModelSelectionApiSurface`|type||4183||
-|`PromptModelSelectionContextSurface`|type||4193||
-|`resolveCurrentModelSelection`|fn||4206-4222|function resolveCurrentModelSelection(model: unknown,): P...|
-|`resolveCurrentThinkingLevel`|fn||4232-4250|function resolveCurrentThinkingLevel(pi: ExtensionAPI, ct...|
-|`resolvePromptCommandModelSurface`|fn||4260-4284|function resolvePromptCommandModelSurface(pi: ExtensionAP...|
-|`reapplyCapturedPromptModelSelection`|fn||4296-4312|async function reapplyCapturedPromptModelSelection(select...|
-|`resolveReqWtdPromptRequest`|fn||4320-4346|function resolveReqWtdPromptRequest(statusController: PiU...|
-|`isWorktreeBacked`|fn||4323-4330|const isWorktreeBacked = (request: PromptCommandExecution...|
-|`registerReqWtdCommand`|fn||4356-4436|function registerReqWtdCommand(pi: ExtensionAPI, statusCo...|
-|`wtdCommandHandler`|fn||4360-4431|const wtdCommandHandler = async (args: string, ctx: Exten...|
-|`registerReqReferencesCommand`|fn||4446-4513|function registerReqReferencesCommand(pi: ExtensionAPI, s...|
-|`referencesCommandHandler`|fn||4450-4507|const referencesCommandHandler = async (args: string, ctx...|
-|`registerReqRenumberCommand`|fn||4523-4576|function registerReqRenumberCommand(pi: ExtensionAPI, sta...|
-|`renumberCommandHandler`|fn||4527-4570|const renumberCommandHandler = async (args: string, ctx: ...|
-|`registerReqReleaseCommands`|fn||4586-4681|function registerReqReleaseCommands(pi: ExtensionAPI, sta...|
-|`prepareNonAgenticReleaseContext`|fn||4590-4611|const prepareNonAgenticReleaseContext = (ctx: ExtensionCo...|
-|`registerReqAuditCommand`|fn||4691-4742|function registerReqAuditCommand(pi: ExtensionAPI, status...|
-|`auditCommandHandler`|fn||4695-4737|const auditCommandHandler = async (args: string, ctx: Ext...|
-|`registerReqContinueCommand`|fn||4752-4829|function registerReqContinueCommand(pi: ExtensionAPI, sta...|
-|`continueCommandHandler`|fn||4756-4824|const continueCommandHandler = async (args: string, ctx: ...|
-|`registerReqPrintResultCommand`|fn||4838-4858|function registerReqPrintResultCommand(pi: ExtensionAPI):...|
-|`printResultCommandHandler`|fn||4839-4853|const printResultCommandHandler = async (args: string, ct...|
-|`registerPromptCommands`|fn||4868-5149|function registerPromptCommands(pi: ExtensionAPI, statusC...|
-|`promptCommandHandler`|fn||4873-5142|const promptCommandHandler = async (args: string, ctx: Ex...|
-|`resolveActiveVerificationSessionContext`|fn||5159-5179|function resolveActiveVerificationSessionContext(contextP...|
-|`recordHostVerificationToolOutcome`|fn||5181-5217|function recordHostVerificationToolOutcome(toolName: Tool...|
-|`registerAgentTools`|fn||5219-5835|function registerAgentTools(pi: ExtensionAPI, statusContr...|
-|`execute`|fn||5266-5268|async execute(_toolCallId, params)|
-|`execute`|fn||5284-5287|async execute(_toolCallId, params)|
-|`execute`|fn||5315-5321|async execute(_toolCallId, params)|
-|`execute`|fn||5346-5350|async execute(_toolCallId, params)|
-|`execute`|fn||5385-5390|async execute()|
-|`execute`|fn||5407-5416|async execute()|
-|`execute`|fn||5439-5447|async execute(_toolCallId, params)|
-|`execute`|fn||5468-5478|async execute(_toolCallId, params)|
-|`execute`|fn||5493-5498|async execute()|
-|`execute`|fn||5514-5519|async execute(_toolCallId, params)|
-|`execute`|fn||5541-5550|async execute()|
-|`execute`|fn||5582-5584|async execute(_toolCallId, params)|
-|`execute`|fn||5612-5617|async execute(_toolCallId, params)|
-|`execute`|fn||5647-5656|async execute(_toolCallId, params)|
-|`execute`|fn||5676-5685|async execute()|
-|`execute`|fn||5710-5724|async execute(_toolCallId, params)|
-|`execute`|fn||5758-5783|async execute(_toolCallId, params)|
-|`execute`|fn||5822-5833|async execute(_toolCallId, params)|
-|`buildPiUsereqToolsMenuChoices`|fn||5845-5870|function buildPiUsereqToolsMenuChoices(pi: ExtensionAPI, ...|
-|`buildPiUsereqToolToggleChoices`|fn||5880-5894|function buildPiUsereqToolToggleChoices(pi: ExtensionAPI,...|
-|`configurePiUsereqToolsMenu`|fn||5905-6022|async function configurePiUsereqToolsMenu(pi: ExtensionAP...|
-|`getStaticCheckLanguageConfigForMenu`|fn||6031-6036|function getStaticCheckLanguageConfigForMenu(config: UseR...|
-|`countConfiguredStaticCheckLanguages`|fn||6044-6046|function countConfiguredStaticCheckLanguages(config: UseR...|
-|`countEnabledStaticCheckLanguages`|fn||6054-6056|function countEnabledStaticCheckLanguages(config: UseReqC...|
-|`resetStaticCheckConfig`|fn||6065-6067|function resetStaticCheckConfig(config: UseReqConfig): void|
-|`formatStaticCheckLanguagesSummary`|fn||6075-6077|function formatStaticCheckLanguagesSummary(config: UseReq...|
-|`buildStaticCheckMenuChoices`|fn||6086-6130|function buildStaticCheckMenuChoices(config: UseReqConfig...|
-|`buildSupportedStaticCheckLanguageChoices`|fn||6138-6155|function buildSupportedStaticCheckLanguageChoices(config:...|
-|`buildConfiguredStaticCheckLanguageChoices`|fn||6163-6180|function buildConfiguredStaticCheckLanguageChoices(config...|
-|`formatStaticCheckCheckerEntry`|fn||6188-6192|function formatStaticCheckCheckerEntry(entry: StaticCheck...|
-|`formatStaticCheckLanguageCheckerSummary`|fn||6201-6207|function formatStaticCheckLanguageCheckerSummary(config: ...|
-|`buildStaticCheckViewChoices`|fn||6216-6261|function buildStaticCheckViewChoices(config: UseReqConfig...|
-|`buildStaticCheckRemovalConfirmationChoices`|fn||6271-6309|function buildStaticCheckRemovalConfirmationChoices(langu...|
-|`confirmStaticCheckRemoval`|fn||6320-6331|async function confirmStaticCheckRemoval(ctx: ExtensionCo...|
-|`configureStaticCheckMenu`|fn||6341-6520|async function configureStaticCheckMenu(ctx: ExtensionCom...|
-|`formatContextFilesSummary`|fn||6531-6546|function formatContextFilesSummary(config: UseReqConfig, ...|
-|`buildContextFilesMenuChoices`|fn||6557-6600|function buildContextFilesMenuChoices(config: UseReqConfi...|
-|`buildRow`|fn||6562-6579|const buildRow = (id: "context-files-requirements" | "con...|
-|`configureContextFilesMenu`|fn||6612-6672|async function configureContextFilesMenu(ctx: ExtensionCo...|
-|`setFlag`|fn||6619-6623|const setFlag = (flagKey: "context-files-requirements" | ...|
-|`buildPiUsereqMenuChoices`|fn||6683-6771|function buildPiUsereqMenuChoices(cwd: string, config: Us...|
-|`configurePiUsereq`|fn||6782-6951|async function configurePiUsereq(pi: ExtensionAPI, ctx: E...|
-|`persistConfigChange`|fn||6797-6801|const persistConfigChange = () =>|
-|`registerConfigCommands`|fn||6961-6971|function registerConfigCommands(pi: ExtensionAPI, statusC...|
-|`activatePiUsereqExtension`|fn||6980-7011|function activatePiUsereqExtension(pi: ExtensionAPI): void|
-|`piUsereqExtension`|fn||7020-7030|export default function piUsereqExtension(pi: ExtensionAP...|
+|`buildSearchToolSupportedTagGuidelines`|fn||872-876|function buildSearchToolSupportedTagGuidelines(): string[]|
+|`buildSearchToolSchemaDescription`|fn||884-889|function buildSearchToolSchemaDescription(scope: FindTool...|
+|`buildSearchToolPromptGuidelines`|fn||897-910|function buildSearchToolPromptGuidelines(scope: FindToolS...|
+|`MonolithicToolRenderResult`|type||916||
+|`getMonolithicToolText`|fn||933-936|function getMonolithicToolText(result: MonolithicToolRend...|
+|`getMonolithicToolErrorText`|fn||944-954|function getMonolithicToolErrorText(result: MonolithicToo...|
+|`formatCompactToolArgumentValue`|fn||962-1001|function formatCompactToolArgumentValue(value: unknown): ...|
+|`buildCompactToolInvocationText`|fn||1009-1020|function buildCompactToolInvocationText(args: Record<stri...|
+|`summarizeStructuredToolResult`|fn||1030-1045|function summarizeStructuredToolResult(toolName: string, ...|
+|`buildStructuredToolRenderResult`|fn||1054-1077|function buildStructuredToolRenderResult(toolName: string)|
+|`executeMonolithicTool`|fn||1085-1091|function executeMonolithicTool(operation: () => ToolResul...|
+|`executeStatusTool`|fn||1100-1129|function executeStatusTool(operation: () => ToolResult): ...|
+|`normalizeExecution`|fn||1101-1116|const normalizeExecution = (payload: ReturnType<typeof bu...|
+|`deliverPromptCommand`|fn||1141-1203|function deliverPromptCommand(pi: ExtensionAPI, content: ...|
+|`shouldIgnoreLatePromptDeliveryFailure`|fn||1214-1230|function shouldIgnoreLatePromptDeliveryFailure(error: unk...|
+|`logPromptWorkflowStateChange`|fn||1243-1262|function logPromptWorkflowStateChange(projectBase: string...|
+|`logPromptWorkflowEvent`|fn||1278-1298|function logPromptWorkflowEvent(projectBase: string, conf...|
+|`transitionPromptWorkflowState`|fn||1311-1324|function transitionPromptWorkflowState(statusController: ...|
+|`resolvePromptCommandDescription`|fn||1333-1337|function resolvePromptCommandDescription(promptName: impo...|
+|`resolveDebugProjectBase`|fn||1346-1350|function resolveDebugProjectBase(cwd: string, statusContr...|
+|`hasLeadingSeverityMarker`|fn||1359-1361|function hasLeadingSeverityMarker(message: string): boolean|
+|`notifyContextSafely`|fn||1372-1392|function notifyContextSafely(ctx: (ExtensionContext | Ext...|
+|`notifyAgentFinalOutputBlockedGate`|fn||1404-1421|function notifyAgentFinalOutputBlockedGate(ctx: (Extensio...|
+|`notifyTerminalOrchestrationDiagnostic`|fn||1432-1438|function notifyTerminalOrchestrationDiagnostic(ctx: (Exte...|
+|`notifyContextRetentionReminder`|fn||1450-1476|function notifyContextRetentionReminder(statusController:...|
+|`rejectNonIdleReqCommand`|fn||1488-1499|function rejectNonIdleReqCommand(statusController: PiUser...|
+|`autoRecoverTerminalReqCommandState`|fn||1509-1529|function autoRecoverTerminalReqCommandState(statusControl...|
+|`getPiUsereqStartupTools`|fn||1538-1546|function getPiUsereqStartupTools(pi: ExtensionAPI): ToolI...|
+|`getConfiguredEnabledPiUsereqTools`|fn||1554-1558|function getConfiguredEnabledPiUsereqTools(config: UseReq...|
+|`applyConfiguredPiUsereqTools`|fn||1568-1585|function applyConfiguredPiUsereqTools(pi: ExtensionAPI, c...|
+|`isPiAgentSettledEventSupported`|fn||1595-1612|function isPiAgentSettledEventSupported(statusController:...|
+|`adoptPersistedPromptFinalizationSnapshot`|fn||1622-1639|function adoptPersistedPromptFinalizationSnapshot(statusC...|
+|`recordPromptTerminalCandidate`|fn||1650-1665|function recordPromptTerminalCandidate(statusController: ...|
+|`dispatchPromptEndEffectsForCandidate`|fn||1677-1701|function dispatchPromptEndEffectsForCandidate(statusContr...|
+|`parkPromptOrchestrationError`|fn||1712-1730|function parkPromptOrchestrationError(statusController: P...|
+|`resolveGitHeadRevisionForBinding`|fn||1744-1754|function resolveGitHeadRevisionForBinding(projectBase: st...|
+|`resolveCanonicalSessionId`|fn||1756-1767|function resolveCanonicalSessionId(ctx: unknown, fallback...|
+|`sm`|fn||1757|const sm = (ctx as { sessionManager?: { getSessionFile?: ...|
+|`resolveAuthorizedBaseSessionId`|fn||1769-1774|function resolveAuthorizedBaseSessionId(ctx: unknown, ori...|
+|`countSessionBranchCompactions`|fn||1776-1788|function countSessionBranchCompactions(ctx: unknown): number|
+|`branch`|fn||1777|const branch = (ctx as { sessionManager?: { getBranch?: (...|
+|`finalizePromptOrchestration`|fn||1790-1981|async function finalizePromptOrchestration(pi: ExtensionA...|
+|`finalizeMatchedPromptSuccess`|fn||1993-2120|async function finalizeMatchedPromptSuccess(pi: Extension...|
+|`concatenateAssistantTextBlocks`|fn||2128-2149|function concatenateAssistantTextBlocks(message: unknown)...|
+|`buildAgentEndOutputText`|fn||2158-2175|function buildAgentEndOutputText(event: unknown): string|
+|`buildAgentFinalOutputInspectionText`|fn||2184-2204|function buildAgentFinalOutputInspectionText(event: unkno...|
+|`buildPromptJsonRepairKey`|fn||2212-2214|function buildPromptJsonRepairKey(request: PiUsereqPrompt...|
+|`clearPromptJsonRepairAttempt`|fn||2222-2228|function clearPromptJsonRepairAttempt(request?: PiUsereqP...|
+|`maybeDispatchJsonRepairFollowUp`|fn||2241-2268|function maybeDispatchJsonRepairFollowUp(pi: ExtensionAPI...|
+|`handleExtensionStatusEvent`|fn||2282-2679|async function handleExtensionStatusEvent(pi: ExtensionAP...|
+|`registerExtensionStatusHooks`|fn||2695-2714|function registerExtensionStatusHooks(pi: ExtensionAPI, s...|
+|`setConfiguredPiUsereqTools`|fn||2724-2727|function setConfiguredPiUsereqTools(pi: ExtensionAPI, con...|
+|`getDebugToolToggleNames`|fn||2735-2737|function getDebugToolToggleNames(): PiUsereqStartupToolNa...|
+|`resetDebugConfigToDefaults`|fn||2746-2756|function resetDebugConfigToDefaults(config: UseReqConfig)...|
+|`formatDebugMenuSummary`|fn||2764-2770|function formatDebugMenuSummary(config: UseReqConfig): st...|
+|`buildDebugMenuChoice`|fn||2780-2793|function buildDebugMenuChoice(choice: PiUsereqSettingsMen...|
+|`buildDebugLogOnStatusMenuChoices`|fn||2814-2840|function buildDebugLogOnStatusMenuChoices(config: UseReqC...|
+|`configureDebugLogOnStatusMenu`|fn||2851-2927|async function configureDebugLogOnStatusMenu(ctx: Extensi...|
+|`applySelection`|fn||2856-2860|const applySelection = (nextSelection: DebugLogOnStatus, ...|
+|`applyStateMembership`|fn||2861-2876|const applyStateMembership = (choiceId: string, enabled: ...|
+|`buildDebugMenuChoices`|fn||2936-3050|function buildDebugMenuChoices(config: UseReqConfig): PiU...|
+|`configureDebugMenu`|fn||3061-3261|async function configureDebugMenu(pi: ExtensionAPI, ctx: ...|
+|`updateDebugToolCommandsEnabled`|fn||3067-3074|const updateDebugToolCommandsEnabled = (nextValue: unknow...|
+|`PiNotifyBooleanConfigKey`|type||3267||
+|`PiNotifyEventBooleanConfigKey`|type||3284||
+|`PiNotifyEventId`|type||3293||
+|`PiNotifyEventRowDefinition`|iface||3299-3303|interface PiNotifyEventRowDefinition|
+|`PiNotifyEventMenuDefinition`|iface||3309-3315|interface PiNotifyEventMenuDefinition|
+|`togglePiNotifyFlag`|fn||3324-3327|function togglePiNotifyFlag(config: UseReqConfig, key: Pi...|
+|`resetPiNotifyConfigToDefaults`|fn||3336-3360|function resetPiNotifyConfigToDefaults(config: UseReqConf...|
+|`formatPiNotifyPushoverPriority`|fn||3369-3371|function formatPiNotifyPushoverPriority(priority: PiNotif...|
+|`formatPiNotifyEventMenuSummary`|fn||3455-3463|function formatPiNotifyEventMenuSummary(config: UseReqCon...|
+|`buildPiNotifyEventLauncherChoice`|fn||3473-3483|function buildPiNotifyEventLauncherChoice(config: UseReqC...|
+|`buildPiNotifyEventMenuChoices`|fn||3493-3509|function buildPiNotifyEventMenuChoices(config: UseReqConf...|
+|`resetPiNotifyEventMenuToDefaults`|fn||3519-3527|function resetPiNotifyEventMenuToDefaults(config: UseReqC...|
+|`resolvePiNotifyEventLabel`|fn||3537-3544|function resolvePiNotifyEventLabel(key: PiNotifyEventBool...|
+|`configurePiNotifyEventMenu`|fn||3555-3631|async function configurePiNotifyEventMenu(ctx: ExtensionC...|
+|`buildPiNotifyPushoverRows`|fn||3640-3690|function buildPiNotifyPushoverRows(config: UseReqConfig):...|
+|`selectPiNotifyPushoverPriority`|fn||3700-3728|async function selectPiNotifyPushoverPriority(ctx: Extens...|
+|`buildPiNotifyMenuChoices`|fn||3737-3795|function buildPiNotifyMenuChoices(config: UseReqConfig): ...|
+|`selectPiNotifySoundLevel`|fn||3805-3845|async function selectPiNotifySoundLevel(ctx: ExtensionCom...|
+|`configurePiNotifyMenu`|fn||3855-4141|async function configurePiNotifyMenu(ctx: ExtensionComman...|
+|`registerPiNotifyShortcut`|fn||4156-4179|function registerPiNotifyShortcut(pi: ExtensionAPI, statu...|
+|`PromptModelSelectionApiSurface`|type||4185||
+|`PromptModelSelectionContextSurface`|type||4195||
+|`resolveCurrentModelSelection`|fn||4208-4224|function resolveCurrentModelSelection(model: unknown,): P...|
+|`resolveCurrentThinkingLevel`|fn||4234-4252|function resolveCurrentThinkingLevel(pi: ExtensionAPI, ct...|
+|`resolvePromptCommandModelSurface`|fn||4262-4286|function resolvePromptCommandModelSurface(pi: ExtensionAP...|
+|`reapplyCapturedPromptModelSelection`|fn||4298-4314|async function reapplyCapturedPromptModelSelection(select...|
+|`resolveReqWtdPromptRequest`|fn||4322-4348|function resolveReqWtdPromptRequest(statusController: PiU...|
+|`isWorktreeBacked`|fn||4325-4332|const isWorktreeBacked = (request: PromptCommandExecution...|
+|`registerReqWtdCommand`|fn||4358-4438|function registerReqWtdCommand(pi: ExtensionAPI, statusCo...|
+|`wtdCommandHandler`|fn||4362-4433|const wtdCommandHandler = async (args: string, ctx: Exten...|
+|`registerReqReferencesCommand`|fn||4448-4515|function registerReqReferencesCommand(pi: ExtensionAPI, s...|
+|`referencesCommandHandler`|fn||4452-4509|const referencesCommandHandler = async (args: string, ctx...|
+|`registerReqRenumberCommand`|fn||4525-4578|function registerReqRenumberCommand(pi: ExtensionAPI, sta...|
+|`renumberCommandHandler`|fn||4529-4572|const renumberCommandHandler = async (args: string, ctx: ...|
+|`registerReqReleaseCommands`|fn||4588-4683|function registerReqReleaseCommands(pi: ExtensionAPI, sta...|
+|`prepareNonAgenticReleaseContext`|fn||4592-4613|const prepareNonAgenticReleaseContext = (ctx: ExtensionCo...|
+|`registerReqAuditCommand`|fn||4693-4744|function registerReqAuditCommand(pi: ExtensionAPI, status...|
+|`auditCommandHandler`|fn||4697-4739|const auditCommandHandler = async (args: string, ctx: Ext...|
+|`registerReqContinueCommand`|fn||4754-4831|function registerReqContinueCommand(pi: ExtensionAPI, sta...|
+|`continueCommandHandler`|fn||4758-4826|const continueCommandHandler = async (args: string, ctx: ...|
+|`registerReqPrintResultCommand`|fn||4840-4860|function registerReqPrintResultCommand(pi: ExtensionAPI):...|
+|`printResultCommandHandler`|fn||4841-4855|const printResultCommandHandler = async (args: string, ct...|
+|`registerPromptCommands`|fn||4870-5151|function registerPromptCommands(pi: ExtensionAPI, statusC...|
+|`promptCommandHandler`|fn||4875-5144|const promptCommandHandler = async (args: string, ctx: Ex...|
+|`resolveActiveVerificationSessionContext`|fn||5161-5181|function resolveActiveVerificationSessionContext(contextP...|
+|`recordHostVerificationToolOutcome`|fn||5183-5219|function recordHostVerificationToolOutcome(toolName: Tool...|
+|`registerAgentTools`|fn||5221-5837|function registerAgentTools(pi: ExtensionAPI, statusContr...|
+|`execute`|fn||5268-5270|async execute(_toolCallId, params)|
+|`execute`|fn||5286-5289|async execute(_toolCallId, params)|
+|`execute`|fn||5317-5323|async execute(_toolCallId, params)|
+|`execute`|fn||5348-5352|async execute(_toolCallId, params)|
+|`execute`|fn||5387-5392|async execute()|
+|`execute`|fn||5409-5418|async execute()|
+|`execute`|fn||5441-5449|async execute(_toolCallId, params)|
+|`execute`|fn||5470-5480|async execute(_toolCallId, params)|
+|`execute`|fn||5495-5500|async execute()|
+|`execute`|fn||5516-5521|async execute(_toolCallId, params)|
+|`execute`|fn||5543-5552|async execute()|
+|`execute`|fn||5584-5586|async execute(_toolCallId, params)|
+|`execute`|fn||5614-5619|async execute(_toolCallId, params)|
+|`execute`|fn||5649-5658|async execute(_toolCallId, params)|
+|`execute`|fn||5678-5687|async execute()|
+|`execute`|fn||5712-5726|async execute(_toolCallId, params)|
+|`execute`|fn||5760-5785|async execute(_toolCallId, params)|
+|`execute`|fn||5824-5835|async execute(_toolCallId, params)|
+|`buildPiUsereqToolsMenuChoices`|fn||5847-5872|function buildPiUsereqToolsMenuChoices(pi: ExtensionAPI, ...|
+|`buildPiUsereqToolToggleChoices`|fn||5882-5896|function buildPiUsereqToolToggleChoices(pi: ExtensionAPI,...|
+|`configurePiUsereqToolsMenu`|fn||5907-6024|async function configurePiUsereqToolsMenu(pi: ExtensionAP...|
+|`getStaticCheckLanguageConfigForMenu`|fn||6033-6038|function getStaticCheckLanguageConfigForMenu(config: UseR...|
+|`countConfiguredStaticCheckLanguages`|fn||6046-6048|function countConfiguredStaticCheckLanguages(config: UseR...|
+|`countEnabledStaticCheckLanguages`|fn||6056-6058|function countEnabledStaticCheckLanguages(config: UseReqC...|
+|`resetStaticCheckConfig`|fn||6067-6069|function resetStaticCheckConfig(config: UseReqConfig): void|
+|`formatStaticCheckLanguagesSummary`|fn||6077-6079|function formatStaticCheckLanguagesSummary(config: UseReq...|
+|`buildStaticCheckMenuChoices`|fn||6088-6132|function buildStaticCheckMenuChoices(config: UseReqConfig...|
+|`buildSupportedStaticCheckLanguageChoices`|fn||6140-6157|function buildSupportedStaticCheckLanguageChoices(config:...|
+|`buildConfiguredStaticCheckLanguageChoices`|fn||6165-6182|function buildConfiguredStaticCheckLanguageChoices(config...|
+|`formatStaticCheckCheckerEntry`|fn||6190-6194|function formatStaticCheckCheckerEntry(entry: StaticCheck...|
+|`formatStaticCheckLanguageCheckerSummary`|fn||6203-6209|function formatStaticCheckLanguageCheckerSummary(config: ...|
+|`buildStaticCheckViewChoices`|fn||6218-6263|function buildStaticCheckViewChoices(config: UseReqConfig...|
+|`buildStaticCheckRemovalConfirmationChoices`|fn||6273-6311|function buildStaticCheckRemovalConfirmationChoices(langu...|
+|`confirmStaticCheckRemoval`|fn||6322-6333|async function confirmStaticCheckRemoval(ctx: ExtensionCo...|
+|`configureStaticCheckMenu`|fn||6343-6522|async function configureStaticCheckMenu(ctx: ExtensionCom...|
+|`formatContextFilesSummary`|fn||6533-6548|function formatContextFilesSummary(config: UseReqConfig, ...|
+|`buildContextFilesMenuChoices`|fn||6559-6602|function buildContextFilesMenuChoices(config: UseReqConfi...|
+|`buildRow`|fn||6564-6581|const buildRow = (id: "context-files-requirements" | "con...|
+|`configureContextFilesMenu`|fn||6614-6674|async function configureContextFilesMenu(ctx: ExtensionCo...|
+|`setFlag`|fn||6621-6625|const setFlag = (flagKey: "context-files-requirements" | ...|
+|`buildPiUsereqMenuChoices`|fn||6685-6773|function buildPiUsereqMenuChoices(cwd: string, config: Us...|
+|`configurePiUsereq`|fn||6784-6953|async function configurePiUsereq(pi: ExtensionAPI, ctx: E...|
+|`persistConfigChange`|fn||6799-6803|const persistConfigChange = () =>|
+|`registerConfigCommands`|fn||6963-6973|function registerConfigCommands(pi: ExtensionAPI, statusC...|
+|`activatePiUsereqExtension`|fn||6982-7013|function activatePiUsereqExtension(pi: ExtensionAPI): void|
+|`piUsereqExtension`|fn||7022-7032|export default function piUsereqExtension(pi: ExtensionAP...|
 
 
 ---
@@ -13320,8 +13340,8 @@ registration and status updates.
 
 | Requirement ID | Symbols |
 |---|---|
-| **CTN-001** | `src/cli.ts:applyEnableStaticCheckSpecs (L226)`, `src/core/config.ts (file)`, `src/core/config.ts:VersionRule (L99)`, `src/core/config.ts:UseReqLocalConfig (L149)`, `src/core/config.ts:UseReqConfig (L210)`, `src/core/config.ts:findRemovedProjectConfigKeys (L258)`, `src/core/config.ts:formatRemovedProjectConfigKeysError (L270)`, `src/core/config.ts:formatRemovedProjectConfigKeyPathError (L292)`, `src/core/config.ts:getProjectConfigPath (L504)`, `src/core/config.ts:normalizeLocalConfigPayload (L638)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:loadLocalConfig (L853)`, `src/core/config.ts:loadConfig (L876)`, `src/core/config.ts:buildPersistedLocalConfig (L890)`, `src/core/config.ts:getPersistedLocalConfigPayload (L990)`, `src/core/config.ts:saveLocalConfig (L1013)`, `src/core/config.ts:saveConfig (L1046)`, `src/core/path-context.ts (file)`, `src/core/path-context.ts:getProjectConfigPath (L254)`, `src/core/path-context.ts:buildRuntimePathContext (L478)`, `src/core/tool-runner.ts:loadAndRepairConfig (L249)`, `src/index.ts:saveProjectConfig (L621)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)` |
-| **CTN-011** | `src/core/config.ts:buildPromptReplacementPaths (L1132)` |
+| **CTN-001** | `src/cli.ts:applyEnableStaticCheckSpecs (L226)`, `src/core/config.ts (file)`, `src/core/config.ts:VersionRule (L99)`, `src/core/config.ts:UseReqLocalConfig (L149)`, `src/core/config.ts:UseReqConfig (L210)`, `src/core/config.ts:findRemovedProjectConfigKeys (L258)`, `src/core/config.ts:formatRemovedProjectConfigKeysError (L270)`, `src/core/config.ts:formatRemovedProjectConfigKeyPathError (L292)`, `src/core/config.ts:getProjectConfigPath (L504)`, `src/core/config.ts:normalizeLocalConfigPayload (L638)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:loadLocalConfig (L853)`, `src/core/config.ts:loadConfig (L876)`, `src/core/config.ts:buildPersistedLocalConfig (L890)`, `src/core/config.ts:getPersistedLocalConfigPayload (L990)`, `src/core/config.ts:saveLocalConfig (L1013)`, `src/core/config.ts:saveConfig (L1046)`, `src/core/path-context.ts (file)`, `src/core/path-context.ts:getProjectConfigPath (L254)`, `src/core/path-context.ts:buildRuntimePathContext (L478)`, `src/core/tool-runner.ts:loadAndRepairConfig (L249)`, `src/index.ts:saveProjectConfig (L621)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)` |
+| **CTN-011** | `src/core/config.ts:buildPromptReplacementPaths (L1135)` |
 | **CTN-012** | `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:loadConfig (L876)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/config.ts:saveGlobalConfig (L1034)`, `src/core/tool-runner.ts:loadAndRepairConfig (L249)` |
 | **CTN-013** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:loadGlobalConfig (L864)`, `src/core/config.ts:loadConfig (L876)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/debug-runtime.ts (file)` |
 | **CTN-014** | `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:normalizeDebugPromptsLogPath (L351)` |
@@ -13331,32 +13351,32 @@ registration and status updates.
 | **CTN-022** | `src/core/prompt-command-runtime.ts:PromptCommandModelSelection (L89)` |
 | **CTN-023** | `src/core/prompts.ts:formatPiDevConformanceBlock (L127)`, `src/core/prompts.ts:buildPiDevConformanceBlock (L167)` |
 | **CTN-024** | `src/core/prompts.ts:formatPiDevConformanceBlock (L127)`, `src/core/prompts.ts:buildPiDevConformanceBlock (L167)` |
-| **DES-002** | `src/core/extension-instance-guard.ts:claimPiUsereqExtensionActivation (L69)`, `src/core/extension-instance-guard.ts:releasePiUsereqExtensionActivation (L92)`, `src/index.ts:registerExtensionStatusHooks (L2693)`, `src/index.ts:registerReqReleaseCommands (L4586)`, `src/index.ts:activatePiUsereqExtension (L6980)`, `src/index.ts:piUsereqExtension (L7020)` |
-| **DES-003** | `src/core/source-analyzer.ts:normalizeSourceLines (L127)`, `src/core/source-analyzer.ts:scanBraceBlockEnd (L1606)` |
+| **DES-002** | `src/core/extension-instance-guard.ts:claimPiUsereqExtensionActivation (L69)`, `src/core/extension-instance-guard.ts:releasePiUsereqExtensionActivation (L92)`, `src/index.ts:registerExtensionStatusHooks (L2695)`, `src/index.ts:registerReqReleaseCommands (L4588)`, `src/index.ts:activatePiUsereqExtension (L6982)`, `src/index.ts:piUsereqExtension (L7022)` |
+| **DES-003** | `src/core/source-analyzer.ts:normalizeSourceLines (L127)`, `src/core/source-analyzer.ts:scanBraceBlockEnd (L1988)` |
 | **DES-010** | `src/core/extension-status.ts:createPiUsereqStatusController (L1076)` |
-| **DES-015** | `src/index.ts:registerDebugToolCommands (L572)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **DES-016** | `src/core/command-report-entry.ts:PromptCommandSummaryEntryData (L272)`, `src/core/command-report-entry.ts:appendPromptCommandSummaryEntry (L292)`, `src/core/command-report-entry.ts:registerPromptCommandSummaryEntryRenderer (L332)`, `src/core/prompts.ts (file)`, `src/index.ts:deliverPromptCommand (L1139)` |
-| **DES-018** | `src/core/static-check.ts:resolveCheckerExecutable (L1016)` |
-| **DES-019** | `src/core/static-check.ts:resolveCheckerExecutable (L1016)` |
+| **DES-015** | `src/index.ts:registerDebugToolCommands (L572)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **DES-016** | `src/core/command-report-entry.ts:PromptCommandSummaryEntryData (L272)`, `src/core/command-report-entry.ts:appendPromptCommandSummaryEntry (L292)`, `src/core/command-report-entry.ts:registerPromptCommandSummaryEntryRenderer (L332)`, `src/core/prompts.ts (file)`, `src/index.ts:deliverPromptCommand (L1141)` |
+| **DES-018** | `src/core/static-check.ts:resolveCheckerExecutable (L1020)` |
+| **DES-019** | `src/core/static-check.ts:resolveCheckerExecutable (L1020)` |
 | **DES-021** | `src/core/prompt-command-runtime.ts:reapplyPromptCommandSessionSelection (L137)` |
 | **DES-026** | `src/cli.ts:main (L259)`, `src/core/package-manager.ts:runPackageManagerUpgradeCommand (L1280)` |
 | **DES-027** | `src/cli.ts:main (L259)` |
-| **DES-030** | `src/index.ts:activatePiUsereqExtension (L6980)` |
+| **DES-030** | `src/index.ts:activatePiUsereqExtension (L6982)` |
 | **DES-031** | `src/core/package-manager.ts:runPackageManagerUninstallCommand (L1366)` |
 | **DES-032** | `src/core/config-cli.ts (file)` |
 | **DES-034** | `src/cli.ts:main (L259)`, `src/core/config-cli.ts (file)` |
 | **DES-037** | `src/core/package-manager.ts:runPackageManagerUpgradeCommand (L1280)` |
 | **DES-038** | `src/core/bin-deploy.ts:isPiPackageInstallation (L143)` |
-| **DES-040** | `src/core/next-workflow.ts (file)`, `src/index.ts:registerReqContinueCommand (L4752)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
+| **DES-040** | `src/core/next-workflow.ts (file)`, `src/index.ts:registerReqContinueCommand (L4754)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
 | **DES-042** | `src/core/agent-final-output.ts (file)` |
 | **DES-043** | `src/core/config-cli.ts (file)` |
 | **DES-044** | `src/core/result-json-validator.ts (file)` |
 | **DES-045** | `src/core/package-manager.ts:migratePackageManagerExtensionChangelogVersion (L1082)`, `src/core/package-manager.ts:runPackageManagerUpgradeCommand (L1280)` |
 | **DES-047** | `src/core/prompt-command-args.ts (file)` |
 | **DES-048** | `src/core/req-wtd-command.ts (file)` |
-| **DES-049** | `src/core/req-audit-command.ts (file)`, `src/index.ts:registerReqAuditCommand (L4691)` |
+| **DES-049** | `src/core/req-audit-command.ts (file)`, `src/index.ts:registerReqAuditCommand (L4693)` |
 | **DES-051** | `src/core/srs-tools.ts (file)` |
-| **DES-052** | `src/core/req-renumber-command.ts (file)`, `src/index.ts:registerReqRenumberCommand (L4523)` |
+| **DES-052** | `src/core/req-renumber-command.ts (file)`, `src/index.ts:registerReqRenumberCommand (L4525)` |
 | **DES-053** | `src/core/prompts-builder.ts:validateContract (L1491)`, `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:PromptsContractVerificationResult (L134)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1224)`, `src/core/prompts-contract-verifier.ts:runVerifyPromptsContractCli (L1540)` |
 | **DES-054** | `src/core/verification-ledger.ts (file)`, `src/core/verification-ledger.ts:VerificationStatusSummary (L136)` |
 | **DES-058** | `src/core/prompts-builder.ts:validateRenderedPrompt (L1047)` |
@@ -13365,225 +13385,225 @@ registration and status updates.
 | **DES-078** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:validateRenderedPrompt (L1047)` |
 | **DES-079** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:WorkflowProfile (L188)`, `src/core/prompts-builder.ts:PromptsBuilderPaths (L213)`, `src/core/prompts-builder.ts:extractUniformPromptVersion (L1315)`, `src/core/prompts-builder.ts:collectPublishedAssets (L1352)`, `src/core/prompts-builder.ts:buildContractManifest (L1415)`, `src/core/prompts-builder.ts:writeContractManifest (L1461)`, `src/core/prompts-builder.ts:validateContract (L1491)`, `src/core/prompts-builder.ts:runBuildPromptsCli (L1553)` |
 | **DES-080** | `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:ReleaseError (L19)`, `src/core/release-manager.ts:VersionDetectionError (L36)`, `src/core/release-manager.ts:runVer (L851)`, `src/core/release-manager.ts:runChver (L885)`, `src/core/release-manager.ts:generateChangelogDocument (L1322)`, `src/core/release-manager.ts:resumeReleaseFlow (L1844)`, `src/core/release-manager.ts:runRelease (L2015)` |
-| **DES-081** | `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:resolveReleaseRepoRoot (L70)`, `src/core/req-release-command.ts:executeReqVerCommand (L94)`, `src/core/req-release-command.ts:executeReqChverCommand (L114)`, `src/core/req-release-command.ts:executeReqReleaseCommand (L134)`, `src/core/req-release-command.ts:executeReqReleaseTool (L153)`, `src/index.ts:registerReqReleaseCommands (L4586)` |
+| **DES-081** | `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:resolveReleaseRepoRoot (L70)`, `src/core/req-release-command.ts:executeReqVerCommand (L94)`, `src/core/req-release-command.ts:executeReqChverCommand (L114)`, `src/core/req-release-command.ts:executeReqReleaseCommand (L134)`, `src/core/req-release-command.ts:executeReqReleaseTool (L153)`, `src/index.ts:registerReqReleaseCommands (L4588)` |
 | **PRJ-002** | `src/core/package-manager.ts (file)`, `src/core/package-manager.ts:PackageManagerHelpSection (L1393)` |
 | **PRJ-009** | `src/cli.ts:main (L259)` |
 | **PRJ-010** | `src/core/config-cli.ts (file)`, `src/core/package-manager.ts (file)`, `src/core/package-manager.ts:PackageManagerHelpSection (L1393)` |
-| **REQ-002** | `src/core/config.ts:buildPromptReplacementPaths (L1132)`, `src/core/prompts.ts:applyReplacements (L381)`, `src/core/prompts.ts:buildPromptReplacements (L462)`, `src/core/prompts.ts:normalizeInlinePromptPlaceholders (L510)`, `src/core/prompts.ts:renderPrompt (L536)` |
+| **REQ-002** | `src/core/config.ts:buildPromptReplacementPaths (L1135)`, `src/core/prompts.ts:applyReplacements (L381)`, `src/core/prompts.ts:buildPromptReplacements (L462)`, `src/core/prompts.ts:normalizeInlinePromptPlaceholders (L510)`, `src/core/prompts.ts:renderPrompt (L536)` |
 | **REQ-003** | `src/core/prompts.ts:adaptPromptForInternalTools (L365)`, `src/core/prompts.ts:renderPrompt (L536)` |
-| **REQ-004** | `src/core/extension-instance-guard.ts:claimPiUsereqExtensionActivation (L69)`, `src/core/prompt-front-matter.ts:resolvePromptDescription (L157)`, `src/index.ts:deliverPromptCommand (L1139)`, `src/index.ts:resolvePromptCommandDescription (L1331)`, `src/index.ts:registerPromptCommands (L4868)`, `src/index.ts:activatePiUsereqExtension (L6980)`, `src/index.ts:piUsereqExtension (L7020)` |
-| **REQ-005** | `src/index.ts:resolveActiveVerificationSessionContext (L5159)`, `src/index.ts:activatePiUsereqExtension (L6980)`, `src/index.ts:piUsereqExtension (L7020)` |
-| **REQ-006** | `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:registerConfigCommands (L6961)` |
-| **REQ-007** | `src/core/pi-usereq-tools.ts:buildPiUsereqStartupToolSortKey (L271)`, `src/core/pi-usereq-tools.ts:comparePiUsereqStartupToolNames (L289)`, `src/index.ts:getPiUsereqStartupTools (L1536)`, `src/index.ts:buildPiUsereqToolsMenuChoices (L5845)`, `src/index.ts:buildPiUsereqToolToggleChoices (L5880)`, `src/index.ts:configurePiUsereqToolsMenu (L5905)` |
-| **REQ-008** | `src/index.ts:buildStaticCheckMenuChoices (L6086)`, `src/index.ts:configureStaticCheckMenu (L6341)` |
-| **REQ-009** | `src/core/extension-instance-guard.ts:claimPiUsereqExtensionActivation (L69)`, `src/core/extension-instance-guard.ts:releasePiUsereqExtensionActivation (L92)`, `src/core/extension-status.ts:shouldResetWorkflowStateOnSessionStart (L611)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:applyConfiguredPiUsereqTools (L1566)`, `src/index.ts:activatePiUsereqExtension (L6980)`, `src/index.ts:piUsereqExtension (L7020)` |
-| **REQ-010** | `src/core/token-counter.ts:countFilesMetrics (L546)`, `src/core/token-counter.ts:buildTokenToolPayload (L597)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-011** | `src/core/tool-runner.ts:runFilesSummarize (L286)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-012** | `src/core/compress-files.ts:compressFiles (L33)`, `src/core/compress.ts:buildCompressedLineEntry (L232)`, `src/core/compress.ts:canStartJsRegexLiteral (L284)`, `src/core/compress.ts:stripJsTsCommentsFromLine (L322)`, `src/core/compress.ts:compressSourceDetailed (L441)`, `src/core/compress.ts:compressSource (L651)`, `src/core/compress.ts:compressFileDetailed (L664)`, `src/core/compress.ts:compressFile (L682)`, `src/core/source-analyzer.ts:scanHdlBlockEnd (L1482)`, `src/core/tool-runner.ts:runFilesCompress (L303)`, `src/core/tool-runner.ts:runCompress (L392)` |
-| **REQ-013** | `src/core/find-constructs.ts:buildConstructLineEntries (L169)`, `src/core/find-constructs.ts:formatConstruct (L190)`, `src/core/find-constructs.ts:searchConstructsInFiles (L220)`, `src/core/source-analyzer.ts:scanHdlBlockEnd (L1482)`, `src/core/tool-runner.ts:runFilesSearch (L316)`, `src/core/tool-runner.ts:runSearch (L411)` |
-| **REQ-014** | `src/core/tool-runner.ts:runSummarize (L334)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
+| **REQ-004** | `src/core/extension-instance-guard.ts:claimPiUsereqExtensionActivation (L69)`, `src/core/prompt-front-matter.ts:resolvePromptDescription (L157)`, `src/index.ts:deliverPromptCommand (L1141)`, `src/index.ts:resolvePromptCommandDescription (L1333)`, `src/index.ts:registerPromptCommands (L4870)`, `src/index.ts:activatePiUsereqExtension (L6982)`, `src/index.ts:piUsereqExtension (L7022)` |
+| **REQ-005** | `src/index.ts:resolveActiveVerificationSessionContext (L5161)`, `src/index.ts:activatePiUsereqExtension (L6982)`, `src/index.ts:piUsereqExtension (L7022)` |
+| **REQ-006** | `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:registerConfigCommands (L6963)` |
+| **REQ-007** | `src/core/pi-usereq-tools.ts:buildPiUsereqStartupToolSortKey (L271)`, `src/core/pi-usereq-tools.ts:comparePiUsereqStartupToolNames (L289)`, `src/index.ts:getPiUsereqStartupTools (L1538)`, `src/index.ts:buildPiUsereqToolsMenuChoices (L5847)`, `src/index.ts:buildPiUsereqToolToggleChoices (L5882)`, `src/index.ts:configurePiUsereqToolsMenu (L5907)` |
+| **REQ-008** | `src/index.ts:buildStaticCheckMenuChoices (L6088)`, `src/index.ts:configureStaticCheckMenu (L6343)` |
+| **REQ-009** | `src/core/extension-instance-guard.ts:claimPiUsereqExtensionActivation (L69)`, `src/core/extension-instance-guard.ts:releasePiUsereqExtensionActivation (L92)`, `src/core/extension-status.ts:shouldResetWorkflowStateOnSessionStart (L611)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:applyConfiguredPiUsereqTools (L1568)`, `src/index.ts:activatePiUsereqExtension (L6982)`, `src/index.ts:piUsereqExtension (L7022)` |
+| **REQ-010** | `src/core/token-counter.ts:countFilesMetrics (L546)`, `src/core/token-counter.ts:buildTokenToolPayload (L597)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-011** | `src/core/tool-runner.ts:runFilesSummarize (L286)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-012** | `src/core/compress-files.ts:compressFiles (L33)`, `src/core/compress.ts:buildCompressedLineEntry (L234)`, `src/core/compress.ts:canStartJsRegexLiteral (L286)`, `src/core/compress.ts:stripJsTsCommentsFromLine (L324)`, `src/core/compress.ts:stripVhdlCommentsFromLine (L442)`, `src/core/compress.ts:compressSourceDetailed (L528)`, `src/core/compress.ts:compressSource (L768)`, `src/core/compress.ts:compressFileDetailed (L781)`, `src/core/compress.ts:compressFile (L799)`, `src/core/source-analyzer.ts:scanHdlBlockEnd (L1565)`, `src/core/tool-runner.ts:runFilesCompress (L303)`, `src/core/tool-runner.ts:runCompress (L392)` |
+| **REQ-013** | `src/core/find-constructs.ts:buildConstructLineEntries (L185)`, `src/core/find-constructs.ts:formatConstruct (L206)`, `src/core/find-constructs.ts:searchConstructsInFiles (L236)`, `src/core/source-analyzer.ts (file)`, `src/core/source-analyzer.ts:scanHdlBlockEnd (L1565)`, `src/core/source-analyzer.ts:stripVhdlCodeLine (L1686)`, `src/core/tool-runner.ts:runFilesSearch (L316)`, `src/core/tool-runner.ts:runSearch (L411)` |
+| **REQ-014** | `src/core/tool-runner.ts:runSummarize (L334)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
 | **REQ-015** | `src/core/tool-runner.ts:runCompress (L392)` |
 | **REQ-016** | `src/core/tool-runner.ts:runSearch (L411)` |
-| **REQ-017** | `src/core/token-counter.ts:buildTokenToolPayload (L597)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
+| **REQ-017** | `src/core/token-counter.ts:buildTokenToolPayload (L597)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
 | **REQ-019** | `src/core/config.ts:getActiveStaticCheckEntries (L420)` |
-| **REQ-023** | `src/core/static-check.ts:resolveCheckerExecutable (L1016)`, `src/core/static-check.ts:isStaticCheckEntryExecutableAvailable (L1061)` |
+| **REQ-023** | `src/core/static-check.ts:resolveCheckerExecutable (L1020)`, `src/core/static-check.ts:isStaticCheckEntryExecutableAvailable (L1065)` |
 | **REQ-030** | `src/core/config.ts:getProjectConfigPath (L504)`, `src/core/path-context.ts (file)`, `src/core/path-context.ts:getProjectConfigPath (L254)`, `src/core/path-context.ts:buildRuntimePathContext (L478)`, `src/index.ts:loadProjectConfig (L493)` |
 | **REQ-032** | `src/core/prompts.ts:buildPiDevConformanceBlock (L167)`, `src/core/prompts.ts:injectPiDevConformanceBlock (L187)`, `src/core/prompts.ts:renderPrompt (L536)` |
 | **REQ-033** | `src/core/prompts.ts:formatPiDevConformanceBlock (L127)`, `src/core/prompts.ts:buildPiDevConformanceBlock (L167)`, `src/core/prompts.ts:injectPiDevConformanceBlock (L187)`, `src/core/prompts.ts:renderPrompt (L536)` |
 | **REQ-034** | `src/core/prompts.ts:formatPiDevConformanceBlock (L127)`, `src/core/prompts.ts:buildPiDevConformanceBlock (L167)`, `src/core/prompts.ts:injectPiDevConformanceBlock (L187)`, `src/core/prompts.ts:renderPrompt (L536)` |
 | **REQ-035** | `src/cli.ts:loadMutableProjectConfig (L211)`, `src/cli.ts:applyEnableStaticCheckSpecs (L226)` |
-| **REQ-036** | `src/cli.ts:applyEnableStaticCheckSpecs (L226)`, `src/core/static-check.ts:buildStaticCheckEntryIdentity (L237)` |
-| **REQ-037** | `src/cli.ts:applyEnableStaticCheckSpecs (L226)`, `src/core/static-check.ts:validateStaticCheckEntry (L252)`, `src/core/static-check.ts:resolveCheckerExecutable (L1016)` |
-| **REQ-044** | `src/core/extension-instance-guard.ts:claimPiUsereqExtensionActivation (L69)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)`, `src/index.ts:activatePiUsereqExtension (L6980)`, `src/index.ts:piUsereqExtension (L7020)` |
-| **REQ-063** | `src/core/pi-usereq-tools.ts (file)`, `src/index.ts:getPiUsereqStartupTools (L1536)`, `src/index.ts:configurePiUsereqToolsMenu (L5905)` |
-| **REQ-064** | `src/core/pi-usereq-tools.ts (file)`, `src/core/pi-usereq-tools.ts:normalizeEnabledPiUsereqTools (L252)`, `src/index.ts:applyConfiguredPiUsereqTools (L1566)`, `src/index.ts:configurePiUsereqToolsMenu (L5905)` |
+| **REQ-036** | `src/cli.ts:applyEnableStaticCheckSpecs (L226)`, `src/core/static-check.ts:buildStaticCheckEntryIdentity (L241)` |
+| **REQ-037** | `src/cli.ts:applyEnableStaticCheckSpecs (L226)`, `src/core/static-check.ts:validateStaticCheckEntry (L256)`, `src/core/static-check.ts:resolveCheckerExecutable (L1020)` |
+| **REQ-044** | `src/core/extension-instance-guard.ts:claimPiUsereqExtensionActivation (L69)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)`, `src/index.ts:activatePiUsereqExtension (L6982)`, `src/index.ts:piUsereqExtension (L7022)` |
+| **REQ-063** | `src/core/pi-usereq-tools.ts (file)`, `src/index.ts:getPiUsereqStartupTools (L1538)`, `src/index.ts:configurePiUsereqToolsMenu (L5907)` |
+| **REQ-064** | `src/core/pi-usereq-tools.ts (file)`, `src/core/pi-usereq-tools.ts:normalizeEnabledPiUsereqTools (L252)`, `src/index.ts:applyConfiguredPiUsereqTools (L1568)`, `src/index.ts:configurePiUsereqToolsMenu (L5907)` |
 | **REQ-066** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)` |
-| **REQ-067** | `src/index.ts:deliverPromptCommand (L1139)`, `src/index.ts:registerPromptCommands (L4868)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-068** | `src/core/prompt-command-runtime.ts:switchPromptCommandSession (L891)`, `src/index.ts:deliverPromptCommand (L1139)`, `src/index.ts:registerPromptCommands (L4868)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-069** | `src/core/token-counter.ts:buildTokenToolPayload (L597)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-070** | `src/core/token-counter.ts:countFilesMetrics (L546)`, `src/core/token-counter.ts:buildTokenToolPayload (L597)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-071** | `src/core/token-counter.ts:buildTokenToolPayload (L597)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-072** | `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-073** | `src/core/token-counter.ts:countFilesMetrics (L546)`, `src/core/token-counter.ts:buildTokenToolPayload (L597)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-074** | `src/core/token-counter.ts:buildTokenToolPayload (L597)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-075** | `src/core/token-counter.ts:buildTokenToolPayload (L597)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-076** | `src/core/tool-runner.ts:runFilesSummarize (L286)`, `src/core/tool-runner.ts:runSummarize (L334)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-077** | `src/core/tool-runner.ts:runFilesSummarize (L286)`, `src/core/tool-runner.ts:runSummarize (L334)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-078** | `src/core/doxygen-parser.ts:structureDoxygenFields (L356)`, `src/core/tool-runner.ts:runFilesSummarize (L286)`, `src/core/tool-runner.ts:runSummarize (L334)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-079** | `src/core/tool-runner.ts:runFilesSummarize (L286)`, `src/core/tool-runner.ts:runSummarize (L334)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-080** | `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
+| **REQ-067** | `src/index.ts:deliverPromptCommand (L1141)`, `src/index.ts:registerPromptCommands (L4870)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-068** | `src/core/prompt-command-runtime.ts:switchPromptCommandSession (L891)`, `src/index.ts:deliverPromptCommand (L1141)`, `src/index.ts:registerPromptCommands (L4870)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-069** | `src/core/token-counter.ts:buildTokenToolPayload (L597)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-070** | `src/core/token-counter.ts:countFilesMetrics (L546)`, `src/core/token-counter.ts:buildTokenToolPayload (L597)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-071** | `src/core/token-counter.ts:buildTokenToolPayload (L597)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-072** | `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-073** | `src/core/token-counter.ts:countFilesMetrics (L546)`, `src/core/token-counter.ts:buildTokenToolPayload (L597)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-074** | `src/core/token-counter.ts:buildTokenToolPayload (L597)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-075** | `src/core/token-counter.ts:buildTokenToolPayload (L597)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-076** | `src/core/tool-runner.ts:runFilesSummarize (L286)`, `src/core/tool-runner.ts:runSummarize (L334)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-077** | `src/core/tool-runner.ts:runFilesSummarize (L286)`, `src/core/tool-runner.ts:runSummarize (L334)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-078** | `src/core/doxygen-parser.ts:structureDoxygenFields (L372)`, `src/core/tool-runner.ts:runFilesSummarize (L286)`, `src/core/tool-runner.ts:runSummarize (L334)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-079** | `src/core/tool-runner.ts:runFilesSummarize (L286)`, `src/core/tool-runner.ts:runSummarize (L334)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-080** | `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
 | **REQ-083** | `src/core/compress-files.ts:compressFiles (L33)`, `src/core/tool-runner.ts:runFilesCompress (L303)`, `src/core/tool-runner.ts:runCompress (L392)` |
-| **REQ-089** | `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-090** | `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-091** | `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-092** | `src/core/find-constructs.ts:buildConstructLineEntries (L169)`, `src/core/find-constructs.ts:formatConstruct (L190)`, `src/core/find-constructs.ts:searchConstructsInFiles (L220)`, `src/core/tool-runner.ts:runFilesSearch (L316)`, `src/core/tool-runner.ts:runSearch (L411)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-093** | `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-094** | `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-095** | `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-096** | `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-097** | `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-098** | `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-099** | `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-100** | `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-101** | `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
+| **REQ-089** | `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-090** | `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-091** | `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-092** | `src/core/find-constructs.ts:buildConstructLineEntries (L185)`, `src/core/find-constructs.ts:formatConstruct (L206)`, `src/core/find-constructs.ts:searchConstructsInFiles (L236)`, `src/core/tool-runner.ts:runFilesSearch (L316)`, `src/core/tool-runner.ts:runSearch (L411)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-093** | `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-094** | `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-095** | `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-096** | `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-097** | `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-098** | `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-099** | `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-100** | `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-101** | `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
 | **REQ-1011** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:validateProfileConstraints (L970)`, `src/core/prompts-builder.ts:validateRenderedPrompt (L1047)`, `src/core/prompts-builder.ts:renderBlueprint (L1121)` |
-| **REQ-102** | `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
+| **REQ-102** | `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
 | **REQ-1026** | `src/core/prompts-builder.ts:validateRenderedPrompt (L1047)` |
 | **REQ-1028** | `src/core/prompts-builder.ts:validateProfileConstraints (L970)`, `src/core/prompts-builder.ts:validateRenderedPrompt (L1047)` |
 | **REQ-1029** | `src/core/prompts-builder.ts:validateProfileConstraints (L970)`, `src/core/prompts-builder.ts:validateRenderedPrompt (L1047)` |
-| **REQ-103** | `src/core/config.ts:buildPromptReplacementPaths (L1132)` |
+| **REQ-103** | `src/core/config.ts:buildPromptReplacementPaths (L1135)` |
 | **REQ-1033** | `src/core/prompts-builder.ts:validateProfileConstraints (L970)`, `src/core/prompts-builder.ts:validateRenderedPrompt (L1047)` |
 | **REQ-104** | `src/core/config.ts (file)`, `src/core/config.ts:UseReqLocalConfig (L149)`, `src/core/config.ts:findRemovedProjectConfigKeys (L258)`, `src/core/config.ts:formatRemovedProjectConfigKeysError (L270)`, `src/core/config.ts:formatRemovedProjectConfigKeyPathError (L292)`, `src/core/config.ts:normalizeLocalConfigPayload (L638)`, `src/core/config.ts:loadLocalConfig (L853)`, `src/core/config.ts:buildPersistedLocalConfig (L890)`, `src/core/config.ts:saveLocalConfig (L1013)`, `src/core/config.ts:saveConfig (L1046)`, `src/index.ts:saveProjectConfig (L621)` |
 | **REQ-105** | `src/core/runtime-project-paths.ts:resolveRuntimeGitPath (L61)` |
-| **REQ-106** | `src/core/config.ts:buildPromptReplacementPaths (L1132)` |
-| **REQ-107** | `src/core/config.ts:buildPromptReplacementPaths (L1132)` |
+| **REQ-106** | `src/core/config.ts:buildPromptReplacementPaths (L1135)` |
+| **REQ-107** | `src/core/config.ts:buildPromptReplacementPaths (L1135)` |
 | **REQ-108** | `src/core/prompts.ts:formatPiDevConformanceBlock (L127)`, `src/core/prompts.ts:buildPiDevConformanceBlock (L167)`, `src/core/prompts.ts:injectPiDevConformanceBlock (L187)`, `src/core/prompts.ts:renderPrompt (L536)` |
-| **REQ-109** | `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-111** | `src/index.ts:activatePiUsereqExtension (L6980)` |
+| **REQ-109** | `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-111** | `src/index.ts:activatePiUsereqExtension (L6982)` |
 | **REQ-1112** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:validateRenderedPrompt (L1047)`, `src/core/prompts-builder.ts:renderBlueprint (L1121)` |
 | **REQ-1113** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:validateProfileRegistry (L810)`, `src/core/prompts-builder.ts:validateRenderedPrompt (L1047)`, `src/core/prompts-builder.ts:renderBlueprint (L1121)` |
 | **REQ-1115** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:WorkflowProfile (L188)`, `src/core/prompts-builder.ts:validateProfileRegistry (L810)`, `src/core/prompts-builder.ts:validateProfileConstraints (L970)`, `src/core/prompts-builder.ts:validateRenderedPrompt (L1047)` |
-| **REQ-112** | `src/core/extension-status.ts:formatWorkflowStateValue (L921)`, `src/core/extension-status.ts:formatExtensionIdentityStatusField (L957)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
+| **REQ-112** | `src/core/extension-status.ts:formatWorkflowStateValue (L921)`, `src/core/extension-status.ts:formatExtensionIdentityStatusField (L957)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
 | **REQ-1121** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:PromptsBuilderPaths (L213)`, `src/core/prompts-builder.ts:buildAllPrompts (L1212)`, `src/core/prompts-builder.ts:checkAllPrompts (L1252)`, `src/core/prompts-builder.ts:buildContractManifest (L1415)`, `src/core/prompts-builder.ts:writeContractManifest (L1461)`, `src/core/prompts-builder.ts:validateContract (L1491)`, `src/core/prompts-builder.ts:runBuildPromptsCli (L1553)` |
 | **REQ-1122** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:extractUniformPromptVersion (L1315)`, `src/core/prompts-builder.ts:buildContractManifest (L1415)`, `src/core/prompts-builder.ts:writeContractManifest (L1461)`, `src/core/prompts-builder.ts:validateContract (L1491)` |
 | **REQ-1123** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:sha256FileHex (L1341)`, `src/core/prompts-builder.ts:collectPublishedAssets (L1352)`, `src/core/prompts-builder.ts:buildContractManifest (L1415)`, `src/core/prompts-builder.ts:validateContract (L1491)` |
 | **REQ-1124** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:WorkflowProfile (L188)`, `src/core/prompts-builder.ts:buildProfilePlaceholders (L790)`, `src/core/prompts-builder.ts:buildContractManifest (L1415)`, `src/core/prompts-builder.ts:validateContract (L1491)` |
 | **REQ-1125** | `src/core/prompts-builder.ts (file)`, `src/core/prompts-builder.ts:collectPublishedAssets (L1352)`, `src/core/prompts-builder.ts:validateContract (L1491)` |
 | **REQ-1129** | `src/core/config.ts (file)`, `src/core/config.ts:VersionRule (L99)`, `src/core/config.ts:UseReqLocalConfig (L149)`, `src/core/config.ts:getDefaultVerRules (L568)`, `src/core/config.ts:normalizeVerRules (L580)`, `src/core/config.ts:normalizeLocalBranchName (L600)`, `src/core/config.ts:normalizeLocalScriptCommand (L620)`, `src/core/config.ts:normalizeLocalConfigPayload (L638)`, `src/core/config.ts:buildPersistedLocalConfig (L890)`, `src/core/release-manager.ts (file)` |
-| **REQ-113** | `src/index.ts:registerExtensionStatusHooks (L2693)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
+| **REQ-113** | `src/index.ts:registerExtensionStatusHooks (L2695)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
 | **REQ-1130** | `src/core/config-cli-schema.ts (file)`, `src/core/config.ts:VersionRule (L99)`, `src/core/config.ts:validateVersionRuleEntry (L528)`, `src/core/config.ts:normalizeVerRules (L580)`, `src/core/config.ts:normalizeLocalConfigPayload (L638)`, `src/core/config.ts:buildPersistedLocalConfig (L890)`, `src/core/release-manager.ts (file)` |
 | **REQ-1131** | `src/core/config-cli-schema.ts (file)` |
 | **REQ-1132** | `src/core/config.ts:saveLocalConfig (L1013)`, `src/core/release-manager.ts (file)` |
 | **REQ-1133** | `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:normalizeVersionRulePattern (L302)`, `src/core/release-manager.ts:splitNegationPattern (L321)`, `src/core/release-manager.ts:compileGitignorePattern (L344)`, `src/core/release-manager.ts:matchGitignorePattern (L445)`, `src/core/release-manager.ts:isVersionPathExcluded (L552)`, `src/core/release-manager.ts:buildVersionFileInventory (L564)`, `src/core/release-manager.ts:prepareVersionRuleContexts (L614)`, `src/core/release-manager.ts:runVer (L851)` |
-| **REQ-1134** | `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:VersionDetectionError (L36)`, `src/core/release-manager.ts:VerCommandOptions (L58)`, `src/core/release-manager.ts:VerCommandResult (L67)`, `src/core/release-manager.ts:prepareVersionRuleContexts (L614)`, `src/core/release-manager.ts:determineCanonicalVersion (L778)`, `src/core/release-manager.ts:runVer (L851)`, `src/core/release-manager.ts:parseVerCommandArgs (L2168)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:executeReqVerCommand (L94)`, `src/index.ts:registerReqReleaseCommands (L4586)` |
-| **REQ-1135** | `src/core/command-report-entry.ts:buildReqChverCommandReportEntryData (L148)`, `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:ChverCommandResult (L76)`, `src/core/release-manager.ts:replaceVersionsInText (L742)`, `src/core/release-manager.ts:runChver (L885)`, `src/core/release-manager.ts:parseChverCommandArgs (L2203)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:executeReqChverCommand (L114)`, `src/index.ts:registerReqReleaseCommands (L4586)` |
+| **REQ-1134** | `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:VersionDetectionError (L36)`, `src/core/release-manager.ts:VerCommandOptions (L58)`, `src/core/release-manager.ts:VerCommandResult (L67)`, `src/core/release-manager.ts:prepareVersionRuleContexts (L614)`, `src/core/release-manager.ts:determineCanonicalVersion (L778)`, `src/core/release-manager.ts:runVer (L851)`, `src/core/release-manager.ts:parseVerCommandArgs (L2168)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:executeReqVerCommand (L94)`, `src/index.ts:registerReqReleaseCommands (L4588)` |
+| **REQ-1135** | `src/core/command-report-entry.ts:buildReqChverCommandReportEntryData (L148)`, `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:ChverCommandResult (L76)`, `src/core/release-manager.ts:replaceVersionsInText (L742)`, `src/core/release-manager.ts:runChver (L885)`, `src/core/release-manager.ts:parseChverCommandArgs (L2203)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:executeReqChverCommand (L114)`, `src/index.ts:registerReqReleaseCommands (L4588)` |
 | **REQ-1136** | `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:ChangelogOptions (L89)`, `src/core/release-manager.ts:isMinorReleaseTag (L987)`, `src/core/release-manager.ts:latestPatchTagAfter (L1003)`, `src/core/release-manager.ts:listTagsSortedByDate (L1024)`, `src/core/release-manager.ts:gitLogSubjects (L1060)`, `src/core/release-manager.ts:formatChangelogDescription (L1092)`, `src/core/release-manager.ts:categorizeCommit (L1128)`, `src/core/release-manager.ts:generateSectionForRange (L1166)`, `src/core/release-manager.ts:extractOwnerRepo (L1210)`, `src/core/release-manager.ts:canonicalOriginBase (L1249)`, `src/core/release-manager.ts:buildHistorySection (L1287)`, `src/core/release-manager.ts:generateChangelogDocument (L1322)` |
-| **REQ-1137** | `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:ReleaseError (L19)`, `src/core/release-manager.ts:ReleaseCommandOptions (L98)`, `src/core/release-manager.ts:tokenizeReleaseScript (L199)`, `src/core/release-manager.ts:resolveReleaseScriptArgv (L283)`, `src/core/release-manager.ts:runHookScript (L1718)`, `src/core/release-manager.ts:runReleaseStep (L1744)`, `src/core/release-manager.ts:runRelease (L2015)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:executeReqReleaseCommand (L134)`, `src/index.ts:registerReqReleaseCommands (L4586)` |
-| **REQ-1138** | `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:ReleaseError (L19)`, `src/core/release-manager.ts:originConfigured (L1472)`, `src/core/release-manager.ts:originTracksReleaseBranches (L1483)`, `src/core/release-manager.ts:currentBranchName (L1497)`, `src/core/release-manager.ts:hasRemoteBranchUpdates (L1527)`, `src/core/release-manager.ts:ensureReleasePrerequisites (L1550)`, `src/core/release-manager.ts:runRelease (L2015)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:executeReqReleaseCommand (L134)`, `src/index.ts:registerReqReleaseCommands (L4586)` |
-| **REQ-1139** | `src/core/command-report-entry.ts:buildReqReleaseCommandReportEntryData (L176)`, `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:ReleaseLevel (L52)`, `src/core/release-manager.ts:ReleaseCommandOptions (L98)`, `src/core/release-manager.ts:ReleaseCommandResult (L109)`, `src/core/release-manager.ts:bumpSemverVersion (L1625)`, `src/core/release-manager.ts:shouldAmendWipCommit (L1654)`, `src/core/release-manager.ts:createReleaseCommitForFlow (L1684)`, `src/core/release-manager.ts:runReleaseStep (L1744)`, `src/core/release-manager.ts:runRelease (L2015)`, `src/core/release-manager.ts:parseReleaseCommandArgs (L2229)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:executeReqReleaseCommand (L134)`, `src/index.ts:registerReqReleaseCommands (L4586)` |
-| **REQ-114** | `src/index.ts:registerExtensionStatusHooks (L2693)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-1140** | `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:ReleaseError (L19)`, `src/core/release-manager.ts:tokenizeReleaseScript (L199)`, `src/core/release-manager.ts:resolveReleaseScriptArgv (L283)`, `src/core/release-manager.ts:runHookScript (L1718)`, `src/core/release-manager.ts:runReleaseStep (L1744)`, `src/core/release-manager.ts:runRelease (L2015)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:executeReqReleaseCommand (L134)`, `src/index.ts:registerReqReleaseCommands (L4586)` |
-| **REQ-1141** | `src/core/command-report-entry.ts:buildReqReleaseCommandReportEntryData (L176)`, `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:ReleaseCommandOptions (L98)`, `src/core/release-manager.ts:ReleaseCommandResult (L109)`, `src/core/release-manager.ts:originTracksReleaseBranches (L1483)`, `src/core/release-manager.ts:runReleaseStep (L1744)`, `src/core/release-manager.ts:formatPublicationSkippedNotice (L1772)`, `src/core/release-manager.ts:pushReleaseRefs (L1794)`, `src/core/release-manager.ts:runRelease (L2015)`, `src/core/release-manager.ts:parseReleaseCommandArgs (L2229)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:executeReqReleaseCommand (L134)`, `src/index.ts:registerReqReleaseCommands (L4586)` |
-| **REQ-1142** | `src/core/command-report-entry.ts:buildReqReleaseCommandReportEntryData (L176)`, `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:ReleaseCommandOptions (L98)`, `src/core/release-manager.ts:ReleaseCommandResult (L109)`, `src/core/release-manager.ts:originTracksReleaseBranches (L1483)`, `src/core/release-manager.ts:formatPublicationSkippedNotice (L1772)`, `src/core/release-manager.ts:pushReleaseRefs (L1794)`, `src/core/release-manager.ts:resumeReleaseFlow (L1844)`, `src/core/release-manager.ts:runRelease (L2015)`, `src/core/release-manager.ts:parseReleaseCommandArgs (L2229)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:executeReqReleaseCommand (L134)`, `src/index.ts:registerReqReleaseCommands (L4586)` |
-| **REQ-1143** | `src/core/command-report-entry.ts:buildReqChverCommandReportEntryData (L148)`, `src/core/command-report-entry.ts:buildReqReleaseCommandReportEntryData (L176)`, `src/core/release-manager.ts:parseVerCommandArgs (L2168)`, `src/core/release-manager.ts:parseChverCommandArgs (L2203)`, `src/core/release-manager.ts:parseReleaseCommandArgs (L2229)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:resolveReleaseRepoRoot (L70)`, `src/core/req-release-command.ts:executeReqVerCommand (L94)`, `src/core/req-release-command.ts:executeReqChverCommand (L114)`, `src/core/req-release-command.ts:executeReqReleaseCommand (L134)`, `src/index.ts:registerReqReleaseCommands (L4586)` |
-| **REQ-1144** | `src/core/prompt-command-catalog.ts (file)`, `src/index.ts:registerReqReleaseCommands (L4586)` |
+| **REQ-1137** | `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:ReleaseError (L19)`, `src/core/release-manager.ts:ReleaseCommandOptions (L98)`, `src/core/release-manager.ts:tokenizeReleaseScript (L199)`, `src/core/release-manager.ts:resolveReleaseScriptArgv (L283)`, `src/core/release-manager.ts:runHookScript (L1718)`, `src/core/release-manager.ts:runReleaseStep (L1744)`, `src/core/release-manager.ts:runRelease (L2015)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:executeReqReleaseCommand (L134)`, `src/index.ts:registerReqReleaseCommands (L4588)` |
+| **REQ-1138** | `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:ReleaseError (L19)`, `src/core/release-manager.ts:originConfigured (L1472)`, `src/core/release-manager.ts:originTracksReleaseBranches (L1483)`, `src/core/release-manager.ts:currentBranchName (L1497)`, `src/core/release-manager.ts:hasRemoteBranchUpdates (L1527)`, `src/core/release-manager.ts:ensureReleasePrerequisites (L1550)`, `src/core/release-manager.ts:runRelease (L2015)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:executeReqReleaseCommand (L134)`, `src/index.ts:registerReqReleaseCommands (L4588)` |
+| **REQ-1139** | `src/core/command-report-entry.ts:buildReqReleaseCommandReportEntryData (L176)`, `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:ReleaseLevel (L52)`, `src/core/release-manager.ts:ReleaseCommandOptions (L98)`, `src/core/release-manager.ts:ReleaseCommandResult (L109)`, `src/core/release-manager.ts:bumpSemverVersion (L1625)`, `src/core/release-manager.ts:shouldAmendWipCommit (L1654)`, `src/core/release-manager.ts:createReleaseCommitForFlow (L1684)`, `src/core/release-manager.ts:runReleaseStep (L1744)`, `src/core/release-manager.ts:runRelease (L2015)`, `src/core/release-manager.ts:parseReleaseCommandArgs (L2229)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:executeReqReleaseCommand (L134)`, `src/index.ts:registerReqReleaseCommands (L4588)` |
+| **REQ-114** | `src/index.ts:registerExtensionStatusHooks (L2695)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-1140** | `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:ReleaseError (L19)`, `src/core/release-manager.ts:tokenizeReleaseScript (L199)`, `src/core/release-manager.ts:resolveReleaseScriptArgv (L283)`, `src/core/release-manager.ts:runHookScript (L1718)`, `src/core/release-manager.ts:runReleaseStep (L1744)`, `src/core/release-manager.ts:runRelease (L2015)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:executeReqReleaseCommand (L134)`, `src/index.ts:registerReqReleaseCommands (L4588)` |
+| **REQ-1141** | `src/core/command-report-entry.ts:buildReqReleaseCommandReportEntryData (L176)`, `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:ReleaseCommandOptions (L98)`, `src/core/release-manager.ts:ReleaseCommandResult (L109)`, `src/core/release-manager.ts:originTracksReleaseBranches (L1483)`, `src/core/release-manager.ts:runReleaseStep (L1744)`, `src/core/release-manager.ts:formatPublicationSkippedNotice (L1772)`, `src/core/release-manager.ts:pushReleaseRefs (L1794)`, `src/core/release-manager.ts:runRelease (L2015)`, `src/core/release-manager.ts:parseReleaseCommandArgs (L2229)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:executeReqReleaseCommand (L134)`, `src/index.ts:registerReqReleaseCommands (L4588)` |
+| **REQ-1142** | `src/core/command-report-entry.ts:buildReqReleaseCommandReportEntryData (L176)`, `src/core/release-manager.ts (file)`, `src/core/release-manager.ts:ReleaseCommandOptions (L98)`, `src/core/release-manager.ts:ReleaseCommandResult (L109)`, `src/core/release-manager.ts:originTracksReleaseBranches (L1483)`, `src/core/release-manager.ts:formatPublicationSkippedNotice (L1772)`, `src/core/release-manager.ts:pushReleaseRefs (L1794)`, `src/core/release-manager.ts:resumeReleaseFlow (L1844)`, `src/core/release-manager.ts:runRelease (L2015)`, `src/core/release-manager.ts:parseReleaseCommandArgs (L2229)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:executeReqReleaseCommand (L134)`, `src/index.ts:registerReqReleaseCommands (L4588)` |
+| **REQ-1143** | `src/core/command-report-entry.ts:buildReqChverCommandReportEntryData (L148)`, `src/core/command-report-entry.ts:buildReqReleaseCommandReportEntryData (L176)`, `src/core/release-manager.ts:parseVerCommandArgs (L2168)`, `src/core/release-manager.ts:parseChverCommandArgs (L2203)`, `src/core/release-manager.ts:parseReleaseCommandArgs (L2229)`, `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:resolveReleaseRepoRoot (L70)`, `src/core/req-release-command.ts:executeReqVerCommand (L94)`, `src/core/req-release-command.ts:executeReqChverCommand (L114)`, `src/core/req-release-command.ts:executeReqReleaseCommand (L134)`, `src/index.ts:registerReqReleaseCommands (L4588)` |
+| **REQ-1144** | `src/core/prompt-command-catalog.ts (file)`, `src/index.ts:registerReqReleaseCommands (L4588)` |
 | **REQ-1145** | `src/core/req-release-command.ts (file)`, `src/core/req-release-command.ts:ReqReleaseToolParams (L51)`, `src/core/req-release-command.ts:executeReqReleaseTool (L153)` |
 | **REQ-1146** | `src/core/prompts-builder.ts:isExplicitRequestOnlyReleaseToolLine (L954)`, `src/core/req-release-command.ts:executeReqReleaseTool (L153)` |
-| **REQ-115** | `src/index.ts:registerExtensionStatusHooks (L2693)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-116** | `src/index.ts:registerExtensionStatusHooks (L2693)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-117** | `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:registerExtensionStatusHooks (L2693)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-118** | `src/core/extension-status.ts:refreshContextUsage (L718)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-119** | `src/core/extension-status.ts:refreshContextUsage (L718)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-120** | `src/core/extension-status.ts:formatExtensionIdentityStatusField (L957)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-121** | `src/core/extension-status.ts (file)`, `src/core/extension-status.ts:resolveStatusBranchValue (L660)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/core/runtime-project-paths.ts:resolveRuntimeGitBranchName (L106)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-122** | `src/core/extension-status.ts:resolveContextUsageIconText (L732)`, `src/core/extension-status.ts:formatContextUsageBar (L759)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-123** | `src/core/extension-status.ts:formatElapsedStatusValue (L837)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:syncPiUsereqStatusTicker (L1039)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-124** | `src/core/extension-status.ts:formatStatusDuration (L783)`, `src/core/extension-status.ts:formatElapsedStatusValue (L837)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-125** | `src/core/extension-status.ts:formatStatusDuration (L783)`, `src/core/extension-status.ts:formatElapsedStatusValue (L837)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-126** | `src/core/extension-status.ts:formatContextUsageBar (L759)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-127** | `src/core/extension-status.ts:formatContextUsageBar (L759)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-128** | `src/core/extension-status.ts:formatContextUsageBar (L759)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-131** | `src/core/pi-notify.ts:normalizePiNotifySoundLevel (L190)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:selectPiNotifySoundLevel (L3803)`, `src/index.ts:configurePiNotifyMenu (L3853)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-132** | `src/core/pi-notify.ts:runPiNotifySoundCommand (L766)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-133** | `src/core/pi-notify.ts (file)`, `src/core/pi-notify.ts:normalizePiNotifyCommand (L217)`, `src/core/pi-notify.ts:runPiNotifySoundCommand (L766)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:configurePiNotifyMenu (L3853)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-134** | `src/core/pi-notify.ts (file)`, `src/core/pi-notify.ts:normalizePiNotifyShortcut (L203)`, `src/index.ts:configurePiNotifyMenu (L3853)`, `src/index.ts:registerPiNotifyShortcut (L4154)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-137** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/config.ts:saveGlobalConfig (L1034)`, `src/index.ts:buildPiNotifyMenuChoices (L3735)`, `src/index.ts:configurePiNotifyMenu (L3853)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
+| **REQ-115** | `src/index.ts:registerExtensionStatusHooks (L2695)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-116** | `src/index.ts:registerExtensionStatusHooks (L2695)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-117** | `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:registerExtensionStatusHooks (L2695)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-118** | `src/core/extension-status.ts:refreshContextUsage (L718)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-119** | `src/core/extension-status.ts:refreshContextUsage (L718)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-120** | `src/core/extension-status.ts:formatExtensionIdentityStatusField (L957)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-121** | `src/core/extension-status.ts (file)`, `src/core/extension-status.ts:resolveStatusBranchValue (L660)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/core/runtime-project-paths.ts:resolveRuntimeGitBranchName (L106)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-122** | `src/core/extension-status.ts:resolveContextUsageIconText (L732)`, `src/core/extension-status.ts:formatContextUsageBar (L759)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-123** | `src/core/extension-status.ts:formatElapsedStatusValue (L837)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:syncPiUsereqStatusTicker (L1039)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-124** | `src/core/extension-status.ts:formatStatusDuration (L783)`, `src/core/extension-status.ts:formatElapsedStatusValue (L837)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-125** | `src/core/extension-status.ts:formatStatusDuration (L783)`, `src/core/extension-status.ts:formatElapsedStatusValue (L837)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-126** | `src/core/extension-status.ts:formatContextUsageBar (L759)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-127** | `src/core/extension-status.ts:formatContextUsageBar (L759)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-128** | `src/core/extension-status.ts:formatContextUsageBar (L759)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-131** | `src/core/pi-notify.ts:normalizePiNotifySoundLevel (L190)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:selectPiNotifySoundLevel (L3805)`, `src/index.ts:configurePiNotifyMenu (L3855)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-132** | `src/core/pi-notify.ts:runPiNotifySoundCommand (L766)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-133** | `src/core/pi-notify.ts (file)`, `src/core/pi-notify.ts:normalizePiNotifyCommand (L217)`, `src/core/pi-notify.ts:runPiNotifySoundCommand (L766)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:configurePiNotifyMenu (L3855)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-134** | `src/core/pi-notify.ts (file)`, `src/core/pi-notify.ts:normalizePiNotifyShortcut (L203)`, `src/index.ts:configurePiNotifyMenu (L3855)`, `src/index.ts:registerPiNotifyShortcut (L4156)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-137** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/config.ts:saveGlobalConfig (L1034)`, `src/index.ts:buildPiNotifyMenuChoices (L3737)`, `src/index.ts:configurePiNotifyMenu (L3855)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
 | **REQ-145** | `src/core/runtime-project-paths.ts:isInsideGitRepo (L33)`, `src/core/runtime-project-paths.ts:resolveGitRoot (L46)`, `src/core/runtime-project-paths.ts:resolveRuntimeGitPath (L61)`, `src/index.ts:loadProjectConfig (L493)` |
 | **REQ-146** | `src/cli.ts:loadMutableProjectConfig (L211)`, `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/config.ts:saveGlobalConfig (L1034)`, `src/core/tool-runner.ts:loadAndRepairConfig (L249)`, `src/index.ts:loadProjectConfig (L493)`, `src/index.ts:saveProjectConfig (L621)` |
-| **REQ-149** | `src/index.ts (file)`, `src/index.ts:buildPiNotifyMenuChoices (L3735)` |
-| **REQ-150** | `src/index.ts:buildPiNotifyMenuChoices (L3735)`, `src/index.ts:buildPiUsereqToolsMenuChoices (L5845)`, `src/index.ts:configurePiUsereqToolsMenu (L5905)`, `src/index.ts:buildStaticCheckMenuChoices (L6086)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)` |
-| **REQ-151** | `src/core/settings-menu.ts:buildFallbackPiUsereqSettingsListTheme (L85)`, `src/core/settings-menu.ts:buildPiUsereqSettingsListTheme (L110)`, `src/core/settings-menu.ts:formatPiUsereqSettingsMenuTitle (L136)`, `src/core/settings-menu.ts:showPiUsereqSettingsMenu (L232)`, `src/index.ts:buildPiNotifyMenuChoices (L3735)`, `src/index.ts:buildPiUsereqToolsMenuChoices (L5845)`, `src/index.ts:buildPiUsereqToolToggleChoices (L5880)`, `src/index.ts:configurePiUsereqToolsMenu (L5905)`, `src/index.ts:buildStaticCheckMenuChoices (L6086)`, `src/index.ts:configureStaticCheckMenu (L6341)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)` |
-| **REQ-152** | `src/core/settings-menu.ts:showPiUsereqSettingsMenu (L232)`, `src/index.ts:buildPiNotifyMenuChoices (L3735)`, `src/index.ts:buildPiUsereqToolsMenuChoices (L5845)`, `src/index.ts:buildPiUsereqToolToggleChoices (L5880)`, `src/index.ts:configurePiUsereqToolsMenu (L5905)`, `src/index.ts:buildStaticCheckMenuChoices (L6086)`, `src/index.ts:configureStaticCheckMenu (L6341)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)` |
-| **REQ-153** | `src/core/settings-menu.ts:showPiUsereqSettingsMenu (L232)`, `src/index.ts:buildPiUsereqToolsMenuChoices (L5845)`, `src/index.ts:buildPiUsereqToolToggleChoices (L5880)`, `src/index.ts:configurePiUsereqToolsMenu (L5905)`, `src/index.ts:buildStaticCheckMenuChoices (L6086)`, `src/index.ts:configureStaticCheckMenu (L6341)` |
-| **REQ-154** | `src/core/settings-menu.ts:showPiUsereqSettingsMenu (L232)`, `src/index.ts:buildPiUsereqToolsMenuChoices (L5845)`, `src/index.ts:buildPiUsereqToolToggleChoices (L5880)`, `src/index.ts:configurePiUsereqToolsMenu (L5905)`, `src/index.ts:buildStaticCheckMenuChoices (L6086)`, `src/index.ts:configureStaticCheckMenu (L6341)` |
+| **REQ-149** | `src/index.ts (file)`, `src/index.ts:buildPiNotifyMenuChoices (L3737)` |
+| **REQ-150** | `src/index.ts:buildPiNotifyMenuChoices (L3737)`, `src/index.ts:buildPiUsereqToolsMenuChoices (L5847)`, `src/index.ts:configurePiUsereqToolsMenu (L5907)`, `src/index.ts:buildStaticCheckMenuChoices (L6088)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)` |
+| **REQ-151** | `src/core/settings-menu.ts:buildFallbackPiUsereqSettingsListTheme (L85)`, `src/core/settings-menu.ts:buildPiUsereqSettingsListTheme (L110)`, `src/core/settings-menu.ts:formatPiUsereqSettingsMenuTitle (L136)`, `src/core/settings-menu.ts:showPiUsereqSettingsMenu (L232)`, `src/index.ts:buildPiNotifyMenuChoices (L3737)`, `src/index.ts:buildPiUsereqToolsMenuChoices (L5847)`, `src/index.ts:buildPiUsereqToolToggleChoices (L5882)`, `src/index.ts:configurePiUsereqToolsMenu (L5907)`, `src/index.ts:buildStaticCheckMenuChoices (L6088)`, `src/index.ts:configureStaticCheckMenu (L6343)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)` |
+| **REQ-152** | `src/core/settings-menu.ts:showPiUsereqSettingsMenu (L232)`, `src/index.ts:buildPiNotifyMenuChoices (L3737)`, `src/index.ts:buildPiUsereqToolsMenuChoices (L5847)`, `src/index.ts:buildPiUsereqToolToggleChoices (L5882)`, `src/index.ts:configurePiUsereqToolsMenu (L5907)`, `src/index.ts:buildStaticCheckMenuChoices (L6088)`, `src/index.ts:configureStaticCheckMenu (L6343)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)` |
+| **REQ-153** | `src/core/settings-menu.ts:showPiUsereqSettingsMenu (L232)`, `src/index.ts:buildPiUsereqToolsMenuChoices (L5847)`, `src/index.ts:buildPiUsereqToolToggleChoices (L5882)`, `src/index.ts:configurePiUsereqToolsMenu (L5907)`, `src/index.ts:buildStaticCheckMenuChoices (L6088)`, `src/index.ts:configureStaticCheckMenu (L6343)` |
+| **REQ-154** | `src/core/settings-menu.ts:showPiUsereqSettingsMenu (L232)`, `src/index.ts:buildPiUsereqToolsMenuChoices (L5847)`, `src/index.ts:buildPiUsereqToolToggleChoices (L5882)`, `src/index.ts:configurePiUsereqToolsMenu (L5907)`, `src/index.ts:buildStaticCheckMenuChoices (L6088)`, `src/index.ts:configureStaticCheckMenu (L6343)` |
 | **REQ-156** | `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/settings-menu.ts:buildFallbackPiUsereqSettingsListTheme (L85)`, `src/core/settings-menu.ts:buildPiUsereqSettingsListTheme (L110)`, `src/core/settings-menu.ts:formatPiUsereqSettingsMenuTitle (L136)`, `src/core/settings-menu.ts:showPiUsereqSettingsMenu (L232)` |
-| **REQ-159** | `src/core/extension-status.ts:reconcileReboundOrchestrationElapsedState (L249)`, `src/core/extension-status.ts:freezeAdoptedTerminalOrchestrationElapsed (L269)`, `src/core/extension-status.ts:closeInFlightOrchestration (L546)`, `src/core/extension-status.ts:applyOrchestrationElapsedLifecycle (L583)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/core/extension-status.ts:setPiUsereqWorkflowState (L1207)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-160** | `src/index.ts:buildStaticCheckMenuChoices (L6086)`, `src/index.ts:configureStaticCheckMenu (L6341)` |
-| **REQ-163** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/pi-notify.ts:normalizePiNotifyPushoverCredential (L351)`, `src/core/pi-notify.ts:formatPiNotifyPushoverStatus (L384)`, `src/index.ts:buildPiNotifyPushoverRows (L3638)`, `src/index.ts:buildPiNotifyMenuChoices (L3735)`, `src/index.ts:configurePiNotifyMenu (L3853)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-164** | `src/index.ts:buildPiNotifyMenuChoices (L3735)`, `src/index.ts:configurePiNotifyMenu (L3853)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-165** | `src/index.ts:buildPiNotifyEventLauncherChoice (L3471)`, `src/index.ts:buildPiNotifyPushoverRows (L3638)`, `src/index.ts:buildPiNotifyMenuChoices (L3735)`, `src/index.ts:configurePiNotifyMenu (L3853)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-166** | `src/core/pi-notify.ts:shouldRunPiNotifyPushover (L784)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-167** | `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyPushoverRequest (L897)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-168** | `src/core/pi-notify.ts:hasPiNotifyPushoverCredentials (L337)`, `src/core/pi-notify.ts:shouldRunPiNotifyPushover (L784)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-169** | `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/core/pi-notify.ts:formatPiNotifyResult (L504)`, `src/core/pi-notify.ts:buildPiNotifyRuntimeTemplateValues (L543)`, `src/core/pi-notify.ts:substitutePiNotifyInstallPath (L596)`, `src/core/pi-notify.ts:substitutePiNotifyShellTemplate (L613)`, `src/core/pi-notify.ts:runPiNotifyCommand (L701)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:registerPromptCommands (L4868)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-172** | `src/core/pi-notify.ts:normalizePiNotifyPushoverPriority (L362)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:formatPiNotifyPushoverPriority (L3367)`, `src/index.ts:buildPiNotifyPushoverRows (L3638)`, `src/index.ts:selectPiNotifyPushoverPriority (L3698)`, `src/index.ts:buildPiNotifyMenuChoices (L3735)`, `src/index.ts:configurePiNotifyMenu (L3853)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-174** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/pi-notify.ts:shouldRunPiNotifyCommand (L677)`, `src/index.ts (file)`, `src/index.ts:resetPiNotifyConfigToDefaults (L3334)`, `src/index.ts:resetPiNotifyEventMenuToDefaults (L3517)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
+| **REQ-159** | `src/core/extension-status.ts:reconcileReboundOrchestrationElapsedState (L249)`, `src/core/extension-status.ts:freezeAdoptedTerminalOrchestrationElapsed (L269)`, `src/core/extension-status.ts:closeInFlightOrchestration (L546)`, `src/core/extension-status.ts:applyOrchestrationElapsedLifecycle (L583)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/core/extension-status.ts:setPiUsereqWorkflowState (L1207)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-160** | `src/index.ts:buildStaticCheckMenuChoices (L6088)`, `src/index.ts:configureStaticCheckMenu (L6343)` |
+| **REQ-163** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/pi-notify.ts:normalizePiNotifyPushoverCredential (L351)`, `src/core/pi-notify.ts:formatPiNotifyPushoverStatus (L384)`, `src/index.ts:buildPiNotifyPushoverRows (L3640)`, `src/index.ts:buildPiNotifyMenuChoices (L3737)`, `src/index.ts:configurePiNotifyMenu (L3855)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-164** | `src/index.ts:buildPiNotifyMenuChoices (L3737)`, `src/index.ts:configurePiNotifyMenu (L3855)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-165** | `src/index.ts:buildPiNotifyEventLauncherChoice (L3473)`, `src/index.ts:buildPiNotifyPushoverRows (L3640)`, `src/index.ts:buildPiNotifyMenuChoices (L3737)`, `src/index.ts:configurePiNotifyMenu (L3855)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-166** | `src/core/pi-notify.ts:shouldRunPiNotifyPushover (L784)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-167** | `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyPushoverRequest (L897)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-168** | `src/core/pi-notify.ts:hasPiNotifyPushoverCredentials (L337)`, `src/core/pi-notify.ts:shouldRunPiNotifyPushover (L784)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-169** | `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/core/pi-notify.ts:formatPiNotifyResult (L504)`, `src/core/pi-notify.ts:buildPiNotifyRuntimeTemplateValues (L543)`, `src/core/pi-notify.ts:substitutePiNotifyInstallPath (L596)`, `src/core/pi-notify.ts:substitutePiNotifyShellTemplate (L613)`, `src/core/pi-notify.ts:runPiNotifyCommand (L701)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:registerPromptCommands (L4870)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-172** | `src/core/pi-notify.ts:normalizePiNotifyPushoverPriority (L362)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:formatPiNotifyPushoverPriority (L3369)`, `src/index.ts:buildPiNotifyPushoverRows (L3640)`, `src/index.ts:selectPiNotifyPushoverPriority (L3700)`, `src/index.ts:buildPiNotifyMenuChoices (L3737)`, `src/index.ts:configurePiNotifyMenu (L3855)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-174** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/pi-notify.ts:shouldRunPiNotifyCommand (L677)`, `src/index.ts (file)`, `src/index.ts:resetPiNotifyConfigToDefaults (L3336)`, `src/index.ts:resetPiNotifyEventMenuToDefaults (L3519)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
 | **REQ-175** | `src/core/pi-notify.ts (file)`, `src/core/pi-notify.ts:normalizePiNotifyCommand (L217)`, `src/core/pi-notify.ts:runPiNotifyCommand (L701)` |
-| **REQ-176** | `src/core/pi-notify.ts:shouldRunPiNotifyCommand (L677)`, `src/core/pi-notify.ts:runPiNotifyCommand (L701)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-178** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/pi-notify.ts:shouldRunPiNotifySound (L745)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts (file)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:resetPiNotifyConfigToDefaults (L3334)`, `src/index.ts:resetPiNotifyEventMenuToDefaults (L3517)` |
-| **REQ-179** | `src/index.ts (file)`, `src/index.ts:buildPiNotifyMenuChoices (L3735)`, `src/index.ts:selectPiNotifySoundLevel (L3803)`, `src/index.ts:configurePiNotifyMenu (L3853)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-180** | `src/core/extension-status.ts:resolvePiUsereqRuntimeSoundLevel (L943)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:getPiUsereqRuntimeSoundLevel (L1130)`, `src/core/extension-status.ts:setPiUsereqRuntimeSoundLevel (L1145)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/index.ts:registerPiNotifyShortcut (L4154)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-181** | `src/index.ts:buildPiNotifyEventLauncherChoice (L3471)`, `src/index.ts:buildPiNotifyMenuChoices (L3735)`, `src/index.ts:configurePiNotifyMenu (L3853)` |
-| **REQ-183** | `src/index.ts:buildPiNotifyEventLauncherChoice (L3471)`, `src/index.ts:buildPiNotifyMenuChoices (L3735)`, `src/index.ts:configurePiNotifyMenu (L3853)` |
-| **REQ-184** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/pi-notify.ts:shouldRunPiNotifyPushover (L784)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts (file)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:resetPiNotifyConfigToDefaults (L3334)`, `src/index.ts:resetPiNotifyEventMenuToDefaults (L3517)`, `src/index.ts:buildPiNotifyPushoverRows (L3638)`, `src/index.ts:configurePiNotifyMenu (L3853)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-185** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/pi-notify.ts (file)`, `src/core/pi-notify.ts:normalizePiNotifyTemplateValue (L229)`, `src/core/pi-notify.ts:buildPiNotifyPushoverTitle (L809)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:buildPiNotifyPushoverRows (L3638)` |
-| **REQ-186** | `src/core/pi-notify.ts:formatPiNotifyResult (L504)`, `src/core/pi-notify.ts:buildPiNotifyRuntimeTemplateValues (L543)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:buildPiNotifyPushoverTitle (L809)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-187** | `src/core/extension-status.ts:persistActiveRunOwnership (L289)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/core/pi-notify.ts:formatPiNotifyDuration (L470)`, `src/core/pi-notify.ts:formatPiNotifyBasePath (L484)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:buildPiNotifyPushoverTitle (L809)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-188** | `src/index.ts (file)`, `src/index.ts:buildPiNotifyEventMenuChoices (L3491)`, `src/index.ts:resolvePiNotifyEventLabel (L3535)`, `src/index.ts:configurePiNotifyEventMenu (L3553)`, `src/index.ts:buildPiNotifyMenuChoices (L3735)`, `src/index.ts:configurePiNotifyMenu (L3853)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-190** | `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-191** | `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-192** | `src/core/settings-menu.ts:showPiUsereqSettingsMenu (L232)`, `src/index.ts:configureDebugLogOnStatusMenu (L2849)`, `src/index.ts:configureDebugMenu (L3059)`, `src/index.ts:configurePiNotifyEventMenu (L3553)`, `src/index.ts:selectPiNotifyPushoverPriority (L3698)`, `src/index.ts:selectPiNotifySoundLevel (L3803)`, `src/index.ts:configurePiNotifyMenu (L3853)`, `src/index.ts:configurePiUsereq (L6782)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-193** | `src/index.ts:buildTerminalSettingsMenuChoices (L656)`, `src/index.ts:buildDebugLogOnStatusMenuChoices (L2812)`, `src/index.ts:configureDebugLogOnStatusMenu (L2849)`, `src/index.ts:buildDebugMenuChoices (L2934)`, `src/index.ts:configureDebugMenu (L3059)`, `src/index.ts:buildPiNotifyEventMenuChoices (L3491)`, `src/index.ts:configurePiNotifyEventMenu (L3553)`, `src/index.ts:buildPiNotifyMenuChoices (L3735)`, `src/index.ts:configurePiNotifyMenu (L3853)`, `src/index.ts:buildPiUsereqToolsMenuChoices (L5845)`, `src/index.ts:configurePiUsereqToolsMenu (L5905)`, `src/index.ts:buildStaticCheckMenuChoices (L6086)`, `src/index.ts:configureStaticCheckMenu (L6341)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-194** | `src/index.ts:configurePiUsereq (L6782)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-195** | `src/index.ts:resetDebugConfigToDefaults (L2744)`, `src/index.ts:configureDebugLogOnStatusMenu (L2849)`, `src/index.ts:configureDebugMenu (L3059)`, `src/index.ts:resetPiNotifyConfigToDefaults (L3334)`, `src/index.ts:resetPiNotifyEventMenuToDefaults (L3517)`, `src/index.ts:configurePiNotifyEventMenu (L3553)`, `src/index.ts:configurePiNotifyMenu (L3853)`, `src/index.ts:configureStaticCheckMenu (L6341)`, `src/index.ts:configurePiUsereq (L6782)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-196** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/pi-notify.ts:formatPiNotifyStatus (L373)`, `src/index.ts:resetPiNotifyConfigToDefaults (L3334)`, `src/index.ts:configurePiNotifyMenu (L3853)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-197** | `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-198** | `src/index.ts (file)`, `src/index.ts:formatPiNotifyEventMenuSummary (L3453)`, `src/index.ts:buildPiNotifyEventLauncherChoice (L3471)`, `src/index.ts:buildPiNotifyEventMenuChoices (L3491)`, `src/index.ts:resolvePiNotifyEventLabel (L3535)`, `src/index.ts:configurePiNotifyEventMenu (L3553)`, `src/index.ts:buildPiNotifyPushoverRows (L3638)`, `src/index.ts:buildPiNotifyMenuChoices (L3735)`, `src/index.ts:configurePiNotifyMenu (L3853)` |
-| **REQ-199** | `src/core/pi-notify.ts:formatPiNotifyResult (L504)`, `src/core/pi-notify.ts:substitutePiNotifyShellTemplate (L613)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:runPiNotifyCommand (L701)`, `src/core/pi-notify.ts:buildPiNotifyPushoverTitle (L809)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyPushoverRequest (L897)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)` |
-| **REQ-200** | `src/core/prompt-command-runtime.ts:validatePromptGitState (L1660)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/core/prompts.ts:buildPromptExecutionBlock (L404)`, `src/core/prompts.ts:renderPrompt (L536)`, `src/core/req-references-command.ts:prepareReqReferencesCommandExecution (L190)`, `src/index.ts:registerReqReferencesCommand (L4446)`, `src/index.ts:registerReqRenumberCommand (L4523)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-201** | `src/core/prompt-command-runtime.ts (file)`, `src/core/prompt-command-runtime.ts:getPromptRequiredDocs (L2498)`, `src/core/prompt-command-runtime.ts:validatePromptRequiredDocs (L2513)`, `src/core/prompts.ts:buildPromptExecutionBlock (L404)`, `src/core/prompts.ts:renderPrompt (L536)`, `src/core/req-renumber-command.ts (file)`, `src/core/req-renumber-command.ts:ReqRenumberCommandPlan (L35)`, `src/core/req-renumber-command.ts:prepareReqRenumberCommandExecution (L1043)`, `src/core/req-renumber-command.ts:executeReqRenumberCommandExecution (L1086)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-202** | `src/core/prompt-command-runtime.ts (file)`, `src/core/prompt-command-runtime.ts:getPromptRequiredDocs (L2498)`, `src/core/prompt-command-runtime.ts:validatePromptRequiredDocs (L2513)`, `src/core/prompts.ts:buildPromptExecutionBlock (L404)`, `src/core/prompts.ts:renderPrompt (L536)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-203** | `src/core/prompt-command-runtime.ts:validatePromptRequiredDocs (L2513)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-204** | `src/core/config.ts (file)`, `src/core/config.ts:normalizeGitWorktreeEnabled (L460)`, `src/core/config.ts:resolveEffectiveGitWorktreeEnabled (L471)`, `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)` |
-| **REQ-205** | `src/core/config.ts (file)`, `src/core/config.ts:normalizeGitWorktreePrefix (L490)`, `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)` |
-| **REQ-206** | `src/core/prompt-command-runtime.ts:PromptRunIdentity (L1762)`, `src/core/prompt-command-runtime.ts:buildPromptRunIdentity (L1779)`, `src/core/prompt-command-runtime.ts:buildPromptWorktreeName (L1931)`, `src/core/prompt-command-runtime.ts:createPromptWorktree (L2209)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/core/prompt-command-runtime.ts:activatePromptCommandExecution (L2773)`, `src/core/prompts.ts:buildPromptExecutionBlock (L404)`, `src/core/prompts.ts:renderPrompt (L536)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-207** | `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/core/prompt-command-runtime.ts:activatePromptCommandExecution (L2773)`, `src/core/prompts.ts:buildPromptExecutionBlock (L404)`, `src/core/prompts.ts:renderPrompt (L536)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-208** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/core/prompt-command-runtime.ts:preservePromptCommandExecutionTranscript (L642)`, `src/core/prompt-command-runtime.ts:verifyPromptCommandClosureArtifacts (L807)`, `src/core/prompt-command-runtime.ts:resolveCurrentGitBranchName (L1087)`, `src/core/prompt-command-runtime.ts:deletePromptWorktree (L2345)`, `src/core/prompt-command-runtime.ts:restorePromptCommandExecution (L2841)`, `src/core/prompt-command-runtime.ts:finalizePromptCommandExecution (L3039)`, `src/core/prompts.ts:buildPromptExecutionBlock (L404)`, `src/core/prompts.ts:renderPrompt (L536)`, `src/index.ts:shouldIgnoreLatePromptDeliveryFailure (L1212)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1742)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-209** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/core/prompt-command-runtime.ts:verifyReadOnlyWorkflowIntegrity (L1146)`, `src/core/prompt-command-runtime.ts:restorePromptCommandExecution (L2841)`, `src/core/prompt-command-runtime.ts:redirectPromptCommandExecutionToRetainedWorktree (L2916)`, `src/core/prompt-command-runtime.ts:finalizePromptCommandExecution (L3039)`, `src/core/prompts.ts:buildPromptExecutionBlock (L404)`, `src/core/prompts.ts:renderPrompt (L536)`, `src/index.ts:parkPromptOrchestrationError (L1710)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1742)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-210** | `src/index.ts:buildStructuredToolRenderResult (L1052)` |
+| **REQ-176** | `src/core/pi-notify.ts:shouldRunPiNotifyCommand (L677)`, `src/core/pi-notify.ts:runPiNotifyCommand (L701)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-178** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/pi-notify.ts:shouldRunPiNotifySound (L745)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts (file)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:resetPiNotifyConfigToDefaults (L3336)`, `src/index.ts:resetPiNotifyEventMenuToDefaults (L3519)` |
+| **REQ-179** | `src/index.ts (file)`, `src/index.ts:buildPiNotifyMenuChoices (L3737)`, `src/index.ts:selectPiNotifySoundLevel (L3805)`, `src/index.ts:configurePiNotifyMenu (L3855)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-180** | `src/core/extension-status.ts:resolvePiUsereqRuntimeSoundLevel (L943)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:getPiUsereqRuntimeSoundLevel (L1130)`, `src/core/extension-status.ts:setPiUsereqRuntimeSoundLevel (L1145)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/index.ts:registerPiNotifyShortcut (L4156)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-181** | `src/index.ts:buildPiNotifyEventLauncherChoice (L3473)`, `src/index.ts:buildPiNotifyMenuChoices (L3737)`, `src/index.ts:configurePiNotifyMenu (L3855)` |
+| **REQ-183** | `src/index.ts:buildPiNotifyEventLauncherChoice (L3473)`, `src/index.ts:buildPiNotifyMenuChoices (L3737)`, `src/index.ts:configurePiNotifyMenu (L3855)` |
+| **REQ-184** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/pi-notify.ts:shouldRunPiNotifyPushover (L784)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts (file)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:resetPiNotifyConfigToDefaults (L3336)`, `src/index.ts:resetPiNotifyEventMenuToDefaults (L3519)`, `src/index.ts:buildPiNotifyPushoverRows (L3640)`, `src/index.ts:configurePiNotifyMenu (L3855)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-185** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/pi-notify.ts (file)`, `src/core/pi-notify.ts:normalizePiNotifyTemplateValue (L229)`, `src/core/pi-notify.ts:buildPiNotifyPushoverTitle (L809)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:buildPiNotifyPushoverRows (L3640)` |
+| **REQ-186** | `src/core/pi-notify.ts:formatPiNotifyResult (L504)`, `src/core/pi-notify.ts:buildPiNotifyRuntimeTemplateValues (L543)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:buildPiNotifyPushoverTitle (L809)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-187** | `src/core/extension-status.ts:persistActiveRunOwnership (L289)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/core/pi-notify.ts:formatPiNotifyDuration (L470)`, `src/core/pi-notify.ts:formatPiNotifyBasePath (L484)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:buildPiNotifyPushoverTitle (L809)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-188** | `src/index.ts (file)`, `src/index.ts:buildPiNotifyEventMenuChoices (L3493)`, `src/index.ts:resolvePiNotifyEventLabel (L3537)`, `src/index.ts:configurePiNotifyEventMenu (L3555)`, `src/index.ts:buildPiNotifyMenuChoices (L3737)`, `src/index.ts:configurePiNotifyMenu (L3855)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-190** | `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-191** | `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-192** | `src/core/settings-menu.ts:showPiUsereqSettingsMenu (L232)`, `src/index.ts:configureDebugLogOnStatusMenu (L2851)`, `src/index.ts:configureDebugMenu (L3061)`, `src/index.ts:configurePiNotifyEventMenu (L3555)`, `src/index.ts:selectPiNotifyPushoverPriority (L3700)`, `src/index.ts:selectPiNotifySoundLevel (L3805)`, `src/index.ts:configurePiNotifyMenu (L3855)`, `src/index.ts:configurePiUsereq (L6784)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-193** | `src/index.ts:buildTerminalSettingsMenuChoices (L656)`, `src/index.ts:buildDebugLogOnStatusMenuChoices (L2814)`, `src/index.ts:configureDebugLogOnStatusMenu (L2851)`, `src/index.ts:buildDebugMenuChoices (L2936)`, `src/index.ts:configureDebugMenu (L3061)`, `src/index.ts:buildPiNotifyEventMenuChoices (L3493)`, `src/index.ts:configurePiNotifyEventMenu (L3555)`, `src/index.ts:buildPiNotifyMenuChoices (L3737)`, `src/index.ts:configurePiNotifyMenu (L3855)`, `src/index.ts:buildPiUsereqToolsMenuChoices (L5847)`, `src/index.ts:configurePiUsereqToolsMenu (L5907)`, `src/index.ts:buildStaticCheckMenuChoices (L6088)`, `src/index.ts:configureStaticCheckMenu (L6343)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-194** | `src/index.ts:configurePiUsereq (L6784)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-195** | `src/index.ts:resetDebugConfigToDefaults (L2746)`, `src/index.ts:configureDebugLogOnStatusMenu (L2851)`, `src/index.ts:configureDebugMenu (L3061)`, `src/index.ts:resetPiNotifyConfigToDefaults (L3336)`, `src/index.ts:resetPiNotifyEventMenuToDefaults (L3519)`, `src/index.ts:configurePiNotifyEventMenu (L3555)`, `src/index.ts:configurePiNotifyMenu (L3855)`, `src/index.ts:configureStaticCheckMenu (L6343)`, `src/index.ts:configurePiUsereq (L6784)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-196** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/pi-notify.ts:formatPiNotifyStatus (L373)`, `src/index.ts:resetPiNotifyConfigToDefaults (L3336)`, `src/index.ts:configurePiNotifyMenu (L3855)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-197** | `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-198** | `src/index.ts (file)`, `src/index.ts:formatPiNotifyEventMenuSummary (L3455)`, `src/index.ts:buildPiNotifyEventLauncherChoice (L3473)`, `src/index.ts:buildPiNotifyEventMenuChoices (L3493)`, `src/index.ts:resolvePiNotifyEventLabel (L3537)`, `src/index.ts:configurePiNotifyEventMenu (L3555)`, `src/index.ts:buildPiNotifyPushoverRows (L3640)`, `src/index.ts:buildPiNotifyMenuChoices (L3737)`, `src/index.ts:configurePiNotifyMenu (L3855)` |
+| **REQ-199** | `src/core/pi-notify.ts:formatPiNotifyResult (L504)`, `src/core/pi-notify.ts:substitutePiNotifyShellTemplate (L613)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:runPiNotifyCommand (L701)`, `src/core/pi-notify.ts:buildPiNotifyPushoverTitle (L809)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyPushoverRequest (L897)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)` |
+| **REQ-200** | `src/core/prompt-command-runtime.ts:validatePromptGitState (L1660)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/core/prompts.ts:buildPromptExecutionBlock (L404)`, `src/core/prompts.ts:renderPrompt (L536)`, `src/core/req-references-command.ts:prepareReqReferencesCommandExecution (L190)`, `src/index.ts:registerReqReferencesCommand (L4448)`, `src/index.ts:registerReqRenumberCommand (L4525)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-201** | `src/core/prompt-command-runtime.ts (file)`, `src/core/prompt-command-runtime.ts:getPromptRequiredDocs (L2498)`, `src/core/prompt-command-runtime.ts:validatePromptRequiredDocs (L2513)`, `src/core/prompts.ts:buildPromptExecutionBlock (L404)`, `src/core/prompts.ts:renderPrompt (L536)`, `src/core/req-renumber-command.ts (file)`, `src/core/req-renumber-command.ts:ReqRenumberCommandPlan (L35)`, `src/core/req-renumber-command.ts:prepareReqRenumberCommandExecution (L1080)`, `src/core/req-renumber-command.ts:executeReqRenumberCommandExecution (L1123)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-202** | `src/core/prompt-command-runtime.ts (file)`, `src/core/prompt-command-runtime.ts:getPromptRequiredDocs (L2498)`, `src/core/prompt-command-runtime.ts:validatePromptRequiredDocs (L2513)`, `src/core/prompts.ts:buildPromptExecutionBlock (L404)`, `src/core/prompts.ts:renderPrompt (L536)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-203** | `src/core/prompt-command-runtime.ts:validatePromptRequiredDocs (L2513)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-204** | `src/core/config.ts (file)`, `src/core/config.ts:normalizeGitWorktreeEnabled (L460)`, `src/core/config.ts:resolveEffectiveGitWorktreeEnabled (L471)`, `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)` |
+| **REQ-205** | `src/core/config.ts (file)`, `src/core/config.ts:normalizeGitWorktreePrefix (L490)`, `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)` |
+| **REQ-206** | `src/core/prompt-command-runtime.ts:PromptRunIdentity (L1762)`, `src/core/prompt-command-runtime.ts:buildPromptRunIdentity (L1779)`, `src/core/prompt-command-runtime.ts:buildPromptWorktreeName (L1931)`, `src/core/prompt-command-runtime.ts:createPromptWorktree (L2209)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/core/prompt-command-runtime.ts:activatePromptCommandExecution (L2773)`, `src/core/prompts.ts:buildPromptExecutionBlock (L404)`, `src/core/prompts.ts:renderPrompt (L536)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-207** | `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/core/prompt-command-runtime.ts:activatePromptCommandExecution (L2773)`, `src/core/prompts.ts:buildPromptExecutionBlock (L404)`, `src/core/prompts.ts:renderPrompt (L536)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-208** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/core/prompt-command-runtime.ts:preservePromptCommandExecutionTranscript (L642)`, `src/core/prompt-command-runtime.ts:verifyPromptCommandClosureArtifacts (L807)`, `src/core/prompt-command-runtime.ts:resolveCurrentGitBranchName (L1087)`, `src/core/prompt-command-runtime.ts:deletePromptWorktree (L2345)`, `src/core/prompt-command-runtime.ts:restorePromptCommandExecution (L2841)`, `src/core/prompt-command-runtime.ts:finalizePromptCommandExecution (L3039)`, `src/core/prompts.ts:buildPromptExecutionBlock (L404)`, `src/core/prompts.ts:renderPrompt (L536)`, `src/index.ts:shouldIgnoreLatePromptDeliveryFailure (L1214)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1744)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-209** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/core/prompt-command-runtime.ts:verifyReadOnlyWorkflowIntegrity (L1146)`, `src/core/prompt-command-runtime.ts:restorePromptCommandExecution (L2841)`, `src/core/prompt-command-runtime.ts:redirectPromptCommandExecutionToRetainedWorktree (L2916)`, `src/core/prompt-command-runtime.ts:finalizePromptCommandExecution (L3039)`, `src/core/prompts.ts:buildPromptExecutionBlock (L404)`, `src/core/prompts.ts:renderPrompt (L536)`, `src/index.ts:parkPromptOrchestrationError (L1712)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1744)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-210** | `src/index.ts:buildStructuredToolRenderResult (L1054)` |
 | **REQ-211** | `src/core/prompts.ts:buildPromptReplacements (L462)`, `src/core/prompts.ts:renderBundledCommitInstruction (L486)`, `src/core/prompts.ts:renderPrompt (L536)` |
-| **REQ-212** | `src/core/config.ts (file)`, `src/core/config.ts:normalizeAutoGitCommit (L444)`, `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)` |
+| **REQ-212** | `src/core/config.ts (file)`, `src/core/config.ts:normalizeAutoGitCommit (L444)`, `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)` |
 | **REQ-213** | `src/core/prompt-command-runtime.ts:executeHostCommitForClosure (L1196)`, `src/core/prompts.ts:renderBundledCommitInstruction (L486)`, `src/core/prompts.ts:normalizeInlinePromptPlaceholders (L510)`, `src/core/prompts.ts:renderPrompt (L536)`, `src/core/resources.ts:InstalledPromptsContractSummary (L95)`, `src/core/resources.ts:readInstalledPromptsContractManifest (L115)`, `src/core/resources.ts:hasInstalledPromptCapability (L152)` |
 | **REQ-214** | `src/core/prompts.ts:renderBundledCommitInstruction (L486)`, `src/core/prompts.ts:normalizeInlinePromptPlaceholders (L510)`, `src/core/prompts.ts:renderPrompt (L536)` |
-| **REQ-215** | `src/core/config.ts:resolveEffectiveGitWorktreeEnabled (L471)`, `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)` |
-| **REQ-216** | `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)` |
+| **REQ-215** | `src/core/config.ts:resolveEffectiveGitWorktreeEnabled (L471)`, `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)` |
+| **REQ-216** | `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)` |
 | **REQ-217** | `src/core/extension-status.ts:shouldCloseInFlightOrchestrationOnSessionStart (L419)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)` |
-| **REQ-219** | `src/core/prompt-command-runtime.ts:verifyPromptCommandClosureArtifacts (L807)`, `src/core/prompt-command-runtime.ts:createPromptWorktree (L2209)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-220** | `src/core/prompt-command-runtime.ts:validatePromptGitState (L1660)`, `src/core/prompt-command-runtime.ts:buildPromptWorktreeName (L1931)`, `src/core/prompt-command-runtime.ts:createPromptWorktree (L2209)`, `src/core/prompt-command-runtime.ts:deletePromptWorktree (L2345)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/core/prompt-command-runtime.ts:abortPromptCommandExecution (L2969)`, `src/core/prompt-command-runtime.ts:finalizePromptCommandExecution (L3039)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-221** | `src/core/extension-status.ts:shouldResetWorkflowStateOnSessionStart (L611)`, `src/core/extension-status.ts:setPiUsereqWorkflowState (L1207)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:registerReqReferencesCommand (L4446)`, `src/index.ts:registerReqRenumberCommand (L4523)`, `src/index.ts:registerReqAuditCommand (L4691)`, `src/index.ts:registerPromptCommands (L4868)` |
+| **REQ-219** | `src/core/prompt-command-runtime.ts:verifyPromptCommandClosureArtifacts (L807)`, `src/core/prompt-command-runtime.ts:createPromptWorktree (L2209)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-220** | `src/core/prompt-command-runtime.ts:validatePromptGitState (L1660)`, `src/core/prompt-command-runtime.ts:buildPromptWorktreeName (L1931)`, `src/core/prompt-command-runtime.ts:createPromptWorktree (L2209)`, `src/core/prompt-command-runtime.ts:deletePromptWorktree (L2345)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/core/prompt-command-runtime.ts:abortPromptCommandExecution (L2969)`, `src/core/prompt-command-runtime.ts:finalizePromptCommandExecution (L3039)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-221** | `src/core/extension-status.ts:shouldResetWorkflowStateOnSessionStart (L611)`, `src/core/extension-status.ts:setPiUsereqWorkflowState (L1207)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:registerReqReferencesCommand (L4448)`, `src/index.ts:registerReqRenumberCommand (L4525)`, `src/index.ts:registerReqAuditCommand (L4693)`, `src/index.ts:registerPromptCommands (L4870)` |
 | **REQ-222** | `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:setPiUsereqWorkflowState (L1207)`, `src/core/extension-status.ts:resynchronizePersistedTerminalWorkflowState (L1264)` |
-| **REQ-223** | `src/core/extension-status.ts:formatWorkflowStateValue (L921)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:setPiUsereqWorkflowState (L1207)`, `src/index.ts:parkPromptOrchestrationError (L1710)` |
-| **REQ-224** | `src/index.ts:rejectNonIdleReqCommand (L1486)`, `src/index.ts:autoRecoverTerminalReqCommandState (L1507)`, `src/index.ts:registerReqReferencesCommand (L4446)`, `src/index.ts:registerReqRenumberCommand (L4523)`, `src/index.ts:registerReqAuditCommand (L4691)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-225** | `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-226** | `src/core/prompt-command-runtime.ts:abortPromptCommandExecution (L2969)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-227** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/index.ts:deliverPromptCommand (L1139)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1742)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-228** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-closure-decisions.ts:planNonWorktreePostRestore (L481)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1742)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-229** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-closure-decisions.ts:planNonWorktreePostRestore (L481)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1742)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-230** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-closure-decisions.ts:planNonWorktreePostRestore (L481)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1742)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-231** | `src/core/pi-usereq-tools.ts:buildPiUsereqStartupToolSortKey (L271)`, `src/core/pi-usereq-tools.ts:comparePiUsereqStartupToolNames (L289)`, `src/index.ts:getPiUsereqStartupTools (L1536)`, `src/index.ts:buildPiUsereqToolToggleChoices (L5880)`, `src/index.ts:configurePiUsereqToolsMenu (L5905)` |
-| **REQ-232** | `src/core/pi-usereq-tools.ts:buildPiUsereqStartupToolSortKey (L271)`, `src/core/pi-usereq-tools.ts:comparePiUsereqStartupToolNames (L289)`, `src/index.ts:getPiUsereqStartupTools (L1536)`, `src/index.ts:buildPiUsereqToolToggleChoices (L5880)`, `src/index.ts:configurePiUsereqToolsMenu (L5905)` |
+| **REQ-223** | `src/core/extension-status.ts:formatWorkflowStateValue (L921)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:setPiUsereqWorkflowState (L1207)`, `src/index.ts:parkPromptOrchestrationError (L1712)` |
+| **REQ-224** | `src/index.ts:rejectNonIdleReqCommand (L1488)`, `src/index.ts:autoRecoverTerminalReqCommandState (L1509)`, `src/index.ts:registerReqReferencesCommand (L4448)`, `src/index.ts:registerReqRenumberCommand (L4525)`, `src/index.ts:registerReqAuditCommand (L4693)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-225** | `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-226** | `src/core/prompt-command-runtime.ts:abortPromptCommandExecution (L2969)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-227** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/index.ts:deliverPromptCommand (L1141)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1744)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-228** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-closure-decisions.ts:planNonWorktreePostRestore (L481)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1744)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-229** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-closure-decisions.ts:planNonWorktreePostRestore (L481)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1744)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-230** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-closure-decisions.ts:planNonWorktreePostRestore (L481)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1744)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-231** | `src/core/pi-usereq-tools.ts:buildPiUsereqStartupToolSortKey (L271)`, `src/core/pi-usereq-tools.ts:comparePiUsereqStartupToolNames (L289)`, `src/index.ts:getPiUsereqStartupTools (L1538)`, `src/index.ts:buildPiUsereqToolToggleChoices (L5882)`, `src/index.ts:configurePiUsereqToolsMenu (L5907)` |
+| **REQ-232** | `src/core/pi-usereq-tools.ts:buildPiUsereqStartupToolSortKey (L271)`, `src/core/pi-usereq-tools.ts:comparePiUsereqStartupToolNames (L289)`, `src/index.ts:getPiUsereqStartupTools (L1538)`, `src/index.ts:buildPiUsereqToolToggleChoices (L5882)`, `src/index.ts:configurePiUsereqToolsMenu (L5907)` |
 | **REQ-233** | `src/core/extension-status.ts:formatContextUsageBar (L759)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)` |
-| **REQ-234** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/pi-notify.ts:hasPiNotifyPushoverCredentials (L337)`, `src/index.ts:buildPiNotifyPushoverRows (L3638)`, `src/index.ts:buildPiNotifyMenuChoices (L3735)`, `src/index.ts:configurePiNotifyMenu (L3853)` |
-| **REQ-235** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/pi-notify.ts:normalizePiNotifyTemplateValue (L229)`, `src/core/pi-notify.ts:formatPiNotifyControlSequenceText (L240)`, `src/core/pi-notify.ts:parsePiNotifyControlSequenceText (L283)`, `src/index.ts:buildPiNotifyPushoverRows (L3638)`, `src/index.ts:buildPiNotifyMenuChoices (L3735)`, `src/index.ts:configurePiNotifyMenu (L3853)` |
-| **REQ-236** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:normalizeDebugEnabled (L296)`, `src/index.ts:resetDebugConfigToDefaults (L2744)`, `src/index.ts:configureDebugMenu (L3059)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-237** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:formatDebugJsonLogFileName (L515)`, `src/core/debug-runtime.ts:resolveDebugJsonLogFilePath (L528)`, `src/core/debug-runtime.ts:appendDebugLogEntry (L679)`, `src/index.ts:configureDebugMenu (L3059)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-238** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:DebugWorkflowStateName (L204)`, `src/core/debug-runtime.ts:DebugLogOnStatus (L248)`, `src/core/debug-runtime.ts:isDebugWorkflowStateName (L366)`, `src/core/debug-runtime.ts:normalizeDebugLogOnStatus (L377)`, `src/index.ts:resetDebugConfigToDefaults (L2744)`, `src/index.ts:configureDebugLogOnStatusMenu (L2849)`, `src/index.ts:configureDebugMenu (L3059)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-239** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/debug-runtime.ts:normalizeDebugEnabledTools (L433)`, `src/core/debug-runtime.ts:normalizeDebugEnabledPrompts (L450)`, `src/index.ts:resetDebugConfigToDefaults (L2744)`, `src/index.ts:configureDebugMenu (L3059)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-240** | `src/index.ts:buildDebugMenuChoices (L2934)`, `src/index.ts:configureDebugMenu (L3059)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-241** | `src/index.ts:buildDebugMenuChoice (L2778)`, `src/index.ts:buildDebugMenuChoices (L2934)`, `src/index.ts:configureDebugMenu (L3059)`, `src/index.ts:configurePiUsereq (L6782)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-242** | `src/core/debug-runtime.ts:normalizeDebugEnabledTools (L433)`, `src/core/debug-runtime.ts:shouldLogDebugTool (L551)`, `src/index.ts:getDebugToolToggleNames (L2733)`, `src/index.ts:buildDebugMenuChoices (L2934)`, `src/index.ts:configureDebugMenu (L3059)`, `src/index.ts:configurePiUsereq (L6782)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-243** | `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:normalizeDebugEnabledPrompts (L450)`, `src/core/debug-runtime.ts:shouldLogDebugPrompt (L570)`, `src/index.ts:buildDebugMenuChoices (L2934)`, `src/index.ts:configureDebugMenu (L3059)`, `src/index.ts:configurePiUsereq (L6782)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-244** | `src/core/debug-runtime.ts:logDebugToolExecution (L719)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-245** | `src/core/debug-runtime.ts:shouldLogDebugPromptWorkflowEvent (L607)`, `src/core/debug-runtime.ts:logDebugPromptEvent (L757)`, `src/core/debug-runtime.ts:logDebugPromptWorkflowEvent (L796)`, `src/core/prompt-command-runtime.ts:resolveCurrentGitBranchName (L1087)`, `src/core/prompt-command-runtime.ts:createPromptWorktree (L2209)`, `src/core/prompt-command-runtime.ts:deletePromptWorktree (L2345)`, `src/core/prompt-command-runtime.ts:validatePromptRequiredDocs (L2513)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/core/prompt-command-runtime.ts:restorePromptCommandExecution (L2841)`, `src/core/prompt-command-runtime.ts:abortPromptCommandExecution (L2969)`, `src/core/prompt-command-runtime.ts:finalizePromptCommandExecution (L3039)`, `src/index.ts:logPromptWorkflowStateChange (L1241)`, `src/index.ts:logPromptWorkflowEvent (L1276)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:registerPromptCommands (L4868)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-246** | `src/core/debug-runtime.ts:shouldLogDebugTool (L551)`, `src/core/debug-runtime.ts:shouldLogDebugPrompt (L570)`, `src/core/debug-runtime.ts:shouldLogDebugPromptWorkflowState (L589)`, `src/core/debug-runtime.ts:shouldLogDebugPromptWorkflowEvent (L607)`, `src/core/debug-runtime.ts:logDebugToolExecution (L719)`, `src/core/debug-runtime.ts:logDebugPromptEvent (L757)`, `src/core/debug-runtime.ts:logDebugPromptWorkflowEvent (L796)`, `src/index.ts:logPromptWorkflowStateChange (L1241)`, `src/index.ts:logPromptWorkflowEvent (L1276)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:registerPromptCommands (L4868)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-247** | `src/core/debug-runtime.ts:matchesDebugWorkflowState (L478)`, `src/core/debug-runtime.ts:shouldLogDebugTool (L551)`, `src/core/debug-runtime.ts:shouldLogDebugPrompt (L570)`, `src/core/debug-runtime.ts:shouldLogDebugPromptWorkflowState (L589)`, `src/core/debug-runtime.ts:shouldLogDebugPromptWorkflowEvent (L607)`, `src/core/debug-runtime.ts:logDebugToolExecution (L719)`, `src/core/debug-runtime.ts:logDebugPromptEvent (L757)`, `src/core/debug-runtime.ts:logDebugPromptWorkflowEvent (L796)`, `src/index.ts:logPromptWorkflowStateChange (L1241)`, `src/index.ts:logPromptWorkflowEvent (L1276)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:registerPromptCommands (L4868)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-248** | `src/index.ts:buildStaticCheckMenuChoices (L6086)`, `src/index.ts:configureStaticCheckMenu (L6341)` |
+| **REQ-234** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/pi-notify.ts:hasPiNotifyPushoverCredentials (L337)`, `src/index.ts:buildPiNotifyPushoverRows (L3640)`, `src/index.ts:buildPiNotifyMenuChoices (L3737)`, `src/index.ts:configurePiNotifyMenu (L3855)` |
+| **REQ-235** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/pi-notify.ts:normalizePiNotifyTemplateValue (L229)`, `src/core/pi-notify.ts:formatPiNotifyControlSequenceText (L240)`, `src/core/pi-notify.ts:parsePiNotifyControlSequenceText (L283)`, `src/index.ts:buildPiNotifyPushoverRows (L3640)`, `src/index.ts:buildPiNotifyMenuChoices (L3737)`, `src/index.ts:configurePiNotifyMenu (L3855)` |
+| **REQ-236** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:normalizeDebugEnabled (L296)`, `src/index.ts:resetDebugConfigToDefaults (L2746)`, `src/index.ts:configureDebugMenu (L3061)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-237** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:formatDebugJsonLogFileName (L515)`, `src/core/debug-runtime.ts:resolveDebugJsonLogFilePath (L528)`, `src/core/debug-runtime.ts:appendDebugLogEntry (L679)`, `src/index.ts:configureDebugMenu (L3061)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-238** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:DebugWorkflowStateName (L204)`, `src/core/debug-runtime.ts:DebugLogOnStatus (L248)`, `src/core/debug-runtime.ts:isDebugWorkflowStateName (L366)`, `src/core/debug-runtime.ts:normalizeDebugLogOnStatus (L377)`, `src/index.ts:resetDebugConfigToDefaults (L2746)`, `src/index.ts:configureDebugLogOnStatusMenu (L2851)`, `src/index.ts:configureDebugMenu (L3061)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-239** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/debug-runtime.ts:normalizeDebugEnabledTools (L433)`, `src/core/debug-runtime.ts:normalizeDebugEnabledPrompts (L450)`, `src/index.ts:resetDebugConfigToDefaults (L2746)`, `src/index.ts:configureDebugMenu (L3061)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-240** | `src/index.ts:buildDebugMenuChoices (L2936)`, `src/index.ts:configureDebugMenu (L3061)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-241** | `src/index.ts:buildDebugMenuChoice (L2780)`, `src/index.ts:buildDebugMenuChoices (L2936)`, `src/index.ts:configureDebugMenu (L3061)`, `src/index.ts:configurePiUsereq (L6784)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-242** | `src/core/debug-runtime.ts:normalizeDebugEnabledTools (L433)`, `src/core/debug-runtime.ts:shouldLogDebugTool (L551)`, `src/index.ts:getDebugToolToggleNames (L2735)`, `src/index.ts:buildDebugMenuChoices (L2936)`, `src/index.ts:configureDebugMenu (L3061)`, `src/index.ts:configurePiUsereq (L6784)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-243** | `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:normalizeDebugEnabledPrompts (L450)`, `src/core/debug-runtime.ts:shouldLogDebugPrompt (L570)`, `src/index.ts:buildDebugMenuChoices (L2936)`, `src/index.ts:configureDebugMenu (L3061)`, `src/index.ts:configurePiUsereq (L6784)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-244** | `src/core/debug-runtime.ts:logDebugToolExecution (L719)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-245** | `src/core/debug-runtime.ts:shouldLogDebugPromptWorkflowEvent (L607)`, `src/core/debug-runtime.ts:logDebugPromptEvent (L757)`, `src/core/debug-runtime.ts:logDebugPromptWorkflowEvent (L796)`, `src/core/prompt-command-runtime.ts:resolveCurrentGitBranchName (L1087)`, `src/core/prompt-command-runtime.ts:createPromptWorktree (L2209)`, `src/core/prompt-command-runtime.ts:deletePromptWorktree (L2345)`, `src/core/prompt-command-runtime.ts:validatePromptRequiredDocs (L2513)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/core/prompt-command-runtime.ts:restorePromptCommandExecution (L2841)`, `src/core/prompt-command-runtime.ts:abortPromptCommandExecution (L2969)`, `src/core/prompt-command-runtime.ts:finalizePromptCommandExecution (L3039)`, `src/index.ts:logPromptWorkflowStateChange (L1243)`, `src/index.ts:logPromptWorkflowEvent (L1278)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:registerPromptCommands (L4870)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-246** | `src/core/debug-runtime.ts:shouldLogDebugTool (L551)`, `src/core/debug-runtime.ts:shouldLogDebugPrompt (L570)`, `src/core/debug-runtime.ts:shouldLogDebugPromptWorkflowState (L589)`, `src/core/debug-runtime.ts:shouldLogDebugPromptWorkflowEvent (L607)`, `src/core/debug-runtime.ts:logDebugToolExecution (L719)`, `src/core/debug-runtime.ts:logDebugPromptEvent (L757)`, `src/core/debug-runtime.ts:logDebugPromptWorkflowEvent (L796)`, `src/index.ts:logPromptWorkflowStateChange (L1243)`, `src/index.ts:logPromptWorkflowEvent (L1278)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:registerPromptCommands (L4870)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-247** | `src/core/debug-runtime.ts:matchesDebugWorkflowState (L478)`, `src/core/debug-runtime.ts:shouldLogDebugTool (L551)`, `src/core/debug-runtime.ts:shouldLogDebugPrompt (L570)`, `src/core/debug-runtime.ts:shouldLogDebugPromptWorkflowState (L589)`, `src/core/debug-runtime.ts:shouldLogDebugPromptWorkflowEvent (L607)`, `src/core/debug-runtime.ts:logDebugToolExecution (L719)`, `src/core/debug-runtime.ts:logDebugPromptEvent (L757)`, `src/core/debug-runtime.ts:logDebugPromptWorkflowEvent (L796)`, `src/index.ts:logPromptWorkflowStateChange (L1243)`, `src/index.ts:logPromptWorkflowEvent (L1278)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:registerPromptCommands (L4870)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-248** | `src/index.ts:buildStaticCheckMenuChoices (L6088)`, `src/index.ts:configureStaticCheckMenu (L6343)` |
 | **REQ-249** | `src/core/config-cli-schema.ts:createStaticCheckLanguageSections (L457)`, `src/core/config.ts:UseReqLocalConfig (L149)`, `src/core/config.ts:getDefaultStaticCheckConfig (L390)`, `src/core/config.ts:normalizeStaticCheckEnabled (L405)`, `src/core/config.ts:normalizeLocalConfigPayload (L638)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:normalizeStaticCheckConfig (L824)`, `src/core/config.ts:loadLocalConfig (L853)`, `src/core/config.ts:buildPersistedLocalConfig (L890)`, `src/core/config.ts:saveLocalConfig (L1013)`, `src/core/config.ts:saveConfig (L1046)`, `src/index.ts:saveProjectConfig (L621)` |
-| **REQ-250** | `src/core/config.ts (file)`, `src/core/config.ts:getDefaultStaticCheckConfig (L390)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:normalizeStaticCheckConfig (L824)`, `src/index.ts:resetStaticCheckConfig (L6065)` |
-| **REQ-251** | `src/core/config.ts (file)`, `src/core/config.ts:getDefaultStaticCheckConfig (L390)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:normalizeStaticCheckConfig (L824)`, `src/index.ts:resetStaticCheckConfig (L6065)` |
-| **REQ-253** | `src/cli.ts:applyEnableStaticCheckSpecs (L226)`, `src/index.ts:configureStaticCheckMenu (L6341)` |
+| **REQ-250** | `src/core/config.ts (file)`, `src/core/config.ts:getDefaultStaticCheckConfig (L390)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:normalizeStaticCheckConfig (L824)`, `src/index.ts:resetStaticCheckConfig (L6067)` |
+| **REQ-251** | `src/core/config.ts (file)`, `src/core/config.ts:getDefaultStaticCheckConfig (L390)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:normalizeStaticCheckConfig (L824)`, `src/index.ts:resetStaticCheckConfig (L6067)` |
+| **REQ-253** | `src/cli.ts:applyEnableStaticCheckSpecs (L226)`, `src/index.ts:configureStaticCheckMenu (L6343)` |
 | **REQ-254** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:loadGlobalConfig (L864)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:normalizeDebugStatusChanges (L307)` |
-| **REQ-255** | `src/core/debug-runtime.ts:shouldLogDebugPromptWorkflowState (L589)`, `src/index.ts:parkPromptOrchestrationError (L1710)` |
+| **REQ-255** | `src/core/debug-runtime.ts:shouldLogDebugPromptWorkflowState (L589)`, `src/index.ts:parkPromptOrchestrationError (L1712)` |
 | **REQ-256** | `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)` |
 | **REQ-257** | `src/core/prompt-command-runtime.ts:syncPromptCommandProcessCwd (L502)`, `src/core/prompt-command-runtime.ts:verifyPromptCommandSessionTarget (L752)`, `src/core/prompt-command-runtime.ts:activatePromptCommandExecution (L2773)`, `src/core/prompt-command-runtime.ts:restorePromptCommandExecution (L2841)`, `src/core/req-wtd-command.ts:redirectReqWtdExecutionToMainBranch (L811)` |
 | **REQ-258** | `src/core/prompt-command-runtime.ts:verifyPromptCommandClosureArtifacts (L807)` |
@@ -13592,160 +13612,160 @@ registration and status updates.
 | **REQ-273** | `src/core/prompts.ts:formatPiDevConformanceBlock (L127)`, `src/core/prompts.ts:buildPiDevConformanceBlock (L167)`, `src/core/prompts.ts:injectPiDevConformanceBlock (L187)`, `src/core/prompts.ts:renderPrompt (L536)` |
 | **REQ-274** | `src/core/prompts.ts:formatPiDevConformanceBlock (L127)`, `src/core/prompts.ts:buildPiDevConformanceBlock (L167)`, `src/core/prompts.ts:injectPiDevConformanceBlock (L187)`, `src/core/prompts.ts:renderPrompt (L536)` |
 | **REQ-275** | `src/core/prompts.ts:formatPiDevConformanceBlock (L127)`, `src/core/prompts.ts:buildPiDevConformanceBlock (L167)`, `src/core/prompts.ts:injectPiDevConformanceBlock (L187)`, `src/core/prompts.ts:renderPrompt (L536)` |
-| **REQ-276** | `src/core/prompt-command-runtime.ts:resolvePromptCommandSwitchContext (L476)`, `src/core/prompt-command-runtime.ts:activatePromptCommandExecution (L2773)`, `src/core/prompt-command-runtime.ts:restorePromptCommandExecution (L2841)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-277** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:loadGlobalConfig (L864)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:normalizeDebugWorkflowEvents (L318)`, `src/core/debug-runtime.ts:shouldLogDebugPromptWorkflowEvent (L607)`, `src/core/debug-runtime.ts:logDebugPromptWorkflowEvent (L796)`, `src/index.ts:logPromptWorkflowEvent (L1276)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:resetDebugConfigToDefaults (L2744)`, `src/index.ts:buildDebugMenuChoices (L2934)`, `src/index.ts:configureDebugMenu (L3059)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-278** | `src/core/extension-status.ts:shouldPreservePromptCommandStateOnShutdown (L325)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-279** | `src/core/extension-status.ts:resynchronizePersistedTerminalWorkflowState (L1264)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/index.ts:adoptPersistedPromptFinalizationSnapshot (L1620)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-280** | `src/core/extension-status.ts:isStaleExtensionContextError (L407)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/core/prompt-command-runtime.ts:isPromptCommandStaleContextError (L929)`, `src/index.ts:shouldIgnoreLatePromptDeliveryFailure (L1212)`, `src/index.ts:notifyContextSafely (L1370)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-281** | `src/index.ts:deliverPromptCommand (L1139)`, `src/index.ts:shouldIgnoreLatePromptDeliveryFailure (L1212)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-282** | `src/core/prompt-command-runtime.ts:verifyPromptCommandClosureArtifacts (L807)`, `src/core/prompt-command-runtime.ts:finalizePromptCommandExecution (L3039)`, `src/index.ts:shouldIgnoreLatePromptDeliveryFailure (L1212)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)` |
+| **REQ-276** | `src/core/prompt-command-runtime.ts:resolvePromptCommandSwitchContext (L476)`, `src/core/prompt-command-runtime.ts:activatePromptCommandExecution (L2773)`, `src/core/prompt-command-runtime.ts:restorePromptCommandExecution (L2841)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-277** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:loadGlobalConfig (L864)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:normalizeDebugWorkflowEvents (L318)`, `src/core/debug-runtime.ts:shouldLogDebugPromptWorkflowEvent (L607)`, `src/core/debug-runtime.ts:logDebugPromptWorkflowEvent (L796)`, `src/index.ts:logPromptWorkflowEvent (L1278)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:resetDebugConfigToDefaults (L2746)`, `src/index.ts:buildDebugMenuChoices (L2936)`, `src/index.ts:configureDebugMenu (L3061)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-278** | `src/core/extension-status.ts:shouldPreservePromptCommandStateOnShutdown (L325)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-279** | `src/core/extension-status.ts:resynchronizePersistedTerminalWorkflowState (L1264)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/index.ts:adoptPersistedPromptFinalizationSnapshot (L1622)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-280** | `src/core/extension-status.ts:isStaleExtensionContextError (L407)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/core/prompt-command-runtime.ts:isPromptCommandStaleContextError (L929)`, `src/index.ts:shouldIgnoreLatePromptDeliveryFailure (L1214)`, `src/index.ts:notifyContextSafely (L1372)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-281** | `src/index.ts:deliverPromptCommand (L1141)`, `src/index.ts:shouldIgnoreLatePromptDeliveryFailure (L1214)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-282** | `src/core/prompt-command-runtime.ts:verifyPromptCommandClosureArtifacts (L807)`, `src/core/prompt-command-runtime.ts:finalizePromptCommandExecution (L3039)`, `src/index.ts:shouldIgnoreLatePromptDeliveryFailure (L1214)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)` |
 | **REQ-283** | `src/core/extension-status.ts:resolveStatusBranchValue (L660)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)`, `src/core/runtime-project-paths.ts:resolveRuntimeGitBranchName (L106)` |
 | **REQ-284** | `src/core/extension-status.ts:resolveContextUsageIconText (L732)`, `src/core/extension-status.ts:formatContextUsageBar (L759)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)`, `src/core/extension-status.ts:renderPiUsereqStatus (L1165)` |
 | **REQ-285** | `src/core/extension-status.ts:resolvePiUsereqRuntimeSoundLevel (L943)`, `src/core/extension-status.ts:getPiUsereqRuntimeSoundLevel (L1130)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)` |
-| **REQ-286** | `src/core/extension-status.ts:setPiUsereqRuntimeSoundLevel (L1145)`, `src/core/pi-notify.ts:cyclePiNotifySoundLevel (L395)`, `src/index.ts:registerPiNotifyShortcut (L4154)` |
-| **REQ-287** | `src/core/extension-status.ts:setPiUsereqRuntimeSoundLevel (L1145)`, `src/index.ts:registerPiNotifyShortcut (L4154)` |
-| **REQ-288** | `src/index.ts:configurePiNotifyMenu (L3853)` |
-| **REQ-289** | `src/index.ts:buildPiNotifyMenuChoices (L3735)`, `src/index.ts:selectPiNotifySoundLevel (L3803)`, `src/index.ts:configurePiNotifyMenu (L3853)` |
-| **REQ-291** | `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/core/prompt-command-runtime.ts:listPromptTrackedBasePathChanges (L1051)`, `src/core/prompt-command-runtime.ts:resolveCurrentGitBranchName (L1087)`, `src/core/prompt-command-runtime.ts:finalizePromptCommandExecution (L3039)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-292** | `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/core/prompt-command-runtime.ts:resolveCurrentGitBranchName (L1087)`, `src/core/prompt-command-runtime.ts:finalizePromptCommandExecution (L3039)`, `src/index.ts:notifyContextRetentionReminder (L1448)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-293** | `src/core/generate-markdown.ts:generateCompactReferencesMarkdown (L214)`, `src/core/source-analyzer.ts:formatCompactMarkdown (L2233)`, `src/core/tool-runner.ts:runReferences (L357)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-294** | `src/core/tool-runner.ts:runReferences (L357)`, `src/index.ts:executeStatusTool (L1098)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-295** | `src/index.ts:executeStatusTool (L1098)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-296** | `src/index.ts:executeStatusTool (L1098)`, `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-297** | `src/index.ts:resolveActiveVerificationSessionContext (L5159)` |
-| **REQ-298** | `src/index.ts:registerReqReferencesCommand (L4446)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-299** | `src/core/req-references-command.ts:prepareReqReferencesCommandExecution (L190)`, `src/index.ts:registerReqReferencesCommand (L4446)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-300** | `src/core/req-references-command.ts:executeReqReferencesCommandExecution (L213)`, `src/core/tool-runner.ts:runReferences (L357)`, `src/index.ts:registerReqReferencesCommand (L4446)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-301** | `src/core/req-references-command.ts:executeReqReferencesCommandExecution (L213)`, `src/index.ts:registerReqReferencesCommand (L4446)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-302** | `src/core/req-references-command.ts:executeReqReferencesCommandExecution (L213)`, `src/index.ts:registerReqReferencesCommand (L4446)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-303** | `src/core/req-references-command.ts:executeReqReferencesCommandExecution (L213)`, `src/index.ts:registerReqReferencesCommand (L4446)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-308** | `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:redirectReqWtdExecutionToMainBranch (L811)`, `src/core/req-wtd-command.ts:executeReqWtdCommandExecution (L987)`, `src/index.ts:registerReqWtdCommand (L4356)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-309** | `src/core/prompt-command-runtime.ts:RegisteredGitWorktree (L1966)`, `src/core/prompt-command-runtime.ts:listRegisteredGitWorktrees (L2038)`, `src/core/prompt-command-runtime.ts:deletePromptWorktree (L2345)`, `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:buildReqWtdWorktreeNamePattern (L107)`, `src/core/req-wtd-command.ts:ReqWtdResolvedTarget (L121)`, `src/core/req-wtd-command.ts:verifyReqWtdRegisteredTarget (L163)`, `src/core/req-wtd-command.ts:resolveReqWtdTarget (L261)`, `src/core/req-wtd-command.ts:reverifyReqWtdTarget (L428)`, `src/core/req-wtd-command.ts:ensureReqWtdMainBranch (L522)`, `src/core/req-wtd-command.ts:prepareReqWtdCommandExecution (L952)`, `src/core/req-wtd-command.ts:executeReqWtdCommandExecution (L987)`, `src/index.ts:registerReqWtdCommand (L4356)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-310** | `src/core/prompt-command-runtime.ts:RegisteredGitWorktree (L1966)`, `src/core/prompt-command-runtime.ts:listRegisteredGitWorktrees (L2038)`, `src/core/prompt-command-runtime.ts:deletePromptWorktree (L2345)`, `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:buildReqWtdWorktreeNamePattern (L107)`, `src/core/req-wtd-command.ts:ReqWtdResolvedTarget (L121)`, `src/core/req-wtd-command.ts:verifyReqWtdRegisteredTarget (L163)`, `src/core/req-wtd-command.ts:resolveReqWtdTarget (L261)`, `src/core/req-wtd-command.ts:reverifyReqWtdTarget (L428)`, `src/core/req-wtd-command.ts:ensureReqWtdMainBranch (L522)`, `src/core/req-wtd-command.ts:prepareReqWtdCommandExecution (L952)`, `src/core/req-wtd-command.ts:executeReqWtdCommandExecution (L987)`, `src/index.ts:registerReqWtdCommand (L4356)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-311** | `src/core/prompt-command-runtime.ts:RegisteredGitWorktree (L1966)`, `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:buildReqWtdWorktreeNamePattern (L107)`, `src/core/req-wtd-command.ts:ReqWtdResolvedTarget (L121)`, `src/core/req-wtd-command.ts:verifyReqWtdRegisteredTarget (L163)`, `src/core/req-wtd-command.ts:resolveReqWtdTarget (L261)`, `src/core/req-wtd-command.ts:reverifyReqWtdTarget (L428)`, `src/core/req-wtd-command.ts:prepareReqWtdCommandExecution (L952)`, `src/index.ts:registerReqWtdCommand (L4356)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-314** | `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)` |
+| **REQ-286** | `src/core/extension-status.ts:setPiUsereqRuntimeSoundLevel (L1145)`, `src/core/pi-notify.ts:cyclePiNotifySoundLevel (L395)`, `src/index.ts:registerPiNotifyShortcut (L4156)` |
+| **REQ-287** | `src/core/extension-status.ts:setPiUsereqRuntimeSoundLevel (L1145)`, `src/index.ts:registerPiNotifyShortcut (L4156)` |
+| **REQ-288** | `src/index.ts:configurePiNotifyMenu (L3855)` |
+| **REQ-289** | `src/index.ts:buildPiNotifyMenuChoices (L3737)`, `src/index.ts:selectPiNotifySoundLevel (L3805)`, `src/index.ts:configurePiNotifyMenu (L3855)` |
+| **REQ-291** | `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/core/prompt-command-runtime.ts:listPromptTrackedBasePathChanges (L1051)`, `src/core/prompt-command-runtime.ts:resolveCurrentGitBranchName (L1087)`, `src/core/prompt-command-runtime.ts:finalizePromptCommandExecution (L3039)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-292** | `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/core/prompt-command-runtime.ts:resolveCurrentGitBranchName (L1087)`, `src/core/prompt-command-runtime.ts:finalizePromptCommandExecution (L3039)`, `src/index.ts:notifyContextRetentionReminder (L1450)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-293** | `src/core/generate-markdown.ts:generateCompactReferencesMarkdown (L216)`, `src/core/source-analyzer.ts:formatCompactMarkdown (L2634)`, `src/core/tool-runner.ts:runReferences (L357)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-294** | `src/core/tool-runner.ts:runReferences (L357)`, `src/index.ts:executeStatusTool (L1100)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-295** | `src/index.ts:executeStatusTool (L1100)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-296** | `src/index.ts:executeStatusTool (L1100)`, `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-297** | `src/index.ts:resolveActiveVerificationSessionContext (L5161)` |
+| **REQ-298** | `src/index.ts:registerReqReferencesCommand (L4448)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-299** | `src/core/req-references-command.ts:prepareReqReferencesCommandExecution (L190)`, `src/index.ts:registerReqReferencesCommand (L4448)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-300** | `src/core/req-references-command.ts:executeReqReferencesCommandExecution (L213)`, `src/core/tool-runner.ts:runReferences (L357)`, `src/index.ts:registerReqReferencesCommand (L4448)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-301** | `src/core/req-references-command.ts:executeReqReferencesCommandExecution (L213)`, `src/index.ts:registerReqReferencesCommand (L4448)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-302** | `src/core/req-references-command.ts:executeReqReferencesCommandExecution (L213)`, `src/index.ts:registerReqReferencesCommand (L4448)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-303** | `src/core/req-references-command.ts:executeReqReferencesCommandExecution (L213)`, `src/index.ts:registerReqReferencesCommand (L4448)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-308** | `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:redirectReqWtdExecutionToMainBranch (L811)`, `src/core/req-wtd-command.ts:executeReqWtdCommandExecution (L987)`, `src/index.ts:registerReqWtdCommand (L4358)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-309** | `src/core/prompt-command-runtime.ts:RegisteredGitWorktree (L1966)`, `src/core/prompt-command-runtime.ts:listRegisteredGitWorktrees (L2038)`, `src/core/prompt-command-runtime.ts:deletePromptWorktree (L2345)`, `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:buildReqWtdWorktreeNamePattern (L107)`, `src/core/req-wtd-command.ts:ReqWtdResolvedTarget (L121)`, `src/core/req-wtd-command.ts:verifyReqWtdRegisteredTarget (L163)`, `src/core/req-wtd-command.ts:resolveReqWtdTarget (L261)`, `src/core/req-wtd-command.ts:reverifyReqWtdTarget (L428)`, `src/core/req-wtd-command.ts:ensureReqWtdMainBranch (L522)`, `src/core/req-wtd-command.ts:prepareReqWtdCommandExecution (L952)`, `src/core/req-wtd-command.ts:executeReqWtdCommandExecution (L987)`, `src/index.ts:registerReqWtdCommand (L4358)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-310** | `src/core/prompt-command-runtime.ts:RegisteredGitWorktree (L1966)`, `src/core/prompt-command-runtime.ts:listRegisteredGitWorktrees (L2038)`, `src/core/prompt-command-runtime.ts:deletePromptWorktree (L2345)`, `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:buildReqWtdWorktreeNamePattern (L107)`, `src/core/req-wtd-command.ts:ReqWtdResolvedTarget (L121)`, `src/core/req-wtd-command.ts:verifyReqWtdRegisteredTarget (L163)`, `src/core/req-wtd-command.ts:resolveReqWtdTarget (L261)`, `src/core/req-wtd-command.ts:reverifyReqWtdTarget (L428)`, `src/core/req-wtd-command.ts:ensureReqWtdMainBranch (L522)`, `src/core/req-wtd-command.ts:prepareReqWtdCommandExecution (L952)`, `src/core/req-wtd-command.ts:executeReqWtdCommandExecution (L987)`, `src/index.ts:registerReqWtdCommand (L4358)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-311** | `src/core/prompt-command-runtime.ts:RegisteredGitWorktree (L1966)`, `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:buildReqWtdWorktreeNamePattern (L107)`, `src/core/req-wtd-command.ts:ReqWtdResolvedTarget (L121)`, `src/core/req-wtd-command.ts:verifyReqWtdRegisteredTarget (L163)`, `src/core/req-wtd-command.ts:resolveReqWtdTarget (L261)`, `src/core/req-wtd-command.ts:reverifyReqWtdTarget (L428)`, `src/core/req-wtd-command.ts:prepareReqWtdCommandExecution (L952)`, `src/index.ts:registerReqWtdCommand (L4358)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-314** | `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)` |
 | **REQ-315** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/config.ts:saveGlobalConfig (L1034)`, `src/index.ts:saveProjectConfig (L621)` |
 | **REQ-316** | `src/core/config.ts:getDefaultStaticCheckConfig (L390)`, `src/core/config.ts:normalizeLocalConfigPayload (L638)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:normalizeStaticCheckConfig (L824)` |
 | **REQ-317** | `src/core/config.ts:getGlobalConfigPath (L514)`, `src/core/path-context.ts:getGlobalConfigPath (L264)` |
-| **REQ-318** | `src/index.ts:writePersistedGlobalConfigToEditor (L801)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)` |
-| **REQ-319** | `src/index.ts:formatGlobalConfigPathForMenu (L645)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)` |
-| **REQ-320** | `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)` |
-| **REQ-321** | `src/index.ts:buildDebugMenuChoices (L2934)`, `src/index.ts:configureDebugMenu (L3059)` |
-| **REQ-322** | `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:normalizeDebugToolCommandsEnabled (L329)`, `src/index.ts:resetDebugConfigToDefaults (L2744)`, `src/index.ts:buildDebugMenuChoices (L2934)`, `src/index.ts:configureDebugMenu (L3059)` |
-| **REQ-323** | `src/index.ts:shouldRegisterDebugToolCommands (L511)`, `src/index.ts:registerDebugToolCommands (L572)`, `src/index.ts:configureDebugMenu (L3059)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-324** | `src/index.ts:notifyDebugToolCommandResult (L527)`, `src/index.ts:executeDebugToolCommand (L545)`, `src/index.ts:registerDebugToolCommands (L572)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-325** | `src/index.ts:executeDebugToolCommand (L545)`, `src/index.ts:registerDebugToolCommands (L572)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-326** | `src/index.ts:buildPiUsereqMenuChoices (L6683)`, `src/index.ts:configurePiUsereq (L6782)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-327** | `src/index.ts:formatContextFilesSummary (L6531)`, `src/index.ts:buildContextFilesMenuChoices (L6557)`, `src/index.ts:configureContextFilesMenu (L6612)`, `src/index.ts:configurePiUsereq (L6782)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-328** | `src/core/config.ts (file)`, `src/core/config.ts:normalizeContextFilesFlag (L313)`, `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:loadGlobalConfig (L864)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/index.ts:buildContextFilesMenuChoices (L6557)`, `src/index.ts:configureContextFilesMenu (L6612)`, `src/index.ts:configurePiUsereq (L6782)` |
+| **REQ-318** | `src/index.ts:writePersistedGlobalConfigToEditor (L801)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)` |
+| **REQ-319** | `src/index.ts:formatGlobalConfigPathForMenu (L645)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)` |
+| **REQ-320** | `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)` |
+| **REQ-321** | `src/index.ts:buildDebugMenuChoices (L2936)`, `src/index.ts:configureDebugMenu (L3061)` |
+| **REQ-322** | `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:normalizeDebugToolCommandsEnabled (L329)`, `src/index.ts:resetDebugConfigToDefaults (L2746)`, `src/index.ts:buildDebugMenuChoices (L2936)`, `src/index.ts:configureDebugMenu (L3061)` |
+| **REQ-323** | `src/index.ts:shouldRegisterDebugToolCommands (L511)`, `src/index.ts:registerDebugToolCommands (L572)`, `src/index.ts:configureDebugMenu (L3061)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-324** | `src/index.ts:notifyDebugToolCommandResult (L527)`, `src/index.ts:executeDebugToolCommand (L545)`, `src/index.ts:registerDebugToolCommands (L572)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-325** | `src/index.ts:executeDebugToolCommand (L545)`, `src/index.ts:registerDebugToolCommands (L572)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-326** | `src/index.ts:buildPiUsereqMenuChoices (L6685)`, `src/index.ts:configurePiUsereq (L6784)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-327** | `src/index.ts:formatContextFilesSummary (L6533)`, `src/index.ts:buildContextFilesMenuChoices (L6559)`, `src/index.ts:configureContextFilesMenu (L6614)`, `src/index.ts:configurePiUsereq (L6784)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-328** | `src/core/config.ts (file)`, `src/core/config.ts:normalizeContextFilesFlag (L313)`, `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:loadGlobalConfig (L864)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/index.ts:buildContextFilesMenuChoices (L6559)`, `src/index.ts:configureContextFilesMenu (L6614)`, `src/index.ts:configurePiUsereq (L6784)` |
 | **REQ-329** | `src/core/context-file-size.ts:computeContextDocsConfigKey (L463)`, `src/core/context-file-size.ts:computeContextDocsFingerprint (L486)`, `src/core/prompt-command-state.ts:ReusablePromptContextState (L447)`, `src/core/prompts.ts (file)`, `src/core/prompts.ts:PromptContextFlowDecision (L229)`, `src/core/prompts.ts:resolvePromptContextFlowDecision (L244)`, `src/core/prompts.ts:buildContextFilesBlock (L326)`, `src/core/prompts.ts:renderPrompt (L536)` |
 | **REQ-330** | `src/core/prompts.ts:computeSafeBacktickFence (L307)`, `src/core/prompts.ts:buildContextFilesBlock (L326)`, `src/core/prompts.ts:renderPrompt (L536)` |
 | **REQ-331** | `src/core/prompts.ts:buildContextFilesBlock (L326)`, `src/core/prompts.ts:renderPrompt (L536)` |
 | **REQ-332** | `src/core/prompts.ts:buildContextFilesBlock (L326)`, `src/core/prompts.ts:renderPrompt (L536)` |
-| **REQ-333** | `src/index.ts:buildContextFilesMenuChoices (L6557)`, `src/index.ts:configureContextFilesMenu (L6612)`, `src/index.ts:configurePiUsereq (L6782)` |
-| **REQ-334** | `src/core/command-report-entry.ts:PromptCommandSummaryEntryData (L272)`, `src/core/command-report-entry.ts:appendPromptCommandSummaryEntry (L292)`, `src/core/command-report-entry.ts:registerPromptCommandSummaryEntryRenderer (L332)`, `src/core/prompts.ts (file)`, `src/index.ts:deliverPromptCommand (L1139)` |
-| **REQ-335** | `src/core/command-report-entry.ts:PromptCommandSummaryEntryData (L272)`, `src/core/command-report-entry.ts:appendPromptCommandSummaryEntry (L292)`, `src/core/command-report-entry.ts:registerPromptCommandSummaryEntryRenderer (L332)`, `src/core/prompts.ts:renderPromptCommandSummary (L602)`, `src/index.ts:deliverPromptCommand (L1139)` |
+| **REQ-333** | `src/index.ts:buildContextFilesMenuChoices (L6559)`, `src/index.ts:configureContextFilesMenu (L6614)`, `src/index.ts:configurePiUsereq (L6784)` |
+| **REQ-334** | `src/core/command-report-entry.ts:PromptCommandSummaryEntryData (L272)`, `src/core/command-report-entry.ts:appendPromptCommandSummaryEntry (L292)`, `src/core/command-report-entry.ts:registerPromptCommandSummaryEntryRenderer (L332)`, `src/core/prompts.ts (file)`, `src/index.ts:deliverPromptCommand (L1141)` |
+| **REQ-335** | `src/core/command-report-entry.ts:PromptCommandSummaryEntryData (L272)`, `src/core/command-report-entry.ts:appendPromptCommandSummaryEntry (L292)`, `src/core/command-report-entry.ts:registerPromptCommandSummaryEntryRenderer (L332)`, `src/core/prompts.ts:renderPromptCommandSummary (L602)`, `src/index.ts:deliverPromptCommand (L1141)` |
 | **REQ-336** | `src/core/prompts.ts:renderPromptCommandSummary (L602)` |
 | **REQ-337** | `src/core/prompts.ts:renderPromptCommandSummary (L602)` |
 | **REQ-338** | `src/core/prompts.ts:renderPromptCommandSummary (L602)` |
 | **REQ-340** | `src/core/config.ts (file)` |
-| **REQ-341** | `src/core/static-check.ts:checkDefaultCheckersAvailability (L1032)` |
-| **REQ-343** | `src/core/static-check.ts:checkDefaultCheckersAvailability (L1032)` |
-| **REQ-344** | `src/core/static-check.ts:checkDefaultCheckersAvailability (L1032)` |
-| **REQ-345** | `src/index.ts:buildStaticCheckMenuChoices (L6086)`, `src/index.ts:configureStaticCheckMenu (L6341)` |
-| **REQ-346** | `src/index.ts:buildStaticCheckViewChoices (L6216)`, `src/index.ts:configureStaticCheckMenu (L6341)` |
-| **REQ-347** | `src/index.ts:buildStaticCheckMenuChoices (L6086)`, `src/index.ts:configureStaticCheckMenu (L6341)` |
-| **REQ-348** | `src/index.ts:resetStaticCheckConfig (L6065)`, `src/index.ts:configureStaticCheckMenu (L6341)` |
-| **REQ-349** | `src/index.ts:buildStaticCheckRemovalConfirmationChoices (L6271)`, `src/index.ts:confirmStaticCheckRemoval (L6320)`, `src/index.ts:configureStaticCheckMenu (L6341)` |
-| **REQ-350** | `src/core/static-check.ts:resolveCheckerExecutable (L1016)` |
-| **REQ-351** | `src/core/static-check.ts:resolveCheckerExecutable (L1016)` |
+| **REQ-341** | `src/core/static-check.ts:checkDefaultCheckersAvailability (L1036)` |
+| **REQ-343** | `src/core/static-check.ts:checkDefaultCheckersAvailability (L1036)` |
+| **REQ-344** | `src/core/static-check.ts:checkDefaultCheckersAvailability (L1036)` |
+| **REQ-345** | `src/index.ts:buildStaticCheckMenuChoices (L6088)`, `src/index.ts:configureStaticCheckMenu (L6343)` |
+| **REQ-346** | `src/index.ts:buildStaticCheckViewChoices (L6218)`, `src/index.ts:configureStaticCheckMenu (L6343)` |
+| **REQ-347** | `src/index.ts:buildStaticCheckMenuChoices (L6088)`, `src/index.ts:configureStaticCheckMenu (L6343)` |
+| **REQ-348** | `src/index.ts:resetStaticCheckConfig (L6067)`, `src/index.ts:configureStaticCheckMenu (L6343)` |
+| **REQ-349** | `src/index.ts:buildStaticCheckRemovalConfirmationChoices (L6273)`, `src/index.ts:confirmStaticCheckRemoval (L6322)`, `src/index.ts:configureStaticCheckMenu (L6343)` |
+| **REQ-350** | `src/core/static-check.ts:resolveCheckerExecutable (L1020)` |
+| **REQ-351** | `src/core/static-check.ts:resolveCheckerExecutable (L1020)` |
 | **REQ-353** | `src/core/prompts.ts:renderPromptCommandSummary (L602)` |
-| **REQ-354** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/index.ts:isPiAgentSettledEventSupported (L1593)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1742)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)` |
-| **REQ-355** | `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/index.ts:isPiAgentSettledEventSupported (L1593)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)` |
-| **REQ-357** | `src/core/prompt-command-runtime.ts:executeHostCommitForClosure (L1196)`, `src/core/req-references-command.ts:hasStagedChangesForPaths (L148)`, `src/core/req-references-command.ts:runGuardedGitCommit (L166)`, `src/core/req-references-command.ts:executeReqReferencesCommandExecution (L213)`, `src/core/req-renumber-command.ts (file)`, `src/core/req-renumber-command.ts:executeReqRenumberCommandExecution (L1086)` |
+| **REQ-354** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/index.ts:isPiAgentSettledEventSupported (L1595)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1744)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)` |
+| **REQ-355** | `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/index.ts:isPiAgentSettledEventSupported (L1595)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)` |
+| **REQ-357** | `src/core/prompt-command-runtime.ts:executeHostCommitForClosure (L1196)`, `src/core/req-references-command.ts:hasStagedChangesForPaths (L148)`, `src/core/req-references-command.ts:runGuardedGitCommit (L166)`, `src/core/req-references-command.ts:executeReqReferencesCommandExecution (L213)`, `src/core/req-renumber-command.ts (file)`, `src/core/req-renumber-command.ts:executeReqRenumberCommandExecution (L1123)` |
 | **REQ-358** | `src/core/req-references-command.ts:runGuardedGitCommit (L166)`, `src/core/req-references-command.ts:executeReqReferencesCommandExecution (L213)` |
-| **REQ-360** | `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionLine (L42)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-361** | `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionLine (L42)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-362** | `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionLine (L42)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-363** | `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionLine (L42)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-364** | `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-365** | `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-366** | `src/core/prompt-command-runtime.ts:PromptCommandModelSelection (L89)`, `src/core/prompt-command-runtime.ts:reapplyPromptCommandSessionSelection (L137)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/index.ts:resolveCurrentModelSelection (L4206)`, `src/index.ts:resolveCurrentThinkingLevel (L4232)` |
-| **REQ-367** | `src/core/prompt-command-runtime.ts:PromptCommandModelSelectionSurface (L99)`, `src/core/prompt-command-runtime.ts:reapplyPromptCommandSessionSelection (L137)`, `src/core/prompt-command-state.ts:PersistedPromptCommandRuntimeApi (L351)`, `src/core/prompt-command-state.ts:writePersistedPromptCommandRuntimeApi (L370)`, `src/core/prompt-command-state.ts:readPersistedPromptCommandRuntimeApi (L385)`, `src/index.ts:resolvePromptCommandModelSurface (L4260)`, `src/index.ts:reapplyCapturedPromptModelSelection (L4296)` |
-| **REQ-368** | `src/core/prompt-command-runtime.ts:reapplyPromptCommandSessionSelection (L137)`, `src/core/prompt-command-state.ts:PersistedPromptCommandRuntimeApi (L351)`, `src/core/prompt-command-state.ts:writePersistedPromptCommandRuntimeApi (L370)`, `src/core/prompt-command-state.ts:readPersistedPromptCommandRuntimeApi (L385)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)`, `src/index.ts:reapplyCapturedPromptModelSelection (L4296)` |
-| **REQ-369** | `src/core/prompt-command-runtime.ts:reapplyPromptCommandSessionSelection (L137)`, `src/core/prompt-command-state.ts:PersistedPromptCommandRuntimeApi (L351)`, `src/core/prompt-command-state.ts:writePersistedPromptCommandRuntimeApi (L370)`, `src/core/prompt-command-state.ts:readPersistedPromptCommandRuntimeApi (L385)`, `src/index.ts:reapplyCapturedPromptModelSelection (L4296)`, `src/index.ts:registerReqWtdCommand (L4356)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-370** | `src/core/prompt-command-runtime.ts:PromptCommandModelSelectionSurface (L99)`, `src/core/prompt-command-runtime.ts:PromptCommandModelSelectionReapplyResult (L123)`, `src/core/prompt-command-runtime.ts:reapplyPromptCommandSessionSelection (L137)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)`, `src/index.ts:resolvePromptCommandModelSurface (L4260)`, `src/index.ts:reapplyCapturedPromptModelSelection (L4296)` |
-| **REQ-371** | `src/core/prompt-command-runtime.ts:PromptCommandModelSelectionSurface (L99)`, `src/core/prompt-command-runtime.ts:reapplyPromptCommandSessionSelection (L137)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)`, `src/index.ts:resolveCurrentThinkingLevel (L4232)`, `src/index.ts:resolvePromptCommandModelSurface (L4260)`, `src/index.ts:reapplyCapturedPromptModelSelection (L4296)` |
-| **REQ-372** | `src/core/prompt-command-runtime.ts:PromptCommandModelSelectionReapplyResult (L123)`, `src/core/prompt-command-runtime.ts:reapplyPromptCommandSessionSelection (L137)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)`, `src/index.ts:reapplyCapturedPromptModelSelection (L4296)` |
+| **REQ-360** | `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionLine (L42)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-361** | `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionLine (L42)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-362** | `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionLine (L42)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-363** | `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionLine (L42)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-364** | `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-365** | `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-366** | `src/core/prompt-command-runtime.ts:PromptCommandModelSelection (L89)`, `src/core/prompt-command-runtime.ts:reapplyPromptCommandSessionSelection (L137)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/index.ts:resolveCurrentModelSelection (L4208)`, `src/index.ts:resolveCurrentThinkingLevel (L4234)` |
+| **REQ-367** | `src/core/prompt-command-runtime.ts:PromptCommandModelSelectionSurface (L99)`, `src/core/prompt-command-runtime.ts:reapplyPromptCommandSessionSelection (L137)`, `src/core/prompt-command-state.ts:PersistedPromptCommandRuntimeApi (L351)`, `src/core/prompt-command-state.ts:writePersistedPromptCommandRuntimeApi (L370)`, `src/core/prompt-command-state.ts:readPersistedPromptCommandRuntimeApi (L385)`, `src/index.ts:resolvePromptCommandModelSurface (L4262)`, `src/index.ts:reapplyCapturedPromptModelSelection (L4298)` |
+| **REQ-368** | `src/core/prompt-command-runtime.ts:reapplyPromptCommandSessionSelection (L137)`, `src/core/prompt-command-state.ts:PersistedPromptCommandRuntimeApi (L351)`, `src/core/prompt-command-state.ts:writePersistedPromptCommandRuntimeApi (L370)`, `src/core/prompt-command-state.ts:readPersistedPromptCommandRuntimeApi (L385)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)`, `src/index.ts:reapplyCapturedPromptModelSelection (L4298)` |
+| **REQ-369** | `src/core/prompt-command-runtime.ts:reapplyPromptCommandSessionSelection (L137)`, `src/core/prompt-command-state.ts:PersistedPromptCommandRuntimeApi (L351)`, `src/core/prompt-command-state.ts:writePersistedPromptCommandRuntimeApi (L370)`, `src/core/prompt-command-state.ts:readPersistedPromptCommandRuntimeApi (L385)`, `src/index.ts:reapplyCapturedPromptModelSelection (L4298)`, `src/index.ts:registerReqWtdCommand (L4358)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-370** | `src/core/prompt-command-runtime.ts:PromptCommandModelSelectionSurface (L99)`, `src/core/prompt-command-runtime.ts:PromptCommandModelSelectionReapplyResult (L123)`, `src/core/prompt-command-runtime.ts:reapplyPromptCommandSessionSelection (L137)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)`, `src/index.ts:resolvePromptCommandModelSurface (L4262)`, `src/index.ts:reapplyCapturedPromptModelSelection (L4298)` |
+| **REQ-371** | `src/core/prompt-command-runtime.ts:PromptCommandModelSelectionSurface (L99)`, `src/core/prompt-command-runtime.ts:reapplyPromptCommandSessionSelection (L137)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)`, `src/index.ts:resolveCurrentThinkingLevel (L4234)`, `src/index.ts:resolvePromptCommandModelSurface (L4262)`, `src/index.ts:reapplyCapturedPromptModelSelection (L4298)` |
+| **REQ-372** | `src/core/prompt-command-runtime.ts:PromptCommandModelSelectionReapplyResult (L123)`, `src/core/prompt-command-runtime.ts:reapplyPromptCommandSessionSelection (L137)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)`, `src/index.ts:reapplyCapturedPromptModelSelection (L4298)` |
 | **REQ-373** | `src/core/context-file-size.ts (file)`, `src/core/context-file-size.ts:resolveContextFilePath (L96)`, `src/core/context-file-size.ts:measureContextFileSize (L111)`, `src/core/context-file-size.ts:measureContextFileSizes (L148)`, `src/core/context-file-size.ts:measureContextFileSizeAsync (L175)`, `src/core/context-file-size.ts:measureContextFileSizesAsync (L213)` |
 | **REQ-374** | `src/core/context-file-size.ts (file)`, `src/core/context-file-size.ts:ContextFileSizeFacts (L34)`, `src/core/context-file-size.ts:measureContextFileSize (L111)`, `src/core/context-file-size.ts:measureContextFileSizes (L148)`, `src/core/context-file-size.ts:measureContextFileSizeAsync (L175)`, `src/core/context-file-size.ts:measureContextFileSizesAsync (L213)` |
-| **REQ-375** | `src/core/context-file-size.ts:formatContextFileSize (L267)`, `src/index.ts:buildContextFilesMenuChoices (L6557)` |
-| **REQ-376** | `src/core/context-file-size.ts:formatContextFileSize (L267)`, `src/index.ts:formatContextFilesSummary (L6531)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)` |
-| **REQ-377** | `src/core/context-file-size.ts:formatContextFileSize (L267)`, `src/core/prompts.ts:renderPromptCommandSummary (L602)`, `src/index.ts:registerPromptCommands (L4868)` |
+| **REQ-375** | `src/core/context-file-size.ts:formatContextFileSize (L267)`, `src/index.ts:buildContextFilesMenuChoices (L6559)` |
+| **REQ-376** | `src/core/context-file-size.ts:formatContextFileSize (L267)`, `src/index.ts:formatContextFilesSummary (L6533)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)` |
+| **REQ-377** | `src/core/context-file-size.ts:formatContextFileSize (L267)`, `src/core/prompts.ts:renderPromptCommandSummary (L602)`, `src/index.ts:registerPromptCommands (L4870)` |
 | **REQ-378** | `src/core/prompts.ts:formatPiDevConformanceBlock (L127)`, `src/core/prompts.ts:buildPiDevConformanceBlock (L167)`, `src/core/prompts.ts:injectPiDevConformanceBlock (L187)`, `src/core/prompts.ts:renderPrompt (L536)` |
 | **REQ-400** | `src/core/context-file-size.ts:ContextOccupancyFacts (L293)`, `src/core/context-file-size.ts:sumEnabledContextFileTokens (L318)`, `src/core/context-file-size.ts:computeContextOccupancyFacts (L370)` |
 | **REQ-401** | `src/core/extension-status.ts:resolveModelContextWindowTokens (L699)` |
-| **REQ-402** | `src/core/context-file-size.ts:formatContextOccupancyPercentLabel (L357)`, `src/core/context-file-size.ts:computeContextOccupancyFacts (L370)`, `src/core/prompts.ts:renderPromptCommandSummary (L602)`, `src/index.ts:formatContextFilesSummary (L6531)` |
-| **REQ-403** | `src/core/context-file-size.ts (file)`, `src/core/context-file-size.ts:formatContextWindowTokensLabel (L340)`, `src/core/context-file-size.ts:computeContextOccupancyFacts (L370)`, `src/core/prompts.ts:renderPromptCommandSummary (L602)`, `src/index.ts:formatContextFilesSummary (L6531)`, `src/index.ts:buildContextFilesMenuChoices (L6557)` |
-| **REQ-404** | `src/core/prompts.ts:renderPromptCommandSummary (L602)`, `src/index.ts:formatContextFilesSummary (L6531)`, `src/index.ts:buildContextFilesMenuChoices (L6557)` |
-| **REQ-405** | `src/index.ts:formatContextFilesSummary (L6531)`, `src/index.ts:buildPiUsereqMenuChoices (L6683)` |
-| **REQ-406** | `src/index.ts:buildContextFilesMenuChoices (L6557)`, `src/index.ts:configureContextFilesMenu (L6612)` |
+| **REQ-402** | `src/core/context-file-size.ts:formatContextOccupancyPercentLabel (L357)`, `src/core/context-file-size.ts:computeContextOccupancyFacts (L370)`, `src/core/prompts.ts:renderPromptCommandSummary (L602)`, `src/index.ts:formatContextFilesSummary (L6533)` |
+| **REQ-403** | `src/core/context-file-size.ts (file)`, `src/core/context-file-size.ts:formatContextWindowTokensLabel (L340)`, `src/core/context-file-size.ts:computeContextOccupancyFacts (L370)`, `src/core/prompts.ts:renderPromptCommandSummary (L602)`, `src/index.ts:formatContextFilesSummary (L6533)`, `src/index.ts:buildContextFilesMenuChoices (L6559)` |
+| **REQ-404** | `src/core/prompts.ts:renderPromptCommandSummary (L602)`, `src/index.ts:formatContextFilesSummary (L6533)`, `src/index.ts:buildContextFilesMenuChoices (L6559)` |
+| **REQ-405** | `src/index.ts:formatContextFilesSummary (L6533)`, `src/index.ts:buildPiUsereqMenuChoices (L6685)` |
+| **REQ-406** | `src/index.ts:buildContextFilesMenuChoices (L6559)`, `src/index.ts:configureContextFilesMenu (L6614)` |
 | **REQ-407** | `src/core/prompts.ts:renderPromptCommandSummary (L602)` |
 | **REQ-408** | `src/core/context-file-size.ts:enforceContextOccupancyLimit (L435)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)` |
 | **REQ-409** | `src/core/context-file-size.ts:enforceContextOccupancyLimit (L435)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)` |
 | **REQ-410** | `src/core/context-file-size.ts:formatEnabledContextFileSegments (L410)`, `src/core/context-file-size.ts:enforceContextOccupancyLimit (L435)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)` |
 | **REQ-411** | `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)` |
-| **REQ-412** | `src/index.ts:buildContextFilesMenuChoices (L6557)` |
-| **REQ-413** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:loadGlobalConfig (L864)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:normalizeDebugPromptsEnabled (L340)`, `src/core/debug-runtime.ts:shouldLogDebugPromptContent (L625)`, `src/index.ts:resetDebugConfigToDefaults (L2744)`, `src/index.ts:configureDebugMenu (L3059)` |
-| **REQ-414** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:loadGlobalConfig (L864)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:normalizeDebugPromptsLogPath (L351)`, `src/core/debug-runtime.ts:resolveDebugPromptsLogPath (L493)`, `src/index.ts:resetDebugConfigToDefaults (L2744)`, `src/index.ts:configureDebugMenu (L3059)` |
-| **REQ-415** | `src/index.ts:buildDebugMenuChoices (L2934)`, `src/index.ts:configureDebugMenu (L3059)` |
-| **REQ-416** | `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:shouldLogDebugPromptContent (L625)`, `src/core/debug-runtime.ts:writePromptDebugFile (L878)`, `src/core/debug-runtime.ts:logDebugPromptRequest (L910)`, `src/core/debug-runtime.ts:logDebugPromptContent (L941)`, `src/core/debug-runtime.ts:capturePromptProviderRequestForDebug (L1201)`, `src/index.ts:loadPromptRunBaseConfig (L457)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-417** | `src/core/debug-runtime.ts:formatPromptDebugFileName (L829)`, `src/core/debug-runtime.ts:formatPromptDebugRequestFileName (L844)`, `src/core/debug-runtime.ts:formatPromptDebugPromptFileName (L859)`, `src/core/debug-runtime.ts:logDebugPromptRequest (L910)`, `src/core/debug-runtime.ts:logDebugPromptContent (L941)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-418** | `src/core/debug-runtime.ts:formatPromptDebugPromptFileName (L859)`, `src/core/debug-runtime.ts:logDebugPromptContent (L941)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-420** | `src/index.ts:resetDebugConfigToDefaults (L2744)`, `src/index.ts:configureDebugMenu (L3059)` |
-| **REQ-421** | `src/core/debug-runtime.ts:CapturedPromptErrorPayload (L987)`, `src/core/debug-runtime.ts:capturePromptProviderRequestForDebug (L1201)`, `src/core/debug-runtime.ts:discardCapturedPromptErrorPayload (L1455)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:loadPromptRunBaseConfig (L457)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-422** | `src/core/debug-runtime.ts:resolveProviderErrorFlushStatusFromMessage (L1128)`, `src/core/debug-runtime.ts:flushCapturedPromptErrorPayload (L1324)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
+| **REQ-412** | `src/index.ts:buildContextFilesMenuChoices (L6559)` |
+| **REQ-413** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:loadGlobalConfig (L864)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:normalizeDebugPromptsEnabled (L340)`, `src/core/debug-runtime.ts:shouldLogDebugPromptContent (L625)`, `src/index.ts:resetDebugConfigToDefaults (L2746)`, `src/index.ts:configureDebugMenu (L3061)` |
+| **REQ-414** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:getDefaultConfig (L732)`, `src/core/config.ts:loadGlobalConfig (L864)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:normalizeDebugPromptsLogPath (L351)`, `src/core/debug-runtime.ts:resolveDebugPromptsLogPath (L493)`, `src/index.ts:resetDebugConfigToDefaults (L2746)`, `src/index.ts:configureDebugMenu (L3061)` |
+| **REQ-415** | `src/index.ts:buildDebugMenuChoices (L2936)`, `src/index.ts:configureDebugMenu (L3061)` |
+| **REQ-416** | `src/core/debug-runtime.ts (file)`, `src/core/debug-runtime.ts:shouldLogDebugPromptContent (L625)`, `src/core/debug-runtime.ts:writePromptDebugFile (L878)`, `src/core/debug-runtime.ts:logDebugPromptRequest (L910)`, `src/core/debug-runtime.ts:logDebugPromptContent (L941)`, `src/core/debug-runtime.ts:capturePromptProviderRequestForDebug (L1201)`, `src/index.ts:loadPromptRunBaseConfig (L457)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-417** | `src/core/debug-runtime.ts:formatPromptDebugFileName (L829)`, `src/core/debug-runtime.ts:formatPromptDebugRequestFileName (L844)`, `src/core/debug-runtime.ts:formatPromptDebugPromptFileName (L859)`, `src/core/debug-runtime.ts:logDebugPromptRequest (L910)`, `src/core/debug-runtime.ts:logDebugPromptContent (L941)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-418** | `src/core/debug-runtime.ts:formatPromptDebugPromptFileName (L859)`, `src/core/debug-runtime.ts:logDebugPromptContent (L941)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-420** | `src/index.ts:resetDebugConfigToDefaults (L2746)`, `src/index.ts:configureDebugMenu (L3061)` |
+| **REQ-421** | `src/core/debug-runtime.ts:CapturedPromptErrorPayload (L987)`, `src/core/debug-runtime.ts:capturePromptProviderRequestForDebug (L1201)`, `src/core/debug-runtime.ts:discardCapturedPromptErrorPayload (L1455)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/index.ts:loadPromptRunBaseConfig (L457)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-422** | `src/core/debug-runtime.ts:resolveProviderErrorFlushStatusFromMessage (L1128)`, `src/core/debug-runtime.ts:flushCapturedPromptErrorPayload (L1324)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
 | **REQ-423** | `src/core/debug-runtime.ts:CapturedPromptErrorPayload (L987)`, `src/core/debug-runtime.ts:formatPromptDebugErrorFileName (L1045)`, `src/core/debug-runtime.ts:formatPromptDebugErrorPayloadFileName (L1062)`, `src/core/debug-runtime.ts:formatPromptDebugErrorResponseFileName (L1079)`, `src/core/debug-runtime.ts:formatPromptDebugErrorReplayFileName (L1096)`, `src/core/debug-runtime.ts:formatPromptDebugErrorSessionFileName (L1113)`, `src/core/debug-runtime.ts:resolveProviderErrorFlushStatusFromMessage (L1128)`, `src/core/debug-runtime.ts:flushCapturedPromptErrorPayload (L1324)` |
 | **REQ-424** | `src/core/debug-runtime.ts:flushCapturedPromptErrorPayload (L1324)` |
-| **REQ-425** | `src/core/debug-runtime.ts:resolveProviderErrorFlushStatusFromMessage (L1128)`, `src/core/debug-runtime.ts:flushCapturedPromptErrorPayload (L1324)`, `src/core/debug-runtime.ts:discardCapturedPromptErrorPayload (L1455)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-426** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:loadGlobalConfig (L864)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/index.ts:configureDebugMenu (L3059)` |
-| **REQ-427** | `src/core/debug-runtime.ts:formatPromptDebugRequestFileName (L844)`, `src/core/debug-runtime.ts:logDebugPromptRequest (L910)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-428** | `src/core/debug-runtime.ts:logDebugPromptRequest (L910)`, `src/core/debug-runtime.ts:logDebugPromptContent (L941)`, `src/index.ts:registerPromptCommands (L4868)` |
+| **REQ-425** | `src/core/debug-runtime.ts:resolveProviderErrorFlushStatusFromMessage (L1128)`, `src/core/debug-runtime.ts:flushCapturedPromptErrorPayload (L1324)`, `src/core/debug-runtime.ts:discardCapturedPromptErrorPayload (L1455)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-426** | `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:loadGlobalConfig (L864)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/index.ts:configureDebugMenu (L3061)` |
+| **REQ-427** | `src/core/debug-runtime.ts:formatPromptDebugRequestFileName (L844)`, `src/core/debug-runtime.ts:logDebugPromptRequest (L910)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-428** | `src/core/debug-runtime.ts:logDebugPromptRequest (L910)`, `src/core/debug-runtime.ts:logDebugPromptContent (L941)`, `src/index.ts:registerPromptCommands (L4870)` |
 | **REQ-429** | `src/core/debug-runtime.ts:CapturedPromptErrorPayload (L987)`, `src/core/debug-runtime.ts:FlushedPromptErrorRecord (L1002)`, `src/core/debug-runtime.ts:formatPromptDebugErrorResponseFileName (L1079)`, `src/core/debug-runtime.ts:flushCapturedPromptErrorPayload (L1324)`, `src/core/debug-runtime.ts:writePromptProviderErrorResponseFile (L1384)`, `src/core/debug-runtime.ts:writeFlushedPromptProviderErrorResponse (L1426)`, `src/core/debug-runtime.ts:discardCapturedPromptErrorPayload (L1455)` |
 | **REQ-430** | `src/core/debug-runtime.ts:PromptErrorReplayFacts (L971)`, `src/core/debug-runtime.ts:CapturedPromptErrorPayload (L987)`, `src/core/debug-runtime.ts:formatPromptDebugErrorReplayFileName (L1096)`, `src/core/debug-runtime.ts:capturePromptProviderRequestForDebug (L1201)`, `src/core/debug-runtime.ts:buildPromptErrorReplaySidecarText (L1276)`, `src/core/debug-runtime.ts:flushCapturedPromptErrorPayload (L1324)`, `src/index.ts:buildPromptProviderReplayFacts (L469)` |
 | **REQ-431** | `src/core/debug-runtime.ts:formatPromptDebugErrorPayloadFileName (L1062)`, `src/core/debug-runtime.ts:flushCapturedPromptErrorPayload (L1324)` |
 | **REQ-432** | `src/core/debug-runtime.ts:formatPromptDebugErrorSessionFileName (L1113)`, `src/core/debug-runtime.ts:flushCapturedPromptErrorPayload (L1324)`, `src/core/debug-runtime.ts:copyPromptErrorSessionSnapshotFile (L1401)` |
 | **REQ-433** | `src/core/debug-runtime.ts:buildPromptErrorReplaySidecarText (L1276)`, `src/core/debug-runtime.ts:flushCapturedPromptErrorPayload (L1324)` |
 | **REQ-435** | `src/core/debug-runtime.ts:formatPromptDebugRequestFileName (L844)`, `src/core/debug-runtime.ts:formatPromptDebugPromptFileName (L859)`, `src/core/debug-runtime.ts:logDebugPromptRequest (L910)`, `src/core/debug-runtime.ts:logDebugPromptContent (L941)`, `src/core/debug-runtime.ts:formatPromptDebugErrorPayloadFileName (L1062)`, `src/core/debug-runtime.ts:formatPromptDebugErrorResponseFileName (L1079)`, `src/core/debug-runtime.ts:flushCapturedPromptErrorPayload (L1324)` |
-| **REQ-436** | `src/core/command-report-entry.ts:buildReqReferencesCommandReportLines (L77)`, `src/core/command-report-entry.ts:buildReqReferencesCommandReportEntryData (L102)`, `src/core/req-references-command.ts:ReqReferencesCommandExecutionResult (L44)`, `src/core/req-references-command.ts:executeReqReferencesCommandExecution (L213)`, `src/index.ts:registerReqReferencesCommand (L4446)` |
-| **REQ-437** | `src/core/command-report-entry.ts:buildReqReferencesCommandReportLines (L77)`, `src/core/command-report-entry.ts:buildReqReferencesCommandReportEntryData (L102)`, `src/index.ts:registerReqReferencesCommand (L4446)` |
-| **REQ-438** | `src/core/command-report-entry.ts:buildReqReferencesCommandReportLines (L77)`, `src/core/command-report-entry.ts:buildReqReferencesCommandReportEntryData (L102)`, `src/index.ts:registerReqReferencesCommand (L4446)` |
-| **REQ-439** | `src/core/notification-replay.ts:ProcessScopedNotificationReplayStore (L38)`, `src/core/notification-replay.ts:getProcessScopedNotificationReplayStore (L48)`, `src/core/notification-replay.ts:enqueueDeferredNotification (L64)`, `src/core/notification-replay.ts:readDeferredNotifications (L74)`, `src/core/notification-replay.ts:clearDeferredNotifications (L97)`, `src/index.ts:notifyDebugToolCommandResult (L527)`, `src/index.ts:notifyContextSafely (L1370)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1402)`, `src/index.ts:notifyTerminalOrchestrationDiagnostic (L1430)`, `src/index.ts:notifyContextRetentionReminder (L1448)`, `src/index.ts:registerReqAuditCommand (L4691)` |
-| **REQ-440** | `src/core/notification-replay.ts:drainDeferredNotifications (L84)`, `src/core/notification-replay.ts:shouldReplayDeferredNotificationsOnSessionStart (L108)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-441** | `src/index.ts:notifyContextRetentionReminder (L1448)`, `src/index.ts:registerReqWtdCommand (L4356)`, `src/index.ts:registerReqReferencesCommand (L4446)`, `src/index.ts:registerReqAuditCommand (L4691)` |
-| **REQ-442** | `src/core/notification-replay.ts:enqueueDeferredNotification (L64)`, `src/index.ts:notifyDebugToolCommandResult (L527)`, `src/index.ts:notifyContextSafely (L1370)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1402)`, `src/index.ts:notifyTerminalOrchestrationDiagnostic (L1430)` |
-| **REQ-443** | `src/core/pi-notify.ts:buildPiNotifyRuntimeTemplateValues (L543)`, `src/core/pi-notify.ts:substitutePiNotifyShellTemplate (L613)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)`, `src/index.ts:buildAgentEndOutputText (L2156)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:buildPiNotifyPushoverRows (L3638)` |
-| **REQ-444** | `src/core/pi-notify.ts:buildPiNotifyRuntimeTemplateValues (L543)`, `src/core/pi-notify.ts:substitutePiNotifyShellTemplate (L613)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)`, `src/index.ts:buildAgentEndOutputText (L2156)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:buildPiNotifyPushoverRows (L3638)` |
+| **REQ-436** | `src/core/command-report-entry.ts:buildReqReferencesCommandReportLines (L77)`, `src/core/command-report-entry.ts:buildReqReferencesCommandReportEntryData (L102)`, `src/core/req-references-command.ts:ReqReferencesCommandExecutionResult (L44)`, `src/core/req-references-command.ts:executeReqReferencesCommandExecution (L213)`, `src/index.ts:registerReqReferencesCommand (L4448)` |
+| **REQ-437** | `src/core/command-report-entry.ts:buildReqReferencesCommandReportLines (L77)`, `src/core/command-report-entry.ts:buildReqReferencesCommandReportEntryData (L102)`, `src/index.ts:registerReqReferencesCommand (L4448)` |
+| **REQ-438** | `src/core/command-report-entry.ts:buildReqReferencesCommandReportLines (L77)`, `src/core/command-report-entry.ts:buildReqReferencesCommandReportEntryData (L102)`, `src/index.ts:registerReqReferencesCommand (L4448)` |
+| **REQ-439** | `src/core/notification-replay.ts:ProcessScopedNotificationReplayStore (L38)`, `src/core/notification-replay.ts:getProcessScopedNotificationReplayStore (L48)`, `src/core/notification-replay.ts:enqueueDeferredNotification (L64)`, `src/core/notification-replay.ts:readDeferredNotifications (L74)`, `src/core/notification-replay.ts:clearDeferredNotifications (L97)`, `src/index.ts:notifyDebugToolCommandResult (L527)`, `src/index.ts:notifyContextSafely (L1372)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1404)`, `src/index.ts:notifyTerminalOrchestrationDiagnostic (L1432)`, `src/index.ts:notifyContextRetentionReminder (L1450)`, `src/index.ts:registerReqAuditCommand (L4693)` |
+| **REQ-440** | `src/core/notification-replay.ts:drainDeferredNotifications (L84)`, `src/core/notification-replay.ts:shouldReplayDeferredNotificationsOnSessionStart (L108)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-441** | `src/index.ts:notifyContextRetentionReminder (L1450)`, `src/index.ts:registerReqWtdCommand (L4358)`, `src/index.ts:registerReqReferencesCommand (L4448)`, `src/index.ts:registerReqAuditCommand (L4693)` |
+| **REQ-442** | `src/core/notification-replay.ts:enqueueDeferredNotification (L64)`, `src/index.ts:notifyDebugToolCommandResult (L527)`, `src/index.ts:notifyContextSafely (L1372)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1404)`, `src/index.ts:notifyTerminalOrchestrationDiagnostic (L1432)` |
+| **REQ-443** | `src/core/pi-notify.ts:buildPiNotifyRuntimeTemplateValues (L543)`, `src/core/pi-notify.ts:substitutePiNotifyShellTemplate (L613)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)`, `src/index.ts:buildAgentEndOutputText (L2158)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:buildPiNotifyPushoverRows (L3640)` |
+| **REQ-444** | `src/core/pi-notify.ts:buildPiNotifyRuntimeTemplateValues (L543)`, `src/core/pi-notify.ts:substitutePiNotifyShellTemplate (L613)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)`, `src/index.ts:buildAgentEndOutputText (L2158)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:buildPiNotifyPushoverRows (L3640)` |
 | **REQ-445** | `src/core/pi-notify.ts (file)`, `src/core/pi-notify.ts:truncatePiNotifyPushoverText (L832)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)` |
-| **REQ-446** | `src/index.ts:buildPiNotifyPushoverRows (L3638)` |
-| **REQ-447** | `src/index.ts:registerReqWtdCommand (L4356)`, `src/index.ts:registerReqReferencesCommand (L4446)`, `src/index.ts:registerReqAuditCommand (L4691)` |
+| **REQ-446** | `src/index.ts:buildPiNotifyPushoverRows (L3640)` |
+| **REQ-447** | `src/index.ts:registerReqWtdCommand (L4358)`, `src/index.ts:registerReqReferencesCommand (L4448)`, `src/index.ts:registerReqAuditCommand (L4693)` |
 | **REQ-450** | `src/core/pi-notify.ts (file)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)` |
 | **REQ-453** | `src/core/pi-notify.ts (file)`, `src/core/pi-notify.ts:buildPiNotifyPushoverTitle (L809)`, `src/core/pi-notify.ts:truncatePiNotifyPushoverText (L832)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)` |
 | **REQ-454** | `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)` |
 | **REQ-455** | `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)` |
-| **REQ-456** | `src/core/pi-host-version.ts:schedulePiHostVersionProbe (L149)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
+| **REQ-456** | `src/core/pi-host-version.ts:schedulePiHostVersionProbe (L149)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
 | **REQ-457** | `src/core/pi-host-version.ts (file)`, `src/core/pi-host-version.ts:consumePiHostVersionWarningForSessionStart (L187)` |
 | **REQ-458** | `src/core/pi-host-version.ts (file)`, `src/core/pi-host-version.ts:consumePiHostVersionWarningForSessionStart (L187)` |
-| **REQ-459** | `src/index.ts:deliverPromptCommand (L1139)` |
-| **REQ-461** | `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-462** | `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-463** | `src/core/prompt-closure-decisions.ts:resolveAgentEndClosureAction (L358)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/core/prompt-command-state.ts:PersistedPromptCommandFinalizationSnapshot (L269)`, `src/core/prompt-command-state.ts:writePersistedPromptCommandFinalizationSnapshot (L301)`, `src/core/prompt-command-state.ts:readPersistedPromptCommandFinalizationSnapshot (L320)`, `src/index.ts:adoptPersistedPromptFinalizationSnapshot (L1620)`, `src/index.ts:recordPromptTerminalCandidate (L1648)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-464** | `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/core/prompt-closure-decisions.ts:resolveAgentEndClosureAction (L358)`, `src/core/prompt-command-state.ts:PersistedPromptCommandFinalizationSnapshot (L269)`, `src/core/prompt-command-state.ts:writePersistedPromptCommandFinalizationSnapshot (L301)`, `src/core/prompt-command-state.ts:readPersistedPromptCommandFinalizationSnapshot (L320)`, `src/index.ts:recordPromptTerminalCandidate (L1648)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-465** | `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/core/prompt-closure-decisions.ts:resolveAgentEndClosureAction (L358)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-469** | `src/core/pi-notify.ts:resolvePiNotifyAgentOutput (L523)`, `src/core/pi-notify.ts:buildPiNotifyRuntimeTemplateValues (L543)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:buildPiNotifyPushoverTitle (L809)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)` |
-| **REQ-470** | `src/core/pi-notify.ts:resolvePiNotifyAgentOutput (L523)`, `src/core/pi-notify.ts:buildPiNotifyRuntimeTemplateValues (L543)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:buildPiNotifyPushoverTitle (L809)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)` |
-| **REQ-471** | `src/core/pi-notify.ts:resolvePiNotifyAgentOutput (L523)`, `src/core/pi-notify.ts:buildPiNotifyRuntimeTemplateValues (L543)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:buildPiNotifyPushoverTitle (L809)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)` |
-| **REQ-472** | `src/core/pi-notify.ts:resolvePiNotifyAgentOutput (L523)`, `src/core/pi-notify.ts:buildPiNotifyRuntimeTemplateValues (L543)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:buildPiNotifyPushoverTitle (L809)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)` |
+| **REQ-459** | `src/index.ts:deliverPromptCommand (L1141)` |
+| **REQ-461** | `src/core/extension-status.ts:updateExtensionStatus (L1295)`, `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-462** | `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-463** | `src/core/prompt-closure-decisions.ts:resolveAgentEndClosureAction (L358)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/core/prompt-command-state.ts:PersistedPromptCommandFinalizationSnapshot (L269)`, `src/core/prompt-command-state.ts:writePersistedPromptCommandFinalizationSnapshot (L301)`, `src/core/prompt-command-state.ts:readPersistedPromptCommandFinalizationSnapshot (L320)`, `src/index.ts:adoptPersistedPromptFinalizationSnapshot (L1622)`, `src/index.ts:recordPromptTerminalCandidate (L1650)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-464** | `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/core/prompt-closure-decisions.ts:resolveAgentEndClosureAction (L358)`, `src/core/prompt-command-state.ts:PersistedPromptCommandFinalizationSnapshot (L269)`, `src/core/prompt-command-state.ts:writePersistedPromptCommandFinalizationSnapshot (L301)`, `src/core/prompt-command-state.ts:readPersistedPromptCommandFinalizationSnapshot (L320)`, `src/index.ts:recordPromptTerminalCandidate (L1650)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-465** | `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/core/prompt-closure-decisions.ts:resolveAgentEndClosureAction (L358)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-469** | `src/core/pi-notify.ts:resolvePiNotifyAgentOutput (L523)`, `src/core/pi-notify.ts:buildPiNotifyRuntimeTemplateValues (L543)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:buildPiNotifyPushoverTitle (L809)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)` |
+| **REQ-470** | `src/core/pi-notify.ts:resolvePiNotifyAgentOutput (L523)`, `src/core/pi-notify.ts:buildPiNotifyRuntimeTemplateValues (L543)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:buildPiNotifyPushoverTitle (L809)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)` |
+| **REQ-471** | `src/core/pi-notify.ts:resolvePiNotifyAgentOutput (L523)`, `src/core/pi-notify.ts:buildPiNotifyRuntimeTemplateValues (L543)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:buildPiNotifyPushoverTitle (L809)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:buildPiNotifyPushoverPayload (L874)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)` |
+| **REQ-472** | `src/core/pi-notify.ts:resolvePiNotifyAgentOutput (L523)`, `src/core/pi-notify.ts:buildPiNotifyRuntimeTemplateValues (L543)`, `src/core/pi-notify.ts:substitutePiNotifyTextTemplate (L636)`, `src/core/pi-notify.ts:buildPiNotifyPushoverTitle (L809)`, `src/core/pi-notify.ts:buildPiNotifyPushoverBody (L849)`, `src/core/pi-notify.ts:runPiNotifyEffects (L947)`, `src/core/pi-notify.ts:runPiNotifyEffectsForOutcome (L964)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)` |
 | **REQ-473** | `src/cli.ts:main (L259)`, `src/core/package-manager.ts:parsePackageManagerCommand (L571)`, `src/core/package-manager.ts:runPackageManagerVersionCommand (L1174)` |
 | **REQ-474** | `src/cli.ts:main (L259)` |
 | **REQ-475** | `src/core/package-manager.ts:resolveRegistryProbeLatestVersionText (L519)`, `src/core/package-manager.ts:resolveGitHubProbeLatestVersionText (L534)`, `src/core/package-manager.ts:formatPackageManagerVersionReportLine (L559)`, `src/core/package-manager.ts:resolvePackageManagerInstalledVersion (L720)`, `src/core/package-manager.ts:runPackageManagerVersionCommand (L1174)` |
@@ -13762,10 +13782,10 @@ registration and status updates.
 | **REQ-489** | `src/core/package-manager.ts:resolvePackageManagerManifestLatest (L373)`, `src/core/package-manager.ts:probeLatestRegistryVersion (L412)`, `src/core/package-manager.ts:resolveRegistryProbeLatestVersionText (L519)` |
 | **REQ-502** | `src/core/package-manager.ts:resolveGitHubProbeLatestVersionText (L534)`, `src/core/package-manager.ts:runPackageManagerVersionCommand (L1174)` |
 | **REQ-503** | `src/core/package-manager.ts:resolveGitHubProbeFailureReason (L454)`, `src/core/package-manager.ts:probeLatestGitHubRelease (L474)` |
-| **REQ-504** | `src/core/bin-deploy.ts:resolvePiAgentBinDir (L73)`, `src/core/bin-deploy.ts:resolveLauncherPackageRoot (L90)`, `src/core/bin-deploy.ts:resolvePiUsereqLauncherTarget (L105)`, `src/core/bin-deploy.ts:isPiPackageInstallation (L143)`, `src/core/bin-deploy.ts:deployPiUsereqLauncher (L168)`, `src/core/package-manager.ts:resolvePackageManagerChannelInstallRoot (L755)`, `src/core/package-manager.ts:defaultRepairPackageManagerLauncher (L777)`, `src/core/package-manager.ts:runPackageManagerUpgradeCommand (L1280)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-505** | `src/core/bin-deploy.ts:deployPiUsereqLauncher (L168)`, `src/core/package-manager.ts:defaultRepairPackageManagerLauncher (L777)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-506** | `src/core/bin-deploy.ts:deployPiUsereqLauncher (L168)`, `src/core/package-manager.ts:defaultRepairPackageManagerLauncher (L777)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-507** | `src/core/bin-deploy.ts:deployPiUsereqLauncher (L168)`, `src/core/package-manager.ts:defaultRepairPackageManagerLauncher (L777)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
+| **REQ-504** | `src/core/bin-deploy.ts:resolvePiAgentBinDir (L73)`, `src/core/bin-deploy.ts:resolveLauncherPackageRoot (L90)`, `src/core/bin-deploy.ts:resolvePiUsereqLauncherTarget (L105)`, `src/core/bin-deploy.ts:isPiPackageInstallation (L143)`, `src/core/bin-deploy.ts:deployPiUsereqLauncher (L168)`, `src/core/package-manager.ts:resolvePackageManagerChannelInstallRoot (L755)`, `src/core/package-manager.ts:defaultRepairPackageManagerLauncher (L777)`, `src/core/package-manager.ts:runPackageManagerUpgradeCommand (L1280)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-505** | `src/core/bin-deploy.ts:deployPiUsereqLauncher (L168)`, `src/core/package-manager.ts:defaultRepairPackageManagerLauncher (L777)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-506** | `src/core/bin-deploy.ts:deployPiUsereqLauncher (L168)`, `src/core/package-manager.ts:defaultRepairPackageManagerLauncher (L777)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-507** | `src/core/bin-deploy.ts:deployPiUsereqLauncher (L168)`, `src/core/package-manager.ts:defaultRepairPackageManagerLauncher (L777)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
 | **REQ-508** | `src/core/bin-deploy.ts:resolveLauncherPackageRoot (L90)`, `src/core/bin-deploy.ts:removeDeployedPiUsereqLauncher (L213)`, `src/core/package-manager.ts:runPackageManagerUninstallCommand (L1366)` |
 | **REQ-509** | `src/core/bin-deploy.ts:resolveLauncherPackageRoot (L90)`, `src/core/bin-deploy.ts:removeDeployedPiUsereqLauncher (L213)`, `src/core/bin-deploy.ts:removeUserBinPiUsereqLauncher (L315)`, `src/core/package-manager.ts:runPackageManagerUninstallCommand (L1366)` |
 | **REQ-511** | `src/cli.ts:main (L259)`, `src/core/package-manager.ts:parsePackageManagerCommand (L571)`, `src/core/package-manager.ts:parsePackageManagerHelpTopic (L639)` |
@@ -13773,11 +13793,11 @@ registration and status updates.
 | **REQ-513** | `src/core/package-manager.ts (file)`, `src/core/package-manager.ts:PackageManagerHelpSection (L1393)`, `src/core/package-manager.ts:buildPackageManagerHelpScreen (L1568)`, `src/core/package-manager.ts:runPackageManagerHelpCommand (L1608)` |
 | **REQ-514** | `src/core/package-manager.ts:buildPackageManagerHelpTopicText (L1593)`, `src/core/package-manager.ts:runPackageManagerHelpCommand (L1608)` |
 | **REQ-515** | `src/cli.ts:main (L259)`, `src/core/package-manager.ts:buildPackageManagerHelpScreen (L1568)` |
-| **REQ-516** | `src/core/bin-deploy.ts:resolveUserBinDir (L248)`, `src/core/bin-deploy.ts:deployUserBinPiUsereqLauncher (L260)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-517** | `src/core/bin-deploy.ts:resolveUserBinDir (L248)`, `src/core/bin-deploy.ts:deployUserBinPiUsereqLauncher (L260)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-518** | `src/core/bin-deploy.ts:deployUserBinPiUsereqLauncher (L260)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-519** | `src/core/bin-deploy.ts:deployUserBinPiUsereqLauncher (L260)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-520** | `src/core/bin-deploy.ts:deployUserBinPiUsereqLauncher (L260)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
+| **REQ-516** | `src/core/bin-deploy.ts:resolveUserBinDir (L248)`, `src/core/bin-deploy.ts:deployUserBinPiUsereqLauncher (L260)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-517** | `src/core/bin-deploy.ts:resolveUserBinDir (L248)`, `src/core/bin-deploy.ts:deployUserBinPiUsereqLauncher (L260)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-518** | `src/core/bin-deploy.ts:deployUserBinPiUsereqLauncher (L260)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-519** | `src/core/bin-deploy.ts:deployUserBinPiUsereqLauncher (L260)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-520** | `src/core/bin-deploy.ts:deployUserBinPiUsereqLauncher (L260)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
 | **REQ-521** | `src/core/bin-deploy.ts:removeUserBinPiUsereqLauncher (L315)`, `src/core/package-manager.ts:runPackageManagerUninstallCommand (L1366)` |
 | **REQ-522** | `src/core/bin-deploy.ts:removeUserBinPiUsereqLauncher (L315)`, `src/core/package-manager.ts:runPackageManagerUninstallCommand (L1366)` |
 | **REQ-523** | `src/core/bin-deploy.ts:removeUserBinPiUsereqLauncher (L315)`, `src/core/package-manager.ts:runPackageManagerUninstallCommand (L1366)` |
@@ -13820,11 +13840,11 @@ registration and status updates.
 | **REQ-561** | `src/core/config-cli-schema.ts (file)`, `src/core/config-cli-schema.ts:cloneConfigSchemaValue (L343)`, `src/core/config-cli-schema.ts:projectObjectRow (L1164)`, `src/core/config-cli-schema.ts:projectParameterValue (L1192)`, `src/core/config-cli-schema.ts:projectSectionValue (L1216)`, `src/core/config-cli-schema.ts:projectScopePayload (L1237)`, `src/core/config-cli-schema.ts:completeSectionValue (L1670)`, `src/core/config-cli.ts:persistScopeMutation (L661)`, `src/core/config.ts:getPersistedLocalConfigPayload (L990)`, `src/core/config.ts:getPersistedGlobalConfigPayload (L1001)` |
 | **REQ-562** | `src/core/config-cli-schema.ts (file)`, `src/core/config-cli-schema.ts:getSchemaDefaults (L307)`, `src/core/config-cli-schema.ts:createParameter (L409)`, `src/core/config-cli-schema.ts:createStaticCheckLanguageSections (L457)`, `src/core/config-cli-schema.ts:getConfigSchema (L502)`, `src/core/config-cli-schema.ts:getSectionDefaultValue (L1251)` |
 | **REQ-563** | `src/core/config-cli.ts (file)`, `src/core/config-cli.ts:runSetCommand (L738)`, `src/core/config-cli.ts:runUnsetCommand (L754)`, `src/core/config-cli.ts:runConfigCli (L864)` |
-| **REQ-584** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:isFinalOutputCandidateShape (L314)`, `src/core/agent-final-output.ts:parseAgentFinalOutput (L412)`, `src/core/prompt-closure-decisions.ts:buildPromptTerminalCandidate (L253)`, `src/core/prompt-command-runtime.ts:PromptCommandStatusMarker (L3185)`, `src/core/prompt-command-runtime.ts:resolvePromptCommandMergeGate (L3195)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-585** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-command-runtime.ts:PromptCommandStatusMarker (L3185)`, `src/core/prompt-command-runtime.ts:resolvePromptCommandMergeGate (L3195)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1742)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-586** | `src/core/prompt-closure-decisions.ts:buildPromptTerminalCandidate (L253)`, `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-command-runtime.ts:PromptCommandStatusMarker (L3185)`, `src/core/prompt-command-runtime.ts:resolvePromptCommandMergeGate (L3195)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1742)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-587** | `src/core/prompt-closure-decisions.ts:buildPromptTerminalCandidate (L253)`, `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-command-runtime.ts:PromptCommandStatusMarker (L3185)`, `src/core/prompt-command-runtime.ts:resolvePromptCommandMergeGate (L3195)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1402)`, `src/index.ts:parkPromptOrchestrationError (L1710)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1742)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-588** | `src/core/prompt-closure-decisions.ts:buildPromptTerminalCandidate (L253)`, `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-command-runtime.ts:PromptCommandStatusMarker (L3185)`, `src/core/prompt-command-runtime.ts:resolvePromptCommandMergeGate (L3195)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1402)`, `src/index.ts:parkPromptOrchestrationError (L1710)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1742)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
+| **REQ-584** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:isFinalOutputCandidateShape (L314)`, `src/core/agent-final-output.ts:parseAgentFinalOutput (L412)`, `src/core/prompt-closure-decisions.ts:buildPromptTerminalCandidate (L253)`, `src/core/prompt-command-runtime.ts:PromptCommandStatusMarker (L3185)`, `src/core/prompt-command-runtime.ts:resolvePromptCommandMergeGate (L3195)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-585** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-command-runtime.ts:PromptCommandStatusMarker (L3185)`, `src/core/prompt-command-runtime.ts:resolvePromptCommandMergeGate (L3195)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1744)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-586** | `src/core/prompt-closure-decisions.ts:buildPromptTerminalCandidate (L253)`, `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-command-runtime.ts:PromptCommandStatusMarker (L3185)`, `src/core/prompt-command-runtime.ts:resolvePromptCommandMergeGate (L3195)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1744)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-587** | `src/core/prompt-closure-decisions.ts:buildPromptTerminalCandidate (L253)`, `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-command-runtime.ts:PromptCommandStatusMarker (L3185)`, `src/core/prompt-command-runtime.ts:resolvePromptCommandMergeGate (L3195)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1404)`, `src/index.ts:parkPromptOrchestrationError (L1712)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1744)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-588** | `src/core/prompt-closure-decisions.ts:buildPromptTerminalCandidate (L253)`, `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-command-runtime.ts:PromptCommandStatusMarker (L3185)`, `src/core/prompt-command-runtime.ts:resolvePromptCommandMergeGate (L3195)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1404)`, `src/index.ts:parkPromptOrchestrationError (L1712)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1744)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
 | **REQ-589** | `src/core/prompt-command-runtime.ts:PromptCommandStatusMarker (L3185)`, `src/core/prompt-command-runtime.ts:resolvePromptCommandMergeGate (L3195)` |
 | **REQ-590** | `src/core/extension-status.ts:formatWorkflowStateValue (L921)` |
 | **REQ-609** | `src/core/package-manager.ts:resolveInstalledPackageManagerSource (L816)` |
@@ -13839,16 +13859,16 @@ registration and status updates.
 | **REQ-618** | `src/core/package-manager.ts:runPackageManagerUpgradeCommand (L1280)` |
 | **REQ-619** | `src/core/bin-deploy.ts:isProjectPiPackageInstallationPath (L117)`, `src/core/bin-deploy.ts:isPiPackageInstallation (L143)` |
 | **REQ-620** | `src/core/req-references-command.ts:executeReqReferencesCommandExecution (L213)`, `src/core/source-presence.ts (file)`, `src/core/source-presence.ts:hasAnalyzableSourceFiles (L78)`, `src/core/source-presence.ts:writeNoSourcePlaceholderDocument (L92)`, `src/core/tool-runner.ts:runReferences (L357)` |
-| **REQ-621** | `src/core/source-presence.ts (file)`, `src/core/source-presence.ts:hasAnalyzableSourceFiles (L78)`, `src/core/source-presence.ts:writeNoSourcePlaceholderDocument (L92)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-622** | `src/core/source-presence.ts (file)`, `src/core/source-presence.ts:resolveNoSourcePlaceholderContent (L63)`, `src/core/source-presence.ts:writeNoSourcePlaceholderDocument (L92)`, `src/core/tool-runner.ts:runReferences (L357)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-623** | `src/index.ts:registerPromptCommands (L4868)` |
+| **REQ-621** | `src/core/source-presence.ts (file)`, `src/core/source-presence.ts:hasAnalyzableSourceFiles (L78)`, `src/core/source-presence.ts:writeNoSourcePlaceholderDocument (L92)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-622** | `src/core/source-presence.ts (file)`, `src/core/source-presence.ts:resolveNoSourcePlaceholderContent (L63)`, `src/core/source-presence.ts:writeNoSourcePlaceholderDocument (L92)`, `src/core/tool-runner.ts:runReferences (L357)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-623** | `src/index.ts:registerPromptCommands (L4870)` |
 | **REQ-629** | `src/core/extension-status.ts:resynchronizePersistedTerminalWorkflowState (L1264)`, `src/core/prompt-command-state.ts:readPersistedPromptCommandTerminalState (L229)` |
 | **REQ-630** | `src/core/extension-status.ts:setPiUsereqWorkflowRequest (L1242)` |
 | **REQ-631** | `src/core/extension-status.ts:setPiUsereqWorkflowRequest (L1242)` |
 | **REQ-632** | `src/core/extension-status.ts (file)`, `src/core/extension-status.ts:formatWorkflowStateValue (L921)` |
-| **REQ-633** | `src/core/extension-status.ts:shouldResetWorkflowStateOnSessionStart (L611)`, `src/core/extension-status.ts:formatWorkflowStateValue (L921)`, `src/core/extension-status.ts:resynchronizePersistedTerminalWorkflowState (L1264)`, `src/index.ts:autoRecoverTerminalReqCommandState (L1507)` |
-| **REQ-635** | `src/core/extension-status.ts:isPiUsereqWorkflowStartable (L623)`, `src/core/prompts.ts:resolvePromptCommandFlowKind (L221)`, `src/index.ts:rejectNonIdleReqCommand (L1486)`, `src/index.ts:registerReqAuditCommand (L4691)` |
-| **REQ-636** | `src/index.ts:autoRecoverTerminalReqCommandState (L1507)` |
+| **REQ-633** | `src/core/extension-status.ts:shouldResetWorkflowStateOnSessionStart (L611)`, `src/core/extension-status.ts:formatWorkflowStateValue (L921)`, `src/core/extension-status.ts:resynchronizePersistedTerminalWorkflowState (L1264)`, `src/index.ts:autoRecoverTerminalReqCommandState (L1509)` |
+| **REQ-635** | `src/core/extension-status.ts:isPiUsereqWorkflowStartable (L623)`, `src/core/prompts.ts:resolvePromptCommandFlowKind (L221)`, `src/index.ts:rejectNonIdleReqCommand (L1488)`, `src/index.ts:registerReqAuditCommand (L4693)` |
+| **REQ-636** | `src/index.ts:autoRecoverTerminalReqCommandState (L1509)` |
 | **REQ-637** | `src/core/extension-status.ts:setPiUsereqWorkflowRequest (L1242)`, `src/core/prompt-command-state.ts:readPersistedPromptCommandTerminalState (L229)` |
 | **REQ-638** | `src/core/extension-status.ts:formatWorkflowStateValue (L921)` |
 | **REQ-639** | `src/core/package-manager.ts:buildPackageManagerDevelopSource (L68)`, `src/core/package-manager.ts:runPackageManagerUpgradeCommand (L1280)` |
@@ -13859,36 +13879,36 @@ registration and status updates.
 | **REQ-646** | `src/core/package-manager.ts:runPackageManagerUpgradeCommand (L1280)` |
 | **REQ-647** | `src/core/package-manager.ts:normalizePackageManagerVersionText (L667)`, `src/core/package-manager.ts:resolvePiManagedPackageManagerVersion (L680)`, `src/core/package-manager.ts:resolveReportedPackageManagerVersion (L704)`, `src/core/package-manager.ts:resolvePackageManagerInstalledVersion (L720)`, `src/core/package-manager.ts:defaultResolveUpgradedPackageManagerVersion (L1202)` |
 | **REQ-648** | `src/core/package-manager.ts:resolveReportedPackageManagerVersion (L704)`, `src/core/package-manager.ts:resolvePackageManagerInstalledVersion (L720)` |
-| **REQ-649** | `src/core/context-file-size.ts:computeContextDocsConfigKey (L463)`, `src/core/context-file-size.ts:computeContextDocsFingerprint (L486)`, `src/core/prompt-command-state.ts:ReusablePromptContextState (L447)`, `src/core/prompt-command-state.ts:readReusablePromptContextState (L464)`, `src/core/prompt-command-state.ts:writeReusablePromptContextState (L484)`, `src/core/prompt-command-state.ts:clearReusablePromptContextState (L501)`, `src/core/prompts.ts:PromptCommandFlowKind (L212)`, `src/core/prompts.ts:resolvePromptCommandFlowKind (L221)`, `src/core/prompts.ts:PromptContextFlowDecision (L229)`, `src/core/prompts.ts:resolvePromptContextFlowDecision (L244)`, `src/core/prompts.ts:renderPrompt (L536)`, `src/index.ts:registerPromptCommands (L4868)` |
+| **REQ-649** | `src/core/context-file-size.ts:computeContextDocsConfigKey (L463)`, `src/core/context-file-size.ts:computeContextDocsFingerprint (L486)`, `src/core/prompt-command-state.ts:ReusablePromptContextState (L447)`, `src/core/prompt-command-state.ts:readReusablePromptContextState (L464)`, `src/core/prompt-command-state.ts:writeReusablePromptContextState (L484)`, `src/core/prompt-command-state.ts:clearReusablePromptContextState (L501)`, `src/core/prompts.ts:PromptCommandFlowKind (L212)`, `src/core/prompts.ts:resolvePromptCommandFlowKind (L221)`, `src/core/prompts.ts:PromptContextFlowDecision (L229)`, `src/core/prompts.ts:resolvePromptContextFlowDecision (L244)`, `src/core/prompts.ts:renderPrompt (L536)`, `src/index.ts:registerPromptCommands (L4870)` |
 | **REQ-650** | `src/core/prompts.ts:renderPromptCommandSummary (L602)` |
 | **REQ-651** | `src/core/prompts.ts:renderPromptCommandSummary (L602)` |
 | **REQ-652** | `src/core/context-file-size.ts:computeContextDocsConfigKey (L463)`, `src/core/context-file-size.ts:computeContextDocsFingerprint (L486)`, `src/core/prompt-command-state.ts:ReusablePromptContextState (L447)`, `src/core/prompt-command-state.ts:readReusablePromptContextState (L464)`, `src/core/prompt-command-state.ts:writeReusablePromptContextState (L484)`, `src/core/prompt-command-state.ts:clearReusablePromptContextState (L501)`, `src/core/prompts.ts:PromptContextFlowDecision (L229)`, `src/core/prompts.ts:resolvePromptContextFlowDecision (L244)`, `src/core/prompts.ts:renderPrompt (L536)` |
-| **REQ-653** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:parseNextWorkflowCommandEntries (L164)`, `src/core/next-workflow.ts:normalizeNextWorkflowBinding (L185)`, `src/core/next-workflow.ts:captureNextWorkflowCommands (L216)`, `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1742)`, `src/index.ts:buildAgentFinalOutputInspectionText (L2182)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-654** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:NextWorkflowBinding (L51)`, `src/core/next-workflow.ts:NextWorkflowEntryStatus (L66)`, `src/core/next-workflow.ts:NextWorkflowCommandEntry (L81)`, `src/core/next-workflow.ts:ProcessScopedNextWorkflowStore (L114)`, `src/core/next-workflow.ts:appendNextWorkflowEntry (L144)`, `src/core/next-workflow.ts:parseNextWorkflowCommandEntries (L164)`, `src/core/next-workflow.ts:normalizeNextWorkflowBinding (L185)`, `src/core/next-workflow.ts:CaptureNextWorkflowOptions (L201)`, `src/core/next-workflow.ts:captureNextWorkflowCommands (L216)`, `src/core/next-workflow.ts:getNextWorkflowBinding (L260)`, `src/core/next-workflow.ts:updateNextWorkflowBindingRevision (L271)`, `src/core/next-workflow.ts:markNextWorkflowEntryConsumed (L284)`, `src/core/next-workflow.ts:validateNextWorkflowBinding (L300)`, `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1742)`, `src/index.ts:buildAgentFinalOutputInspectionText (L2182)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-655** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:isForbiddenNextWorkflowCommand (L42)`, `src/core/next-workflow.ts:appendNextWorkflowEntry (L144)`, `src/core/next-workflow.ts:parseNextWorkflowCommandEntries (L164)`, `src/core/next-workflow.ts:normalizeNextWorkflowBinding (L185)`, `src/core/next-workflow.ts:captureNextWorkflowCommands (L216)`, `src/core/prompt-command-catalog.ts (file)`, `src/index.ts:handleExtensionStatusEvent (L2280)`, `src/index.ts:registerReqPrintResultCommand (L4838)` |
-| **REQ-656** | `src/core/extension-status.ts:resynchronizePersistedTerminalWorkflowState (L1264)`, `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:NextWorkflowBinding (L51)`, `src/core/next-workflow.ts:NextWorkflowEntryStatus (L66)`, `src/core/next-workflow.ts:NextWorkflowCommandEntry (L81)`, `src/core/next-workflow.ts:ProcessScopedNextWorkflowStore (L114)`, `src/core/next-workflow.ts:normalizeNextWorkflowBinding (L185)`, `src/core/next-workflow.ts:CaptureNextWorkflowOptions (L201)`, `src/core/next-workflow.ts:captureNextWorkflowCommands (L216)`, `src/core/next-workflow.ts:getNextWorkflowCommands (L251)`, `src/core/next-workflow.ts:getNextWorkflowBinding (L260)`, `src/core/next-workflow.ts:updateNextWorkflowBindingRevision (L271)`, `src/core/next-workflow.ts:markNextWorkflowEntryConsumed (L284)`, `src/core/next-workflow.ts:validateNextWorkflowBinding (L300)`, `src/core/next-workflow.ts:clearNextWorkflowCommands (L342)`, `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/index.ts:autoRecoverTerminalReqCommandState (L1507)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1742)`, `src/index.ts:registerReqWtdCommand (L4356)`, `src/index.ts:registerReqContinueCommand (L4752)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-657** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:formatNextWorkflowContinueCommandTable (L608)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/core/retention-notification.ts:buildAgentFinalOutputBlockedGateMessage (L113)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1402)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-658** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:condenseNextWorkflowTableInputText (L517)`, `src/core/next-workflow.ts:formatNextWorkflowContinueCommandTable (L608)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-659** | `src/core/next-workflow.ts (file)`, `src/index.ts:registerReqContinueCommand (L4752)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-660** | `src/index.ts:registerReqContinueCommand (L4752)` |
-| **REQ-661** | `src/core/next-workflow.ts:resolveNextWorkflowEntryIndex (L638)`, `src/index.ts:registerReqContinueCommand (L4752)` |
-| **REQ-662** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:resolveNextWorkflowEntryIndex (L638)`, `src/index.ts:registerReqContinueCommand (L4752)` |
-| **REQ-663** | `src/core/extension-status.ts:resynchronizePersistedTerminalWorkflowState (L1264)`, `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:NextWorkflowEntryStatus (L66)`, `src/core/next-workflow.ts:NextWorkflowDelegationOptions (L94)`, `src/core/next-workflow.ts:NextWorkflowCommandHandler (L104)`, `src/core/next-workflow.ts:markNextWorkflowEntryConsumed (L284)`, `src/core/next-workflow.ts:registerNextWorkflowCommandHandler (L357)`, `src/core/next-workflow.ts:resolveNextWorkflowCommandHandler (L372)`, `src/core/prompt-command-args.ts:ResolvePromptCommandUserRequestOptions (L226)`, `src/index.ts:registerReqWtdCommand (L4356)`, `src/index.ts:registerReqReferencesCommand (L4446)`, `src/index.ts:registerReqRenumberCommand (L4523)`, `src/index.ts:registerReqAuditCommand (L4691)`, `src/index.ts:registerReqContinueCommand (L4752)`, `src/index.ts:registerReqPrintResultCommand (L4838)`, `src/index.ts:registerPromptCommands (L4868)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-664** | `src/index.ts:registerReqContinueCommand (L4752)` |
-| **REQ-665** | `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/core/prompt-command-runtime.ts:redirectPromptCommandExecutionToRetainedWorktree (L2916)`, `src/core/prompt-command-runtime.ts:finalizePromptCommandExecution (L3039)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)` |
-| **REQ-666** | `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)` |
-| **REQ-667** | `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/core/prompt-command-runtime.ts (file)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)` |
-| **REQ-668** | `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)` |
-| **REQ-669** | `src/core/next-workflow.ts:clearNextWorkflowCommands (L342)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-670** | `src/core/next-workflow.ts:clearNextWorkflowCommands (L342)`, `src/index.ts:autoRecoverTerminalReqCommandState (L1507)`, `src/index.ts:registerReqWtdCommand (L4356)`, `src/index.ts:registerReqContinueCommand (L4752)` |
-| **REQ-677** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:AgentFinalOutputReport (L62)`, `src/core/agent-final-output.ts:FinalOutputValidationOptions (L93)`, `src/core/agent-final-output.ts:AgentFinalOutputParse (L107)`, `src/core/agent-final-output.ts:validateFinalOutputJsonObject (L197)`, `src/core/agent-final-output.ts:parseAgentFinalOutput (L412)`, `src/core/next-workflow.ts:captureNextWorkflowCommands (L216)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
+| **REQ-653** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:parseNextWorkflowCommandEntries (L164)`, `src/core/next-workflow.ts:normalizeNextWorkflowBinding (L185)`, `src/core/next-workflow.ts:captureNextWorkflowCommands (L216)`, `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1744)`, `src/index.ts:buildAgentFinalOutputInspectionText (L2184)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-654** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:NextWorkflowBinding (L51)`, `src/core/next-workflow.ts:NextWorkflowEntryStatus (L66)`, `src/core/next-workflow.ts:NextWorkflowCommandEntry (L81)`, `src/core/next-workflow.ts:ProcessScopedNextWorkflowStore (L114)`, `src/core/next-workflow.ts:appendNextWorkflowEntry (L144)`, `src/core/next-workflow.ts:parseNextWorkflowCommandEntries (L164)`, `src/core/next-workflow.ts:normalizeNextWorkflowBinding (L185)`, `src/core/next-workflow.ts:CaptureNextWorkflowOptions (L201)`, `src/core/next-workflow.ts:captureNextWorkflowCommands (L216)`, `src/core/next-workflow.ts:getNextWorkflowBinding (L260)`, `src/core/next-workflow.ts:updateNextWorkflowBindingRevision (L271)`, `src/core/next-workflow.ts:markNextWorkflowEntryConsumed (L284)`, `src/core/next-workflow.ts:validateNextWorkflowBinding (L300)`, `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1744)`, `src/index.ts:buildAgentFinalOutputInspectionText (L2184)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-655** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:isForbiddenNextWorkflowCommand (L42)`, `src/core/next-workflow.ts:appendNextWorkflowEntry (L144)`, `src/core/next-workflow.ts:parseNextWorkflowCommandEntries (L164)`, `src/core/next-workflow.ts:normalizeNextWorkflowBinding (L185)`, `src/core/next-workflow.ts:captureNextWorkflowCommands (L216)`, `src/core/prompt-command-catalog.ts (file)`, `src/index.ts:handleExtensionStatusEvent (L2282)`, `src/index.ts:registerReqPrintResultCommand (L4840)` |
+| **REQ-656** | `src/core/extension-status.ts:resynchronizePersistedTerminalWorkflowState (L1264)`, `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:NextWorkflowBinding (L51)`, `src/core/next-workflow.ts:NextWorkflowEntryStatus (L66)`, `src/core/next-workflow.ts:NextWorkflowCommandEntry (L81)`, `src/core/next-workflow.ts:ProcessScopedNextWorkflowStore (L114)`, `src/core/next-workflow.ts:normalizeNextWorkflowBinding (L185)`, `src/core/next-workflow.ts:CaptureNextWorkflowOptions (L201)`, `src/core/next-workflow.ts:captureNextWorkflowCommands (L216)`, `src/core/next-workflow.ts:getNextWorkflowCommands (L251)`, `src/core/next-workflow.ts:getNextWorkflowBinding (L260)`, `src/core/next-workflow.ts:updateNextWorkflowBindingRevision (L271)`, `src/core/next-workflow.ts:markNextWorkflowEntryConsumed (L284)`, `src/core/next-workflow.ts:validateNextWorkflowBinding (L300)`, `src/core/next-workflow.ts:clearNextWorkflowCommands (L342)`, `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/index.ts:autoRecoverTerminalReqCommandState (L1509)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1744)`, `src/index.ts:registerReqWtdCommand (L4358)`, `src/index.ts:registerReqContinueCommand (L4754)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-657** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:formatNextWorkflowContinueCommandTable (L608)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/core/retention-notification.ts:buildAgentFinalOutputBlockedGateMessage (L113)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1404)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-658** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:condenseNextWorkflowTableInputText (L517)`, `src/core/next-workflow.ts:formatNextWorkflowContinueCommandTable (L608)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-659** | `src/core/next-workflow.ts (file)`, `src/index.ts:registerReqContinueCommand (L4754)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-660** | `src/index.ts:registerReqContinueCommand (L4754)` |
+| **REQ-661** | `src/core/next-workflow.ts:resolveNextWorkflowEntryIndex (L638)`, `src/index.ts:registerReqContinueCommand (L4754)` |
+| **REQ-662** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:resolveNextWorkflowEntryIndex (L638)`, `src/index.ts:registerReqContinueCommand (L4754)` |
+| **REQ-663** | `src/core/extension-status.ts:resynchronizePersistedTerminalWorkflowState (L1264)`, `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:NextWorkflowEntryStatus (L66)`, `src/core/next-workflow.ts:NextWorkflowDelegationOptions (L94)`, `src/core/next-workflow.ts:NextWorkflowCommandHandler (L104)`, `src/core/next-workflow.ts:markNextWorkflowEntryConsumed (L284)`, `src/core/next-workflow.ts:registerNextWorkflowCommandHandler (L357)`, `src/core/next-workflow.ts:resolveNextWorkflowCommandHandler (L372)`, `src/core/prompt-command-args.ts:ResolvePromptCommandUserRequestOptions (L226)`, `src/index.ts:registerReqWtdCommand (L4358)`, `src/index.ts:registerReqReferencesCommand (L4448)`, `src/index.ts:registerReqRenumberCommand (L4525)`, `src/index.ts:registerReqAuditCommand (L4693)`, `src/index.ts:registerReqContinueCommand (L4754)`, `src/index.ts:registerReqPrintResultCommand (L4840)`, `src/index.ts:registerPromptCommands (L4870)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-664** | `src/index.ts:registerReqContinueCommand (L4754)` |
+| **REQ-665** | `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/core/prompt-command-runtime.ts:redirectPromptCommandExecutionToRetainedWorktree (L2916)`, `src/core/prompt-command-runtime.ts:finalizePromptCommandExecution (L3039)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)` |
+| **REQ-666** | `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)` |
+| **REQ-667** | `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/core/prompt-command-runtime.ts (file)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)` |
+| **REQ-668** | `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)` |
+| **REQ-669** | `src/core/next-workflow.ts:clearNextWorkflowCommands (L342)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-670** | `src/core/next-workflow.ts:clearNextWorkflowCommands (L342)`, `src/index.ts:autoRecoverTerminalReqCommandState (L1509)`, `src/index.ts:registerReqWtdCommand (L4358)`, `src/index.ts:registerReqContinueCommand (L4754)` |
+| **REQ-677** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:AgentFinalOutputReport (L62)`, `src/core/agent-final-output.ts:FinalOutputValidationOptions (L93)`, `src/core/agent-final-output.ts:AgentFinalOutputParse (L107)`, `src/core/agent-final-output.ts:validateFinalOutputJsonObject (L197)`, `src/core/agent-final-output.ts:parseAgentFinalOutput (L412)`, `src/core/next-workflow.ts:captureNextWorkflowCommands (L216)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
 | **REQ-678** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:AgentFinalOutputResult (L32)`, `src/core/agent-final-output.ts:isAgentFinalOutputResult (L41)`, `src/core/agent-final-output.ts:FinalOutputValidationOptions (L93)`, `src/core/agent-final-output.ts:AgentFinalOutputParse (L107)`, `src/core/agent-final-output.ts:validateFinalOutputJsonObject (L197)`, `src/core/agent-final-output.ts:parseAgentFinalOutput (L412)`, `src/core/prompt-command-catalog.ts (file)`, `src/core/resources.ts:InstalledPromptsContractSummary (L95)`, `src/core/resources.ts:readInstalledPromptsContractManifest (L115)`, `src/core/resources.ts:hasInstalledPromptCapability (L152)` |
 | **REQ-679** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:AgentFinalOutputReport (L62)`, `src/core/agent-final-output.ts:FinalOutputValidationOptions (L93)`, `src/core/agent-final-output.ts:validateFinalOutputJsonObject (L197)`, `src/core/agent-final-output.ts:parseAgentFinalOutput (L412)` |
-| **REQ-680** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:parseAgentFinalOutput (L412)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1402)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-681** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:renderAgentFinalOutputMarkdownReport (L485)`, `src/core/agent-final-output.ts:ProcessScopedAgentFinalOutputStore (L735)`, `src/core/agent-final-output.ts:captureAgentFinalOutputReport (L764)`, `src/core/agent-final-output.ts:getCapturedAgentFinalOutputReport (L774)`, `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1448)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1742)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-682** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:AgentFinalOutputReportField (L116)`, `src/core/agent-final-output.ts:renderAgentFinalOutputMarkdownReport (L485)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-683** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:AgentFinalOutputReportField (L116)`, `src/core/agent-final-output.ts:renderAgentFinalOutputMarkdownReport (L485)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-684** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:renderAgentFinalOutputMarkdownReport (L485)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
+| **REQ-680** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:parseAgentFinalOutput (L412)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1404)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-681** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:renderAgentFinalOutputMarkdownReport (L485)`, `src/core/agent-final-output.ts:ProcessScopedAgentFinalOutputStore (L735)`, `src/core/agent-final-output.ts:captureAgentFinalOutputReport (L764)`, `src/core/agent-final-output.ts:getCapturedAgentFinalOutputReport (L774)`, `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1450)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1744)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-682** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:AgentFinalOutputReportField (L116)`, `src/core/agent-final-output.ts:renderAgentFinalOutputMarkdownReport (L485)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-683** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:AgentFinalOutputReportField (L116)`, `src/core/agent-final-output.ts:renderAgentFinalOutputMarkdownReport (L485)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-684** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:renderAgentFinalOutputMarkdownReport (L485)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
 | **REQ-688** | `src/core/agent-final-output.ts:AgentFinalOutputCommandEntry (L50)`, `src/core/agent-final-output.ts:describeJsonValueType (L164)`, `src/core/agent-final-output.ts:normalizeValidatedAgentFinalOutputCommands (L297)` |
 | **REQ-689** | `src/core/config-cli.ts (file)`, `src/core/config-cli.ts:runWriteConfigCommand (L782)`, `src/core/config-cli.ts:executeConfigCli (L809)` |
 | **REQ-690** | `src/core/config-cli-schema.ts:mergeScopeAbsentDefaults (L1294)`, `src/core/config-cli.ts (file)`, `src/core/config-cli.ts:runWriteConfigCommand (L782)` |
@@ -13896,10 +13916,10 @@ registration and status updates.
 | **REQ-692** | `src/core/config-cli.ts (file)`, `src/core/config-cli.ts:runWriteConfigCommand (L782)` |
 | **REQ-693** | `src/core/config-cli-schema.ts (file)`, `src/core/config-cli-schema.ts:buildScopeMutationWritePayload (L1328)`, `src/core/config-cli.ts (file)`, `src/core/config-cli.ts:persistScopeMutation (L661)`, `src/core/config-cli.ts:runSetCommand (L738)`, `src/core/config-cli.ts:runUnsetCommand (L754)` |
 | **REQ-694** | `src/core/config.ts:StaticCheckEntry (L66)`, `src/core/config.ts:normalizeStaticCheckEntries (L746)` |
-| **REQ-695** | `src/core/config.ts:normalizeStaticCheckEntries (L746)`, `src/core/static-check.ts (file)`, `src/core/static-check.ts:supportsStaticCheckDirScan (L463)` |
+| **REQ-695** | `src/core/config.ts:normalizeStaticCheckEntries (L746)`, `src/core/static-check.ts (file)`, `src/core/static-check.ts:supportsStaticCheckDirScan (L467)` |
 | **REQ-696** | `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
-| **REQ-697** | `src/core/static-check.ts:dispatchStaticCheckForDirectories (L750)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
-| **REQ-698** | `src/core/static-check.ts (file)`, `src/core/static-check.ts:buildStaticCheckDirScanExclusionArgs (L636)`, `src/core/static-check.ts:dispatchStaticCheckForDirectories (L750)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
+| **REQ-697** | `src/core/static-check.ts:dispatchStaticCheckForDirectories (L754)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
+| **REQ-698** | `src/core/static-check.ts (file)`, `src/core/static-check.ts:buildStaticCheckDirScanExclusionArgs (L640)`, `src/core/static-check.ts:dispatchStaticCheckForDirectories (L754)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
 | **REQ-699** | `src/core/config.ts (file)` |
 | **REQ-700** | `src/core/tool-runner.ts:runFilesStaticCheck (L449)` |
 | **REQ-702** | `src/core/result-json-validator.ts (file)`, `src/core/result-json-validator.ts:runResultJsonValidator (L456)` |
@@ -13910,35 +13930,35 @@ registration and status updates.
 | **REQ-707** | `src/core/result-json-validator.ts (file)`, `src/core/result-json-validator.ts:ResultJsonValidatorEntry (L71)`, `src/core/result-json-validator.ts:buildResultJsonValidatorFileEntry (L351)`, `src/core/result-json-validator.ts:runResultJsonValidator (L456)` |
 | **REQ-710** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:isFinalOutputCandidateShape (L314)`, `src/core/agent-final-output.ts:parseAgentFinalOutput (L412)` |
 | **REQ-711** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:isFinalOutputCandidateShape (L314)`, `src/core/agent-final-output.ts:parseAgentFinalOutput (L412)` |
-| **REQ-712** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-closure-decisions.ts:planNonWorktreePostRestore (L481)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1402)`, `src/index.ts:notifyContextRetentionReminder (L1448)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1742)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-713** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputMarkdownText (L688)`, `src/core/agent-final-output.ts:renderAgentFinalOutputAnsiReport (L726)`, `src/core/ansi-style.ts (file)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1402)`, `src/index.ts:notifyContextRetentionReminder (L1448)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-714** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputMarkdownText (L688)`, `src/core/agent-final-output.ts:renderAgentFinalOutputAnsiReport (L726)`, `src/core/ansi-style.ts (file)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1448)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-715** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:replaceAgentFinalOutputAnsiInline (L529)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputSummaryProtectedSpan (L602)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputSummaryPlainSegment (L616)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputSummaryBodyLine (L639)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputInlineLine (L670)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputMarkdownText (L688)`, `src/core/agent-final-output.ts:renderAgentFinalOutputAnsiReport (L726)`, `src/core/ansi-style.ts (file)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1448)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-716** | `src/core/ansi-style.ts (file)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionLine (L42)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/core/retention-notification.ts:buildAgentFinalOutputBlockedGateMessage (L113)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1402)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-717** | `src/core/ansi-style.ts (file)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionLine (L42)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/core/retention-notification.ts:buildAgentFinalOutputBlockedGateMessage (L113)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1402)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-718** | `src/core/ansi-style.ts (file)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1402)`, `src/index.ts:notifyTerminalOrchestrationDiagnostic (L1430)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-719** | `src/core/prompt-closure-decisions.ts:planNonWorktreePostRestore (L481)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/core/retention-notification.ts:buildAgentFinalOutputBlockedGateMessage (L113)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1402)`, `src/index.ts:notifyTerminalOrchestrationDiagnostic (L1430)`, `src/index.ts:notifyContextRetentionReminder (L1448)`, `src/index.ts:finalizeMatchedPromptSuccess (L1991)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-720** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:renderAgentFinalOutputSectionTitleBox (L658)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-721** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:renderAgentFinalOutputSectionTitleBox (L658)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-722** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:formatNextWorkflowCommandTable (L577)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/core/retention-notification.ts:buildAgentFinalOutputBlockedGateMessage (L113)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-723** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:formatNextWorkflowCommandTable (L577)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-724** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:wrapNextWorkflowTableCellText (L477)`, `src/core/next-workflow.ts:formatNextWorkflowCommandTable (L577)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-725** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:renderNextWorkflowRoundedTable (L536)`, `src/core/next-workflow.ts:formatNextWorkflowCommandTable (L577)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
+| **REQ-712** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/prompt-closure-decisions.ts:planNonWorktreePostRestore (L481)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1404)`, `src/index.ts:notifyContextRetentionReminder (L1450)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1744)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-713** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputMarkdownText (L688)`, `src/core/agent-final-output.ts:renderAgentFinalOutputAnsiReport (L726)`, `src/core/ansi-style.ts (file)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1404)`, `src/index.ts:notifyContextRetentionReminder (L1450)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-714** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputMarkdownText (L688)`, `src/core/agent-final-output.ts:renderAgentFinalOutputAnsiReport (L726)`, `src/core/ansi-style.ts (file)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1450)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-715** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:replaceAgentFinalOutputAnsiInline (L529)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputSummaryProtectedSpan (L602)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputSummaryPlainSegment (L616)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputSummaryBodyLine (L639)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputInlineLine (L670)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputMarkdownText (L688)`, `src/core/agent-final-output.ts:renderAgentFinalOutputAnsiReport (L726)`, `src/core/ansi-style.ts (file)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1450)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-716** | `src/core/ansi-style.ts (file)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionLine (L42)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/core/retention-notification.ts:buildAgentFinalOutputBlockedGateMessage (L113)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1404)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-717** | `src/core/ansi-style.ts (file)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionLine (L42)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/core/retention-notification.ts:buildAgentFinalOutputBlockedGateMessage (L113)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1404)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-718** | `src/core/ansi-style.ts (file)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1404)`, `src/index.ts:notifyTerminalOrchestrationDiagnostic (L1432)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-719** | `src/core/prompt-closure-decisions.ts:planNonWorktreePostRestore (L481)`, `src/core/prompt-closure-decisions.ts:planMatchedSuccessFinalization (L512)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/core/retention-notification.ts:buildAgentFinalOutputBlockedGateMessage (L113)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1404)`, `src/index.ts:notifyTerminalOrchestrationDiagnostic (L1432)`, `src/index.ts:notifyContextRetentionReminder (L1450)`, `src/index.ts:finalizeMatchedPromptSuccess (L1993)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-720** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:renderAgentFinalOutputSectionTitleBox (L658)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-721** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:renderAgentFinalOutputSectionTitleBox (L658)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-722** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:formatNextWorkflowCommandTable (L577)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/core/retention-notification.ts:buildAgentFinalOutputBlockedGateMessage (L113)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-723** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:formatNextWorkflowCommandTable (L577)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-724** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:wrapNextWorkflowTableCellText (L477)`, `src/core/next-workflow.ts:formatNextWorkflowCommandTable (L577)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-725** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:renderNextWorkflowRoundedTable (L536)`, `src/core/next-workflow.ts:formatNextWorkflowCommandTable (L577)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
 | **REQ-726** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:isAgentFinalOutputResult (L41)`, `src/core/agent-final-output.ts:FinalOutputValidationOptions (L93)`, `src/core/agent-final-output.ts:validateFinalOutputJsonObject (L197)`, `src/core/agent-final-output.ts:parseAgentFinalOutput (L412)`, `src/core/prompt-command-catalog.ts (file)`, `src/core/result-json-validator.ts (file)`, `src/core/result-json-validator.ts:ResultJsonValidatorEntry (L71)`, `src/core/result-json-validator.ts:evaluateFinalOutputContractIssues (L282)`, `src/core/result-json-validator.ts:buildResultJsonValidatorEntry (L309)`, `src/core/result-json-validator.ts:runResultJsonValidator (L456)` |
 | **REQ-727** | `src/core/agent-final-output.ts:validateFinalOutputJsonObject (L197)`, `src/core/result-json-validator.ts (file)`, `src/core/result-json-validator.ts:ResultJsonValidatorEntry (L71)`, `src/core/result-json-validator.ts:evaluateFinalOutputContractIssues (L282)`, `src/core/result-json-validator.ts:buildResultJsonValidatorEntry (L309)`, `src/core/result-json-validator.ts:renderResultJsonValidatorEntry (L383)`, `src/core/result-json-validator.ts:runResultJsonValidator (L456)` |
 | **REQ-728** | `src/core/agent-final-output.ts:validateFinalOutputJsonObject (L197)`, `src/core/agent-final-output.ts:isFinalOutputCandidateShape (L314)`, `src/core/agent-final-output.ts:parseAgentFinalOutput (L412)`, `src/core/result-json-validator.ts (file)`, `src/core/result-json-validator.ts:ResultJsonValidatorEntry (L71)`, `src/core/result-json-validator.ts:evaluateFinalOutputContractIssues (L282)`, `src/core/result-json-validator.ts:buildResultJsonValidatorEntry (L309)`, `src/core/result-json-validator.ts:renderResultJsonValidatorEntry (L383)`, `src/core/result-json-validator.ts:runResultJsonValidator (L456)` |
-| **REQ-729** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:splitUnbreakableWordByDisplayWidth (L447)`, `src/core/next-workflow.ts:wrapNextWorkflowTableCellText (L477)`, `src/core/next-workflow.ts:formatNextWorkflowCommandTable (L577)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-730** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:renderNextWorkflowRoundedTable (L536)`, `src/core/next-workflow.ts:formatNextWorkflowCommandTable (L577)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-731** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:renderNextWorkflowRoundedTable (L536)`, `src/core/next-workflow.ts:formatNextWorkflowCommandTable (L577)`, `src/core/next-workflow.ts:formatNextWorkflowContinueCommandTable (L608)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-732** | `src/core/agent-final-output.ts:colorizeAgentFinalOutputMarkdownText (L688)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-733** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:formatNextWorkflowContinueCommandTable (L608)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/core/retention-notification.ts:buildAgentFinalOutputBlockedGateMessage (L113)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1402)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-734** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:formatNextWorkflowContinueCommandTable (L608)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/core/retention-notification.ts:buildAgentFinalOutputBlockedGateMessage (L113)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
+| **REQ-729** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:splitUnbreakableWordByDisplayWidth (L447)`, `src/core/next-workflow.ts:wrapNextWorkflowTableCellText (L477)`, `src/core/next-workflow.ts:formatNextWorkflowCommandTable (L577)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-730** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:renderNextWorkflowRoundedTable (L536)`, `src/core/next-workflow.ts:formatNextWorkflowCommandTable (L577)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-731** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:renderNextWorkflowRoundedTable (L536)`, `src/core/next-workflow.ts:formatNextWorkflowCommandTable (L577)`, `src/core/next-workflow.ts:formatNextWorkflowContinueCommandTable (L608)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-732** | `src/core/agent-final-output.ts:colorizeAgentFinalOutputMarkdownText (L688)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputAnsiPrintout (L60)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-733** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:formatNextWorkflowContinueCommandTable (L608)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/core/retention-notification.ts:buildAgentFinalOutputBlockedGateMessage (L113)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1404)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-734** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:formatNextWorkflowContinueCommandTable (L608)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildContextRetentionNotificationMessage (L87)`, `src/core/retention-notification.ts:buildAgentFinalOutputBlockedGateMessage (L113)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
 | **REQ-736** | `src/core/req-release-command.ts:executeReqReleaseTool (L153)` |
-| **REQ-737** | `src/core/req-release-command.ts:executeReqReleaseTool (L153)`, `src/index.ts:registerReqReleaseCommands (L4586)` |
-| **REQ-738** | `src/index.ts:registerReqContinueCommand (L4752)` |
-| **REQ-739** | `src/index.ts:registerReqContinueCommand (L4752)` |
-| **REQ-740** | `src/index.ts:registerReqContinueCommand (L4752)` |
-| **REQ-741** | `src/core/next-workflow.ts (file)`, `src/index.ts:registerReqContinueCommand (L4752)` |
+| **REQ-737** | `src/core/req-release-command.ts:executeReqReleaseTool (L153)`, `src/index.ts:registerReqReleaseCommands (L4588)` |
+| **REQ-738** | `src/index.ts:registerReqContinueCommand (L4754)` |
+| **REQ-739** | `src/index.ts:registerReqContinueCommand (L4754)` |
+| **REQ-740** | `src/index.ts:registerReqContinueCommand (L4754)` |
+| **REQ-741** | `src/core/next-workflow.ts (file)`, `src/index.ts:registerReqContinueCommand (L4754)` |
 | **REQ-742** | `src/core/pi-usereq-tools.ts (file)`, `src/core/pi-usereq-tools.ts:normalizeEnabledPiUsereqTools (L252)` |
 | **REQ-744** | `src/core/package-manager.ts:buildPackageManagerExtensionChangelogKey (L1033)`, `src/core/package-manager.ts:migratePackageManagerExtensionChangelogVersion (L1082)`, `src/core/package-manager.ts:runPackageManagerUpgradeCommand (L1280)` |
 | **REQ-745** | `src/core/package-manager.ts:parsePackageManagerGitSourceIdentity (L1004)`, `src/core/package-manager.ts:migratePackageManagerExtensionChangelogVersion (L1082)`, `src/core/package-manager.ts:runPackageManagerUpgradeCommand (L1280)` |
@@ -13952,20 +13972,20 @@ registration and status updates.
 | **REQ-765** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputSummaryBodyLine (L639)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputInlineLine (L670)` |
 | **REQ-766** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputSummaryBodyLine (L639)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputInlineLine (L670)` |
 | **REQ-767** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputQuotedSpan (L566)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputSummaryQuotedSpan (L584)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputSummaryBodyLine (L639)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputInlineLine (L670)` |
-| **REQ-768** | `src/core/context-file-size.ts (file)`, `src/core/context-file-size.ts:formatConfigMenuContextOccupancySuffix (L396)`, `src/index.ts:formatContextFilesSummary (L6531)` |
-| **REQ-769** | `src/core/context-file-size.ts (file)`, `src/core/context-file-size.ts:formatConfigMenuContextOccupancySuffix (L396)`, `src/index.ts:buildContextFilesMenuChoices (L6557)` |
+| **REQ-768** | `src/core/context-file-size.ts (file)`, `src/core/context-file-size.ts:formatConfigMenuContextOccupancySuffix (L396)`, `src/index.ts:formatContextFilesSummary (L6533)` |
+| **REQ-769** | `src/core/context-file-size.ts (file)`, `src/core/context-file-size.ts:formatConfigMenuContextOccupancySuffix (L396)`, `src/index.ts:buildContextFilesMenuChoices (L6559)` |
 | **REQ-770** | `src/core/context-file-size.ts:formatConfigMenuContextOccupancySuffix (L396)` |
-| **REQ-771** | `src/core/result-retention.ts (file)`, `src/core/result-retention.ts:ProcessScopedResultRetentionStore (L21)`, `src/core/result-retention.ts:captureRetainedResultMessage (L53)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-772** | `src/core/result-retention.ts (file)`, `src/core/result-retention.ts:ProcessScopedResultRetentionStore (L21)`, `src/core/result-retention.ts:getResultRetentionStore (L37)`, `src/core/result-retention.ts:getRetainedResultMessage (L64)`, `src/index.ts:notifyContextRetentionReminder (L1448)` |
-| **REQ-773** | `src/core/result-retention.ts (file)`, `src/core/result-retention.ts:clearRetainedResultMessage (L75)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-774** | `src/core/result-retention.ts (file)`, `src/core/result-retention.ts:clearRetainedResultMessage (L75)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-775** | `src/core/result-retention.ts (file)`, `src/core/result-retention.ts:clearRetainedResultMessage (L75)`, `src/index.ts:autoRecoverTerminalReqCommandState (L1507)`, `src/index.ts:registerReqWtdCommand (L4356)` |
-| **REQ-776** | `src/core/result-retention.ts (file)`, `src/index.ts:registerReqPrintResultCommand (L4838)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-777** | `src/index.ts:registerReqPrintResultCommand (L4838)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-778** | `src/index.ts:registerReqPrintResultCommand (L4838)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-779** | `src/index.ts:registerReqPrintResultCommand (L4838)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-780** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:isForbiddenNextWorkflowCommand (L42)`, `src/core/prompt-command-catalog.ts (file)`, `src/index.ts:registerReqPrintResultCommand (L4838)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-781** | `src/core/prompt-command-args.ts (file)`, `src/core/prompt-command-args.ts:PromptCommandUserRequestSource (L52)`, `src/core/prompt-command-args.ts:isPromptCommandFileRequestName (L86)`, `src/index.ts:registerPromptCommands (L4868)` |
+| **REQ-771** | `src/core/result-retention.ts (file)`, `src/core/result-retention.ts:ProcessScopedResultRetentionStore (L21)`, `src/core/result-retention.ts:captureRetainedResultMessage (L53)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-772** | `src/core/result-retention.ts (file)`, `src/core/result-retention.ts:ProcessScopedResultRetentionStore (L21)`, `src/core/result-retention.ts:getResultRetentionStore (L37)`, `src/core/result-retention.ts:getRetainedResultMessage (L64)`, `src/index.ts:notifyContextRetentionReminder (L1450)` |
+| **REQ-773** | `src/core/result-retention.ts (file)`, `src/core/result-retention.ts:clearRetainedResultMessage (L75)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-774** | `src/core/result-retention.ts (file)`, `src/core/result-retention.ts:clearRetainedResultMessage (L75)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-775** | `src/core/result-retention.ts (file)`, `src/core/result-retention.ts:clearRetainedResultMessage (L75)`, `src/index.ts:autoRecoverTerminalReqCommandState (L1509)`, `src/index.ts:registerReqWtdCommand (L4358)` |
+| **REQ-776** | `src/core/result-retention.ts (file)`, `src/index.ts:registerReqPrintResultCommand (L4840)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-777** | `src/index.ts:registerReqPrintResultCommand (L4840)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-778** | `src/index.ts:registerReqPrintResultCommand (L4840)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-779** | `src/index.ts:registerReqPrintResultCommand (L4840)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-780** | `src/core/next-workflow.ts (file)`, `src/core/next-workflow.ts:isForbiddenNextWorkflowCommand (L42)`, `src/core/prompt-command-catalog.ts (file)`, `src/index.ts:registerReqPrintResultCommand (L4840)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-781** | `src/core/prompt-command-args.ts (file)`, `src/core/prompt-command-args.ts:PromptCommandUserRequestSource (L52)`, `src/core/prompt-command-args.ts:isPromptCommandFileRequestName (L86)`, `src/index.ts:registerPromptCommands (L4870)` |
 | **REQ-782** | `src/core/prompt-command-args.ts (file)`, `src/core/prompt-command-args.ts:PromptCommandUserRequestSource (L52)`, `src/core/prompt-command-args.ts:PromptCommandUserRequest (L59)` |
 | **REQ-783** | `src/core/next-workflow.ts:NextWorkflowDelegationOptions (L94)`, `src/core/prompt-command-args.ts (file)`, `src/core/prompt-command-args.ts:PromptCommandUserRequestSource (L52)`, `src/core/prompt-command-args.ts:PromptCommandUserRequest (L59)`, `src/core/prompt-command-args.ts:ResolvePromptCommandUserRequestOptions (L226)` |
 | **REQ-784** | `src/core/prompt-command-args.ts (file)`, `src/core/prompt-command-args.ts:unescapeUserRequestPath (L97)`, `src/core/prompt-command-args.ts:parsePromptCommandFileSpec (L109)` |
@@ -13976,16 +13996,16 @@ registration and status updates.
 | **REQ-789** | `src/core/prompt-command-args.ts (file)`, `src/core/prompt-command-args.ts:loadTextualUserRequestFile (L177)` |
 | **REQ-790** | `src/core/prompt-command-args.ts (file)`, `src/core/prompt-command-args.ts:PromptCommandUserRequest (L59)`, `src/core/prompt-command-args.ts:loadTextualUserRequestFile (L177)` |
 | **REQ-791** | `src/core/prompt-command-args.ts (file)`, `src/core/prompt-command-args.ts:loadTextualUserRequestFile (L177)` |
-| **REQ-792** | `src/core/prompt-command-args.ts:PromptCommandUserRequest (L59)`, `src/index.ts:registerPromptCommands (L4868)` |
+| **REQ-792** | `src/core/prompt-command-args.ts:PromptCommandUserRequest (L59)`, `src/index.ts:registerPromptCommands (L4870)` |
 | **REQ-793** | `src/core/prompt-command-args.ts (file)`, `src/core/prompt-command-args.ts:PromptCommandUserRequestSource (L52)`, `src/core/prompt-command-args.ts:isPromptCommandFileRequestName (L86)` |
-| **REQ-794** | `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-795** | `src/core/prompts.ts:renderPromptCommandSummary (L602)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-796** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputBlockedGateMessage (L113)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1402)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1742)` |
-| **REQ-797** | `src/index.ts:hasLeadingSeverityMarker (L1357)`, `src/index.ts:notifyContextSafely (L1370)` |
+| **REQ-794** | `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-795** | `src/core/prompts.ts:renderPromptCommandSummary (L602)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-796** | `src/core/prompt-closure-decisions.ts:planPromptOrchestrationFinalization (L428)`, `src/core/retention-notification.ts (file)`, `src/core/retention-notification.ts:buildAgentFinalOutputBlockedGateMessage (L113)`, `src/index.ts:notifyAgentFinalOutputBlockedGate (L1404)`, `src/index.ts:resolveGitHeadRevisionForBinding (L1744)` |
+| **REQ-797** | `src/index.ts:hasLeadingSeverityMarker (L1359)`, `src/index.ts:notifyContextSafely (L1372)` |
 | **REQ-798** | `src/core/debug-runtime.ts:PromptDebugRunIdentity (L32)`, `src/core/debug-runtime.ts:ProcessScopedPromptDebugRunIdentityStore (L42)`, `src/core/debug-runtime.ts:setActivePromptDebugRunIdentity (L67)`, `src/core/debug-runtime.ts:getActivePromptDebugRunIdentity (L80)`, `src/core/debug-runtime.ts:resolveActivePromptDebugRunPrefix (L132)`, `src/core/debug-runtime.ts:formatDebugJsonLogFileName (L515)`, `src/core/debug-runtime.ts:resolveDebugJsonLogFilePath (L528)`, `src/core/debug-runtime.ts:appendDebugLogEntry (L679)`, `src/core/debug-runtime.ts:formatPromptDebugFileName (L829)`, `src/core/debug-runtime.ts:formatPromptDebugRequestFileName (L844)`, `src/core/debug-runtime.ts:formatPromptDebugPromptFileName (L859)`, `src/core/debug-runtime.ts:logDebugPromptRequest (L910)`, `src/core/debug-runtime.ts:logDebugPromptContent (L941)`, `src/core/debug-runtime.ts:CapturedPromptErrorPayload (L987)`, `src/core/debug-runtime.ts:formatPromptDebugErrorFileName (L1045)`, `src/core/debug-runtime.ts:formatPromptDebugErrorPayloadFileName (L1062)`, `src/core/debug-runtime.ts:formatPromptDebugErrorResponseFileName (L1079)`, `src/core/debug-runtime.ts:formatPromptDebugErrorReplayFileName (L1096)`, `src/core/debug-runtime.ts:formatPromptDebugErrorSessionFileName (L1113)`, `src/core/debug-runtime.ts:flushCapturedPromptErrorPayload (L1324)`, `src/core/prompt-command-runtime.ts (file)`, `src/core/prompt-command-runtime.ts:PromptRunIdentity (L1762)`, `src/core/prompt-command-runtime.ts:buildPromptRunIdentity (L1779)`, `src/core/prompt-command-runtime.ts:buildReusedPromptRunIdentity (L1802)`, `src/core/prompt-command-runtime.ts:establishPromptRunIdentity (L1851)`, `src/core/prompt-command-runtime.ts:consumePromptRunIdentity (L1881)`, `src/core/prompt-command-runtime.ts:consumeReusedPromptRunIdentity (L1906)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)` |
 | **REQ-799** | `src/core/debug-runtime.ts:ProcessScopedPromptDebugRunIdentityStore (L42)`, `src/core/debug-runtime.ts:setActivePromptDebugRunIdentity (L67)`, `src/core/prompt-command-runtime.ts (file)`, `src/core/prompt-command-runtime.ts:buildPromptRunIdentity (L1779)`, `src/core/prompt-command-runtime.ts:buildReusedPromptRunIdentity (L1802)`, `src/core/prompt-command-runtime.ts:establishPromptRunIdentity (L1851)`, `src/core/prompt-command-runtime.ts:consumePromptRunIdentity (L1881)`, `src/core/prompt-command-runtime.ts:consumeReusedPromptRunIdentity (L1906)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)` |
 | **REQ-800** | `src/core/debug-runtime.ts:clearActivePromptDebugRunIdentity (L90)`, `src/core/debug-runtime.ts:formatPromptDebugRunTimestamp (L101)`, `src/core/debug-runtime.ts:resolveFallbackPromptDebugRunPrefix (L121)`, `src/core/debug-runtime.ts:resolveActivePromptDebugRunPrefix (L132)`, `src/core/debug-runtime.ts:resolveDebugJsonLogFilePath (L528)`, `src/core/debug-runtime.ts:appendDebugLogEntry (L679)` |
-| **REQ-801** | `src/index.ts:buildDebugMenuChoices (L2934)`, `src/index.ts:configureDebugMenu (L3059)` |
+| **REQ-801** | `src/index.ts:buildDebugMenuChoices (L2936)`, `src/index.ts:configureDebugMenu (L3061)` |
 | **REQ-802** | `src/core/debug-runtime.ts:flushCapturedPromptErrorPayload (L1324)` |
 | **REQ-803** | `src/core/extension-status.ts:reconcileReboundOrchestrationElapsedState (L249)`, `src/core/extension-status.ts:freezeAdoptedTerminalOrchestrationElapsed (L269)`, `src/core/extension-status.ts:startPiUsereqOrchestrationElapsed (L524)`, `src/core/extension-status.ts:closeInFlightOrchestration (L546)`, `src/core/extension-status.ts:applyOrchestrationElapsedLifecycle (L583)`, `src/core/extension-status.ts:resolveElapsedTimerSnapshot (L805)`, `src/core/extension-status.ts:formatElapsedStatusValue (L837)`, `src/core/extension-status.ts:syncPiUsereqStatusTicker (L1039)`, `src/core/extension-status.ts:setPiUsereqWorkflowState (L1207)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)` |
 | **REQ-804** | `src/core/extension-status.ts:reconcileReboundOrchestrationElapsedState (L249)`, `src/core/extension-status.ts:freezeAdoptedTerminalOrchestrationElapsed (L269)`, `src/core/extension-status.ts:isPiUsereqWorkflowStateInFlight (L567)`, `src/core/extension-status.ts:applyOrchestrationElapsedLifecycle (L583)`, `src/core/extension-status.ts:resolveElapsedTimerSnapshot (L805)`, `src/core/extension-status.ts:setPiUsereqWorkflowState (L1207)`, `src/core/extension-status.ts:updateExtensionStatus (L1295)` |
@@ -13999,46 +14019,46 @@ registration and status updates.
 | **REQ-812** | `src/core/agent-final-output.ts (file)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputSummaryProtectedSpan (L602)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputSummaryPlainSegment (L616)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputSummaryBodyLine (L639)`, `src/core/agent-final-output.ts:colorizeAgentFinalOutputMarkdownText (L688)` |
 | **REQ-813** | `src/core/source-presence.ts (file)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
 | **REQ-814** | `src/core/source-presence.ts (file)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
-| **REQ-815** | `src/core/req-wtd-command.ts (file)`, `src/index.ts:registerReqWtdCommand (L4356)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-816** | `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:executeReqWtdCommandExecution (L987)`, `src/index.ts:registerReqWtdCommand (L4356)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-817** | `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:prepareReqWtdCommandExecution (L952)`, `src/index.ts:registerReqWtdCommand (L4356)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-818** | `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:redirectReqWtdExecutionToMainBranch (L811)`, `src/core/req-wtd-command.ts:executeReqWtdCommandExecution (L987)`, `src/index.ts:registerReqWtdCommand (L4356)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-819** | `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:ensureReqWtdMainBranch (L522)`, `src/index.ts:registerReqWtdCommand (L4356)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-820** | `src/core/req-wtd-command.ts (file)`, `src/index.ts:registerReqWtdCommand (L4356)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
-| **REQ-821** | `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:redirectReqWtdExecutionToMainBranch (L811)`, `src/core/req-wtd-command.ts:executeReqWtdCommandExecution (L987)`, `src/index.ts:registerReqWtdCommand (L4356)`, `src/index.ts:activatePiUsereqExtension (L6980)` |
+| **REQ-815** | `src/core/req-wtd-command.ts (file)`, `src/index.ts:registerReqWtdCommand (L4358)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-816** | `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:executeReqWtdCommandExecution (L987)`, `src/index.ts:registerReqWtdCommand (L4358)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-817** | `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:prepareReqWtdCommandExecution (L952)`, `src/index.ts:registerReqWtdCommand (L4358)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-818** | `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:redirectReqWtdExecutionToMainBranch (L811)`, `src/core/req-wtd-command.ts:executeReqWtdCommandExecution (L987)`, `src/index.ts:registerReqWtdCommand (L4358)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-819** | `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:ensureReqWtdMainBranch (L522)`, `src/index.ts:registerReqWtdCommand (L4358)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-820** | `src/core/req-wtd-command.ts (file)`, `src/index.ts:registerReqWtdCommand (L4358)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
+| **REQ-821** | `src/core/req-wtd-command.ts (file)`, `src/core/req-wtd-command.ts:redirectReqWtdExecutionToMainBranch (L811)`, `src/core/req-wtd-command.ts:executeReqWtdCommandExecution (L987)`, `src/index.ts:registerReqWtdCommand (L4358)`, `src/index.ts:activatePiUsereqExtension (L6982)` |
 | **REQ-822** | `src/core/prompt-command-runtime.ts:RegisteredGitWorktree (L1966)`, `src/core/prompt-command-runtime.ts:listRegisteredGitWorktrees (L2038)`, `src/core/req-wtd-command.ts:ReqWtdResolvedTarget (L121)`, `src/core/req-wtd-command.ts:verifyReqWtdRegisteredTarget (L163)`, `src/core/req-wtd-command.ts:resolveReqWtdTarget (L261)`, `src/core/req-wtd-command.ts:reverifyReqWtdTarget (L428)`, `src/core/req-wtd-command.ts:executeReqWtdCommandExecution (L987)` |
-| **REQ-823** | `src/index.ts:rejectNonIdleReqCommand (L1486)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-824** | `src/index.ts:autoRecoverTerminalReqCommandState (L1507)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-825** | `src/core/prompt-command-runtime.ts:buildPromptWorktreeNamePattern (L1547)`, `src/core/prompt-command-runtime.ts:PromptCommandReusedWorktree (L1561)`, `src/core/prompt-command-runtime.ts:resolveReusedPromptWorktree (L1581)`, `src/core/prompt-command-runtime.ts:establishPromptRunIdentity (L1851)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-826** | `src/core/prompt-command-runtime.ts:buildReusedPromptRunIdentity (L1802)`, `src/core/prompt-command-runtime.ts:establishPromptRunIdentity (L1851)`, `src/core/prompt-command-runtime.ts:consumeReusedPromptRunIdentity (L1906)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/core/prompt-command-runtime.ts:activatePromptCommandExecution (L2773)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-827** | `src/core/prompt-command-runtime.ts:resolveReusedPromptWorktree (L1581)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-828** | `src/core/prompt-command-runtime.ts:abortPromptCommandExecution (L2969)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-829** | `src/core/prompt-command-runtime.ts:readPromptSessionParentSessionFile (L572)`, `src/core/prompt-command-runtime.ts:PromptCommandReusedWorktree (L1561)`, `src/core/prompt-command-runtime.ts:resolveReusedPromptWorktree (L1581)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/index.ts:registerPromptCommands (L4868)` |
-| **REQ-830** | `src/core/static-check.ts (file)`, `src/core/static-check.ts:buildStaticCheckDirScanExclusionArgs (L636)` |
+| **REQ-823** | `src/index.ts:rejectNonIdleReqCommand (L1488)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-824** | `src/index.ts:autoRecoverTerminalReqCommandState (L1509)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-825** | `src/core/prompt-command-runtime.ts:buildPromptWorktreeNamePattern (L1547)`, `src/core/prompt-command-runtime.ts:PromptCommandReusedWorktree (L1561)`, `src/core/prompt-command-runtime.ts:resolveReusedPromptWorktree (L1581)`, `src/core/prompt-command-runtime.ts:establishPromptRunIdentity (L1851)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-826** | `src/core/prompt-command-runtime.ts:buildReusedPromptRunIdentity (L1802)`, `src/core/prompt-command-runtime.ts:establishPromptRunIdentity (L1851)`, `src/core/prompt-command-runtime.ts:consumeReusedPromptRunIdentity (L1906)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/core/prompt-command-runtime.ts:activatePromptCommandExecution (L2773)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-827** | `src/core/prompt-command-runtime.ts:resolveReusedPromptWorktree (L1581)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-828** | `src/core/prompt-command-runtime.ts:abortPromptCommandExecution (L2969)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-829** | `src/core/prompt-command-runtime.ts:readPromptSessionParentSessionFile (L572)`, `src/core/prompt-command-runtime.ts:PromptCommandReusedWorktree (L1561)`, `src/core/prompt-command-runtime.ts:resolveReusedPromptWorktree (L1581)`, `src/core/prompt-command-runtime.ts:preparePromptCommandExecution (L2584)`, `src/index.ts:registerPromptCommands (L4870)` |
+| **REQ-830** | `src/core/static-check.ts (file)`, `src/core/static-check.ts:buildStaticCheckDirScanExclusionArgs (L640)` |
 | **REQ-831** | `src/core/config.ts:saveGlobalConfig (L1034)`, `src/core/config.ts:saveConfig (L1046)`, `src/index.ts:saveProjectConfig (L621)` |
 | **REQ-832** | `src/core/config.ts:saveGlobalConfig (L1034)`, `src/core/config.ts:saveConfig (L1046)`, `src/index.ts:saveProjectConfig (L621)` |
 | **REQ-833** | `src/core/config.ts:saveConfig (L1046)`, `src/index.ts:saveProjectConfig (L621)` |
 | **REQ-834** | `src/core/config.ts:saveGlobalConfig (L1034)`, `src/core/config.ts:saveConfig (L1046)`, `src/index.ts:saveProjectConfig (L621)` |
-| **REQ-835** | `src/core/config.ts:saveLocalConfig (L1013)`, `src/core/config.ts:saveConfig (L1046)`, `src/index.ts:saveProjectConfig (L621)`, `src/index.ts:resetStaticCheckConfig (L6065)`, `src/index.ts:configureStaticCheckMenu (L6341)` |
-| **REQ-836** | `src/core/config.ts:saveLocalConfig (L1013)`, `src/core/config.ts:saveConfig (L1046)`, `src/index.ts:saveProjectConfig (L621)`, `src/index.ts:resetStaticCheckConfig (L6065)`, `src/index.ts:configureStaticCheckMenu (L6341)` |
+| **REQ-835** | `src/core/config.ts:saveLocalConfig (L1013)`, `src/core/config.ts:saveConfig (L1046)`, `src/index.ts:saveProjectConfig (L621)`, `src/index.ts:resetStaticCheckConfig (L6067)`, `src/index.ts:configureStaticCheckMenu (L6343)` |
+| **REQ-836** | `src/core/config.ts:saveLocalConfig (L1013)`, `src/core/config.ts:saveConfig (L1046)`, `src/index.ts:saveProjectConfig (L621)`, `src/index.ts:resetStaticCheckConfig (L6067)`, `src/index.ts:configureStaticCheckMenu (L6343)` |
 | **REQ-837** | `src/core/extension-status.ts (file)`, `src/core/extension-status.ts:syncPiUsereqStatusTicker (L1039)`, `src/core/extension-status.ts:disposePiUsereqStatusController (L1473)` |
 | **REQ-838** | `src/core/extension-status.ts (file)`, `src/core/extension-status.ts:disposePiUsereqStatusController (L1473)` |
 | **REQ-839** | `src/core/extension-status.ts (file)`, `src/core/extension-status.ts:syncPiUsereqStatusTicker (L1039)`, `src/core/extension-status.ts:disposePiUsereqStatusController (L1473)` |
 | **REQ-840** | `src/core/extension-status.ts:formatToolStatusValue (L852)`, `src/core/extension-status.ts:buildPiUsereqStatusText (L975)` |
 | **REQ-841** | `src/core/pi-usereq-tools.ts (file)` |
-| **REQ-842** | `src/core/req-audit-command.ts (file)`, `src/index.ts:registerReqAuditCommand (L4691)` |
-| **REQ-843** | `src/core/req-audit-command.ts (file)`, `src/core/req-audit-command.ts:assertReqAuditNoArgs (L151)`, `src/index.ts:registerReqAuditCommand (L4691)` |
-| **REQ-844** | `src/core/req-audit-command.ts (file)`, `src/core/req-audit-command.ts:executeReqAuditCommand (L239)`, `src/index.ts:registerReqAuditCommand (L4691)` |
-| **REQ-845** | `src/core/req-audit-command.ts (file)`, `src/core/req-audit-command.ts:ReqAuditInstalledState (L72)`, `src/core/req-audit-command.ts:resolveReqAuditInstalledState (L131)`, `src/core/req-audit-command.ts:executeReqAuditCommand (L239)`, `src/index.ts:registerReqAuditCommand (L4691)` |
-| **REQ-846** | `src/core/next-workflow.ts:wrapNextWorkflowTableCellText (L477)`, `src/core/req-audit-command.ts (file)`, `src/core/req-audit-command.ts:ReqAuditExecuteOptions (L62)`, `src/core/req-audit-command.ts:ReqAuditInstalledState (L72)`, `src/core/req-audit-command.ts:ReqAuditCheckerRow (L79)`, `src/core/req-audit-command.ts:ReqAuditResult (L93)`, `src/core/req-audit-command.ts:formatReqAuditCheckerEntry (L114)`, `src/core/req-audit-command.ts:readReqAuditTerminalColumns (L168)`, `src/core/req-audit-command.ts:buildReqAuditTableRows (L214)`, `src/core/req-audit-command.ts:executeReqAuditCommand (L239)`, `src/core/req-audit-command.ts:renderReqAuditTable (L280)`, `src/index.ts:registerReqAuditCommand (L4691)` |
-| **REQ-847** | `src/core/req-audit-command.ts (file)`, `src/core/req-audit-command.ts:ReqAuditExecuteOptions (L62)`, `src/core/req-audit-command.ts:ReqAuditResult (L93)`, `src/core/req-audit-command.ts:buildReqAuditTableRows (L214)`, `src/core/req-audit-command.ts:executeReqAuditCommand (L239)`, `src/core/req-audit-command.ts:renderReqAuditTable (L280)`, `src/index.ts:registerReqAuditCommand (L4691)` |
-| **REQ-848** | `src/core/req-audit-command.ts (file)`, `src/core/req-audit-command.ts:executeReqAuditCommand (L239)`, `src/index.ts:registerReqAuditCommand (L4691)` |
+| **REQ-842** | `src/core/req-audit-command.ts (file)`, `src/index.ts:registerReqAuditCommand (L4693)` |
+| **REQ-843** | `src/core/req-audit-command.ts (file)`, `src/core/req-audit-command.ts:assertReqAuditNoArgs (L151)`, `src/index.ts:registerReqAuditCommand (L4693)` |
+| **REQ-844** | `src/core/req-audit-command.ts (file)`, `src/core/req-audit-command.ts:executeReqAuditCommand (L239)`, `src/index.ts:registerReqAuditCommand (L4693)` |
+| **REQ-845** | `src/core/req-audit-command.ts (file)`, `src/core/req-audit-command.ts:ReqAuditInstalledState (L72)`, `src/core/req-audit-command.ts:resolveReqAuditInstalledState (L131)`, `src/core/req-audit-command.ts:executeReqAuditCommand (L239)`, `src/index.ts:registerReqAuditCommand (L4693)` |
+| **REQ-846** | `src/core/next-workflow.ts:wrapNextWorkflowTableCellText (L477)`, `src/core/req-audit-command.ts (file)`, `src/core/req-audit-command.ts:ReqAuditExecuteOptions (L62)`, `src/core/req-audit-command.ts:ReqAuditInstalledState (L72)`, `src/core/req-audit-command.ts:ReqAuditCheckerRow (L79)`, `src/core/req-audit-command.ts:ReqAuditResult (L93)`, `src/core/req-audit-command.ts:formatReqAuditCheckerEntry (L114)`, `src/core/req-audit-command.ts:readReqAuditTerminalColumns (L168)`, `src/core/req-audit-command.ts:buildReqAuditTableRows (L214)`, `src/core/req-audit-command.ts:executeReqAuditCommand (L239)`, `src/core/req-audit-command.ts:renderReqAuditTable (L280)`, `src/index.ts:registerReqAuditCommand (L4693)` |
+| **REQ-847** | `src/core/req-audit-command.ts (file)`, `src/core/req-audit-command.ts:ReqAuditExecuteOptions (L62)`, `src/core/req-audit-command.ts:ReqAuditResult (L93)`, `src/core/req-audit-command.ts:buildReqAuditTableRows (L214)`, `src/core/req-audit-command.ts:executeReqAuditCommand (L239)`, `src/core/req-audit-command.ts:renderReqAuditTable (L280)`, `src/index.ts:registerReqAuditCommand (L4693)` |
+| **REQ-848** | `src/core/req-audit-command.ts (file)`, `src/core/req-audit-command.ts:executeReqAuditCommand (L239)`, `src/index.ts:registerReqAuditCommand (L4693)` |
 | **REQ-849** | `src/core/config.ts:StaticCheckEntry (L66)`, `src/core/config.ts:normalizeStaticCheckEntries (L746)` |
-| **REQ-850** | `src/core/config.ts:normalizeStaticCheckEntries (L746)`, `src/core/static-check.ts:supportsStaticCheckCrateScan (L477)` |
-| **REQ-851** | `src/core/static-check.ts:dispatchStaticCheckForCrate (L936)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
-| **REQ-852** | `src/core/static-check.ts:filterCrateEvidenceLines (L900)`, `src/core/static-check.ts:dispatchStaticCheckForCrate (L936)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
+| **REQ-850** | `src/core/config.ts:normalizeStaticCheckEntries (L746)`, `src/core/static-check.ts:supportsStaticCheckCrateScan (L481)` |
+| **REQ-851** | `src/core/static-check.ts:dispatchStaticCheckForCrate (L940)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
+| **REQ-852** | `src/core/static-check.ts:filterCrateEvidenceLines (L904)`, `src/core/static-check.ts:dispatchStaticCheckForCrate (L940)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
 | **REQ-853** | `src/core/config.ts (file)`, `src/core/config.ts:getDefaultStaticCheckConfig (L390)`, `src/core/config.ts:getDefaultConfig (L732)` |
-| **REQ-854** | `src/core/static-check.ts:dispatchStaticCheckForFile (L1082)` |
+| **REQ-854** | `src/core/static-check.ts:dispatchStaticCheckForFile (L1086)` |
 | **REQ-855** | `src/core/config.ts (file)` |
 | **REQ-857** | `src/core/config.ts (file)` |
 | **REQ-858** | `src/core/config.ts (file)` |
@@ -14047,50 +14067,50 @@ registration and status updates.
 | **REQ-861** | `src/core/config-cli-render.ts:formatConfigTable (L218)`, `src/core/config-cli.ts:buildPrintParameterDetails (L177)`, `src/core/config-cli.ts:buildInfoAllowedValuesTable (L248)`, `src/core/config-cli.ts:buildInfoItemSchemaTable (L280)` |
 | **REQ-862** | `src/core/config-cli-render.ts:formatConfigTable (L218)`, `src/core/config-cli.ts:buildPrintParameterDetails (L177)`, `src/core/config-cli.ts:buildInfoAllowedValuesTable (L248)`, `src/core/config-cli.ts:buildInfoItemSchemaTable (L280)` |
 | **REQ-863** | `src/core/config-cli-render.ts:ConfigTableFrame (L206)`, `src/core/config-cli-render.ts:formatConfigTable (L218)`, `src/core/config-cli.ts:buildPrintParameterDetails (L177)`, `src/core/config-cli.ts:buildInfoAllowedValuesTable (L248)`, `src/core/config-cli.ts:buildInfoItemSchemaTable (L280)` |
-| **REQ-864** | `src/core/static-check.ts (file)`, `src/core/static-check.ts:isStaticCheckTscCommand (L333)`, `src/core/static-check.ts:filterStaticCheckTscIgnoreConfigArgs (L451)`, `src/core/static-check.ts:StaticCheckCommand (L567)`, `src/core/static-check.ts:constructor (L580)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L846)` |
-| **REQ-865** | `src/core/static-check.ts:resolveCheckerExecutable (L1016)`, `src/core/static-check.ts:isStaticCheckEntryExecutableAvailable (L1061)`, `src/core/tool-runner.ts:runFilesStaticCheck (L449)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
-| **REQ-866** | `src/core/static-check.ts:resolveCheckerExecutable (L1016)`, `src/core/static-check.ts:isStaticCheckEntryExecutableAvailable (L1061)`, `src/core/tool-runner.ts:runFilesStaticCheck (L449)`, `src/core/tool-runner.ts:recordUnavailableStaticCheckerSkip (L565)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
+| **REQ-864** | `src/core/static-check.ts (file)`, `src/core/static-check.ts:isStaticCheckTscCommand (L337)`, `src/core/static-check.ts:filterStaticCheckTscIgnoreConfigArgs (L455)`, `src/core/static-check.ts:StaticCheckCommand (L571)`, `src/core/static-check.ts:constructor (L584)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L850)` |
+| **REQ-865** | `src/core/static-check.ts:resolveCheckerExecutable (L1020)`, `src/core/static-check.ts:isStaticCheckEntryExecutableAvailable (L1065)`, `src/core/tool-runner.ts:runFilesStaticCheck (L449)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
+| **REQ-866** | `src/core/static-check.ts:resolveCheckerExecutable (L1020)`, `src/core/static-check.ts:isStaticCheckEntryExecutableAvailable (L1065)`, `src/core/tool-runner.ts:runFilesStaticCheck (L449)`, `src/core/tool-runner.ts:recordUnavailableStaticCheckerSkip (L565)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
 | **REQ-867** | `src/core/agent-tool-json.ts:selectMonolithicToolText (L149)`, `src/core/tool-runner.ts:runFilesStaticCheck (L449)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
 | **REQ-868** | `src/core/tool-runner.ts:runFilesStaticCheck (L449)`, `src/core/tool-runner.ts:recordUnavailableStaticCheckerSkip (L565)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
 | **REQ-869** | `src/core/config-cli-schema.ts (file)`, `src/core/config.ts:StaticCheckEntry (L66)`, `src/core/config.ts:normalizeStaticCheckEntries (L746)` |
-| **REQ-870** | `src/core/config.ts:normalizeStaticCheckEntries (L746)`, `src/core/static-check.ts:supportsStaticCheckConfigScan (L419)` |
+| **REQ-870** | `src/core/config.ts:normalizeStaticCheckEntries (L746)`, `src/core/static-check.ts:supportsStaticCheckConfigScan (L423)` |
 | **REQ-871** | `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
-| **REQ-872** | `src/core/static-check.ts:resolveStaticCheckConfigScanFile (L434)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L798)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
-| **REQ-873** | `src/core/static-check.ts (file)`, `src/core/static-check.ts:getStaticCheckConfigScanFileName (L378)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L798)` |
-| **REQ-874** | `src/core/static-check.ts:getStaticCheckConfigScanFileName (L378)`, `src/core/static-check.ts:resolveStaticCheckConfigScanFile (L434)`, `src/core/tool-runner.ts:recordMissingConfigScanFallbackWarning (L580)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
-| **REQ-875** | `src/core/static-check.ts:dispatchStaticCheckForFiles (L846)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
+| **REQ-872** | `src/core/static-check.ts:resolveStaticCheckConfigScanFile (L438)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L802)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
+| **REQ-873** | `src/core/static-check.ts (file)`, `src/core/static-check.ts:getStaticCheckConfigScanFileName (L382)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L802)` |
+| **REQ-874** | `src/core/static-check.ts:getStaticCheckConfigScanFileName (L382)`, `src/core/static-check.ts:resolveStaticCheckConfigScanFile (L438)`, `src/core/tool-runner.ts:recordMissingConfigScanFallbackWarning (L580)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
+| **REQ-875** | `src/core/static-check.ts:dispatchStaticCheckForFiles (L850)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
 | **REQ-877** | `src/core/prompt-command-runtime.ts:copyPromptWorktreeNodeModules (L2172)`, `src/core/prompt-command-runtime.ts:createPromptWorktree (L2209)` |
 | **REQ-878** | `src/core/prompt-command-runtime.ts:copyPromptWorktreeNodeModules (L2172)`, `src/core/prompt-command-runtime.ts:createPromptWorktree (L2209)` |
 | **REQ-879** | `src/core/prompt-command-runtime.ts:copyPromptWorktreeNodeModules (L2172)`, `src/core/prompt-command-runtime.ts:createPromptWorktree (L2209)` |
-| **REQ-881** | `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/core/prompt-closure-decisions.ts:resolveAgentEndClosureAction (L358)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-882** | `src/core/extension-status.ts:readPendingPromptTerminalCandidate (L337)`, `src/core/extension-status.ts:clearPendingPromptFinalization (L359)`, `src/core/prompt-closure-decisions.ts:buildPromptTerminalCandidate (L253)`, `src/core/prompt-closure-decisions.ts:resolveAgentEndClosureAction (L358)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/core/prompt-command-state.ts:PromptTerminalCandidate (L251)`, `src/core/prompt-command-state.ts:PersistedPromptCommandFinalizationSnapshot (L269)`, `src/core/prompt-command-state.ts:writePersistedPromptCommandFinalizationSnapshot (L301)`, `src/core/prompt-command-state.ts:readPersistedPromptCommandFinalizationSnapshot (L320)`, `src/core/prompt-command-state.ts:clearPersistedPromptCommandFinalizationSnapshot (L339)`, `src/index.ts:adoptPersistedPromptFinalizationSnapshot (L1620)`, `src/index.ts:recordPromptTerminalCandidate (L1648)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-883** | `src/core/extension-status.ts:readPendingPromptTerminalCandidate (L337)`, `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/core/prompt-command-state.ts:PromptTerminalCandidate (L251)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1675)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-884** | `src/core/prompt-closure-decisions.ts:resolveSettledPromptOutcome (L287)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-885** | `src/core/static-check.ts:headerLine (L599)`, `src/core/static-check.ts:checkFile (L611)`, `src/core/static-check.ts:emitStaticCheckCommandBlock (L729)`, `src/core/static-check.ts:dispatchStaticCheckForDirectories (L750)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L798)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L846)`, `src/core/static-check.ts:dispatchStaticCheckForCrate (L936)`, `src/core/static-check.ts:dispatchStaticCheckForFile (L1082)`, `src/core/tool-runner.ts:runFilesStaticCheck (L449)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
-| **REQ-886** | `src/core/static-check.ts:checkFile (L545)`, `src/core/static-check.ts:checkFile (L611)`, `src/core/static-check.ts:formatStaticCheckEvidence (L651)`, `src/core/static-check.ts:emitStaticCheckCommandBlock (L729)`, `src/core/static-check.ts:dispatchStaticCheckForDirectories (L750)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L798)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L846)`, `src/core/static-check.ts:dispatchStaticCheckForCrate (L936)`, `src/core/static-check.ts:dispatchStaticCheckForFile (L1082)`, `src/core/tool-runner.ts:runFilesStaticCheck (L449)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
-| **REQ-887** | `src/core/static-check.ts:run (L513)`, `src/core/static-check.ts:emitStaticCheckCommandBlock (L729)`, `src/core/static-check.ts:dispatchStaticCheckForDirectories (L750)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L798)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L846)`, `src/core/static-check.ts:dispatchStaticCheckForCrate (L936)`, `src/core/static-check.ts:dispatchStaticCheckForFile (L1082)`, `src/core/tool-runner.ts:runFilesStaticCheck (L449)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
+| **REQ-881** | `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/core/prompt-closure-decisions.ts:resolveAgentEndClosureAction (L358)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-882** | `src/core/extension-status.ts:readPendingPromptTerminalCandidate (L337)`, `src/core/extension-status.ts:clearPendingPromptFinalization (L359)`, `src/core/prompt-closure-decisions.ts:buildPromptTerminalCandidate (L253)`, `src/core/prompt-closure-decisions.ts:resolveAgentEndClosureAction (L358)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/core/prompt-command-state.ts:PromptTerminalCandidate (L251)`, `src/core/prompt-command-state.ts:PersistedPromptCommandFinalizationSnapshot (L269)`, `src/core/prompt-command-state.ts:writePersistedPromptCommandFinalizationSnapshot (L301)`, `src/core/prompt-command-state.ts:readPersistedPromptCommandFinalizationSnapshot (L320)`, `src/core/prompt-command-state.ts:clearPersistedPromptCommandFinalizationSnapshot (L339)`, `src/index.ts:adoptPersistedPromptFinalizationSnapshot (L1622)`, `src/index.ts:recordPromptTerminalCandidate (L1650)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-883** | `src/core/extension-status.ts:readPendingPromptTerminalCandidate (L337)`, `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/core/prompt-command-state.ts:PromptTerminalCandidate (L251)`, `src/index.ts:dispatchPromptEndEffectsForCandidate (L1677)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-884** | `src/core/prompt-closure-decisions.ts:resolveSettledPromptOutcome (L287)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-885** | `src/core/static-check.ts:headerLine (L603)`, `src/core/static-check.ts:checkFile (L615)`, `src/core/static-check.ts:emitStaticCheckCommandBlock (L733)`, `src/core/static-check.ts:dispatchStaticCheckForDirectories (L754)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L802)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L850)`, `src/core/static-check.ts:dispatchStaticCheckForCrate (L940)`, `src/core/static-check.ts:dispatchStaticCheckForFile (L1086)`, `src/core/tool-runner.ts:runFilesStaticCheck (L449)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
+| **REQ-886** | `src/core/static-check.ts:checkFile (L549)`, `src/core/static-check.ts:checkFile (L615)`, `src/core/static-check.ts:formatStaticCheckEvidence (L655)`, `src/core/static-check.ts:emitStaticCheckCommandBlock (L733)`, `src/core/static-check.ts:dispatchStaticCheckForDirectories (L754)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L802)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L850)`, `src/core/static-check.ts:dispatchStaticCheckForCrate (L940)`, `src/core/static-check.ts:dispatchStaticCheckForFile (L1086)`, `src/core/tool-runner.ts:runFilesStaticCheck (L449)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
+| **REQ-887** | `src/core/static-check.ts:run (L517)`, `src/core/static-check.ts:emitStaticCheckCommandBlock (L733)`, `src/core/static-check.ts:dispatchStaticCheckForDirectories (L754)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L802)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L850)`, `src/core/static-check.ts:dispatchStaticCheckForCrate (L940)`, `src/core/static-check.ts:dispatchStaticCheckForFile (L1086)`, `src/core/tool-runner.ts:runFilesStaticCheck (L449)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
 | **REQ-888** | `src/core/tool-runner.ts:runFilesStaticCheck (L449)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
-| **REQ-891** | `src/core/static-check.ts:checkFile (L545)`, `src/core/static-check.ts:checkFile (L611)`, `src/core/static-check.ts:emitStaticCheckCommandBlock (L729)`, `src/core/static-check.ts:dispatchStaticCheckForDirectories (L750)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L798)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L846)`, `src/core/static-check.ts:dispatchStaticCheckForCrate (L936)`, `src/core/static-check.ts:dispatchStaticCheckForFile (L1082)`, `src/core/tool-runner.ts:runFilesStaticCheck (L449)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
-| **REQ-893** | `src/core/static-check.ts:checkFile (L611)`, `src/core/static-check.ts:formatStaticCheckEvidence (L651)`, `src/core/static-check.ts:emitStaticCheckCommandBlock (L729)` |
+| **REQ-891** | `src/core/static-check.ts:checkFile (L549)`, `src/core/static-check.ts:checkFile (L615)`, `src/core/static-check.ts:emitStaticCheckCommandBlock (L733)`, `src/core/static-check.ts:dispatchStaticCheckForDirectories (L754)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L802)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L850)`, `src/core/static-check.ts:dispatchStaticCheckForCrate (L940)`, `src/core/static-check.ts:dispatchStaticCheckForFile (L1086)`, `src/core/tool-runner.ts:runFilesStaticCheck (L449)`, `src/core/tool-runner.ts:runProjectStaticCheck (L600)` |
+| **REQ-893** | `src/core/static-check.ts:checkFile (L615)`, `src/core/static-check.ts:formatStaticCheckEvidence (L655)`, `src/core/static-check.ts:emitStaticCheckCommandBlock (L733)` |
 | **REQ-894** | `src/index.ts:notifyDebugToolCommandResult (L527)` |
 | **REQ-895** | `src/index.ts:registerDebugToolCommands (L572)` |
 | **REQ-896** | `src/core/debug-runtime.ts:isDebugWorkflowStateName (L366)`, `src/core/debug-runtime.ts:normalizeDebugLogOnStatus (L377)` |
-| **REQ-897** | `src/core/debug-runtime.ts:setDebugLogOnStatusState (L394)`, `src/index.ts:buildDebugLogOnStatusMenuChoices (L2812)`, `src/index.ts:configureDebugLogOnStatusMenu (L2849)` |
-| **REQ-898** | `src/index.ts:configureDebugLogOnStatusMenu (L2849)` |
-| **REQ-899** | `src/core/debug-runtime.ts:formatDebugLogOnStatusSummary (L415)`, `src/index.ts:buildDebugMenuChoices (L2934)` |
+| **REQ-897** | `src/core/debug-runtime.ts:setDebugLogOnStatusState (L394)`, `src/index.ts:buildDebugLogOnStatusMenuChoices (L2814)`, `src/index.ts:configureDebugLogOnStatusMenu (L2851)` |
+| **REQ-898** | `src/index.ts:configureDebugLogOnStatusMenu (L2851)` |
+| **REQ-899** | `src/core/debug-runtime.ts:formatDebugLogOnStatusSummary (L415)`, `src/index.ts:buildDebugMenuChoices (L2936)` |
 | **REQ-900** | `src/core/config.ts (file)` |
 | **REQ-901** | `src/core/config.ts (file)` |
-| **REQ-902** | `src/core/static-check.ts (file)`, `src/core/static-check.ts:checkFile (L611)`, `src/core/static-check.ts:staticCheckArgumentsRequireShell (L673)`, `src/core/static-check.ts:renderStaticCheckShellCommandLine (L688)`, `src/core/static-check.ts:spawnStaticCheckProcess (L708)`, `src/core/static-check.ts:dispatchStaticCheckForDirectories (L750)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L798)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L846)`, `src/core/static-check.ts:dispatchStaticCheckForCrate (L936)` |
-| **REQ-903** | `src/core/static-check.ts:checkFile (L611)`, `src/core/static-check.ts:staticCheckArgumentsRequireShell (L673)`, `src/core/static-check.ts:spawnStaticCheckProcess (L708)`, `src/core/static-check.ts:dispatchStaticCheckForDirectories (L750)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L798)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L846)`, `src/core/static-check.ts:dispatchStaticCheckForCrate (L936)` |
+| **REQ-902** | `src/core/static-check.ts (file)`, `src/core/static-check.ts:checkFile (L615)`, `src/core/static-check.ts:staticCheckArgumentsRequireShell (L677)`, `src/core/static-check.ts:renderStaticCheckShellCommandLine (L692)`, `src/core/static-check.ts:spawnStaticCheckProcess (L712)`, `src/core/static-check.ts:dispatchStaticCheckForDirectories (L754)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L802)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L850)`, `src/core/static-check.ts:dispatchStaticCheckForCrate (L940)` |
+| **REQ-903** | `src/core/static-check.ts:checkFile (L615)`, `src/core/static-check.ts:staticCheckArgumentsRequireShell (L677)`, `src/core/static-check.ts:spawnStaticCheckProcess (L712)`, `src/core/static-check.ts:dispatchStaticCheckForDirectories (L754)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L802)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L850)`, `src/core/static-check.ts:dispatchStaticCheckForCrate (L940)` |
 | **REQ-904** | `src/core/config.ts (file)` |
 | **REQ-905** | `src/core/config.ts (file)` |
 | **REQ-906** | `src/core/config.ts (file)` |
 | **REQ-907** | `src/core/config.ts (file)` |
 | **REQ-908** | `src/core/config.ts (file)` |
 | **REQ-909** | `src/core/config.ts (file)` |
-| **REQ-910** | `src/core/static-check.ts:renderStaticCheckShellCommandLine (L688)`, `src/core/static-check.ts:spawnStaticCheckProcess (L708)` |
-| **REQ-911** | `src/index.ts:registerReqAuditCommand (L4691)`, `src/index.ts:registerReqContinueCommand (L4752)` |
-| **REQ-912** | `src/index.ts:registerReqAuditCommand (L4691)`, `src/index.ts:registerReqContinueCommand (L4752)` |
+| **REQ-910** | `src/core/static-check.ts:renderStaticCheckShellCommandLine (L692)`, `src/core/static-check.ts:spawnStaticCheckProcess (L712)` |
+| **REQ-911** | `src/index.ts:registerReqAuditCommand (L4693)`, `src/index.ts:registerReqContinueCommand (L4754)` |
+| **REQ-912** | `src/index.ts:registerReqAuditCommand (L4693)`, `src/index.ts:registerReqContinueCommand (L4754)` |
 | **REQ-913** | `src/core/config.ts (file)` |
 | **REQ-914** | `src/core/config.ts (file)` |
 | **REQ-915** | `src/core/config.ts (file)` |
@@ -14108,9 +14128,9 @@ registration and status updates.
 | **REQ-927** | `src/core/config.ts (file)`, `src/core/config.ts:getDefaultStaticCheckConfig (L390)`, `src/core/static-check-default-config.ts (file)`, `src/core/static-check-default-config.ts:resolveStaticCheckDefaultConfigPath (L38)` |
 | **REQ-928** | `src/core/config.ts (file)`, `src/core/config.ts:getDefaultStaticCheckConfig (L390)`, `src/core/static-check-default-config.ts (file)`, `src/core/static-check-default-config.ts:resolveStaticCheckDefaultConfigPath (L38)`, `src/core/static-check-default-config.ts:readStaticCheckDefaultConfigPayload (L50)`, `src/core/static-check-default-config.ts:parseStaticCheckDefaultConfigPayload (L130)`, `src/core/static-check-default-config.ts:loadStaticCheckDefaultConfig (L168)`, `src/core/static-check-default-config.ts:getStaticCheckDefaultConfig (L186)` |
 | **REQ-929** | `src/core/static-check-default-config.ts (file)`, `src/core/static-check-default-config.ts:readStaticCheckDefaultConfigPayload (L50)`, `src/core/static-check-default-config.ts:parseStaticCheckDefaultEntry (L73)`, `src/core/static-check-default-config.ts:parseStaticCheckDefaultConfigPayload (L130)`, `src/core/static-check-default-config.ts:loadStaticCheckDefaultConfig (L168)` |
-| **REQ-930** | `src/core/static-check-default-config.ts:parseStaticCheckDefaultEntry (L73)`, `src/core/static-check.ts (file)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L798)` |
-| **REQ-931** | `src/core/config-cli-schema.ts (file)`, `src/core/config.ts:StaticCheckEntry (L66)`, `src/core/static-check.ts:resolveStaticCheckEntryConfigScanArgs (L390)`, `src/core/static-check.ts:resolveStaticCheckEntryConfigFallbackArgs (L405)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L798)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L846)` |
-| **REQ-932** | `src/core/static-check.ts (file)`, `src/core/static-check.ts:resolveStaticCheckEntryConfigScanArgs (L390)`, `src/core/static-check.ts:resolveStaticCheckEntryConfigFallbackArgs (L405)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L798)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L846)` |
+| **REQ-930** | `src/core/static-check-default-config.ts:parseStaticCheckDefaultEntry (L73)`, `src/core/static-check.ts (file)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L802)` |
+| **REQ-931** | `src/core/config-cli-schema.ts (file)`, `src/core/config.ts:StaticCheckEntry (L66)`, `src/core/static-check.ts:resolveStaticCheckEntryConfigScanArgs (L394)`, `src/core/static-check.ts:resolveStaticCheckEntryConfigFallbackArgs (L409)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L802)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L850)` |
+| **REQ-932** | `src/core/static-check.ts (file)`, `src/core/static-check.ts:resolveStaticCheckEntryConfigScanArgs (L394)`, `src/core/static-check.ts:resolveStaticCheckEntryConfigFallbackArgs (L409)`, `src/core/static-check.ts:dispatchStaticCheckForConfig (L802)`, `src/core/static-check.ts:dispatchStaticCheckForFiles (L850)` |
 | **REQ-933** | `src/core/config.ts:cloneStaticCheckEntry (L344)`, `src/core/config.ts:normalizeStaticCheckEntries (L746)`, `src/core/static-check-default-config.ts:parseStaticCheckDefaultEntry (L73)` |
 | **REQ-934** | `src/core/req-audit-command.ts (file)`, `src/core/req-audit-command.ts:resolveReqAuditTextColumnTargetWidth (L185)`, `src/core/req-audit-command.ts:executeReqAuditCommand (L239)`, `src/core/req-audit-command.ts:renderReqAuditTable (L280)` |
 | **REQ-935** | `src/core/req-audit-command.ts (file)`, `src/core/req-audit-command.ts:buildReqAuditTableRows (L214)`, `src/core/req-audit-command.ts:executeReqAuditCommand (L239)`, `src/core/req-audit-command.ts:renderReqAuditTable (L280)` |
@@ -14118,33 +14138,33 @@ registration and status updates.
 | **REQ-940** | `src/core/prompt-command-runtime.ts:writePromptExecutionSessionSnapshot (L358)`, `src/core/prompt-command-runtime.ts:preservePromptCommandExecutionTranscript (L642)` |
 | **REQ-941** | `src/core/req-wtd-command.ts:ensureReqWtdBaseSessionFile (L648)`, `src/core/req-wtd-command.ts:allocateReqWtdBaseSessionFile (L706)` |
 | **REQ-943** | `src/core/prompt-front-matter.ts:parsePromptFrontMatter (L101)` |
-| **REQ-944** | `src/core/prompt-front-matter.ts:resolvePromptDescription (L157)`, `src/index.ts:resolvePromptCommandDescription (L1331)` |
+| **REQ-944** | `src/core/prompt-front-matter.ts:resolvePromptDescription (L157)`, `src/index.ts:resolvePromptCommandDescription (L1333)` |
 | **REQ-946** | `src/core/path-context.ts:getInstallationPackageMetadata (L143)`, `src/core/path-context.ts:readInstallationPackageMetadataFromDisk (L156)` |
 | **REQ-947** | `src/core/prompts.ts:renderPrompt (L536)` |
-| **REQ-948** | `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/core/prompt-command-state.ts:hasConsumedTerminalRun (L525)`, `src/core/prompt-command-state.ts:markTerminalRunConsumed (L538)`, `src/core/prompt-command-state.ts:clearConsumedTerminalRuns (L557)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-949** | `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-950** | `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-951** | `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/index.ts:handleExtensionStatusEvent (L2280)` |
-| **REQ-952** | `src/index.ts:writePersistedLocalConfigToEditor (L786)`, `src/index.ts:configurePiUsereq (L6782)` |
-| **REQ-953** | `src/index.ts:formatLocalConfigPathForMenu (L633)`, `src/index.ts:configurePiUsereq (L6782)` |
+| **REQ-948** | `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/core/prompt-command-state.ts:hasConsumedTerminalRun (L525)`, `src/core/prompt-command-state.ts:markTerminalRunConsumed (L538)`, `src/core/prompt-command-state.ts:clearConsumedTerminalRuns (L557)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-949** | `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-950** | `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-951** | `src/core/prompt-closure-decisions.ts:planAgentEndRouting (L334)`, `src/core/prompt-closure-decisions.ts:planAgentSettledRouting (L389)`, `src/index.ts:handleExtensionStatusEvent (L2282)` |
+| **REQ-952** | `src/index.ts:writePersistedLocalConfigToEditor (L786)`, `src/index.ts:configurePiUsereq (L6784)` |
+| **REQ-953** | `src/index.ts:formatLocalConfigPathForMenu (L633)`, `src/index.ts:configurePiUsereq (L6784)` |
 | **REQ-954** | `src/cli.ts:applyEnableStaticCheckSpecs (L226)`, `src/core/config-cli-schema.ts (file)`, `src/core/config-cli-schema.ts:buildScopeMutationWritePayload (L1328)`, `src/core/config-cli.ts (file)`, `src/core/config-cli.ts:ensureGlobalConfigFile (L538)`, `src/core/config-cli.ts:persistScopeMutation (L661)`, `src/core/config-cli.ts:runUnsetCommand (L754)`, `src/core/config.ts (file)`, `src/core/config.ts:saveLocalConfig (L1013)`, `src/core/config.ts:saveGlobalConfig (L1034)`, `src/core/config.ts:saveConfig (L1046)`, `src/core/tool-runner.ts:loadAndRepairConfig (L249)`, `src/index.ts:saveProjectConfig (L621)` |
 | **REQ-955** | `src/cli.ts:applyEnableStaticCheckSpecs (L226)`, `src/core/config-cli-schema.ts (file)`, `src/core/config-cli-schema.ts:ConfigScope (L35)`, `src/core/config-cli-schema.ts:createStaticCheckLanguageSections (L457)`, `src/core/config-cli-schema.ts:getConfigSchema (L502)`, `src/core/config-cli.ts (file)`, `src/core/config-cli.ts:loadConfigCliState (L448)`, `src/core/config-cli.ts:resolveScopeWritePath (L464)`, `src/core/config-cli.ts:persistScopeMutation (L661)`, `src/core/config.ts (file)`, `src/core/config.ts:UseReqLocalConfig (L149)`, `src/core/config.ts:UseReqGlobalConfig (L164)`, `src/core/config.ts:UseReqConfig (L210)`, `src/core/config.ts:findRemovedProjectConfigKeys (L258)`, `src/core/config.ts:formatRemovedProjectConfigKeysError (L270)`, `src/core/config.ts:formatRemovedProjectConfigKeyPathError (L292)`, `src/core/config.ts:normalizeLocalConfigPayload (L638)`, `src/core/config.ts:normalizeGlobalConfigPayload (L665)`, `src/core/config.ts:loadLocalConfig (L853)`, `src/core/config.ts:loadGlobalConfig (L864)`, `src/core/config.ts:loadConfig (L876)`, `src/core/config.ts:buildPersistedLocalConfig (L890)`, `src/core/config.ts:buildPersistedGlobalConfig (L924)`, `src/core/config.ts:getPersistedLocalConfigPayload (L990)`, `src/core/config.ts:getPersistedGlobalConfigPayload (L1001)`, `src/core/config.ts:saveLocalConfig (L1013)`, `src/core/config.ts:saveGlobalConfig (L1034)`, `src/core/config.ts:saveConfig (L1046)`, `src/core/tool-runner.ts:loadAndRepairConfig (L249)`, `src/index.ts:saveProjectConfig (L621)` |
 | **REQ-956** | `src/cli.ts:applyEnableStaticCheckSpecs (L226)`, `src/core/config-cli.ts (file)`, `src/core/config-cli.ts:persistScopeMutation (L661)`, `src/core/config.ts (file)`, `src/core/config.ts:saveLocalConfig (L1013)`, `src/core/config.ts:saveConfig (L1046)`, `src/core/tool-runner.ts:loadAndRepairConfig (L249)`, `src/index.ts:saveProjectConfig (L621)` |
 | **REQ-959** | `src/core/prompt-command-runtime.ts:verifyPromptCommandClosureArtifacts (L807)`, `src/core/prompt-command-runtime.ts:verifyReadOnlyWorkflowIntegrity (L1146)`, `src/core/prompt-command-runtime.ts:executeHostCommitForClosure (L1196)` |
 | **REQ-961** | `src/core/runtime-project-paths.ts (file)`, `src/core/runtime-project-paths.ts:invalidateRuntimeGitBranchCache (L91)`, `src/core/runtime-project-paths.ts:resolveRuntimeGitBranchName (L106)` |
 | **REQ-962** | `src/core/prompts.ts:resolvePiDevSourcePromptPath (L112)`, `src/core/prompts.ts:formatPiDevConformanceBlock (L127)`, `src/core/prompts.ts:buildPiDevConformanceBlock (L167)` |
-| **REQ-963** | `src/core/source-analyzer.ts:formatCompactMarkdown (L2233)` |
-| **REQ-964** | `src/core/doxygen-parser.ts:extractSatisfiedRequirementIds (L344)` |
-| **REQ-965** | `src/core/doxygen-parser.ts:findInlineBacktickRanges (L65)`, `src/core/source-analyzer.ts:scanHdlBlockEnd (L1482)` |
-| **REQ-966** | `src/core/generate-markdown.ts:collectSourceSymbolTraceability (L154)`, `src/core/generate-markdown.ts:generateCompactReferencesMarkdown (L214)`, `src/core/source-analyzer.ts:SourceSymbolTraceEntry (L2143)`, `src/core/source-analyzer.ts:extractFileTraceEntries (L2187)`, `src/core/source-analyzer.ts:buildRequirementTraceabilityIndex (L2296)` |
-| **REQ-967** | `src/core/config.ts:detectSourceGuidelineLanguages (L1093)` |
+| **REQ-963** | `src/core/source-analyzer.ts:formatCompactMarkdown (L2634)` |
+| **REQ-964** | `src/core/doxygen-parser.ts:stripCommentDelimiters (L181)`, `src/core/doxygen-parser.ts:extractSatisfiedRequirementIds (L360)` |
+| **REQ-965** | `src/core/doxygen-parser.ts:findInlineBacktickRanges (L65)`, `src/core/source-analyzer.ts (file)`, `src/core/source-analyzer.ts:scanHdlBlockEnd (L1565)`, `src/core/source-analyzer.ts:stripVhdlCodeLine (L1686)` |
+| **REQ-966** | `src/core/generate-markdown.ts:collectSourceSymbolTraceability (L156)`, `src/core/generate-markdown.ts:generateCompactReferencesMarkdown (L216)`, `src/core/source-analyzer.ts:SourceSymbolTraceEntry (L2540)`, `src/core/source-analyzer.ts:extractFileTraceEntries (L2584)`, `src/core/source-analyzer.ts:buildRequirementTraceabilityIndex (L2697)` |
+| **REQ-967** | `src/core/config.ts:detectSourceGuidelineLanguages (L1096)` |
 | **REQ-968** | `src/core/srs-tools.ts (file)`, `src/core/srs-tools.ts:ParsedSrsRequirement (L20)`, `src/core/srs-tools.ts:ParsedSrsDocument (L36)`, `src/core/srs-tools.ts:parseSrsDocument (L69)`, `src/core/srs-tools.ts:SrsLookupParams (L208)`, `src/core/srs-tools.ts:runSrsLookup (L227)` |
-| **REQ-969** | `src/core/generate-markdown.ts:collectSourceSymbolTraceability (L154)`, `src/core/source-analyzer.ts:extractFileTraceEntries (L2187)`, `src/core/srs-tools.ts (file)`, `src/core/srs-tools.ts:SrsTraceParams (L357)`, `src/core/srs-tools.ts:runSrsTrace (L373)` |
+| **REQ-969** | `src/core/generate-markdown.ts:collectSourceSymbolTraceability (L156)`, `src/core/source-analyzer.ts:extractFileTraceEntries (L2584)`, `src/core/srs-tools.ts (file)`, `src/core/srs-tools.ts:SrsTraceParams (L357)`, `src/core/srs-tools.ts:runSrsTrace (L373)` |
 | **REQ-970** | `src/core/srs-tools.ts (file)`, `src/core/srs-tools.ts:ParsedSrsRequirement (L20)`, `src/core/srs-tools.ts:ParsedSrsDocument (L36)`, `src/core/srs-tools.ts:parseSrsDocument (L69)`, `src/core/srs-tools.ts:runSrsLint (L538)` |
 | **REQ-971** | `src/core/srs-tools.ts (file)`, `src/core/srs-tools.ts:RunProjectTestsParams (L658)`, `src/core/srs-tools.ts:tokenizeCommandArgs (L680)`, `src/core/srs-tools.ts:detectDefaultTestCommand (L793)`, `src/core/srs-tools.ts:runProjectTests (L858)` |
-| **REQ-972** | `src/core/command-report-entry.ts:buildReqRenumberCommandReportEntryData (L120)`, `src/core/req-renumber-command.ts (file)`, `src/core/req-renumber-command.ts:ReqRenumberCommandPlan (L35)`, `src/core/req-renumber-command.ts:ReqRenumberMappingEntry (L48)`, `src/core/req-renumber-command.ts:SrsRenumberResult (L57)`, `src/core/req-renumber-command.ts:ReqRenumberCommandExecutionResult (L67)`, `src/core/req-renumber-command.ts:applySinglePassIdMap (L195)`, `src/core/req-renumber-command.ts:applyIdMapToSrsDocument (L210)`, `src/core/req-renumber-command.ts:renumberSrsContent (L270)`, `src/core/req-renumber-command.ts:rewriteSatisfiesTagsInBuffer (L931)`, `src/core/req-renumber-command.ts:prepareReqRenumberCommandExecution (L1043)`, `src/core/req-renumber-command.ts:executeReqRenumberCommandExecution (L1086)`, `src/index.ts:registerReqRenumberCommand (L4523)` |
-| **REQ-973** | `src/core/next-workflow.ts (file)`, `src/core/prompt-command-catalog.ts (file)`, `src/core/req-renumber-command.ts (file)`, `src/index.ts:registerReqRenumberCommand (L4523)` |
-| **REQ-974** | `src/core/prompt-closure-decisions.ts (file)`, `src/core/prompt-closure-decisions.ts:buildJsonRepairFollowUpMessage (L305)`, `src/core/prompt-closure-decisions.ts:isPromptJsonRepairEligible (L320)`, `src/core/prompt-closure-decisions.ts:resolveAgentEndClosureAction (L358)`, `src/core/prompt-command-state.ts:readPromptJsonRepairAttempts (L409)`, `src/core/prompt-command-state.ts:incrementPromptJsonRepairAttempts (L420)`, `src/core/prompt-command-state.ts:clearPromptJsonRepairAttempts (L433)`, `src/index.ts:buildPromptJsonRepairKey (L2210)`, `src/index.ts:clearPromptJsonRepairAttempt (L2220)`, `src/index.ts:maybeDispatchJsonRepairFollowUp (L2239)` |
+| **REQ-972** | `src/core/command-report-entry.ts:buildReqRenumberCommandReportEntryData (L120)`, `src/core/req-renumber-command.ts (file)`, `src/core/req-renumber-command.ts:ReqRenumberCommandPlan (L35)`, `src/core/req-renumber-command.ts:ReqRenumberMappingEntry (L48)`, `src/core/req-renumber-command.ts:SrsRenumberResult (L57)`, `src/core/req-renumber-command.ts:ReqRenumberCommandExecutionResult (L67)`, `src/core/req-renumber-command.ts:applySinglePassIdMap (L197)`, `src/core/req-renumber-command.ts:applyIdMapToSrsDocument (L212)`, `src/core/req-renumber-command.ts:renumberSrsContent (L272)`, `src/core/req-renumber-command.ts:rewriteSatisfiesTagsInBuffer (L968)`, `src/core/req-renumber-command.ts:prepareReqRenumberCommandExecution (L1080)`, `src/core/req-renumber-command.ts:executeReqRenumberCommandExecution (L1123)`, `src/index.ts:registerReqRenumberCommand (L4525)` |
+| **REQ-973** | `src/core/next-workflow.ts (file)`, `src/core/prompt-command-catalog.ts (file)`, `src/core/req-renumber-command.ts (file)`, `src/index.ts:registerReqRenumberCommand (L4525)` |
+| **REQ-974** | `src/core/prompt-closure-decisions.ts (file)`, `src/core/prompt-closure-decisions.ts:buildJsonRepairFollowUpMessage (L305)`, `src/core/prompt-closure-decisions.ts:isPromptJsonRepairEligible (L320)`, `src/core/prompt-closure-decisions.ts:resolveAgentEndClosureAction (L358)`, `src/core/prompt-command-state.ts:readPromptJsonRepairAttempts (L409)`, `src/core/prompt-command-state.ts:incrementPromptJsonRepairAttempts (L420)`, `src/core/prompt-command-state.ts:clearPromptJsonRepairAttempts (L433)`, `src/index.ts:buildPromptJsonRepairKey (L2212)`, `src/index.ts:clearPromptJsonRepairAttempt (L2222)`, `src/index.ts:maybeDispatchJsonRepairFollowUp (L2241)` |
 | **REQ-978** | `src/core/pi-usereq-tools.ts (file)`, `src/core/pi-usereq-tools.ts:normalizeEnabledPiUsereqTools (L252)` |
 | **REQ-979** | `src/core/pi-usereq-tools.ts:normalizeEnabledPiUsereqTools (L252)` |
 | **REQ-980** | `src/core/prompts-contract-verifier.ts (file)`, `src/core/prompts-contract-verifier.ts:PromptsContractV1 (L98)`, `src/core/prompts-contract-verifier.ts:ContractVerificationIssue (L112)`, `src/core/prompts-contract-verifier.ts:VerifyPromptsContractOptions (L123)`, `src/core/prompts-contract-verifier.ts:PromptsContractVerificationResult (L134)`, `src/core/prompts-contract-verifier.ts:parseStrictSemver (L243)`, `src/core/prompts-contract-verifier.ts:compareSemver (L263)`, `src/core/prompts-contract-verifier.ts:verifyPromptsContract (L1224)` |

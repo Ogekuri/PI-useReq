@@ -50,6 +50,7 @@ const CANONICAL_LANGUAGES: readonly string[] = [
   "SystemVerilog",
   "TypeScript",
   "Verilog",
+  "VHDL",
   "Zig",
 ];
 
@@ -255,13 +256,13 @@ test("level 1 bootstrap payload equals the re-parsed distributed resource file",
   assert.deepEqual(bootstrapped, reParsed);
 });
 
-test("level 2 default languages equal the twenty-two canonical languages from the bundled file", () => {
+test("level 2 default languages equal the twenty-three canonical languages from the bundled file", () => {
   // Arrange
   const expected = CANONICAL_LANGUAGES;
 
   // Act + Assert
   assert.deepEqual(DEFAULT_STATIC_CHECK_LANGUAGES, expected);
-  assert.equal(DEFAULT_STATIC_CHECK_LANGUAGES.length, 22);
+  assert.equal(DEFAULT_STATIC_CHECK_LANGUAGES.length, 23);
   assert.deepEqual(Object.keys(getStaticCheckDefaultConfig().checkers).sort(), [...expected].sort());
 });
 
@@ -386,6 +387,10 @@ test("level 2 default config exposes per-file dispatched new-language checker en
     Verilog: [
       ["verilator", ["--lint-only", "-Wall", "--language", "1364-2005", "--relative-includes"]],
       ["verible-verilog-lint", ["--rules_config_search"]],
+    ],
+    VHDL: [
+      ["ghdl", ["-s", "--std=08", "-Wall", "-Werror"]],
+      ["vsg", ["-of", "syntastic", "-f"]],
     ],
     Zig: [["zig", ["ast-check"]]],
   };

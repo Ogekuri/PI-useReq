@@ -113,8 +113,8 @@ export interface LanguageSpec {
  * @param[in] pattern {string} Raw regular-expression pattern.
  * @return {RegExp} Constructed regular expression.
  */
-function re(pattern: string): RegExp {
-  return new RegExp(pattern);
+function re(pattern: string, flags?: string): RegExp {
+  return new RegExp(pattern, flags);
 }
 
 /**
@@ -581,6 +581,33 @@ export function buildLanguageSpecs(): Record<string, LanguageSpec> {
     ],
   };
 
+  specs.vhdl = {
+    name: "VHDL",
+    singleComment: "--",
+    multiCommentStart: "/*",
+    multiCommentEnd: "*/",
+    stringDelimiters: ['"'],
+    patterns: [
+      [ElementType.IMPORT, re(String.raw`^(\s*(?:library|use)\s+(.+?);)`, "i")],
+      [ElementType.MODULE, re(String.raw`^(\s*(?:entity|configuration)\s+([A-Za-z]\w*|\\[^\\]+\\)\s+(?:of\s+(?:[A-Za-z]\w*|\\[^\\]+\\)\s+)?is\b)`, "i")],
+      [ElementType.IMPL, re(String.raw`^(\s*architecture\s+([A-Za-z]\w*|\\[^\\]+\\)\s+of\s+(?:[A-Za-z]\w*|\\[^\\]+\\)\s+is\b)`, "i")],
+      [ElementType.NAMESPACE, re(String.raw`^(\s*package\s+body\s+([A-Za-z]\w*|\\[^\\]+\\)\s+is\b)`, "i")],
+      [ElementType.NAMESPACE, re(String.raw`^(\s*package\s+(?!body\b)([A-Za-z]\w*|\\[^\\]+\\)\s+is\b)`, "i")],
+      [ElementType.COMPONENT, re(String.raw`^(\s*component\s+([A-Za-z]\w*|\\[^\\]+\\)(?:\s+is\b|\s*$|\s*--|\s*\/\*))`, "i")],
+      [ElementType.COMPONENT, re(String.raw`^(\s*([A-Za-z]\w*|\\[^\\]+\\)\s*:\s*(?:for|if|case)\b.+\bgenerate\b)`, "i")],
+      [ElementType.FUNCTION, re(String.raw`^(\s*(?:(?:pure|impure)\s+)?function\s+([A-Za-z]\w*|"[^"]+"|\\[^\\]+\\)\s*(?:\(|return\b|\s*$))`, "i")],
+      [ElementType.FUNCTION, re(String.raw`^(\s*procedure\s+([A-Za-z]\w*|\\[^\\]+\\)\s*(?:\(|is\b|;|\s*$))`, "i")],
+      [ElementType.METHOD, re(String.raw`^(\s*(?:([A-Za-z]\w*|\\[^\\]+\\)\s*:\s*)?(?:postponed\s+)?process\b(?:\s*\(|\s+is\b|\s*$|\s*--|\s*\/\*))`, "i")],
+      [ElementType.STRUCT, re(String.raw`^(\s*type\s+([A-Za-z]\w*|\\[^\\]+\\)\s+is\s+record\b)`, "i")],
+      [ElementType.ENUM, re(String.raw`^(\s*type\s+([A-Za-z]\w*|\\[^\\]+\\)\s+is\s*\()`, "i")],
+      [ElementType.TYPE_ALIAS, re(String.raw`^(\s*(?:type|subtype)\s+([A-Za-z]\w*|\\[^\\]+\\)\s+is\b)`, "i")],
+      [ElementType.CONSTANT, re(String.raw`^(\s*constant\s+([A-Za-z]\w*|\\[^\\]+\\)\s*:)`, "i")],
+      [ElementType.CONSTANT, re(String.raw`^(\s*([A-Za-z]\w*)\s*:\s*(?:integer|natural|positive|boolean|string|real|time|std_logic|std_logic_vector|unsigned|signed|bit|bit_vector)\b[^;]*:=)`, "i")],
+      [ElementType.SIGNAL, re(String.raw`^(\s*signal\s+([A-Za-z]\w*|\\[^\\]+\\)\s*:)`, "i")],
+      [ElementType.SIGNAL, re(String.raw`^(\s*([A-Za-z]\w*|\\[^\\]+\\)\s*:\s*(?:in|out|inout|buffer|linkage)\s+\S)`, "i")],
+    ],
+  };
+
   specs.js = specs.javascript;
   specs.ts = specs.typescript;
   specs.rs = specs.rust;
@@ -599,6 +626,7 @@ export function buildLanguageSpecs(): Record<string, LanguageSpec> {
   specs.vh = specs.verilog;
   specs.sv = specs.systemverilog;
   specs.svh = specs.systemverilog;
+  specs.vhd = specs.vhdl;
 
   return specs;
 }
@@ -684,7 +712,7 @@ export class SourceAnalyzer {
             spec.multiCommentStart !== spec.multiCommentEnd
           ) {
             const beforeComment = stripped.slice(0, startIndex).trim();
-            const isHdl = ["verilog", "v", "vh", "systemverilog", "sv", "svh"].includes(normalizedLanguage);
+            const isHdl = ["verilog", "v", "vh", "systemverilog", "sv", "svh", "vhdl", "vhd"].includes(normalizedLanguage);
             if (isHdl && beforeComment) {
               const closeOffset = afterStart.indexOf(spec.multiCommentEnd);
               const endIndex = startIndex + spec.multiCommentStart.length + closeOffset + spec.multiCommentEnd.length;
@@ -716,7 +744,7 @@ export class SourceAnalyzer {
               return;
             }
           }
-          if (!(["verilog", "v", "vh", "systemverilog", "sv", "svh"].includes(normalizedLanguage) && stripped.slice(0, startIndex).trim() && spec.multiCommentEnd && afterStart.includes(spec.multiCommentEnd))) {
+          if (!(["verilog", "v", "vh", "systemverilog", "sv", "svh", "vhdl", "vhd"].includes(normalizedLanguage) && stripped.slice(0, startIndex).trim() && spec.multiCommentEnd && afterStart.includes(spec.multiCommentEnd))) {
             inMultilineComment = true;
             multilineCommentStartLine = lineNum;
             multilineCommentLines = [stripped];
@@ -755,9 +783,13 @@ export class SourceAnalyzer {
         const match = pattern.exec(stripped);
         if (!match) continue;
         const isHdl = ["verilog", "v", "vh", "systemverilog", "sv", "svh"].includes(normalizedLanguage);
+        const isVhdl = ["vhdl", "vhd"].includes(normalizedLanguage);
         let name = match.length >= 3 && match[2] ? match[2] : (match.length >= 4 && match[3] ? match[3] : (match[1] || undefined));
         if (isHdl && elementType === ElementType.PROPERTY && !match[2] && !match[3]) {
           name = "property";
+        }
+        if (isVhdl && elementType === ElementType.METHOD && !match[2]) {
+          name = "process";
         }
         const singleLineTypes = new Set([
           ElementType.IMPORT,
@@ -773,7 +805,7 @@ export class SourceAnalyzer {
         const isHdlPropertyBlock = isHdl && elementType === ElementType.PROPERTY && /^\s*property\b/.test(stripped);
         let blockEnd = singleLineTypes.has(elementType) && !isHdlPropertyBlock
           ? lineNum
-          : this.findBlockEnd(lines, index, normalizedLanguage, stripped);
+          : this.findBlockEnd(lines, index, normalizedLanguage, stripped, elementType);
         if (
           isHdl
           && (elementType === ElementType.STRUCT || elementType === ElementType.ENUM)
@@ -855,7 +887,7 @@ export class SourceAnalyzer {
     this.extractInheritance(elements, normalizedLanguage);
     if (filePath) {
       this.extractBodyAnnotations(elements, normalizedLanguage, filePath);
-      this.extractDoxygenFields(elements);
+      this.extractDoxygenFields(elements, normalizedLanguage);
     }
     return elements;
   }
@@ -882,6 +914,14 @@ export class SourceAnalyzer {
           && (element.elementType === ElementType.STRUCT || element.elementType === ElementType.ENUM)
           && !match.slice(2).some((value) => value?.trim())
         ) {
+          break;
+        }
+        if (
+          ["vhdl", "vhd"].includes(language)
+          && element.elementType === ElementType.METHOD
+          && !match[2]
+        ) {
+          element.name = "process";
           break;
         }
         for (let i = match.length - 1; i >= 1; i -= 1) {
@@ -924,7 +964,7 @@ export class SourceAnalyzer {
             joinedParts.push(part);
             openParens += (part.match(/\(/g) ?? []).length;
             closeParens += (part.match(/\)/g) ?? []).length;
-            if (closeParens >= openParens && (part.includes("{") || part.includes("=>") || part.endsWith(";"))) {
+            if (closeParens >= openParens && (part.includes("{") || part.includes("=>") || part.endsWith(";") || /\bis\b/i.test(part))) {
               break;
             }
           }
@@ -1203,7 +1243,8 @@ export class SourceAnalyzer {
    * @param[in,out] elements {SourceElement[]} Elements to enrich.
    * @return {void} No return value.
    */
-  private extractDoxygenFields(elements: SourceElement[]): void {
+  private extractDoxygenFields(elements: SourceElement[], language = ""): void {
+    const stripPlainDash = language === "vhdl" || language === "vhd";
     const commentElements = elements.filter((element) => [ElementType.COMMENT_SINGLE, ElementType.COMMENT_MULTI].includes(element.elementType));
     const nonCommentElements = elements.filter((element) => ![ElementType.COMMENT_SINGLE, ElementType.COMMENT_MULTI].includes(element.elementType));
 
@@ -1246,7 +1287,7 @@ export class SourceAnalyzer {
 
         for (const comment of searchPool) {
           const commentText = comment.commentSource || comment.extract;
-          if (nearCandidates.length === 0 && Object.keys(parseDoxygenComment(commentText)).length === 0) continue;
+          if (nearCandidates.length === 0 && Object.keys(parseDoxygenComment(commentText, { stripPlainDash })).length === 0) continue;
           if (!hasBlockingElement(comment)) {
             associatedComment = comment;
             break;
@@ -1290,7 +1331,7 @@ export class SourceAnalyzer {
           }
           commentText = mergedComments.map((comment) => comment.commentSource || comment.extract).join("\n");
         }
-        element.doxygenFields = parseDoxygenComment(commentText);
+        element.doxygenFields = parseDoxygenComment(commentText, { stripPlainDash });
       }
     }
   }
@@ -1314,7 +1355,7 @@ export class SourceAnalyzer {
    */
   private cleanCommentLine(text: string, spec: LanguageSpec): string {
     let value = text.trim();
-    for (const prefix of ["///", "//!", "//", "#!", "##", "#", "--", ";;"]) {
+    for (const prefix of ["///", "//!", "//", "#!", "##", "#", "--!<", "--!", "--<", "--", ";;"]) {
       if (value.startsWith(prefix)) {
         value = value.slice(prefix.length).trim();
         break;
@@ -1326,19 +1367,33 @@ export class SourceAnalyzer {
 
   /**
    * @brief Tests whether a character position falls inside a string literal for the active language.
-   * @details Scans the line left-to-right while tracking escaped characters and active delimiters defined by the language spec. Runtime is O(n) in inspected prefix length. No side effects occur.
+   * @details Scans the line left-to-right while tracking escaped characters and active delimiters defined by the language spec; for VHDL, skips extended identifiers (`\...\`) and uses `""` string escaping without backslash escapes. Runtime is O(n) in inspected prefix length. No side effects occur.
    * @param[in] line {string} Source line to inspect.
    * @param[in] pos {number} Zero-based character position.
    * @param[in] spec {LanguageSpec} Active language specification.
-   * @return {boolean} `true` when the position is inside a string literal.
+   * @return {boolean} `true` when the position is inside a string literal or VHDL extended identifier.
    */
   private inStringContext(line: string, pos: number, spec: LanguageSpec): boolean {
+    const isVhdl = spec.name === "VHDL";
     let inString = false;
     let currentDelimiter: string | undefined;
     let i = 0;
     const delimiters = [...spec.stringDelimiters].sort((a, b) => b.length - a.length);
     while (i < pos) {
       if (inString) {
+        if (isVhdl) {
+          if (currentDelimiter && line.slice(i).startsWith(currentDelimiter)) {
+            if (i + currentDelimiter.length < line.length && line.slice(i + currentDelimiter.length).startsWith(currentDelimiter)) {
+              i += currentDelimiter.length * 2;
+              continue;
+            }
+            inString = false;
+            i += currentDelimiter.length;
+            continue;
+          }
+          i += 1;
+          continue;
+        }
         if (line[i] === "\\" && i + 1 < line.length) {
           i += 2;
           continue;
@@ -1349,6 +1404,12 @@ export class SourceAnalyzer {
           continue;
         }
       } else {
+        if (isVhdl && line[i] === "\\") {
+          inString = true;
+          currentDelimiter = "\\";
+          i += 1;
+          continue;
+        }
         if (delimiters.some((delimiter) => {
           if (!line.slice(i).startsWith(delimiter)) return false;
           inString = true;
@@ -1366,18 +1427,30 @@ export class SourceAnalyzer {
 
   /**
    * @brief Locates the first real single-line comment marker in a line.
-   * @details Scans the line while respecting active string delimiters so comment markers inside strings are ignored. Runtime is O(n) in line length. No side effects occur.
+   * @details Scans the line while respecting active string delimiters (and VHDL `""` escapes plus `\...\ ` extended identifiers) so comment markers inside strings or extended identifiers are ignored. Runtime is O(n) in line length. No side effects occur.
    * @param[in] line {string} Source line to inspect.
    * @param[in] spec {LanguageSpec} Active language specification.
    * @return {number | undefined} Zero-based comment index, or `undefined` when absent.
    */
   private findComment(line: string, spec: LanguageSpec): number | undefined {
     if (!spec.singleComment) return undefined;
+    const isVhdl = spec.name === "VHDL";
     let inString = false;
     let currentDelimiter: string | undefined;
     const delimiters = [...spec.stringDelimiters].sort((a, b) => b.length - a.length);
     for (let i = 0; i < line.length; i += 1) {
       if (inString) {
+        if (isVhdl) {
+          if (currentDelimiter && line.slice(i).startsWith(currentDelimiter)) {
+            if (i + currentDelimiter.length < line.length && line.slice(i + currentDelimiter.length).startsWith(currentDelimiter)) {
+              i += currentDelimiter.length * 2 - 1;
+              continue;
+            }
+            inString = false;
+            i += currentDelimiter.length - 1;
+          }
+          continue;
+        }
         if (line[i] === "\\" && i + 1 < line.length) {
           i += 1;
           continue;
@@ -1390,6 +1463,11 @@ export class SourceAnalyzer {
       }
       if (line.slice(i).startsWith(spec.singleComment)) {
         return i;
+      }
+      if (isVhdl && line[i] === "\\") {
+        inString = true;
+        currentDelimiter = "\\";
+        continue;
       }
       const matched = delimiters.find((delimiter) => line.slice(i).startsWith(delimiter));
       if (matched) {
@@ -1408,9 +1486,10 @@ export class SourceAnalyzer {
    * @param[in] startIndex {number} Zero-based starting line index.
    * @param[in] language {string} Canonical language identifier.
    * @param[in] firstLine {string} First source line of the construct.
+   * @param[in] elementType {ElementType | undefined} Matched construct element type.
    * @return {number} One-based inclusive end line.
    */
-  private findBlockEnd(lines: string[], startIndex: number, language: string, firstLine: string): number {
+  private findBlockEnd(lines: string[], startIndex: number, language: string, firstLine: string, elementType?: ElementType): number {
     if (["python", "py"].includes(language)) {
       const indent = firstLine.length - firstLine.trimStart().length;
       let end = startIndex + 1;
@@ -1436,6 +1515,10 @@ export class SourceAnalyzer {
         return this.scanBraceBlockEnd(lines, startIndex, this.specs[language], false, true);
       }
       return this.scanHdlBlockEnd(lines, startIndex, this.specs[language]);
+    }
+
+    if (["vhdl", "vhd"].includes(language)) {
+      return this.scanVhdlBlockEnd(lines, startIndex, this.specs[language], elementType);
     }
 
     if (["ruby", "rb", "elixir", "ex", "exs", "lua"].includes(language)) {
@@ -1593,6 +1676,305 @@ export class SourceAnalyzer {
   }
 
   /**
+   * @brief Strips comments, strings, character literals, and extended identifiers from one VHDL line.
+   * @details Keeps only executable VHDL tokens and structural punctuation while tracking multi-line `/* ... *\/` comments across lines and never treating tick attributes (`clk'event`) or character literals (`'0'`) as strings. Runtime is O(n) in line length.
+   * @param[in] line {string} Raw VHDL source line.
+   * @param[in,out] state {{ inBlockComment: boolean }} Persistent cross-line block-comment flag.
+   * @return {string} Stripped code-only text for keyword/punctuation scanning.
+   * @satisfies REQ-013, REQ-965
+   */
+  private stripVhdlCodeLine(line: string, state: { inBlockComment: boolean }): string {
+    let codeOnly = "";
+    for (let pos = 0; pos < line.length; pos += 1) {
+      const ch = line[pos]!;
+      const next = pos + 1 < line.length ? line[pos + 1]! : "";
+      if (state.inBlockComment) {
+        if (ch === "*" && next === "/") {
+          state.inBlockComment = false;
+          pos += 1;
+        }
+        continue;
+      }
+      if (ch === "-" && next === "-") {
+        break;
+      }
+      if (ch === "/" && next === "*") {
+        state.inBlockComment = true;
+        pos += 1;
+        continue;
+      }
+      if (ch === '"') {
+        codeOnly += " ";
+        pos += 1;
+        while (pos < line.length) {
+          if (line[pos] === '"') {
+            if (pos + 1 < line.length && line[pos + 1] === '"') {
+              pos += 2;
+              continue;
+            }
+            break;
+          }
+          pos += 1;
+        }
+        continue;
+      }
+      if (ch === "\\") {
+        codeOnly += " ";
+        pos += 1;
+        while (pos < line.length) {
+          if (line[pos] === "\\") {
+            if (pos + 1 < line.length && line[pos + 1] === "\\") {
+              pos += 2;
+              continue;
+            }
+            break;
+          }
+          pos += 1;
+        }
+        continue;
+      }
+      if (ch === "'" && pos + 2 < line.length && line[pos + 2] === "'") {
+        codeOnly += " ";
+        pos += 2;
+        continue;
+      }
+      codeOnly += ch;
+    }
+    return codeOnly;
+  }
+
+  /**
+   * @brief Computes the inclusive end line of one VHDL keyword-pair or enumeration block.
+   * @details Tracks nested VHDL blocks (`entity ... is`, `architecture ... is`, `package [body] ... is`, `configuration ... is`, `component`, `function ... is`, `procedure ... is`, `process`, `generate`, `record`, `protected`, `if ... then`, `case ... is`, `loop`) matched against `end ...;` while distinguishing subprogram declarations ending in `;` from subprogram bodies opening with `is`, ignoring `entity work.foo` instantiations, and scanning multi-line enumeration types to closing `);`. Runtime is O(k * m) where k is scanned lines and m is mean line length.
+   * @param[in] lines {string[]} Full file lines normalized to physical line count.
+   * @param[in] startIndex {number} Zero-based starting line index.
+   * @param[in] spec {LanguageSpec | undefined} Active VHDL language spec.
+   * @param[in] elementType {ElementType | undefined} Matched VHDL element type.
+   * @return {number} One-based inclusive end line.
+   * @satisfies REQ-013, REQ-965
+   */
+  private scanVhdlBlockEnd(
+    lines: string[],
+    startIndex: number,
+    spec: LanguageSpec | undefined,
+    elementType?: ElementType,
+  ): number {
+    if (!spec) return startIndex + 1;
+    const commentState = { inBlockComment: false };
+
+    if (elementType === ElementType.ENUM) {
+      let parenDepth = 0;
+      let sawOpen = false;
+      for (let index = startIndex; index < lines.length; index += 1) {
+        const codeOnly = this.stripVhdlCodeLine(lines[index] ?? "", commentState);
+        for (const ch of codeOnly) {
+          if (ch === "(") {
+            parenDepth += 1;
+            sawOpen = true;
+          } else if (ch === ")") {
+            parenDepth = Math.max(0, parenDepth - 1);
+          } else if (ch === ";" && sawOpen && parenDepth === 0) {
+            return index + 1;
+          }
+        }
+      }
+      return startIndex + 1;
+    }
+
+    const endKindWords = new Set([
+      "entity",
+      "architecture",
+      "package",
+      "body",
+      "configuration",
+      "component",
+      "function",
+      "procedure",
+      "postponed",
+      "process",
+      "generate",
+      "record",
+      "protected",
+      "block",
+      "if",
+      "case",
+      "loop",
+      "for",
+      "units",
+    ]);
+
+    let depth = 0;
+    let foundOpen = false;
+    let parenDepth = 0;
+    let pendingSubprogram = false;
+    let pendingDesignUnit = false;
+    let pendingIf = false;
+    let pendingCase = false;
+    let pendingFor = false;
+    let afterEnd = false;
+
+    for (let index = startIndex; index < lines.length; index += 1) {
+      const codeOnly = this.stripVhdlCodeLine(lines[index] ?? "", commentState);
+      const rawTokens = codeOnly.match(/[A-Za-z_]\w*|[();.]/g) ?? [];
+
+      for (let t = 0; t < rawTokens.length; t += 1) {
+        const raw = rawTokens[t]!;
+        if (raw === "(") {
+          parenDepth += 1;
+          continue;
+        }
+        if (raw === ")") {
+          parenDepth = Math.max(0, parenDepth - 1);
+          continue;
+        }
+        if (raw === ".") {
+          if (pendingDesignUnit) {
+            pendingDesignUnit = false;
+          }
+          continue;
+        }
+        if (raw === ";") {
+          if (parenDepth === 0) {
+            if (pendingSubprogram) {
+              pendingSubprogram = false;
+              if (!foundOpen) {
+                return index + 1;
+              }
+            }
+            pendingDesignUnit = false;
+            pendingIf = false;
+            pendingCase = false;
+            afterEnd = false;
+            if (foundOpen && depth <= 0) {
+              return index + 1;
+            }
+          }
+          continue;
+        }
+
+        const token = raw.toLowerCase();
+        if (afterEnd) {
+          if (endKindWords.has(token)) {
+            continue;
+          }
+          afterEnd = false;
+          continue;
+        }
+
+        if (token === "end") {
+          if (pendingFor) {
+            pendingFor = false;
+            depth += 1;
+            foundOpen = true;
+          }
+          if (foundOpen) {
+            depth -= 1;
+          }
+          afterEnd = true;
+          pendingSubprogram = false;
+          pendingDesignUnit = false;
+          pendingIf = false;
+          pendingCase = false;
+          continue;
+        }
+
+        if (parenDepth > 0) {
+          continue;
+        }
+
+        if (token === "for") {
+          if (pendingFor) {
+            depth += 1;
+            foundOpen = true;
+          }
+          pendingFor = true;
+          continue;
+        }
+        if (token === "use" && pendingFor) {
+          pendingFor = false;
+          depth += 1;
+          foundOpen = true;
+          continue;
+        }
+        if (token === "function" || token === "procedure") {
+          pendingSubprogram = true;
+          continue;
+        }
+        if (token === "entity" || token === "architecture" || token === "package" || token === "configuration") {
+          pendingDesignUnit = true;
+          continue;
+        }
+        if (token === "if") {
+          pendingIf = true;
+          continue;
+        }
+        if (token === "case") {
+          pendingCase = true;
+          continue;
+        }
+        if (token === "elsif") {
+          pendingIf = false;
+          continue;
+        }
+        if (token === "then") {
+          if (pendingIf) {
+            pendingIf = false;
+            depth += 1;
+            foundOpen = true;
+          }
+          continue;
+        }
+        if (token === "is") {
+          if (pendingSubprogram) {
+            pendingSubprogram = false;
+            depth += 1;
+            foundOpen = true;
+          } else if (pendingDesignUnit) {
+            pendingDesignUnit = false;
+            depth += 1;
+            foundOpen = true;
+          } else if (pendingCase) {
+            pendingCase = false;
+            depth += 1;
+            foundOpen = true;
+          }
+          continue;
+        }
+        if (token === "generate") {
+          pendingIf = false;
+          pendingCase = false;
+          pendingFor = false;
+          depth += 1;
+          foundOpen = true;
+          continue;
+        }
+        if (token === "component" || token === "process" || token === "record" || token === "loop" || token === "protected") {
+          if (token === "loop") {
+            pendingFor = false;
+          }
+          depth += 1;
+          foundOpen = true;
+          continue;
+        }
+      }
+
+      if (pendingFor) {
+        pendingFor = false;
+        depth += 1;
+        foundOpen = true;
+      }
+
+      if (foundOpen && depth <= 0) {
+        return index + 1;
+      }
+      if (!foundOpen && !pendingSubprogram && !pendingDesignUnit && index === startIndex) {
+        return startIndex + 1;
+      }
+    }
+    return lines.length;
+  }
+
+  /**
    * @brief Computes the inclusive end line of one brace-delimited block with literal-aware scanning.
    * @details Walks the lookahead window once while holding a scanner state machine across lines: block comments (`spec.multiCommentStart`/`spec.multiCommentEnd`) suppress every scanned character until the closing delimiter, single-line comments (`spec.singleComment`) suppress the rest of their line, string literals and multi-line template literals (`spec.stringDelimiters`, longest-first) suppress content including escape sequences, and regex-aware languages suppress regex literal bodies until the unescaped closing `/` outside a character class through the `isRegexLiteralStart` division-disambiguation heuristic, resetting at end of line because regex literals are single-line. Only code-state characters modify the brace balance; the first line whose balance reaches zero or less after an opening brace reports that line, and window or document exhaustion reports the last scanned line so the result never exceeds `lines.length`. Runtime is O(k * m) where k is the scanned window and m is the mean line length. No side effects occur.
    * @param[in] lines {string[]} Full file lines already normalized to the physical line count.
@@ -1742,7 +2124,7 @@ function extractCommentText(commentElement: SourceElement, maxLength = 0): strin
   const cleaned: string[] = [];
   for (const line of lines) {
     let value = line.trim();
-    for (const prefix of ["///", "//!", "//", "#!", "##", "#", "--", ";;"]) {
+    for (const prefix of ["///", "//!", "//", "#!", "##", "#", "--!<", "--!", "--<", "--", ";;"]) {
       if (value.startsWith(prefix)) {
         value = value.slice(prefix.length).trim();
         break;
@@ -1771,7 +2153,7 @@ function extractCommentLines(commentElement: SourceElement): string[] {
     .split("\n")
     .map((line) => {
       let value = line.trim();
-      for (const prefix of ["///", "//!", "//", "#!", "##", "#", "--", ";;"]) {
+      for (const prefix of ["///", "//!", "//", "#!", "##", "#", "--!<", "--!", "--<", "--", ";;"]) {
         if (value.startsWith(prefix)) {
           value = value.slice(prefix.length).trim();
           break;
@@ -1874,15 +2256,30 @@ export function collectElementDoxygenFields(element: SourceElement): Record<stri
  * @param[in] elements {SourceElement[]} Analyzed source elements.
  * @return {Record<string, string[]>} Parsed file-level Doxygen field map, or an empty map when absent.
  */
-export function collectFileLevelDoxygenFields(elements: SourceElement[]): Record<string, string[]> {
+export function collectFileLevelDoxygenFields(elements: SourceElement[], language = ""): Record<string, string[]> {
+  const isVhdl = language === "vhdl" || language === "vhd";
   const fileTagPattern = /(?<!\w)(?:@|\\)file\b/;
   const commentElements = elements
     .filter((element) => [ElementType.COMMENT_SINGLE, ElementType.COMMENT_MULTI].includes(element.elementType) && element.name !== "inline")
     .sort((a, b) => (a.lineStart - b.lineStart) || (a.lineEnd - b.lineEnd));
-  for (const comment of commentElements) {
+  for (let i = 0; i < commentElements.length; i += 1) {
+    const comment = commentElements[i]!;
     const text = comment.commentSource || comment.extract;
     if (!text || !fileTagPattern.test(text)) continue;
-    return parseDoxygenComment(text);
+    if (comment.elementType === ElementType.COMMENT_SINGLE && (isVhdl || /^\s*--!/.test(text))) {
+      const merged: string[] = [text];
+      let currentEnd = comment.lineEnd;
+      for (let j = i + 1; j < commentElements.length; j += 1) {
+        const next = commentElements[j]!;
+        if (next.elementType !== ElementType.COMMENT_SINGLE || next.lineStart !== currentEnd + 1) {
+          break;
+        }
+        merged.push(next.commentSource || next.extract);
+        currentEnd = next.lineEnd;
+      }
+      return parseDoxygenComment(merged.join("\n"), { stripPlainDash: isVhdl || /^\s*--!/.test(text) });
+    }
+    return parseDoxygenComment(text, { stripPlainDash: isVhdl });
   }
   return {};
 }
@@ -1934,7 +2331,7 @@ export function formatMarkdown(
   const [docForDef, standaloneCommentsRaw, fileDescRaw] = buildCommentMaps(elements);
   const standaloneComments = includeLegacyAnnotations ? standaloneCommentsRaw : [];
   const fileDesc = includeLegacyAnnotations ? fileDescRaw : "";
-  const fileLevelDoxygenFields = collectFileLevelDoxygenFields(elements);
+  const fileLevelDoxygenFields = collectFileLevelDoxygenFields(elements, language);
 
   const commentCount = elements.filter(
     (element) => [ElementType.COMMENT_SINGLE, ElementType.COMMENT_MULTI].includes(element.elementType) && element.name !== "inline",
@@ -2172,7 +2569,7 @@ function extractCompactImportTarget(importLine: string): string {
   if (bareMatch?.[1]) {
     return bareMatch[1];
   }
-  const trimmed = importLine.replace(/^\s*(?:import|from|use|include|#include|`include|require)\s+/i, "").replace(/;$/, "").trim();
+  const trimmed = importLine.replace(/^\s*(?:import|from|use|library|include|#include|`include|require)\s+/i, "").replace(/;$/, "").trim();
   return trimmed.length > 60 ? `${trimmed.slice(0, 57)}...` : trimmed;
 }
 
@@ -2192,7 +2589,11 @@ export function extractFileTraceEntries(elements: SourceElement[], filePath: str
     ElementType.DECORATOR,
   ]);
   const entries: SourceSymbolTraceEntry[] = [];
-  const fileDoxygen = collectFileLevelDoxygenFields(elements);
+  const lowerFilePath = filePath.toLowerCase();
+  const fileDoxygen = collectFileLevelDoxygenFields(
+    elements,
+    lowerFilePath.endsWith(".vhd") || lowerFilePath.endsWith(".vhdl") ? "vhdl" : "",
+  );
   const fileSatisfies = extractSatisfiedRequirementIds(fileDoxygen.satisfies);
   if (fileSatisfies.length > 0) {
     entries.push({
@@ -2249,7 +2650,7 @@ export function formatCompactMarkdown(
   const imports = elements
     .filter((element) => element.elementType === ElementType.IMPORT)
     .sort((left, right) => left.lineStart - right.lineStart);
-  const fileDoxygen = collectFileLevelDoxygenFields(elements);
+  const fileDoxygen = collectFileLevelDoxygenFields(elements, specName.toLowerCase());
   const fileBrief = fileDoxygen.brief?.[0]?.trim();
   const fileSatisfies = extractSatisfiedRequirementIds(fileDoxygen.satisfies);
 

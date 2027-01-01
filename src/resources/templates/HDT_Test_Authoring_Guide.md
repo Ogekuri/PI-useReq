@@ -78,7 +78,7 @@ Tests MUST NOT depend on:
 - Unordered collection iteration (normalize or compare as sets where appropriate)
 - Locale/timezone/environment (explicitly set or normalize)
 - Global mutable state shared across tests
-- Nondeterministic HDL simulation timing or seeds (for Verilog/SystemVerilog, use deterministic clock/reset sequences, fixed seeds for constrained randomization / `$urandom` / `cocotb`, and avoid delta-cycle or wall-clock races)
+- Nondeterministic HDL simulation timing or seeds (for Verilog/SystemVerilog/VHDL, use deterministic clock/reset sequences, fixed seeds for constrained randomization / `$urandom` / `ieee.math_real.uniform` / `cocotb`, and avoid delta-cycle or wall-clock races)
 
 ### 4.2 Isolation Requirements
 You MUST isolate tests from real external and user-owned resources:
@@ -87,7 +87,7 @@ You MUST isolate tests from real external and user-owned resources:
 - **Databases** (use in‑memory fakes or mocks; never real external DBs)
 - **External services** (always mock)
 - **OS / process** state (env vars, cwd, etc.) where relevant
-- **HDL simulation artifacts** (for Verilog/SystemVerilog, isolate build/simulation output directories such as `obj_dir` or per-test temp dirs, plus generated waveform/log files)
+- **HDL simulation artifacts** (for Verilog/SystemVerilog/VHDL, isolate build/simulation output directories such as `obj_dir`, GHDL `--workdir` / `work-obj08.cf`, NVC `--work`, or per-test temp dirs, plus generated waveform/log files)
 
 No test may rely on state left behind by another test, and every test using temporary directories under `/tmp` MUST clean up or rely on framework-managed temp directories.
 
@@ -105,6 +105,7 @@ Every test MUST declare either:
 - `expected_output`, OR
 - `expected_exception` (type; message only if stable and intentional)
 - For Verilog/SystemVerilog testbenches, fail explicitly via self-checking assertions (`$error`/`$fatal` in SystemVerilog, non-zero exit status in Verilator C++ harnesses, or failing assertions in `cocotb`/`pytest`) rather than silent log inspection.
+- For VHDL testbenches, fail explicitly via self-checking assertions (`assert ... report ... severity failure`, VUnit `check_*` / `test_runner_cleanup`, GHDL/NVC non-zero exit status, or `cocotb`/`pytest`) rather than silent log inspection.
 
 ---
 
@@ -147,6 +148,7 @@ Use clear test names:
 - `test_<scenario>_<expected_behavior>`
 - Prefer descriptive scenario labels (happy/boundary/error).
 - **Verilog/SystemVerilog:** support self-checking SystemVerilog testbenches (`tb_*.sv` using `$error`/`$fatal` and clear pass/fail exit status), Verilator C++ test harnesses, and `cocotb`/`pytest` suites; place `@satisfies <REQ-ID>` inside valid comment syntax (`// @satisfies ...` or `/** ... */`).
+- **VHDL:** support self-checking VHDL testbenches (`tb_*.vhd`/`tb_*.vhdl` using `assert ... report ... severity failure`, VUnit with GHDL/NVC, or `cocotb`/`pytest` suites); place `@satisfies <REQ-ID>` inside valid VHDL comment syntax (`--! @satisfies ...`, `-- @satisfies ...`, or VHDL-2008 `/** ... */`).
 
 ---
 

@@ -830,6 +830,7 @@ const FIND_TOOL_LANGUAGE_LABELS: Record<string, string> = {
   systemverilog: "Systemverilog",
   typescript: "Typescript",
   verilog: "Verilog",
+  vhdl: "Vhdl",
   zig: "Zig",
 };
 
@@ -859,6 +860,7 @@ const FIND_TOOL_LANGUAGE_ORDER = [
   "systemverilog",
   "typescript",
   "verilog",
+  "vhdl",
   "zig",
 ] as const;
 

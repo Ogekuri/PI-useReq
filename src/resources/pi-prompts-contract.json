@@ -102,12 +102,12 @@
     {
       "path": "templates/Document_Source_Code_in_Doxygen_Style.md",
       "role": "template",
-      "sha256": "9a47816250e42309a39b2f8bd0491c9eeef2c6527b376d129a3d3fcb3d3f6a27"
+      "sha256": "cd4b90c63f7ec23cd0540abed0327341599ab8188311662c817afffcd0946256"
     },
     {
       "path": "templates/HDT_Test_Authoring_Guide.md",
       "role": "template",
-      "sha256": "9e047374af5a16b6eae100592be720f102d15580286e305ffc69fea757c3fbf7"
+      "sha256": "479204df45b3a34f8d97a46d2c0d1b215ba9dabb72c4c4ffb7ff18db5f6e9155"
     },
     {
       "path": "templates/Requirements_Template.md",

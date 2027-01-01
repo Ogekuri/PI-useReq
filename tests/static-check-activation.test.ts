@@ -48,16 +48,17 @@ const ACTIVATION_LANGUAGES: ReadonlyArray<{ language: string; extension: string 
   { language: "Elixir", extension: "ex" },
   { language: "Verilog", extension: "v" },
   { language: "SystemVerilog", extension: "sv" },
+  { language: "VHDL", extension: "vhd" },
 ];
 
 /** @brief Total configured checker entries: two per language plus the Rust crate-scan and TypeScript config-scan entries. */
-const EXPECTED_CONFIGURED_CHECKERS = 46;
+const EXPECTED_CONFIGURED_CHECKERS = 48;
 
-/** @brief Total executed external commands in the project scenario: 44 per-file, 22 scan-by-dir, 1 scan-by-crate, 1 scan-by-config. */
-const EXPECTED_PROJECT_INVOCATIONS = 68;
+/** @brief Total executed external commands in the project scenario: 46 per-file, 23 scan-by-dir, 1 scan-by-crate, 1 scan-by-config. */
+const EXPECTED_PROJECT_INVOCATIONS = 71;
 
 /** @brief Total executed external commands in the explicit-file scenario: one invocation per configured entry per targeted file language. */
-const EXPECTED_FILES_INVOCATIONS = 46;
+const EXPECTED_FILES_INVOCATIONS = 48;
 
 /** @brief Invocation-record label of the Rust crate-scan checker. */
 const CRATE_LABEL = "Rust/cargo";

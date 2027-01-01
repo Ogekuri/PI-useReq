@@ -58,6 +58,8 @@ const EXT_LANG_MAP: Record<string, string> = {
   ".vh": "verilog",
   ".sv": "systemverilog",
   ".svh": "systemverilog",
+  ".vhd": "vhdl",
+  ".vhdl": "vhdl",
 };
 
 /**

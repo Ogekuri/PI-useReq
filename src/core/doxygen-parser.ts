@@ -129,13 +129,16 @@ export interface StructuredDoxygenFields {
  * @param[in] commentText {string} Raw comment text including delimiters.
  * @return {DoxygenFieldMap} Parsed tag payloads keyed by normalized tag name.
  */
-export function parseDoxygenComment(commentText: string): DoxygenFieldMap {
+export function parseDoxygenComment(
+  commentText: string,
+  options?: { stripPlainDash?: boolean },
+): DoxygenFieldMap {
   if (!commentText?.trim()) {
     return {};
   }
 
   const result: DoxygenFieldMap = {};
-  const text = stripCommentDelimiters(commentText.replace(/\r\n/g, "\n").replace(/\r/g, "\n"));
+  const text = stripCommentDelimiters(commentText.replace(/\r\n/g, "\n").replace(/\r/g, "\n"), options);
   const backtickRanges = findInlineBacktickRanges(text);
   const matches = [...text.matchAll(DOXYGEN_TAG_PATTERN)].filter((match) => {
     const pos = match.index ?? -1;
@@ -170,15 +173,23 @@ export function parseDoxygenComment(commentText: string): DoxygenFieldMap {
 
 /**
  * @brief Removes language comment delimiters from raw comment text.
- * @details Drops standalone opening and closing markers, strips leading comment prefixes on each line, and preserves semantic payload lines only. Runtime is O(n) in line count. No external state is mutated.
+ * @details Drops standalone opening and closing markers, strips leading comment prefixes (including VHDL `--`, `--!`, and `--!<`) and trailing block closers on each line, and preserves semantic payload lines only. Runtime is O(n) in line count. No external state is mutated.
  * @param[in] text {string} Raw comment text.
  * @return {string} Cleaned multi-line payload without delimiter syntax.
+ * @satisfies REQ-964
  */
-export function stripCommentDelimiters(text: string): string {
+export function stripCommentDelimiters(
+  text: string,
+  options?: { stripPlainDash?: boolean },
+): string {
+  const stripPlainDash = options?.stripPlainDash === true;
   const cleanedLines: string[] = [];
   for (const line of text.split("\n")) {
     let stripped = line.trim();
-    if (["/**", "/**<", "/*", "*/", '"""', "'''", "/*!", "/*!<", "///", "///<", "//!", "//!<"].includes(stripped)) {
+    if (
+      ["/**", "/**<", "/*", "*/", '"""', "'''", "/*!", "/*!<", "///", "///<", "//!", "//!<", "--!", "--<", "--!<"].includes(stripped)
+      || (stripPlainDash && stripped === "--")
+    ) {
       continue;
     }
     const isPostfixBlockComment = /^\/\*+!?<\s*/.test(stripped);
@@ -187,6 +198,11 @@ export function stripCommentDelimiters(text: string): string {
       stripped = stripped.replace(/\s*\*\/$/, "");
     }
     stripped = stripped.replace(/^\/\/[/!]?<?\s*/, "");
+    if (stripPlainDash) {
+      stripped = stripped.replace(/^--!?<?\s*/, "");
+    } else {
+      stripped = stripped.replace(/^--(?:!<?|<)\s*/, "");
+    }
     stripped = stripped.replace(/^\*\s*/, "");
     stripped = stripped.replace(/^#+\s*/, "");
     if (stripped) {

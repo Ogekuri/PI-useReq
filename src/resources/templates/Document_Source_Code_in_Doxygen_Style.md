@@ -7,7 +7,7 @@ All documentation and comments inside source code MUST:
 -   Follow the **Tiered Doxygen Policy** defined in Section 3.
 -   Strictly adhere to the **Tag Taxonomy** defined in Section 4.
 -   Use **Atomic Syntax** designed for machine logic inference.
--   Use the target language's idiomatic Doxygen-compatible comment syntax (`/** ... */` for C/C++/TypeScript/JavaScript/Java, `""" ... """` for Python, `///` for Rust, `//` for Go, `##` for Shell, and `/** ... */`, `///` / `//!`, or postfix `/**< ... */` / `///<` / `//!<` for Verilog `.v`/`.vh` and SystemVerilog `.sv`/`.svh`) leveraging Markdown within the comments. Note that in Verilog/SystemVerilog the apostrophe `'` is a literal/cast syntax token (e.g., `8'h00`, `'0`), not a string delimiter.
+-   Use the target language's idiomatic Doxygen-compatible comment syntax (`/** ... */` for C/C++/TypeScript/JavaScript/Java, `""" ... """` for Python, `///` for Rust, `//` for Go, `##` for Shell, `/** ... */`, `///` / `//!`, or postfix `/**< ... */` / `///<` / `//!<` for Verilog `.v`/`.vh` and SystemVerilog `.sv`/`.svh`, and `--!`, `--` doc blocks, postfix `--!<`, or VHDL-2008 `/** ... */` / `/**< ... */` for VHDL `.vhd`/`.vhdl`) leveraging Markdown within the comments. Note that in Verilog/SystemVerilog the apostrophe `'` is a literal/cast syntax token (e.g., `8'h00`, `'0`), not a string delimiter; in VHDL keywords are case-insensitive, single quotes delimit character literals (`'0'`, `'1'`, `'Z'`), tick attributes (`clk'event`, `sig'range`), and qualified expressions (`std_logic'('1')`), double quotes delimit strings (`""` escape), and `\...\ ` delimits extended identifiers.
 
 ## 2) Language & Format Constraints
 * **Format:** Standard Doxygen with Markdown support.
@@ -24,8 +24,8 @@ All documentation and comments inside source code MUST:
 Apply documentation depth proportionally to symbol visibility and complexity:
 1.  **Tier 1 — Exported symbols, public APIs, classes, and functions/methods with non-trivial logic:**
     * `@brief` (mandatory): single-line technical description (`<= 120` characters).
-    * `@param` (mandatory when parameters exist): input definition. In dynamically typed languages (Python, JS), include type constraints; in statically typed languages (TypeScript, Rust, Go, Java, C++, Verilog, SystemVerilog), omit redundant type repetition already expressed in the signature unless refining a domain constraint.
-    * `@return` / `@retval` (mandatory only when returning a meaningful value): omit `@return` for `void` functions, constructors, classes, interfaces, enums, type declarations, and RTL `module`/`interface`/`package`/`task`/`property`/`checker` declarations.
+    * `@param` (mandatory when parameters exist): input definition. In dynamically typed languages (Python, JS), include type constraints; in statically typed languages (TypeScript, Rust, Go, Java, C++, Verilog, SystemVerilog, VHDL), omit redundant type repetition already expressed in the signature unless refining a domain constraint.
+    * `@return` / `@retval` (mandatory only when returning a meaningful value): omit `@return` for `void` functions, constructors, classes, interfaces, enums, type declarations, Verilog/SystemVerilog `module`/`interface`/`package`/`task`/`property`/`checker`, and VHDL `entity`/`architecture`/`package`/`package body`/`configuration`/`component`/`procedure`/`process` declarations.
     * `@throws` / `@exception` (mandatory only when the symbol can raise/throw an error state).
     * `@satisfies` (mandatory whenever the symbol implements or verifies one or more `REQ`/`DES`/`CTN`/`TST` IDs).
     * `@details` (conditional): include ONLY when non-obvious algorithms, invariants, complexity worse than `O(1)`, or non-obvious side effects exist; keep concise (at most 2–3 dense sentences).
@@ -41,6 +41,12 @@ Apply documentation depth proportionally to symbol visibility and complexity:
 | :--- | :--- | :--- |
 | **Tier 1** | `module`, `interface`, `package`, `class`, non-trivial `function`/`task`, SVA `property`/`checker` | `@brief`, `@param[in]` / `@param[out]` / `@param[in,out]` (for parameters and ports), `@return`/`@retval` **ONLY** for non-void `function` (omit `@return` for `module`, `interface`, `package`, `task`, `class`, `property`, `checker`), `@satisfies`, conditional `@details` |
 | **Tier 2** | `parameter`/`localparam`, ports (`input`/`output`/`inout`), `typedef`/`struct`/`enum`, `` `define `` macros, trivial helpers | `@brief`, `@satisfies`, postfix `/**< ... */` or `///<` / `//!<` where appropriate |
+
+#### VHDL Construct Mapping
+| Tier | Constructs | Required / Allowed Tags |
+| :--- | :--- | :--- |
+| **Tier 1** | `entity`, `architecture`, `package`, `package body`, `configuration`, `component`, non-trivial `function`, `procedure`, `process`, labeled `generate` blocks | `@brief`, `@param[in]` / `@param[out]` / `@param[in,out]` (for generics, `in`/`out`/`inout`/`buffer` ports, and subprogram parameters), `@return`/`@retval` **ONLY** on `function` (NEVER on `entity`, `architecture`, `package`, `package body`, `configuration`, `component`, `procedure`, or `process`), `@satisfies`, conditional `@details` |
+| **Tier 2** | `generic` items, `port` items (`in`/`out`/`inout`/`buffer`), `type`/`subtype`/`record`/`constant`, internal `signal`, trivial helpers | `@brief`, `@satisfies`, postfix `--!<` or VHDL-2008 `/**< ... */` where appropriate |
 
 ## 4) Tag Taxonomy & Content Standards
 Strictly adhere to the following Doxygen tags. Never invent unlisted custom tags outside this taxonomy.
@@ -77,7 +83,7 @@ If you modify code, you MUST immediately verify and update the associated docume
 Every exportable symbol and non-trivial internal function MUST meet Tier 1 coverage; types, interfaces, enums, constants, and trivial private helpers MUST meet Tier 2 coverage. Missing required tags for the symbol's tier fails documentation verification and MUST be corrected before completion.
 
 ### Rule C: Content Heuristics (LLM-Optimized)
-1.  **Type Precision:** In dynamically typed languages (Python, JS), explicit types are mandatory in `@param` (e.g., `dict[str, Any]`). In statically typed languages (TS, Rust, Go, C++, Verilog, SystemVerilog), rely on the declaration signature and document only semantic/domain constraints.
+1.  **Type Precision:** In dynamically typed languages (Python, JS), explicit types are mandatory in `@param` (e.g., `dict[str, Any]`). In statically typed languages (TS, Rust, Go, C++, Verilog, SystemVerilog, VHDL), rely on the declaration signature and document only semantic/domain constraints.
 2.  **Complexity:** State Time/Space complexity in `@details` ONLY when worse than `O(1)` or algorithmically non-obvious (e.g., `O(n log n)`).
 3.  **Side Effects:** Explicitly state non-obvious mutations in `@details` or `@post` (e.g., `"Resets global timer"`).
 
@@ -235,6 +241,86 @@ module fifo_occupancy #(
 endmodule
 ```
 
+### Example I: VHDL (GOOD - Tier 1 & Tier 2)
+```vhdl
+--! @file
+--! @brief Synchronous saturating counter and helper package in VHDL-2008.
+--! @satisfies REQ-040
+
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+
+--! @brief Shared counter arithmetic helpers.
+--! @satisfies REQ-040
+package counter_pkg is
+  --! @brief Default counter width in bits.
+  constant C_DEFAULT_WIDTH : positive := 8;
+
+  --! @brief Increments an unsigned counter without wrapping past all-ones.
+  --! @param[in] cur Current counter value.
+  --! @return Saturated incremented value.
+  --! @satisfies REQ-040
+  function sat_inc(cur : unsigned) return unsigned;
+end package counter_pkg;
+
+--! @brief Implementation of counter_pkg helpers.
+--! @satisfies REQ-040
+package body counter_pkg is
+  function sat_inc(cur : unsigned) return unsigned is
+    constant C_MAX : unsigned(cur'range) := (others => '1');
+  begin
+    if cur = C_MAX then
+      return C_MAX;
+    end if;
+    return cur + 1;
+  end function sat_inc;
+end package body counter_pkg;
+
+/**
+ * @brief Parameterized saturating counter with active-low synchronous reset.
+ * @details Resets count_o to zero when rst_ni is '0' on rising_edge(clk_i).
+ * @param[in] G_WIDTH Counter bit width (positive integer).
+ * @param[in] clk_i Rising-edge clock.
+ * @param[in] rst_ni Active-low synchronous reset.
+ * @param[in] en_i Count enable strobe.
+ * @param[out] count_o Registered counter output.
+ * @satisfies REQ-040, REQ-041
+ */
+entity sat_counter is
+  generic (
+    G_WIDTH : positive := 8 --!< Bit width of count_o.
+  );
+  port (
+    clk_i   : in  std_logic;                                --!< Rising-edge clock.
+    rst_ni  : in  std_logic;                                --!< Active-low synchronous reset.
+    en_i    : in  std_logic;                                --!< Count enable strobe.
+    count_o : out std_logic_vector(G_WIDTH - 1 downto 0)    /**< Registered counter value. */
+  );
+end entity sat_counter;
+
+--! @brief RTL implementation of sat_counter.
+--! @satisfies REQ-041
+architecture rtl of sat_counter is
+  signal count_r : unsigned(G_WIDTH - 1 downto 0) := (others => '0'); --!< Internal counter register.
+begin
+  --! @brief Updates count_r synchronously on rising clock edges.
+  --! @satisfies REQ-041
+  p_count : process (clk_i) is
+  begin
+    if clk_i'event and clk_i = '1' then
+      if rst_ni = '0' then
+        count_r <= (others => '0');
+      elsif en_i = '1' then
+        count_r <= count_r + 1;
+      end if;
+    end if;
+  end process p_count;
+
+  count_o <= std_logic_vector(count_r);
+end architecture rtl;
+```
+
 ### Example H: SystemVerilog (GOOD - Tier 1 & Tier 2)
 ```systemverilog
 /// @brief Bus transaction opcode encoding.
@@ -307,6 +393,86 @@ module req_reg (
   endproperty
   // Implementation...
 endmodule
+```
+
+### Example I: VHDL (GOOD - Tier 1 & Tier 2)
+```vhdl
+--! @file
+--! @brief Synchronous saturating counter and helper package in VHDL-2008.
+--! @satisfies REQ-040
+
+library ieee;
+use ieee.std_logic_1164.all;
+use ieee.numeric_std.all;
+
+--! @brief Shared counter arithmetic helpers.
+--! @satisfies REQ-040
+package counter_pkg is
+  --! @brief Default counter width in bits.
+  constant C_DEFAULT_WIDTH : positive := 8;
+
+  --! @brief Increments an unsigned counter without wrapping past all-ones.
+  --! @param[in] cur Current counter value.
+  --! @return Saturated incremented value.
+  --! @satisfies REQ-040
+  function sat_inc(cur : unsigned) return unsigned;
+end package counter_pkg;
+
+--! @brief Implementation of counter_pkg helpers.
+--! @satisfies REQ-040
+package body counter_pkg is
+  function sat_inc(cur : unsigned) return unsigned is
+    constant C_MAX : unsigned(cur'range) := (others => '1');
+  begin
+    if cur = C_MAX then
+      return C_MAX;
+    end if;
+    return cur + 1;
+  end function sat_inc;
+end package body counter_pkg;
+
+/**
+ * @brief Parameterized saturating counter with active-low synchronous reset.
+ * @details Resets count_o to zero when rst_ni is '0' on rising_edge(clk_i).
+ * @param[in] G_WIDTH Counter bit width (positive integer).
+ * @param[in] clk_i Rising-edge clock.
+ * @param[in] rst_ni Active-low synchronous reset.
+ * @param[in] en_i Count enable strobe.
+ * @param[out] count_o Registered counter output.
+ * @satisfies REQ-040, REQ-041
+ */
+entity sat_counter is
+  generic (
+    G_WIDTH : positive := 8 --!< Bit width of count_o.
+  );
+  port (
+    clk_i   : in  std_logic;                                --!< Rising-edge clock.
+    rst_ni  : in  std_logic;                                --!< Active-low synchronous reset.
+    en_i    : in  std_logic;                                --!< Count enable strobe.
+    count_o : out std_logic_vector(G_WIDTH - 1 downto 0)    /**< Registered counter value. */
+  );
+end entity sat_counter;
+
+--! @brief RTL implementation of sat_counter.
+--! @satisfies REQ-041
+architecture rtl of sat_counter is
+  signal count_r : unsigned(G_WIDTH - 1 downto 0) := (others => '0'); --!< Internal counter register.
+begin
+  --! @brief Updates count_r synchronously on rising clock edges.
+  --! @satisfies REQ-041
+  p_count : process (clk_i) is
+  begin
+    if clk_i'event and clk_i = '1' then
+      if rst_ni = '0' then
+        count_r <= (others => '0');
+      elsif en_i = '1' then
+        count_r <= count_r + 1;
+      end if;
+    end if;
+  end process p_count;
+
+  count_o <= std_logic_vector(count_r);
+end architecture rtl;
 ```
 
 ## 7) Scope Exemption: Agentic Instruction & Harness/CLI System Markdown Documents

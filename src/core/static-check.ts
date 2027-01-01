@@ -48,6 +48,8 @@ export const STATIC_CHECK_LANG_CANONICAL: Record<string, string> = {
   v: "Verilog",
   systemverilog: "SystemVerilog",
   sv: "SystemVerilog",
+  vhdl: "VHDL",
+  vhd: "VHDL",
 };
 
 /**
@@ -78,6 +80,8 @@ export const STATIC_CHECK_EXT_TO_LANG: Record<string, string> = {
   ".ex": "Elixir",
   ".v": "Verilog",
   ".sv": "SystemVerilog",
+  ".vhd": "VHDL",
+  ".vhdl": "VHDL",
 };
 
 /**

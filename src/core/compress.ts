@@ -50,6 +50,8 @@ const EXT_LANG_MAP: Record<string, string> = {
   ".vh": "verilog",
   ".sv": "systemverilog",
   ".svh": "systemverilog",
+  ".vhd": "vhdl",
+  ".vhdl": "vhdl",
 };
 
 /**
@@ -430,6 +432,91 @@ function stripJsTsCommentsFromLine(
 }
 
 /**
+ * @brief Strips VHDL single-line (`--`) and VHDL-2008 multi-line (`/* ... *\/`) comments from one line.
+ * @details Preserves double-quoted string literals (with `""` escaping), extended identifiers (`\...\`), single-quote character literals (`'0'`, `'Z'`), qualified expressions (`std_logic'('1')`), and tick attributes (`clk'event`, `sig'range`) without treating apostrophes or backslashes inside strings as delimiters. Runtime is O(n) in line length.
+ * @param[in] line {string} Raw VHDL source line.
+ * @param[in] state {{ inMultiComment: boolean }} Persistent cross-line block-comment state.
+ * @return {{ text: string; inMultiComment: boolean }} Comment-stripped line text and updated block-comment state.
+ * @satisfies REQ-012
+ */
+function stripVhdlCommentsFromLine(
+  line: string,
+  state: { inMultiComment: boolean },
+): { text: string; inMultiComment: boolean } {
+  let inMultiComment = state.inMultiComment;
+  let out = "";
+  let i = 0;
+
+  while (i < line.length) {
+    if (inMultiComment) {
+      const endIdx = line.indexOf("*/", i);
+      if (endIdx === -1) {
+        return { text: out, inMultiComment: true };
+      }
+      i = endIdx + 2;
+      inMultiComment = false;
+      continue;
+    }
+
+    const ch = line[i]!;
+    const next = line[i + 1];
+
+    if (ch === '"') {
+      out += ch;
+      i += 1;
+      while (i < line.length) {
+        const cur = line[i]!;
+        out += cur;
+        i += 1;
+        if (cur === '"') {
+          if (i < line.length && line[i] === '"') {
+            out += '"';
+            i += 1;
+            continue;
+          }
+          break;
+        }
+      }
+      continue;
+    }
+
+    if (ch === "\\") {
+      out += ch;
+      i += 1;
+      while (i < line.length) {
+        const cur = line[i]!;
+        out += cur;
+        i += 1;
+        if (cur === "\\") {
+          if (i < line.length && line[i] === "\\") {
+            out += "\\";
+            i += 1;
+            continue;
+          }
+          break;
+        }
+      }
+      continue;
+    }
+
+    if (ch === "-" && next === "-") {
+      break;
+    }
+
+    if (ch === "/" && next === "*") {
+      inMultiComment = true;
+      i += 2;
+      continue;
+    }
+
+    out += ch;
+    i += 1;
+  }
+
+  return { text: out, inMultiComment };
+}
+
+/**
  * @brief Compresses in-memory source text into the structured compression model.
  * @details Removes blank lines and comments, preserves shebangs, respects string-literal, JS/TS regex-literal, and multi-line template-literal boundaries, retains full leading indentation for indentation-significant languages, preserves leading-tab indentation for other languages, and emits both structured line entries and a rendered text excerpt whose every line is prefixed with its original source line number. Runtime is O(n) in source length. No external state is mutated.
  * @param[in] source {string} Raw source text.
@@ -468,6 +555,36 @@ export function compressSourceDetailed(source: string, language: string): Compre
         inMultiComment: result.inMultiComment,
         inTemplateLiteral: result.inTemplateLiteral,
       };
+      const normalized = normalizeRetainedLineIndentation(result.text, preserveIndent).replace(/[ \t]+$/g, "");
+      if (normalized) {
+        retainedEntries.push([index + 1, normalized]);
+      }
+    }
+    const compressedLines = retainedEntries.map(([sourceLineNumber, text], outputIndex) =>
+      buildCompressedLineEntry(text, sourceLineNumber, outputIndex + 1),
+    );
+    const sourceLineCount = countLogicalLines(source);
+    const sourceStartLineNumber = compressedLines[0]?.source_line_number ?? 0;
+    const sourceEndLineNumber = compressedLines[compressedLines.length - 1]?.source_line_number ?? 0;
+    return {
+      language_id: langKey,
+      source_line_count: sourceLineCount,
+      source_start_line_number: sourceStartLineNumber,
+      source_end_line_number: sourceEndLineNumber,
+      source_line_range: [sourceStartLineNumber, sourceEndLineNumber],
+      compressed_line_count: compressedLines.length,
+      removed_line_count: Math.max(sourceLineCount - compressedLines.length, 0),
+      compressed_lines: compressedLines,
+      compressed_source_text: formatCompressedSourceText(compressedLines),
+    };
+  }
+
+  if (langKey === "vhdl" || langKey === "vhd") {
+    let vhdlState = { inMultiComment: false };
+    for (let index = 0; index < lines.length; index += 1) {
+      const rawLine = lines[index] ?? "";
+      const result = stripVhdlCommentsFromLine(rawLine, vhdlState);
+      vhdlState = { inMultiComment: result.inMultiComment };
       const normalized = normalizeRetainedLineIndentation(result.text, preserveIndent).replace(/[ \t]+$/g, "");
       if (normalized) {
         retainedEntries.push([index + 1, normalized]);

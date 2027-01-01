@@ -36,6 +36,7 @@ export const LANGUAGE_TAGS: Record<string, Set<string>> = {
   csharp: new Set(["CLASS", "INTERFACE", "STRUCT", "ENUM", "NAMESPACE", "FUNCTION", "PROPERTY", "IMPORT", "DECORATOR", "CONSTANT"]),
   verilog: new Set(["MODULE", "FUNCTION", "CONSTANT", "MACRO", "IMPORT", "SIGNAL"]),
   systemverilog: new Set(["MODULE", "INTERFACE", "NAMESPACE", "CLASS", "FUNCTION", "CONSTANT", "TYPEDEF", "STRUCT", "ENUM", "MACRO", "IMPORT", "PROPERTY", "SIGNAL"]),
+  vhdl: new Set(["MODULE", "IMPL", "NAMESPACE", "COMPONENT", "FUNCTION", "METHOD", "STRUCT", "ENUM", "TYPE_ALIAS", "CONSTANT", "SIGNAL", "IMPORT"]),
 };
 
 /**
@@ -134,15 +135,30 @@ function extractConstructDoxygenFields(element: SourceElement): Record<string, s
  * @param[in] elements {SourceElement[]} Analyzed source elements.
  * @return {Record<string, string[]>} Parsed file-level Doxygen field map, or an empty map when absent.
  */
-function extractFileLevelDoxygenFields(elements: SourceElement[]): Record<string, string[]> {
+function extractFileLevelDoxygenFields(elements: SourceElement[], language = ""): Record<string, string[]> {
+  const isVhdl = language === "vhdl" || language === "vhd";
   const fileTagPattern = /(?<!\w)(?:@|\\)file\b/;
   const commentElements = elements
     .filter((element) => element.typeLabel === "COMMENT" && element.name !== "inline")
     .sort((a, b) => (a.lineStart - b.lineStart) || (a.lineEnd - b.lineEnd));
-  for (const comment of commentElements) {
+  for (let i = 0; i < commentElements.length; i += 1) {
+    const comment = commentElements[i]!;
     const text = comment.commentSource || comment.extract;
     if (!text || !fileTagPattern.test(text)) continue;
-    return parseDoxygenComment(text);
+    if (comment.elementType === ElementType.COMMENT_SINGLE && (isVhdl || /^\s*--!/.test(text))) {
+      const merged: string[] = [text];
+      let currentEnd = comment.lineEnd;
+      for (let j = i + 1; j < commentElements.length; j += 1) {
+        const next = commentElements[j]!;
+        if (next.elementType !== ElementType.COMMENT_SINGLE || next.lineStart !== currentEnd + 1) {
+          break;
+        }
+        merged.push(next.commentSource || next.extract);
+        currentEnd = next.lineEnd;
+      }
+      return parseDoxygenComment(merged.join("\n"), { stripPlainDash: isVhdl || /^\s*--!/.test(text) });
+    }
+    return parseDoxygenComment(text, { stripPlainDash: isVhdl });
   }
   return {};
 }
@@ -260,7 +276,7 @@ export function searchConstructsInFiles(
       const matches = elements.filter((element) => constructMatches(element, tagSet, pattern));
       if (matches.length > 0) {
         const header = `@@@ ${filePath} | ${language}`;
-        const fileLevelDoxygen = extractFileLevelDoxygenFields(elements);
+        const fileLevelDoxygen = extractFileLevelDoxygenFields(elements, language);
         const fileLevelLines = Object.keys(fileLevelDoxygen).length > 0 ? formatDoxygenFieldsAsMarkdown(fileLevelDoxygen) : [];
         const constructsMarkdown = matches.map((element) => formatConstruct(element, sourceLines)).join("\n\n");
         parts.push(fileLevelLines.length > 0 ? `${header}\n${fileLevelLines.join("\n")}\n\n${constructsMarkdown}` : `${header}\n\n${constructsMarkdown}`);
