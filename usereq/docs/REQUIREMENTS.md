@@ -69,7 +69,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **PRJ-009**: MUST expose a distributable `pi-usereq` npm bin program accepting the management commands `--help`, `--ver`/`--version`, `--upgrade [--dev|--develop] [--force]`, and `--uninstall`.
 - **PRJ-010**: MUST expose an additive configuration CLI with `--get`, `--set`, `--unset`, `--print`, `--info`, `--print-raw`, and `--write-config` over the `Local` and `Global` JSON scopes.
 - **PRJ-012**: MUST maintain bundled prompt artifacts in `src/resources/prompts/` for SRS-driven workflows.
-- **PRJ-013**: MUST maintain bundled template artifacts in `src/resources/templates/` as mandatory authoring guides and keep template taxonomy aligned with prompt-level Doxygen coverage directives.
+- **PRJ-013**: MUST maintain bundled LLM-native template artifacts in `src/resources/templates/` and Doxygen-compatible style guides in `src/resources/guidelines/` as mandatory authoring guides aligned with prompt-level Doxygen coverage directives.
 - **PRJ-014**: MUST define each prompt with a single primary workflow intent and deterministic output objective.
 - **PRJ-015**: MUST preserve the process order Requirements -> Design -> Implementation -> Verification when editing prompt instructions.
 
@@ -197,7 +197,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **DES-057**: MUST implement text-first interaction semantics and MUST NOT require GUI-specific behavior.
 - **DES-058**: MUST preserve reusable keyword tokens exactly so installation-time substitution remains valid.
 - **DES-059**: MUST maintain reusable instruction snippets under `src/resources/instructions/` as canonical blocks consumed by prompts via placeholder tokens or verbatim inlining.
-- **DES-060**: MUST author bundled template documents under `src/resources/templates/` as standalone Markdown starting with a level-1 title and omitting YAML front matter.
+- **DES-060**: MUST author `src/resources/templates/*.md` and `src/resources/guidelines/*.md` as LLM-agentic Markdown starting with `# `, omitting YAML front matter, carrying `ver_rules`-managed `**Version:**` aligned to `package.json`, and keeping style guides Doxygen-compatible.
 - **DES-061**: MUST begin every Markdown prompt under `src/resources/prompts/` with YAML front matter followed by its level-1 title.
 - **DES-062**: MUST include nonempty `description` and `argument-hint` strings derived from each prompt's behavior in its YAML front matter.
 - **DES-063**: MUST set each prompt's YAML `compatibility.pi-usereq` to the package `X.Y.Z` SemVer managed via `ver_rules` and aligned to `package.json`.
@@ -212,7 +212,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **DES-072**: MUST forbid repetitive boilerplate and keep every `Document_Source_Code_in_Doxygen_Style.md` example limited to Section 4 tags across C++, Python, TypeScript, Rust, Go, Verilog, SystemVerilog, and VHDL with RTL Tier 1/2 syntax and guidance.
 - **DES-073**: MUST unify the Markdown Doxygen-exemption rules in `Document_Source_Code_in_Doxygen_Style.md` into one canonical section and scope the guide strictly to source-code documentation.
 - **DES-074**: MUST align `Requirements_Template.md` examples to RFC 2119 single-sentence syntax, name `/req-renumber` as the sole renumbering workflow, permit depth-3 subsystem subsections, and forbid manual `Evidence Matrix` sections.
-- **DES-075**: MUST align `HDT_Test_Authoring_Guide.md` with direct-edit JSON workflows, isolated `/tmp` dirs, `ver_rules`-managed SemVer `**Version:**`, and Verilog/SystemVerilog/VHDL testbench determinism, isolation, self-checking exits, and `@satisfies`.
+- **DES-075**: MUST align `HDT_Test_Authoring_Guide.md` with direct-edit JSON workflows, isolated `/tmp` dirs, `ver_rules`-managed SemVer `**Version:**` across all bundled templates and guidelines, and Verilog/SystemVerilog/VHDL testbench determinism, isolation, self-checking exits, and `@satisfies`.
 - **DES-076**: MUST maintain shared prompt sections under `scripts/prompts_partials/` (`iteration_economy.md`, `analysis_toolkit.md`, `json_output_contract.md`, `execution_directives.md`, `workflow_dag_update.md`, `conflict_table.md`, `static_check_and_test_loop.md`) outside `src/`.
 - **DES-077**: MUST provide a deterministic prompt composer (`scripts/build-prompts.mjs` backed by `src/core/prompts-builder.ts`) to build and verify self-contained `src/resources/prompts/*.md` files from `scripts/prompts_partials/` and `scripts/prompts_src/` with zero drift.
 - **DES-078**: MUST keep each individual rendered prompt at most 40,000 characters with an upfront Workflow Contract Table, atomic steps, and compact decision tables optimized for small-parameter LLMs in 1M context windows.
@@ -1922,7 +1922,7 @@ PI-useReq is a TypeScript pi extension plus companion Node CLI and standalone ex
 - **TST-298**: MUST verify the static-check activation pre-flight audit resolves every configured multi-language checker executable (including Verilog, SystemVerilog, and VHDL) as installed before dispatch scenarios execute.
 - **TST-299**: MUST verify project static-check over the activation fixture activates every configured checker of every language across per-file, scan-by-dir, scan-by-crate, and scan-by-config dispatch modes with complete external-command coverage.
 - **TST-300**: MUST verify explicit-file static-check over the activation fixture activates every configured checker entry of each targeted file language once per file with complete external-command coverage.
-- **TST-308**: MUST verify bundled `Google_Rust_Style_Guide.md`, `lowRISC_Verilog_Coding_Style_Guide.md`, `lowRISC_SystemVerilog_DV_Coding_Style_Guide.md`, and `VHDL_Style_Guide.md` are readable and filtered by active language scope or empty-repo fallback.
+- **TST-308**: MUST verify all bundled templates and language style guides are readable, version-aligned via `.usereq.conf` `ver_rules`, Doxygen-compatible with `Document_Source_Code_in_Doxygen_Style.md`, and filtered by active language scope or empty-repo fallback.
 - **TST-317**: MUST verify `resolvePromptCommandMergeGate` rejects empty inspected output as `invalid` and `handleExtensionStatusEvent` evaluates `finalOutputInspectionText` rather than empty `agentEndOutputText`.
 - **TST-318**: MUST verify worktree closure rejects dirty worktrees before merge/deletion and surfaces `git stash pop` conflicts as merge failures retaining the worktree.
 - **TST-319**: MUST verify runtime git branch caching avoids redundant git subprocess spawns across repeated status renders and honors explicit invalidation.

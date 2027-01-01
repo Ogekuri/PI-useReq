@@ -97,22 +97,22 @@
     {
       "path": "templates/Agentic_Text_Authoring_Guidance.md",
       "role": "template",
-      "sha256": "9e53fca49e61e4e0de5283af30907079fbf1b9ba4feacc6a98fbadc2f75bfb9b"
+      "sha256": "7fa738b89cc75116b0647e8006985bec1ebbede0cd4e18055d01cfd84d7fd254"
     },
     {
       "path": "templates/Document_Source_Code_in_Doxygen_Style.md",
       "role": "template",
-      "sha256": "cd4b90c63f7ec23cd0540abed0327341599ab8188311662c817afffcd0946256"
+      "sha256": "dd1a7ed9af3e064c226f01282aba95e808a268cd795067275aef83af099df355"
     },
     {
       "path": "templates/HDT_Test_Authoring_Guide.md",
       "role": "template",
-      "sha256": "24386fa2a75aa4bd459eab091be328a3a5d2efb6d13ebfaed2154c67f9cc614e"
+      "sha256": "44b92da325058d846787cf7da322f41ed33fd9fc34695ead504086545a53a9ff"
     },
     {
       "path": "templates/Requirements_Template.md",
       "role": "template",
-      "sha256": "a1b0e7e9a77987542cbc6c36675ce2b94fbfc46326c2058a55d81f6db7575f22"
+      "sha256": "cbf60e215ab166f9b06c81377742914d828fd7e1a36f6d4f7711761dac3de38c"
     }
   ],
   "workflows": [

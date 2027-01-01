@@ -31,6 +31,7 @@ const RESOURCES_DIR = path.join(REPO_ROOT, "src", "resources");
 const PROMPTS_DIR = path.join(RESOURCES_DIR, "prompts");
 const INSTRUCTIONS_DIR = path.join(RESOURCES_DIR, "instructions");
 const TEMPLATES_DIR = path.join(RESOURCES_DIR, "templates");
+const GUIDELINES_DIR = path.join(RESOURCES_DIR, "guidelines");
 const CONTRACT_PATH = path.join(RESOURCES_DIR, "pi-prompts-contract.json");
 const PARTIALS_DIR = path.join(REPO_ROOT, "scripts", "prompts_partials");
 const BLUEPRINTS_DIR = path.join(REPO_ROOT, "scripts", "prompts_src");
@@ -584,4 +585,70 @@ test("auditing prompts and git_commit.md enforce verification@1 and host-commit@
 
   const gitReadOnly = fs.readFileSync(path.join(INSTRUCTIONS_DIR, "git_read-only.md"), "utf8");
   assert.ok(gitReadOnly.trim().length > 0);
+});
+
+/**
+ * @brief Verifies all bundled templates and guidelines carry ver_rules-managed SemVer headers and Doxygen-LLM compatibility.
+ * @satisfies PRJ-013, DES-060, DES-075, TST-308
+ */
+test("bundled templates and style guides are version-aligned via .usereq.conf and Doxygen-compatible", () => {
+  const packageJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")) as { version: string };
+  const expectedVersion = packageJson.version;
+  const versionRe = /(?:^|\n)\*\*Version:\*\*\s*(\d+\.\d+\.\d+)/;
+
+  const config = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, ".usereq.conf"), "utf8")) as {
+    ver_rules: Array<{ pattern: string; regex?: string }>;
+  };
+  const patterns = new Set(config.ver_rules.map((r) => r.pattern));
+  assert.equal(patterns.has("/src/resources/templates/*.md"), true);
+  assert.equal(patterns.has("/src/resources/guidelines/*.md"), true);
+
+  const expectedTemplates = [
+    "Agentic_Text_Authoring_Guidance.md",
+    "Document_Source_Code_in_Doxygen_Style.md",
+    "HDT_Test_Authoring_Guide.md",
+    "Requirements_Template.md",
+  ];
+  const actualTemplates = fs.readdirSync(TEMPLATES_DIR).filter((n) => n.endsWith(".md")).sort();
+  assert.deepEqual(actualTemplates, expectedTemplates);
+
+  for (const name of actualTemplates) {
+    const content = fs.readFileSync(path.join(TEMPLATES_DIR, name), "utf8");
+    assert.equal(content.startsWith("---\n"), false, `${name} must omit YAML front matter`);
+    assert.equal(content.startsWith("# "), true, `${name} must start with H1`);
+    const m = content.match(versionRe);
+    assert.ok(m, `${name} missing **Version:** header`);
+    assert.equal(m[1], expectedVersion, `${name} version must match package.json`);
+  }
+
+  const expectedGuidelines = [
+    "Google_C++_Style_Guide.md",
+    "Google_Go_Style_Guide.md",
+    "Google_Python_Style_Guide.md",
+    "Google_Rust_Style_Guide.md",
+    "Google_TypeScript_Style_Guide.md",
+    "RFC2119.md",
+    "VHDL_Style_Guide.md",
+    "lowRISC_SystemVerilog_DV_Coding_Style_Guide.md",
+    "lowRISC_Verilog_Coding_Style_Guide.md",
+  ];
+  const actualGuidelines = fs.readdirSync(GUIDELINES_DIR).filter((n) => n.endsWith(".md")).sort();
+  assert.deepEqual(actualGuidelines, expectedGuidelines);
+
+  for (const name of actualGuidelines) {
+    const content = fs.readFileSync(path.join(GUIDELINES_DIR, name), "utf8");
+    assert.equal(content.startsWith("---\n"), false, `${name} must omit YAML front matter`);
+    assert.equal(content.startsWith("# "), true, `${name} must start with H1`);
+    const m = content.match(versionRe);
+    assert.ok(m, `${name} missing **Version:** header`);
+    assert.equal(m[1], expectedVersion, `${name} version must match package.json`);
+    if (name !== "RFC2119.md") {
+      assert.ok(
+        content.includes("Document_Source_Code_in_Doxygen_Style.md"),
+        `${name} must reference Document_Source_Code_in_Doxygen_Style.md`,
+      );
+      assert.ok(content.includes("@brief"), `${name} must document canonical @brief tag`);
+      assert.ok(content.includes("@satisfies"), `${name} must document canonical @satisfies tag`);
+    }
+  }
 });

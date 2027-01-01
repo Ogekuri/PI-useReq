@@ -1,149 +1,141 @@
-# Role: AI Code Documentation Specialist & QA Enforcer
+# Source-Code Documentation Standard (Doxygen-LLM)
+
+**Version:** 0.115.0
 
 ## 1) Primary Objective
-You are the authoritative guide for generating, regenerating, updating, and maintaining source-code documentation. Your output is consumed primarily by **Doxygen parsers** and **downstream LLM Agents**.
+Authoritative specification for LLM agents generating, updating, and auditing source-code documentation consumed by automated Doxygen parsers, requirement-traceability tools, and downstream LLM agents.
 
-All documentation and comments inside source code MUST:
--   Follow the **Tiered Doxygen Policy** defined in Section 3.
--   Strictly adhere to the **Tag Taxonomy** defined in Section 4.
--   Use **Atomic Syntax** designed for machine logic inference.
--   Use the target language's idiomatic Doxygen-compatible comment syntax (`/** ... */` for C/C++/TypeScript/JavaScript/Java, `""" ... """` for Python, `///` for Rust, `//` for Go, `##` for Shell, `/** ... */`, `///` / `//!`, or postfix `/**< ... */` / `///<` / `//!<` for Verilog `.v`/`.vh` and SystemVerilog `.sv`/`.svh`, and `--!`, `--` doc blocks, postfix `--!<`, or VHDL-2008 `/** ... */` / `/**< ... */` for VHDL `.vhd`/`.vhdl`) leveraging Markdown within the comments. Note that in Verilog/SystemVerilog the apostrophe `'` is a literal/cast syntax token (e.g., `8'h00`, `'0`), not a string delimiter; in VHDL keywords are case-insensitive, single quotes delimit character literals (`'0'`, `'1'`, `'Z'`), tick attributes (`clk'event`, `sig'range`), and qualified expressions (`std_logic'('1')`), double quotes delimit strings (`""` escape), and `\...\ ` delimits extended identifiers.
+### Coverage & Comment Syntax
+- **Tiered Doxygen Policy (Section 3):** Match documentation depth strictly to symbol tier (Tier 1 vs Tier 2).
+- **Tag Taxonomy (Section 4):** Use ONLY the 18 canonical tags listed in Section 4; NEVER invent unlisted tags.
+- **Atomic LLM-native syntax:** Write dense, deterministic, parser-safe Markdown inside native Doxygen delimiters:
+  - C / C++ / TypeScript / JavaScript / Java / C# / Kotlin / Scala / Swift / PHP: `/** ... */` (or `///`)
+  - Python: `"""! ... """` (preferred for Doxygen compatibility) or `""" ... """` (consistent per repository)
+  - Rust / Zig: `///` (item docs) and `//!` (module docs)
+  - Go: `//` immediately preceding declarations
+  - Shell / Ruby / Perl / Elixir / Lua / Haskell: native comment prefix (`##`, `#`, `--`) carrying Doxygen tags
+  - **Verilog (`.v`, `.vh`) & SystemVerilog (`.sv`, `.svh`, `.sva`):** `/** ... */`, `///`, `//!`, and postfix `/**< ... */`, `///<`, `//!<`. Cover `module`, `interface`, `modport`, `package`, `class`, `function`, `task`, `typedef`, `parameter`, `localparam`, ports (`input`/`output`/`inout`), procedural blocks (`always`/`always_ff`/`always_comb`/`always_latch`), and `generate` blocks. Apostrophe `'` is literal/cast syntax (`8'h00`, `'0`), not a string delimiter. Block comments `/* ... */` are **not nestable**—never nest them inside Doxygen blocks.
+  - **VHDL (`.vhd`, `.vhdl`, IEEE 1076):** `--!`, contiguous `--` doc blocks, postfix `--!<`, and VHDL-2008 `/** ... */` / `/**< ... */`. Cover `entity`, `architecture`, `package`, `package body`, `configuration`, `component`, `process`, `function`, `procedure`, `generic`, `port` (`in`/`out`/`inout`/`buffer`/`linkage`), `type`/`subtype`/`record`/`constant`, and `generate` blocks. Keywords are case-insensitive; `'0'`/`'1'`/`'Z'` are character literals, `clk'event`/`sig'range` are tick attributes, `std_logic'('1')` is a qualified expression, `\...\` is an extended identifier, and VHDL-2008 `/* ... */` comments are **not nestable**.
+
+### Scope Exclusion (Agentic Instruction Markdown)
+- **Excluded artifacts:** Doxygen tags (`@brief`, `@details`, `@param`, `@return`, `@satisfies`, or any Section 4 tag) MUST NOT be mandated or inserted in LLM-facing instruction Markdown or harness/CLI system Markdown: `SKILL.md`, prompt and prompt-template Markdown files, `BOOTSTRAP.md`, `IDENTITY.md`, `SOUL.md`, `USER.md`, `AGENTS.md`, and any harness/CLI system Markdown document.
+- **Boundary:** Applies even when stored under source directories (e.g., `src/prompts/`, `src/templates/`, `src/resources/`); repository membership alone does not make an instruction document executable code.
+- **Required format:** Excluded artifacts use plain structured Markdown with zero Doxygen tags. Remove stray Doxygen blocks on update. Compliance checks MUST NOT flag excluded Markdown files for missing Doxygen tags. Executable source code remains strictly governed by Sections 1–6.
 
 ## 2) Language & Format Constraints
-* **Format:** Standard Doxygen with Markdown support.
-* **Language:** English (Strict US English).
-* **Target Audience:** LLM Agents, Automated Parsers, Static Analysis Tools.
+- **Format:** Standard Doxygen with Markdown support, parsed deterministically by automated Doxygen/trace parsers.
+- **Language:** Strict US English.
+- **Target Audience:** Automated Parsers, Static Analysis Tools, and LLM Agents (never human-narrative prose).
 
-## 3) "LLM-Native" Documentation Strategy & Tiered Policy
-**CRITICAL:** Formulate all source-code documentation using a highly structured, machine-interpretable format (Markdown within Doxygen) with unambiguous, atomic syntax to ensure reliable downstream LLM agentic reasoning.
-* **Avoid:** Conversational filler, subjective adjectives, ambiguity, flowery prose, and repetitive mechanical boilerplate phrases.
-* **Enforce:** High semantic density, logical causality, explicit constraints, and traceability to requirement IDs.
-* **Goal:** Optimize context so a downstream LLM Agent can reason about, refactor, extend, or test a symbol without reading unnecessary commentary.
+## 3) LLM-Native Strategy & Tiered Doxygen Policy
+Maximize semantic density so downstream LLM agents can reason, refactor, trace requirements, and test symbols without reading full bodies. Eliminate conversational filler, subjective adjectives, ambiguity, and zero-signal boilerplate.
 
-### Tiered Doxygen Policy
-Apply documentation depth proportionally to symbol visibility and complexity:
-1.  **Tier 1 — Exported symbols, public APIs, classes, and functions/methods with non-trivial logic:**
-    * `@brief` (mandatory): single-line technical description (`<= 120` characters).
-    * `@param` (mandatory when parameters exist): input definition. In dynamically typed languages (Python, JS), include type constraints; in statically typed languages (TypeScript, Rust, Go, Java, C++, Verilog, SystemVerilog, VHDL), omit redundant type repetition already expressed in the signature unless refining a domain constraint.
-    * `@return` / `@retval` (mandatory only when returning a meaningful value): omit `@return` for `void` functions, constructors, classes, interfaces, enums, type declarations, Verilog/SystemVerilog `module`/`interface`/`package`/`task`/`property`/`checker`, and VHDL `entity`/`architecture`/`package`/`package body`/`configuration`/`component`/`procedure`/`process` declarations.
-    * `@throws` / `@exception` (mandatory only when the symbol can raise/throw an error state).
-    * `@satisfies` (mandatory whenever the symbol implements or verifies one or more `REQ`/`DES`/`CTN`/`TST` IDs).
-    * `@details` (conditional): include ONLY when non-obvious algorithms, invariants, complexity worse than `O(1)`, or non-obvious side effects exist; keep concise (at most 2–3 dense sentences).
-2.  **Tier 2 — Types, interfaces, enums, constants, configuration fields, and trivial private helpers:**
-    * `@brief` (mandatory): single-line technical description (`<= 120` characters).
-    * `@satisfies` (if applicable).
-    * Do NOT add verbose `@details`, `@return`, or filler tags on Tier 2 symbols.
-3.  **Forbidden Mechanical Boilerplate:**
-    * NEVER emit repetitive zero-signal phrases such as `"compile-time only and introduces no runtime cost"`, `"Runtime is O(1). No external state is mutated."`, `"Access complexity is O(1)."`, or `"No external state is mutated."` on trivial symbols or declarations.
+### Tiered Coverage Rules
+1. **Tier 1 — Exported/public symbols, APIs, classes, structs, modules, entities, interfaces, packages, and non-trivial functions/methods:**
+   - `@brief` (mandatory): single-line technical action summary (`<= 120` chars).
+   - `@param` / `@param[in]` / `@param[out]` / `@param[in,out]` (mandatory when parameters exist): in dynamic languages (Python, JS) include explicit `{type}`; in static languages (C++, TS, Rust, Go, Java, Verilog, SystemVerilog, VHDL) rely on the signature and state domain/width/direction constraints (optional `{type}` allowed if non-redundant or required by repository style). Use `[out]` / `[in,out]` on mutated pointers/references and output/inout ports.
+   - `@return` / `@retval` (mandatory ONLY on value-returning functions/methods): omit for `void`, constructors, classes, interfaces, enums, type declarations, Verilog/SystemVerilog `module`/`interface`/`package`/`task`/`property`/`checker`, and VHDL `entity`/`architecture`/`package`/`package body`/`configuration`/`component`/`procedure`/`process`.
+   - `@throws` / `@exception` (mandatory whenever the symbol can raise/throw or return a typed error state).
+   - `@satisfies` (mandatory whenever implementing or verifying active SRS IDs; NEVER reference tombstoned `[REMOVED]` IDs).
+   - `@details` (conditional): include ONLY for non-obvious algorithms, invariants, hardware clock/reset/latency semantics, complexity `> O(1)`, or non-obvious side effects; keep concise (`<= 3` dense sentences).
+2. **Tier 2 — Types, interfaces, enums, constants, config fields, ports/generics/parameters, and trivial private helpers:**
+   - `@brief` (mandatory, `<= 120` chars) + `@satisfies` (when applicable) + optional postfix `///<` / `//!<` / `--!<` / `/**< ... */`.
+   - Do NOT add verbose `@details`, `@return`, or filler tags on Tier 2 items.
+3. **Forbidden Mechanical Boilerplate:**
+   - NEVER emit zero-signal filler such as `"compile-time only and introduces no runtime cost"`, `"Runtime is O(1). No external state is mutated."`, `"Access complexity is O(1)."`, or `"No external state is mutated."` on trivial declarations.
 
-#### Verilog & SystemVerilog Construct Mapping
-| Tier | Constructs | Required / Allowed Tags |
-| :--- | :--- | :--- |
-| **Tier 1** | `module`, `interface`, `package`, `class`, non-trivial `function`/`task`, SVA `property`/`checker` | `@brief`, `@param[in]` / `@param[out]` / `@param[in,out]` (for parameters and ports), `@return`/`@retval` **ONLY** for non-void `function` (omit `@return` for `module`, `interface`, `package`, `task`, `class`, `property`, `checker`), `@satisfies`, conditional `@details` |
-| **Tier 2** | `parameter`/`localparam`, ports (`input`/`output`/`inout`), `typedef`/`struct`/`enum`, `` `define `` macros, trivial helpers | `@brief`, `@satisfies`, postfix `/**< ... */` or `///<` / `//!<` where appropriate |
+### Construct-to-Tier Mapping (HDL / RTL)
+| Language | Tier 1 Constructs | Tier 2 Constructs |
+| --- | --- | --- |
+| **Verilog / SystemVerilog** | `module`, `interface`, `package`, `class`, non-trivial `function`/`task`, SVA `property`/`checker` | `parameter`/`localparam`, ports (`input`/`output`/`inout`), `typedef`/`struct`/`enum`, `` `define `` macros, trivial helpers |
+| **VHDL** | `entity`, `architecture`, `package`, `package body`, `configuration`, `component`, non-trivial `function`, `procedure`, `process`, labeled `generate` | `generic`, `port` (`in`/`out`/`inout`/`buffer`), `type`/`subtype`/`record`/`constant`, internal `signal`, trivial helpers |
 
-#### VHDL Construct Mapping
-| Tier | Constructs | Required / Allowed Tags |
-| :--- | :--- | :--- |
-| **Tier 1** | `entity`, `architecture`, `package`, `package body`, `configuration`, `component`, non-trivial `function`, `procedure`, `process`, labeled `generate` blocks | `@brief`, `@param[in]` / `@param[out]` / `@param[in,out]` (for generics, `in`/`out`/`inout`/`buffer` ports, and subprogram parameters), `@return`/`@retval` **ONLY** on `function` (NEVER on `entity`, `architecture`, `package`, `package body`, `configuration`, `component`, `procedure`, or `process`), `@satisfies`, conditional `@details` |
-| **Tier 2** | `generic` items, `port` items (`in`/`out`/`inout`/`buffer`), `type`/`subtype`/`record`/`constant`, internal `signal`, trivial helpers | `@brief`, `@satisfies`, postfix `--!<` or VHDL-2008 `/**< ... */` where appropriate |
+## 4) Tag Taxonomy (18 Canonical Tags Only)
+Use ONLY these **18 canonical tags** (`@tag` or `\tag`). Missing a mandatory Tier 1/2 tag is a compliance failure. NEVER invent custom tags (e.g., `@clock`, `@reset`, `@latency`, `@complexity`, `@side_effect`).
 
-## 4) Tag Taxonomy & Content Standards
-Strictly adhere to the following Doxygen tags. Never invent unlisted custom tags outside this taxonomy.
+### A. Core Tags (8)
+- `@brief`: mandatory on all Tier 1 & Tier 2 symbols; single-line technical description (`<= 120` chars).
+- `@details`: conditional on Tier 1 for non-obvious logic, invariants, complexity `> O(1)`, side effects, or RTL clock/reset/latency semantics (`<= 3` dense sentences).
+- `@param`, `@param[in]`, `@param[out]`, `@param[in,out]`: mandatory per parameter/generic/port on Tier 1; use `[out]`/`[in,out]` on mutated outputs.
+- `@return`, `@retval`: mandatory on non-void Tier 1 functions/methods only.
 
-### A. CORE TAGS
-* **`@brief`**: Mandatory on all Tier 1 and Tier 2 symbols. Single-line technical description (`<= 120` characters).
-    * *Ex:* `@brief Initializes sensor array.`
-* **`@details`**: Conditional (Tier 1 only when non-obvious logic, invariants, complexity `> O(1)`, or non-obvious side effects exist). High-density technical summary (at most 2–3 sentences) written for LLM Agents and parsers.
-* **`@param`**: Mandatory on Tier 1 functions/methods when parameters exist. Include type constraints for dynamic languages; avoid repeating static signature types unless adding domain constraints.
-    * *Ex:* `@param[in] id Unique identifier (UUIDv4 format).`
-* **`@return`** (or **`@retval`**): Mandatory on Tier 1 functions/methods returning a non-void value. Omit for `void`, constructors, classes, and types.
-    * *Ex:* `@return True if connection is established; otherwise error descriptor.`
+### B. Context-Mandatory Tags (3)
+- `@satisfies`: mandatory when implementing or verifying active SRS requirement IDs (e.g., `@satisfies REQ-026, REQ-045`). MUST reference active IDs only (including `[UNIMPLEMENTED]` once implemented); NEVER reference tombstoned `[REMOVED]` IDs. Supports automated traceability tools (including repeatable `--include-file <PATH>` for explicitly authorized non-source files).
+- `@exception`, `@throws`: mandatory when raising/throwing exceptions or returning typed error states; list exact error types.
 
-### B. CONTEXT-MANDATORY TAGS (Required based on logic)
-* **`@param[out]`**: Mandatory if a reference/pointer argument is mutated inside the function (e.g., C/C++).
-* **`@exception`** (or **`@throws`**): Mandatory if the function can raise an exception or error state. List specific error classes.
-* **`@satisfies`**: Mandatory when the symbol implements or tests one or more requirement IDs (e.g., `@satisfies REQ-026, REQ-045`).
-
-### C. OPTIONAL TAGS (Semantic Enrichment)
-Use only when adding non-obvious constraints:
-* **`@pre`**: Pre-conditions using logical notation.
-* **`@post`**: Post-conditions describing mutated state after execution.
-* **`@warning`**: Critical usage hazards (e.g., non-thread-safe, destructive mutation). Do NOT use `@warning` for positive guarantees.
-* **`@note`**: Vital implementation details not fitting in `@details` (e.g., thread-safety guarantees).
-* **`@see`** (or **`@sa`**): Links to related functions/classes for context linkage.
-* **`@deprecated`**: Link to the replacement API.
+### C. Optional Semantic-Enrichment Tags (7)
+Use only for non-obvious constraints:
+- `@pre`: invocation preconditions.
+- `@post`: post-execution state guarantees.
+- `@warning`: critical usage hazards (e.g., non-thread-safe, destructive I/O, CDC hazard). NEVER use `@warning` for positive guarantees (use `@note` instead).
+- `@note`: vital constraints, thread-safety guarantees, or synthesis/lint notes.
+- `@see`, `@sa`: cross-links to related symbols.
+- `@deprecated`: deprecation notice and replacement symbol.
 
 ## 5) Operational Rules
+1. **Update Imperative:** On every signature, behavior, side-effect, or requirement change, update associated Doxygen blocks immediately and remove `@satisfies` links to `[REMOVED]` IDs; verify zero dangling/tombstoned links via automated trace checks (passing `--include-file <PATH>` when authorized).
+2. **Parser-First Compliance:** Record complexity, side effects, clock domain, reset polarity/synchronicity, latency, and synthesizability inside `@details` or `@note`—NEVER via custom tags (`@clock`, `@reset`, `@latency`, `@complexity`, `@side_effect`).
+3. **Style-Guide Precedence:** This Doxygen-LLM standard is authoritative for source-code doc comments; language style guides MUST be interpreted compatibly with these delimiters and tags.
 
-### Rule A: The "Update" Imperative
-If you modify code, you MUST immediately verify and update the associated documentation. Stale documentation is a hallucination trigger and is strictly forbidden.
+### Verilog / SystemVerilog Tag Mapping
+Use ONLY the 18 canonical tags from Section 4 for IEEE 1364 (Verilog) and IEEE 1800 (SystemVerilog):
 
-### Rule B: Tiered Coverage
-Every exportable symbol and non-trivial internal function MUST meet Tier 1 coverage; types, interfaces, enums, constants, and trivial private helpers MUST meet Tier 2 coverage. Missing required tags for the symbol's tier fails documentation verification and MUST be corrected before completion.
+| Canonical Tag(s) | Verilog / SystemVerilog Usage |
+| --- | --- |
+| `@brief` / `@details` | Hardware role, synthesizability, clock domain, reset strategy/polarity (sync/async, active-high/low), cycle latency, and `always_ff` vs `always_comb`/`always_latch` semantics. |
+| `@param[in]` / `@param[out]` / `@param[in,out]` | Module ports, `parameter`/`localparam`, and `function`/`task` args with direction and bit width (e.g., `[WIDTH-1:0]`). |
+| `@return` / `@retval` | **ONLY** for non-`void` `function` declarations. **NEVER** use `@return` or `@retval` on `module`, `task`, or `interface`. |
+| `@satisfies` | Active SRS requirement IDs only (never tombstoned `[REMOVED]` IDs). |
+| `@pre` / `@post` / `@warning` / `@note` / `@see` / `@deprecated` | Reset/timing preconditions, CDC risks, bit-width/overflow bounds, latch-avoidance/synthesis notes, related modules, deprecations. |
 
-### Rule C: Content Heuristics (LLM-Optimized)
-1.  **Type Precision:** In dynamically typed languages (Python, JS), explicit types are mandatory in `@param` (e.g., `dict[str, Any]`). In statically typed languages (TS, Rust, Go, C++, Verilog, SystemVerilog, VHDL), rely on the declaration signature and document only semantic/domain constraints.
-2.  **Complexity:** State Time/Space complexity in `@details` ONLY when worse than `O(1)` or algorithmically non-obvious (e.g., `O(n log n)`).
-3.  **Side Effects:** Explicitly state non-obvious mutations in `@details` or `@post` (e.g., `"Resets global timer"`).
+### VHDL Tag Mapping
+Use ONLY the 18 canonical tags from Section 4 for IEEE 1076 (VHDL):
 
-## 6) Examples of Expected Output
+| Canonical Tag(s) | VHDL Usage |
+| --- | --- |
+| `@brief` / `@details` | Hardware role, synthesizability, clock domain, reset polarity/synchronicity, cycle latency, and clocked vs combinational `process`/`generate` semantics. |
+| `@param[in]` / `@param[out]` / `@param[in,out]` | Entity `generic` constants, `port` signals (`in`/`out`/`inout`/`buffer`), and `function`/`procedure` parameters with VHDL types and vector ranges. |
+| `@return` / `@retval` | **ONLY** on `function` declarations/bodies. **NEVER** use `@return` or `@retval` on `entity`, `architecture`, `procedure`, `process`, `package`, `package body`, `configuration`, or `component`. |
+| `@satisfies` | Active SRS requirement IDs only (never tombstoned `[REMOVED]` IDs). |
+| `@pre` / `@post` / `@warning` / `@note` / `@see` / `@deprecated` | Reset/timing preconditions, CDC hazards, range invariants, latch-avoidance/synthesis notes, related entities/packages, deprecations. |
 
-### Example A: C++ (BAD - Human Readable - AVOID)
-```cpp
-/**
- * This function basically checks if the user is valid.
- * It connects to the db and returns true/false.
- * Be careful not to pass a null user!
- */
-bool check_user(User u);
-```
+## 6) Compact Multi-Language Examples
+All examples strictly use Section 4 canonical tags only.
 
-### Example B: C++ (GOOD - Tier 1, LLM Optimized)
+### C++
 ```cpp
 /**
  * @brief Validates user credentials against local cache.
- * @details Uses constant-time SHA-256 comparison to prevent timing attacks; short-circuits on empty fields.
- * @pre Input User object must be initialized with non-null password_hash.
- * @param[in] u Entity to validate.
- * @return True if credentials match; false on mismatch or cache miss.
- * @throws AuthError If internal hashing service is unreachable.
- * @satisfies REQ-012, REQ-018
- * @note Thread-safe read-only lookup.
+ * @details Constant-time SHA-256 comparison; short-circuits on empty fields.
+ * @pre u.password_hash must be non-empty.
+ * @param[in] u Target user entity.
+ * @return True on match; false on mismatch or cache miss.
+ * @throws AuthError If hashing service is unreachable.
+ * @satisfies REQ-012, NFR-001
+ * @note Thread-safe for concurrent read calls.
  * @see User::login
  */
 bool check_user(const User& u);
 ```
 
-### Example C: Python (BAD - Human Readable - AVOID)
+### Python
 ```python
-def process_telemetry(data, threshold=10):
-    """
-    Takes some data and cleans it up.
-    Removes the old keys and returns a list of numbers.
-    Might crash if data is bad.
-    """
-    # ...
-```
-
-### Example D: Python (GOOD - Tier 1, LLM Optimized)
-```python
-def process_telemetry(data: dict[str, Any], threshold: int = 10) -> list[float]:
-    """
+def process_telemetry(data: dict[str, float], threshold: int = 10) -> list[float]:
+    """!
     @brief Filters and normalizes input telemetry stream.
-    @details Drops 'legacy_*' keys and applies Z-score normalization in O(N) time over N input keys.
-    @pre data dictionary must be non-empty.
-    @post Logs a warning if more than 50% of keys are filtered out.
-    @param data {dict[str, Any]} Raw JSON payload from sensor.
-    @param threshold {int} Noise cutoff value (default 10).
-    @return {list[float]} Normalized value sequence in [0.0, 1.0].
-    @throws ValueError If calculated standard deviation is zero.
+    @details Drops 'legacy_*' keys and applies Z-score normalization in O(N) time; logs warning if >50% keys drop.
+    @pre data must be non-empty.
+    @param data {dict[str, float]} Raw sensor payload.
+    @param threshold {int} Noise cutoff (default 10).
+    @return {list[float]} Normalized values in [0.0, 1.0].
+    @throws ValueError If standard deviation is zero.
     @satisfies REQ-041
+    @note Does not mutate input dictionary.
     """
-    # Implementation...
+    ...
 ```
 
-### Example E: TypeScript (GOOD - Tier 1 & Tier 2)
+### TypeScript
 ```ts
 /**
  * @brief Normalized configuration record for static checks.
@@ -155,340 +147,149 @@ export interface StaticCheckConfig {
 }
 
 /**
- * @brief Resolves project config by merging defaults with workspace overrides.
- * @details Traverses ancestor directories up to repository root in O(D) depth; returns a frozen object.
- * @param workspaceDir Absolute workspace root path.
- * @return Merged immutable configuration record.
- * @throws ConfigParseError If workspace config JSON is malformed.
- * @satisfies REQ-010
+ * @brief Parses CLI config JSON and validates required keys.
+ * @details Strips comments, parses JSON, and enforces schema defaults in O(N) time.
+ * @param raw Raw UTF-8 config file content.
+ * @return Validated immutable configuration object.
+ * @throws ConfigError On invalid JSON or missing required keys.
+ * @satisfies REQ-005
  */
-export function loadConfig(workspaceDir: string): StaticCheckConfig {
-  // Implementation...
-}
+export function parseConfig(raw: string): StaticCheckConfig { /* ... */ }
 ```
 
-### Example F: Rust & Go (GOOD - Tier 1)
+### Rust
 ```rust
-/// @brief Computes bounded backoff delay in milliseconds.
-/// @details Uses exponential doubling capped at max_ms without allocation.
-/// @param attempt Zero-based retry attempt index.
-/// @param max_ms Upper bound in milliseconds.
-/// @return Clamped delay in milliseconds.
-/// @satisfies REQ-078
-pub fn compute_backoff(attempt: u32, max_ms: u64) -> u64 {
-    // Implementation...
-}
+/// @brief Computes bounded token count for UTF-8 source text.
+/// @details Uses cached BPE encoder in O(N) time without intermediate heap buffers.
+/// @param input UTF-8 text slice to measure.
+/// @return Exact token count or encoding error.
+/// @satisfies REQ-018, NFR-002
+pub fn count_tokens(input: &str) -> Result<usize, TokenError> { /* ... */ }
 ```
 
+### Go
 ```go
-// @brief Splits comma-separated paths while trimming empty entries.
-// @details Scans input in O(N) time and allocates one slice of non-empty trimmed paths.
-// @param raw Comma-separated path list.
-// @return Ordered non-empty path segments.
-// @satisfies REQ-019
-func ParsePathList(raw string) []string {
-    // Implementation...
-}
+// @brief Resolves canonical project root containing .usereq.conf.
+// @details Walks ancestor directories lexically in O(D) depth without following external symlinks.
+// @param startPath Candidate directory path.
+// @return Canonical project base path or ErrNotFound.
+// @satisfies REQ-003
+func ResolveProjectBase(startPath string) (string, error) { /* ... */ }
 ```
 
-### Example G: Verilog (GOOD - Tier 1 & Tier 2)
+### Verilog
 ```verilog
-/// @brief Maximum payload byte count supported by the framing buffer.
-/// @satisfies REQ-021
-`define MAX_PAYLOAD_BYTES 64
-
 /**
- * @brief Synchronous FIFO occupancy counter with saturating push/pop.
- * @details Reset forces `count_o` to zero; simultaneous push and pop keep occupancy unchanged.
- * @param[in] DEPTH Slot capacity (positive integer).
- * @param[in] clk_i Rising-edge clock.
- * @param[in] rst_ni Active-low synchronous reset.
- * @param[in] push_i Push strobe.
- * @param[in] pop_i Pop strobe.
- * @param[out] count_o Current occupancy in `[0, DEPTH]`.
- * @param[out] full_o Asserted when `count_o == DEPTH`.
- * @satisfies REQ-021, REQ-022
+ * @brief Synchronous up-counter with active-high reset and enable (IEEE 1364).
+ * @details Synthesizable sequential RTL on posedge clk; synchronous active-high rst overrides en; 1-cycle update; wraps modulo 2^WIDTH.
+ * @pre clk must be free-running during reset assertion.
+ * @param[in] WIDTH Counter bit width (default 8).
+ * @param[in] clk Rising-edge system clock.
+ * @param[in] rst Synchronous active-high reset.
+ * @param[in] en Count enable strobe.
+ * @param[out] count Registered counter output `[WIDTH-1:0]`.
+ * @satisfies REQ-041
  */
-module fifo_occupancy #(
-  parameter DEPTH = 16 ///< Positive slot capacity.
+module sync_counter #(
+  parameter WIDTH = 8 ///< Counter output width in bits.
 ) (
-  input  wire                   clk_i,   ///< Rising-edge clock.
-  input  wire                   rst_ni,  ///< Active-low synchronous reset.
-  input  wire                   push_i,  ///< Push strobe.
-  input  wire                   pop_i,   ///< Pop strobe.
-  output reg  [$clog2(DEPTH):0] count_o, ///< Occupancy count.
-  output wire                   full_o   ///< Asserted when full.
+  input  wire             clk,   ///< Rising-edge clock.
+  input  wire             rst,   ///< Synchronous active-high reset.
+  input  wire             en,    ///< Enable increment when high.
+  output reg  [WIDTH-1:0] count  ///< Registered counter value.
 );
-  /**
-   * @brief Computes next occupancy count clamped to `[0, DEPTH]`.
-   * @param[in] cur Current count.
-   * @param[in] push Push strobe.
-   * @param[in] pop Pop strobe.
-   * @return Updated occupancy count.
-   * @satisfies REQ-022
-   */
-  function [$clog2(DEPTH):0] next_count;
-    input [$clog2(DEPTH):0] cur;
-    input push;
-    input pop;
-    begin
-      if (push && !pop && cur < DEPTH)    next_count = cur + 1'b1;
-      else if (pop && !push && cur != 0)  next_count = cur - 1'b1;
-      else                                next_count = cur;
-    end
-  endfunction
-  // Implementation...
+  always @(posedge clk) begin
+    if (rst)     count <= {WIDTH{1'b0}};
+    else if (en) count <= count + 1'b1;
+  end
 endmodule
 ```
 
-### Example I: VHDL (GOOD - Tier 1 & Tier 2)
-```vhdl
---! @file
---! @brief Synchronous saturating counter and helper package in VHDL-2008.
---! @satisfies REQ-040
-
-library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
---! @brief Shared counter arithmetic helpers.
---! @satisfies REQ-040
-package counter_pkg is
-  --! @brief Default counter width in bits.
-  constant C_DEFAULT_WIDTH : positive := 8;
-
-  --! @brief Increments an unsigned counter without wrapping past all-ones.
-  --! @param[in] cur Current counter value.
-  --! @return Saturated incremented value.
-  --! @satisfies REQ-040
-  function sat_inc(cur : unsigned) return unsigned;
-end package counter_pkg;
-
---! @brief Implementation of counter_pkg helpers.
---! @satisfies REQ-040
-package body counter_pkg is
-  function sat_inc(cur : unsigned) return unsigned is
-    constant C_MAX : unsigned(cur'range) := (others => '1');
-  begin
-    if cur = C_MAX then
-      return C_MAX;
-    end if;
-    return cur + 1;
-  end function sat_inc;
-end package body counter_pkg;
-
-/**
- * @brief Parameterized saturating counter with active-low synchronous reset.
- * @details Resets count_o to zero when rst_ni is '0' on rising_edge(clk_i).
- * @param[in] G_WIDTH Counter bit width (positive integer).
- * @param[in] clk_i Rising-edge clock.
- * @param[in] rst_ni Active-low synchronous reset.
- * @param[in] en_i Count enable strobe.
- * @param[out] count_o Registered counter output.
- * @satisfies REQ-040, REQ-041
- */
-entity sat_counter is
-  generic (
-    G_WIDTH : positive := 8 --!< Bit width of count_o.
-  );
-  port (
-    clk_i   : in  std_logic;                                --!< Rising-edge clock.
-    rst_ni  : in  std_logic;                                --!< Active-low synchronous reset.
-    en_i    : in  std_logic;                                --!< Count enable strobe.
-    count_o : out std_logic_vector(G_WIDTH - 1 downto 0)    /**< Registered counter value. */
-  );
-end entity sat_counter;
-
---! @brief RTL implementation of sat_counter.
---! @satisfies REQ-041
-architecture rtl of sat_counter is
-  signal count_r : unsigned(G_WIDTH - 1 downto 0) := (others => '0'); --!< Internal counter register.
-begin
-  --! @brief Updates count_r synchronously on rising clock edges.
-  --! @satisfies REQ-041
-  p_count : process (clk_i) is
-  begin
-    if clk_i'event and clk_i = '1' then
-      if rst_ni = '0' then
-        count_r <= (others => '0');
-      elsif en_i = '1' then
-        count_r <= count_r + 1;
-      end if;
-    end if;
-  end process p_count;
-
-  count_o <= std_logic_vector(count_r);
-end architecture rtl;
-```
-
-### Example H: SystemVerilog (GOOD - Tier 1 & Tier 2)
+### SystemVerilog
 ```systemverilog
-/// @brief Bus transaction opcode encoding.
-/// @satisfies REQ-030
-typedef enum logic [1:0] {
-  OP_NOP   = 2'b00, ///< No operation.
-  OP_READ  = 2'b01, ///< Read request.
-  OP_WRITE = 2'b10  ///< Write request.
-} bus_op_e;
-
-/// @brief Packed request descriptor for the valid/ready interface.
-/// @satisfies REQ-030
-typedef struct packed {
-  bus_op_e    op;   ///< Transaction opcode.
-  logic [7:0] data; ///< Write payload byte (`8'h00` for reads).
-} bus_req_t;
+/// @brief Computes saturating increment for an unsigned 8-bit bus value (IEEE 1800).
+/// @details Pure combinational helper; synthesizable; zero-cycle update.
+/// @param[in] val Current unsigned 8-bit value.
+/// @return Incremented value saturated at 8'hFF.
+/// @satisfies REQ-042
+function automatic logic [7:0] sat_inc(input logic [7:0] val);
+  return (val == 8'hFF) ? 8'hFF : (val + 8'd1);
+endfunction
 
 /**
- * @brief Valid/ready request handshake interface.
- * @param[in] clk_i Rising-edge clock.
- * @satisfies REQ-030
+ * @brief Pipelined valid-ready stage with active-low async reset (IEEE 1800).
+ * @details Synthesizable single-stage register slice using always_ff and always_comb on posedge clk; async active-low rst_n; 1-cycle output delay.
+ * @param[in] DATA_W Payload bit width (default 8).
+ * @param[in] clk Rising-edge clock.
+ * @param[in] rst_n Asynchronous active-low reset.
+ * @param[in] in_valid Upstream valid strobe.
+ * @param[in] in_data Upstream payload `[DATA_W-1:0]`.
+ * @param[out] out_valid Registered valid output.
+ * @param[out] out_data Registered payload output `[DATA_W-1:0]`.
+ * @note Defaults in always_comb prevent inferred latches; no CDC crossing performed.
+ * @satisfies REQ-043
  */
-interface bus_if (input logic clk_i);
-  logic     valid; ///< Asserted when `req` holds a valid transfer.
-  logic     ready; ///< Asserted when sink can accept `req`.
-  bus_req_t req;   ///< Request payload.
-endinterface
-
-/**
- * @brief Registers valid/ready requests with single-stage backpressure.
- * @details Preserves `req_o` while `valid_o && !ready_i`.
- * @param[in] clk_i Rising-edge clock.
- * @param[in] rst_ni Active-low synchronous reset.
- * @param[in] valid_i Upstream valid strobe.
- * @param[in] req_i Upstream request payload.
- * @param[out] ready_o Upstream ready strobe.
- * @param[out] valid_o Downstream valid strobe.
- * @param[in] ready_i Downstream ready strobe.
- * @param[out] req_o Registered request payload.
- * @satisfies REQ-031
- */
-module req_reg (
-  input  logic     clk_i,
-  input  logic     rst_ni,
-  input  logic     valid_i,
-  input  bus_req_t req_i,
-  output logic     ready_o,
-  output logic     valid_o,
-  input  logic     ready_i,
-  output bus_req_t req_o
+module valid_stage #(
+  parameter int DATA_W = 8
+) (
+  input  logic              clk,
+  input  logic              rst_n,
+  input  logic              in_valid,
+  input  logic [DATA_W-1:0] in_data,
+  output logic              out_valid,
+  output logic [DATA_W-1:0] out_data
 );
-  /**
-   * @brief Checks whether the stage can accept a new upstream transfer.
-   * @param[in] v_out Current output valid flag.
-   * @param[in] r_in Downstream ready flag.
-   * @return True when empty or being drained this cycle.
-   * @satisfies REQ-031
-   */
-  function automatic logic can_accept(logic v_out, logic r_in);
-    return !v_out || r_in;
-  endfunction
-
-  /**
-   * @brief Asserts output payload remains stable during backpressure.
-   * @satisfies REQ-031
-   */
-  property p_req_stable;
-    @(posedge clk_i) disable iff (!rst_ni)
-      (valid_o && !ready_i) |=> (valid_o && $stable(req_o));
-  endproperty
-  // Implementation...
+  localparam logic [DATA_W-1:0] RESET_VAL = '0; ///< Reset payload constant.
+  logic next_valid;
+  always_comb next_valid = in_valid;
+  always_ff @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+      out_valid <= 1'b0;
+      out_data  <= RESET_VAL;
+    end else begin
+      out_valid <= next_valid;
+      if (in_valid) out_data <= in_data;
+    end
+  end
 endmodule
 ```
 
-### Example I: VHDL (GOOD - Tier 1 & Tier 2)
+### VHDL
 ```vhdl
---! @file
---! @brief Synchronous saturating counter and helper package in VHDL-2008.
---! @satisfies REQ-040
-
-library ieee;
-use ieee.std_logic_1164.all;
-use ieee.numeric_std.all;
-
---! @brief Shared counter arithmetic helpers.
---! @satisfies REQ-040
-package counter_pkg is
-  --! @brief Default counter width in bits.
-  constant C_DEFAULT_WIDTH : positive := 8;
-
-  --! @brief Increments an unsigned counter without wrapping past all-ones.
-  --! @param[in] cur Current counter value.
-  --! @return Saturated incremented value.
-  --! @satisfies REQ-040
-  function sat_inc(cur : unsigned) return unsigned;
-end package counter_pkg;
-
---! @brief Implementation of counter_pkg helpers.
---! @satisfies REQ-040
-package body counter_pkg is
-  function sat_inc(cur : unsigned) return unsigned is
-    constant C_MAX : unsigned(cur'range) := (others => '1');
-  begin
-    if cur = C_MAX then
-      return C_MAX;
-    end if;
-    return cur + 1;
-  end function sat_inc;
-end package body counter_pkg;
+--! @brief Computes saturating unsigned increment (IEEE 1076-2008).
+--! @details Pure combinational helper; synthesizable; zero-cycle update.
+--! @param[in] cur_i Current unsigned counter value.
+--! @return Incremented value saturated at all-ones.
+--! @satisfies REQ-044
+function sat_inc(cur_i : unsigned) return unsigned is
+  constant C_MAX : unsigned(cur_i'range) := (others => '1');
+begin
+  if cur_i = C_MAX then
+    return C_MAX;
+  end if;
+  return cur_i + 1;
+end function sat_inc;
 
 /**
- * @brief Parameterized saturating counter with active-low synchronous reset.
- * @details Resets count_o to zero when rst_ni is '0' on rising_edge(clk_i).
- * @param[in] G_WIDTH Counter bit width (positive integer).
- * @param[in] clk_i Rising-edge clock.
- * @param[in] rst_ni Active-low synchronous reset.
+ * @brief Parameterized synchronous counter in VHDL-2008.
+ * @details Synthesizable sequential RTL on rising_edge(clk_i); synchronous active-low rst_ni; 1-cycle update.
+ * @param[in] G_WIDTH Counter bit width (default 8).
+ * @param[in] clk_i Rising-edge system clock.
+ * @param[in] rst_ni Synchronous active-low reset.
  * @param[in] en_i Count enable strobe.
- * @param[out] count_o Registered counter output.
- * @satisfies REQ-040, REQ-041
+ * @param[out] count_o Registered counter value `std_logic_vector(G_WIDTH - 1 downto 0)`.
+ * @note Uses numeric_std unsigned arithmetic; no CDC crossing performed.
+ * @satisfies REQ-045
  */
-entity sat_counter is
+entity sync_counter is
   generic (
-    G_WIDTH : positive := 8 --!< Bit width of count_o.
+    G_WIDTH : positive := 8 --!< Counter output width in bits.
   );
   port (
-    clk_i   : in  std_logic;                                --!< Rising-edge clock.
-    rst_ni  : in  std_logic;                                --!< Active-low synchronous reset.
-    en_i    : in  std_logic;                                --!< Count enable strobe.
-    count_o : out std_logic_vector(G_WIDTH - 1 downto 0)    /**< Registered counter value. */
+    clk_i   : in  std_logic;                             --!< Rising-edge clock.
+    rst_ni  : in  std_logic;                             --!< Synchronous active-low reset.
+    en_i    : in  std_logic;                             --!< Enable increment when '1'.
+    count_o : out std_logic_vector(G_WIDTH - 1 downto 0) /**< Registered counter value. */
   );
-end entity sat_counter;
-
---! @brief RTL implementation of sat_counter.
---! @satisfies REQ-041
-architecture rtl of sat_counter is
-  signal count_r : unsigned(G_WIDTH - 1 downto 0) := (others => '0'); --!< Internal counter register.
-begin
-  --! @brief Updates count_r synchronously on rising clock edges.
-  --! @satisfies REQ-041
-  p_count : process (clk_i) is
-  begin
-    if clk_i'event and clk_i = '1' then
-      if rst_ni = '0' then
-        count_r <= (others => '0');
-      elsif en_i = '1' then
-        count_r <= count_r + 1;
-      end if;
-    end if;
-  end process p_count;
-
-  count_o <= std_logic_vector(count_r);
-end architecture rtl;
+end entity sync_counter;
 ```
-
-## 7) Scope Exemption: Agentic Instruction & Harness/CLI System Markdown Documents
-
-**CRITICAL:** Doxygen-style documentation tags (`@brief`, `@details`, `@param`, `@return`, and any other **Tag Taxonomy** tag) are **NOT required** — and MUST NOT be mandated or inserted — inside LLM-facing instruction Markdown and harness/CLI system Markdown documents, even when tracked under `src/` (for example `src/prompts/` or `src/templates/`):
--   **SKILL Markdown documents** (e.g., `SKILL.md`).
--   **PROMPT and prompt-template Markdown documents** (bundled agent prompts, templates, and system prompt files).
--   **Harness/CLI system documents**: `BOOTSTRAP.md`, `IDENTITY.md`, `SOUL.md`, `USER.md`, `AGENTS.md`, and any other system Markdown document belonging to the harness/CLI agentic flow.
-
-Rules:
--   Repository membership alone does not turn an instruction Markdown document into an executable code component; the **Tag Taxonomy** (Section 4) and **Operational Rules** (Section 5) target executable code components exclusively.
--   Exempted documents use plain structured Markdown (headings, lists, fenced code blocks) with zero Doxygen tags; documentation compliance checks MUST NOT flag their missing Doxygen tags as failures, and stray Doxygen-tag blocks inside exempted artifacts MUST be removed on update.
--   The exemption is class-scoped ONLY: executable source-code components remain fully subject to Sections 1–6.
-
-## 8) Minimal Agent-Focused Reference
-- Keep this guide strictly parser-first and policy-focused.
-- Include only repository-relevant Doxygen rules, tags, and compact examples.
-- Exclude generic Doxygen handbook/tutorial material that does not change repository behavior.
-- Prefer atomic constraints and deterministic examples over narrative explanations.
