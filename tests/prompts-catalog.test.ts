@@ -12,6 +12,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { loadConfig } from "../src/core/config.js";
+import { runVer } from "../src/core/release-manager.js";
 import {
   EXPECTED_PARTIAL_NAMES,
   EXPECTED_PROMPT_NAMES,
@@ -589,7 +591,7 @@ test("auditing prompts and git_commit.md enforce verification@1 and host-commit@
 
 /**
  * @brief Verifies all bundled templates and guidelines carry ver_rules-managed SemVer headers and Doxygen-LLM compatibility.
- * @satisfies PRJ-013, DES-060, DES-075, TST-308
+ * @satisfies PRJ-013, DES-060, DES-075, REQ-1133, REQ-1134, TST-308
  */
 test("bundled templates and style guides are version-aligned via .usereq.conf and Doxygen-compatible", () => {
   const packageJson = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")) as { version: string };
@@ -650,6 +652,21 @@ test("bundled templates and style guides are version-aligned via .usereq.conf an
       assert.ok(content.includes("@brief"), `${name} must document canonical @brief tag`);
       assert.ok(content.includes("@satisfies"), `${name} must document canonical @satisfies tag`);
     }
+  }
+
+  const verResult = runVer(REPO_ROOT, loadConfig(REPO_ROOT), { verbose: true });
+  assert.equal(verResult.version, expectedVersion, ".usereq.conf ver must resolve package.json version");
+  for (const name of actualTemplates) {
+    assert.ok(
+      verResult.output.includes(`Regex match for src/resources/templates/${name}: yes.`),
+      `.usereq.conf ver_rules must match src/resources/templates/${name}`,
+    );
+  }
+  for (const name of actualGuidelines) {
+    assert.ok(
+      verResult.output.includes(`Regex match for src/resources/guidelines/${name}: yes.`),
+      `.usereq.conf ver_rules must match src/resources/guidelines/${name}`,
+    );
   }
 });
 

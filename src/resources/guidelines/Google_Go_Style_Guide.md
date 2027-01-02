@@ -1,6 +1,6 @@
 # Google Go Style Guide (Agentic)
 
-**Version:** 0.115.0
+**Version:** 0.115.1
 
 ## 1. Scope & Precedence
 - **Target audience:** LLM coding and review agents.

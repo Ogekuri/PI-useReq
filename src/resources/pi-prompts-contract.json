@@ -97,12 +97,12 @@
     {
       "path": "templates/Agentic_Text_Authoring_Guidance.md",
       "role": "template",
-      "sha256": "7fa738b89cc75116b0647e8006985bec1ebbede0cd4e18055d01cfd84d7fd254"
+      "sha256": "199582925d0afd099ee518ba972ae8abcdd918f9fdc95ecf317057a2d7a9d415"
     },
     {
       "path": "templates/Document_Source_Code_in_Doxygen_Style.md",
       "role": "template",
-      "sha256": "dd1a7ed9af3e064c226f01282aba95e808a268cd795067275aef83af099df355"
+      "sha256": "46f5551f4b413a41facb6206e14ab9e27705b1260dc71b1e79c33e87663d40ca"
     },
     {
       "path": "templates/HDT_Test_Authoring_Guide.md",
@@ -112,7 +112,7 @@
     {
       "path": "templates/Requirements_Template.md",
       "role": "template",
-      "sha256": "cbf60e215ab166f9b06c81377742914d828fd7e1a36f6d4f7711761dac3de38c"
+      "sha256": "db6e0e8b089f31366be0e1b853ce6c7d122d0c3a3359267d5a534e86a90c4a77"
     }
   ],
   "workflows": [
