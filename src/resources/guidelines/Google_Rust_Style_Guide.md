@@ -1,6 +1,6 @@
 # Rust Style Guide (LLM-Native)
 
-**Version:** 0.115.1
+**Version:** 0.116.0
 
 ## 1. Scope & Precedence
 - Authoritative Rust coding, API-design, and formatting standard for LLM coding agents (distilled from Google Rust Style Guide + public Rust Style Guide / Rust API Guidelines).

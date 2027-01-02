@@ -1,7 +1,11 @@
 # Changelog
 
-## [0.115.1](https://github.com/Ogekuri/PI-useReq/compare/v0.115.0..v0.115.1) - 2027-01-01
+## [0.116.0](https://github.com/Ogekuri/PI-useReq/compare/v0.115.0..v0.116.0) - 2027-01-02
+### 🐛  Bug Fixes
+- align template and guideline versions to 0.115.1 [useReq] *(RESOURCES)*
+
 ### 🚜  Changes
+- enforce mandatory README.md structure and version-gated PRE-HEADER [useReq] *(README)*
 - revise LLM-native versioned templates and style guides [useReq] *(RESOURCES)*
 
 ## [0.115.0](https://github.com/Ogekuri/PI-useReq/compare/v0.114.0..v0.115.0) - 2027-01-01
@@ -2339,7 +2343,7 @@
 - \[0.113.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.113.0
 - \[0.114.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.114.0
 - \[0.115.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.115.0
-- \[0.115.1\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.115.1
+- \[0.116.0\]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.116.0
 
 [0.1.0]: https://github.com/Ogekuri/PI-useReq/releases/tag/v0.1.0
 [0.2.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.1.0..v0.2.0
@@ -2454,4 +2458,4 @@
 [0.113.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.112.0..v0.113.0
 [0.114.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.113.0..v0.114.0
 [0.115.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.114.0..v0.115.0
-[0.115.1]: https://github.com/Ogekuri/PI-useReq/compare/v0.115.0..v0.115.1
+[0.116.0]: https://github.com/Ogekuri/PI-useReq/compare/v0.115.0..v0.116.0

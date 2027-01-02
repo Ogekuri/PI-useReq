@@ -1,6 +1,6 @@
 # Agentic Text Authoring Guidance
 
-**Version:** 0.115.1
+**Version:** 0.116.0
 
 ## 1. Contract and applicability
 - **Target audience:** LLM agents creating, reviewing, or updating LLM-consumed instruction artifacts (including incidental edits inside larger tasks). Ordinary skill invocation and non-instruction prose are out of scope.

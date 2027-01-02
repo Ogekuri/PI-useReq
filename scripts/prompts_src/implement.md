@@ -1,9 +1,9 @@
 ---
 description: "Implement and verify functionality specified by the existing SRS, including from scratch."
 argument-hint: "Optionally provide implementation context within the existing requirements."
-version: "0.115.1"
+version: "0.116.0"
 compatibility:
-  pi-usereq: "0.115.1"
+  pi-usereq: "0.116.0"
 usage: >
   Provide any implementation context consistent with the SRS.
   Implements missing requirements, verifies the result, updates runtime documentation, and commits.
