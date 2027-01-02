@@ -488,7 +488,7 @@ const WORKFLOW_PROFILE_LIST: readonly WorkflowProfile[] = [
     name: "readme",
     kind: "prompt",
     inputMode: "optional",
-    requiredDocs: ["WORKFLOW.md", "REFERENCES.md"],
+    requiredDocs: ["REQUIREMENTS.md", "WORKFLOW.md", "REFERENCES.md"],
     tools: [
       "req-search",
       "req-files-search",

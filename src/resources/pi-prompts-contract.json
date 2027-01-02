@@ -67,7 +67,7 @@
     {
       "path": "prompts/readme.md",
       "role": "prompt",
-      "sha256": "d583c6b6cf2d1e1e7dccc2a86266efe4da716adcdb7d6e2176e64ec20e55f315"
+      "sha256": "ebd880c15c6c883c6f215e161560db41aa7c6949ea78fda2966d02e237e4460d"
     },
     {
       "path": "prompts/recreate.md",
@@ -609,6 +609,7 @@
       "file": "prompts/readme.md",
       "input": "optional",
       "requiredDocs": [
+        "REQUIREMENTS.md",
         "WORKFLOW.md",
         "REFERENCES.md"
       ],

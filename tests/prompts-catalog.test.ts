@@ -652,3 +652,52 @@ test("bundled templates and style guides are version-aligned via .usereq.conf an
     }
   }
 });
+
+/**
+ * @brief Verifies `readme.md` enforces the mandatory README.md Output Contract, version-gated `[PRE-HEADER]` rule, `[HEADER]` schema, and seven ordered `[MAIN SECTIONS]`.
+ * @satisfies REQ-201, RDM-CTX-003, RDM-CTX-005, RDM-CTX-006, RDM-CTX-007, RDM-CTX-008, RDM-CTX-009, RDM-CTX-010, RDM-STP-003, RDM-STP-004
+ */
+test("readme.md enforces mandatory README.md Output Contract and version-gated PRE-HEADER rules", () => {
+  const readmePrompt = fs.readFileSync(path.join(PROMPTS_DIR, "readme.md"), "utf8");
+  const profile = WORKFLOW_PROFILES.get("readme.md");
+  assert.ok(profile, "missing readme.md workflow profile");
+  assert.deepEqual(profile.requiredDocs, ["REQUIREMENTS.md", "WORKFLOW.md", "REFERENCES.md"]);
+
+  for (const clause of [
+    "## README.md Output Contract",
+    "NO other top-level H1 (`#`) sections are allowed",
+    "All versions strictly less than `1.0.0`",
+    "Versions `>= 1.0.0`",
+    "usereq/docs/REQUIREMENTS.md",
+    "> [!CAUTION]",
+    "> ### 🚨 STRICTLY EXPERIMENTAL — PROOF OF CONCEPT (PRE-ALPHA)",
+    "![Status: Proof of Concept](https://img.shields.io/badge/Status-Proof_of_Concept-red?style=flat-square)",
+    "**PLEASE READ CAREFULLY BEFORE USING THIS SOFTWARE:**",
+    "# <program name> / <program short name> (<version>)",
+    "<p align=\"center\"> ... </p>",
+    "<strong>...</strong>",
+    "<a href=\"#anchor\">Text</a>",
+    "Feature Highlights | Quick Start | Requirements | User's Guide | Acknowledgments",
+    "IMPORTANT NOTICE",
+    "Installation -> Configuration -> Execution",
+    "Install/Uninstall",
+  ]) {
+    assert.ok(readmePrompt.includes(clause), `readme.md missing mandatory clause: ${clause}`);
+  }
+
+  const orderedMainSections = [
+    "- `# Feature Highlights`:",
+    "- `# Quick Start`:",
+    "- `# Requirements`:",
+    "- `# User's Guide`:",
+    "- `# Documentation`:",
+    "- `# License`:",
+    "- `# Acknowledgments`:",
+  ];
+  let previousIndex = -1;
+  for (const heading of orderedMainSections) {
+    const idx = readmePrompt.indexOf(heading);
+    assert.ok(idx > previousIndex, `readme.md main section ${heading} missing or out of order`);
+    previousIndex = idx;
+  }
+});
